@@ -1078,6 +1078,7 @@ class OrderDataTableListView(AjaxDatatableView):
         tehran = timezone.tzinfo
 
         row['delay_reason__description'] = [d.description for d in obj.delay_reason.all()]
+        row['item__batch_count'] = obj.final_item.batch_count
         try:
             t = getattr(obj.workflows.filter(state='تایید مدیر فروش', wf_status=3).order_by('id').first(), 'created_date', None)
             row['trade_state_time'] = timezone.localtime(t).strftime('%m/%d/%Y \n%H:%M') if t else '-'
@@ -1295,6 +1296,7 @@ class OrderDataTableListView(AjaxDatatableView):
                 {'name': 'transportation_method', 'orderable': True, 'visible': True, 'title': 'Transport'},
                 {'name': 'quantity', 'orderable': True, 'visible': True, 'title': 'Request Qty', },
                 {'name': 'weight', 'orderable': False, 'searchable': False, 'visible': True, 'title': 'weight total', },
+                {'name': 'item__batch_count', 'orderable': True, 'searchable': True, 'visible': True, 'title': 'تعداد در بسته', },
                 {'name': 'item__purchase_group', 'orderable': False, 'visible': True, 'title': 'purchase group', 'lookup_field': '__title__icontains' },
                 {'name': 'description_sale', 'orderable': True, 'visible': True, 'title': 'Sales Description'},
                 {'name': 'quantity_trade', 'orderable': True, 'visible': True, 'title': 'Order Qty (T)', },

@@ -310,6 +310,18 @@ class FactorView(LoginRequiredMixin, BaseView):
         if obj_before_save and obj_before_save.official_factor_for_this_factor:
             self.object.official_factor_for_this_factor = obj_before_save.official_factor_for_this_factor
 
+        if obj_before_save and obj_before_save.sepidar_id:
+            """prevent change sepidar status"""
+            try:
+                self.object.sepidar_id = obj_before_save.sepidar_id
+                self.object.sepidar_number = obj_before_save.sepidar_number
+                self.object.sepidar_voucher_id = obj_before_save.sepidar_voucher_id
+                self.object.sepidar_voucher_number = obj_before_save.sepidar_voucher_number
+                self.object.sepidar_inventory_delivery_id = obj_before_save.sepidar_inventory_delivery_id
+                self.object.sepidar_inventory_delivery_number = obj_before_save.sepidar_inventory_delivery_number
+            except Exception as e:
+                pass
+
         customer_party_id = getattr(self.object, 'customer_party_id', None) or self.object.q.customer_party_id
         if not self.object.notify_number and customer_party_id.customerexpert_set.filter(send_notification=True, phone__icontains='09').exists():
             self.object.notify_number = customer_party_id.customerexpert_set.filter(send_notification=True, phone__icontains='09').last().phone
@@ -1259,6 +1271,9 @@ class SafeFactorView(LoginRequiredMixin, BaseView):
             self.object.save()
 
     def send_factor_to_sepidar(self):
+        if self.object and self.object.sepidar_id:
+            messages.error(self.request, f'این فاکتور قبلا به سپیدار ارسال شده (کد {self.object.sepidar_number})')
+            return
         customer = getattr(self.object, 'customer_party_id', None) or self.object.q.customer_party_id
         if not customer.active:
             messages.error(self.request, f'مشتری در پرتال غیر فعال است.')
