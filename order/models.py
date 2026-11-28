@@ -169,7 +169,7 @@ class Order(BaseModeWF):
 
     buy_operator = models.CharField(verbose_name=_('buy_operator'), null=True, blank=True, choices=BUY_OPERATOR_CHOICE)
     buy_operator_date = models.DateTimeField(null=True, blank=True)
-    pay_operator = models.CharField(verbose_name=_('buy_operator'), null=True, blank=True, choices=PAY_OPERATOR_CHOICE)
+    pay_operator = models.CharField(verbose_name=_('pay_operator'), null=True, blank=True, choices=PAY_OPERATOR_CHOICE)
     pay_operator_date = models.DateTimeField(null=True, blank=True)
 
     is_bazar = models.BooleanField(_('is_bazar'), default=False)
