@@ -11,6 +11,7 @@ from .views import CustomerRequestOrderViewSet
 from .select2 import order_select2_search
 from .packing_sepidar_views import packing_sepidar_preview, packing_sepidar_send
 from .packing_transport_schedule import PackingTransportScheduleView
+from .gio_weight_views import update_gio_weight
 
 
 router = DefaultRouter()
@@ -34,6 +35,7 @@ urlpatterns = [
     path('list/', views.OrderListView.as_view(), name='order.list'),
     path('list/action/', views.OrderAction.as_view(), name='order.list.action'),
     path('list/datatable/', views.OrderDataTableListView.as_view(), name='order.list.datatable'),
+    path('list/trade-excel/', views.trade_order_excel, name='order.list.trade_excel'),
     path('bazar/list/datatable/buy_factor/', views.BazarOrderForBuyFactorDataTableListView.as_view(), name='bazar.order.for.buyfactor.list.datatable'),
     path('bazar/list/datatable/', views.BazarOrderDataTableListView.as_view(), name='bazar.order.list.datatable'),
     path('new_bazar/list/datatable/', views.NewBazarOrderDataTableListView.as_view(), name='new_bazar_order.list.datatable'),
@@ -69,6 +71,7 @@ urlpatterns = [
     #  quick gio
     path('quick_gio/', QuickGIOView.as_view(), name='quick_gio'),
     path('quick_gio/<int:pk>/', QuickGIOView.as_view(), name='quick_gio'),
+    path('quick_gio/<int:pk>/weight/', update_gio_weight, name='gio.weight'),
     path('quick_gio_datatable/', QuickGIODataTableListView.as_view(), name='quick_gio.datatable'),
 
     #  gioitem
