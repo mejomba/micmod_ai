@@ -2403,7 +2403,7 @@ def get_items_by_list(request):
     import pandas as pd
     q = request.GET.get('q', None)
     party_id = request.GET.get('party_id', 0)
-    id_currency_ref = 1 #request.GET.get('id_currency_ref', None)
+    id_currency_ref = 2 #request.GET.get('id_currency_ref', None)
     # id_payment_method = request.GET.get('id_payment_method', None)
     id_payment_method = 'Cash' #id_payment_method.split(',')[-1] if id_payment_method else None
     # id_market_grade = request.GET.get('id_market_grade', None)
@@ -2710,6 +2710,8 @@ def get_items_by_list(request):
                             else:
 
                                 rial_price = item["rmb_final_price"]
+                                if not rial_price:
+                                    continue
 
                                 sku.append(item.get('id'))
                                 air.append(rial_price.get('air', {}).get('price', '-'))
