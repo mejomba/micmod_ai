@@ -3519,7 +3519,7 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                                                                 <input type="number" min="0" step="0.000001" inputmode="decimal" class="form-control"
                                                                        name="existing-{{ packing_item.pk }}-volume"
                                                                        data-packing-volume data-calculated-volume="{{ packing_item.calculated_volume|default_if_none:'' }}"
-                                                                       value="{{ packing_item.effective_volume|default_if_none:'' }}">
+                                                                       value="{% if packing_item.volume_is_confirmed %}{{ packing_item.volume|default_if_none:'' }}{% else %}{{ packing_item.effective_volume|default_if_none:'' }}{% endif %}">
                                                                 <input type="hidden" name="existing-{{ packing_item.pk }}-volume_is_confirmed"
                                                                        value="{{ packing_item.volume_is_confirmed|yesno:'1,0' }}">
                                                                 <small class="text-muted d-block mt-1" data-key="packing_volume_calculation_hint">Calculated from Length × Width × Height ÷ 1,000,000.</small>
@@ -3750,7 +3750,7 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                                                             <input type="number" min="0" step="0.000001" inputmode="decimal" class="form-control"
                                                                    name="existing-{{ packing_item.pk }}-volume"
                                                                    data-packing-volume data-calculated-volume="{{ packing_item.calculated_volume|default_if_none:'' }}"
-                                                                   value="{{ packing_item.effective_volume|default_if_none:'' }}" disabled>
+                                                                   value="{% if packing_item.volume_is_confirmed %}{{ packing_item.volume|default_if_none:'' }}{% else %}{{ packing_item.effective_volume|default_if_none:'' }}{% endif %}" disabled>
                                                             <input type="hidden" name="existing-{{ packing_item.pk }}-volume_is_confirmed"
                                                                    value="{{ packing_item.volume_is_confirmed|yesno:'1,0' }}" disabled>
                                                             <small class="text-muted d-block mt-1" data-key="packing_volume_calculation_hint">Calculated from Length × Width × Height ÷ 1,000,000.</small>
@@ -4875,10 +4875,18 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
         // Warehouse receipts are not carton metadata edits.
         if (isWarehouseStage && !isSuperuser) return true;
         const groups = new Map();
+        const touched = new Set();
         document.querySelectorAll('.packing-selected-row').forEach(row => {
             if (row.classList.contains('is-pending-delete')) return;
             const item = cartonRowData(row);
             const key = cartonNumberKey(item.number);
+            const existing = row.classList.contains('packing-existing-row');
+            const oldKey = cartonNumberKey(row.dataset.cartonNumber);
+            if (!existing || oldKey !== key
+                    || cartonSizeKey(row.dataset.cartonSize) !== cartonSizeKey(item.size)) {
+                if (oldKey) touched.add(oldKey);
+                if (key) touched.add(key);
+            }
             if (!key) {
                 if (item.sizeInput) {
                     item.sizeInput.setCustomValidity('');
@@ -4892,7 +4900,20 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
             groups.get(key).push(item);
         });
         let valid = true;
-        groups.forEach(items => {
+        groups.forEach((items, groupKey) => {
+            // Match the server's touched-group rule. Existing inconsistent
+            // cartons must not block unrelated receipt/description edits.
+            if (!touched.has(groupKey)) {
+                items.forEach(item => {
+                    const input = item.sizeInput;
+                    if (!input) return;
+                    input.setCustomValidity('');
+                    input.classList.remove('pk-carton-size-invalid');
+                    const warning = input.parentElement.querySelector('.pk-carton-size-warning');
+                    if (warning) warning.hidden = true;
+                });
+                return;
+            }
             const known = new Map();
             items.forEach(item => {
                 const key = cartonSizeKey(item.size);
@@ -5020,7 +5041,14 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
         return parts;
     }
 
+    function unchangedLegacyPackingSize(sizeInput) {
+        return sizeInput && sizeInput.name.startsWith('existing-')
+            && sizeInput.value.trim() === sizeInput.defaultValue.trim()
+            && parsePackingSizeClient(sizeInput.value) === null;
+    }
+
     function showPackingSizeWarning(row) {
+        if (row?.classList.contains('is-pending-delete')) return true;
         const sizeInput = row?.querySelector('input[name$="-size"]');
         const warning = sizeInput?.parentElement.querySelector('.pk-size-format-warning');
         if (!sizeInput || !warning || sizeInput.disabled) return true;
@@ -5030,7 +5058,11 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
             'packing_size_format_invalid',
             'Enter three positive dimensions separated by *, x or × (e.g. 40*30*20).'
         );
-        return valid;
+        // An unchanged legacy value is a warning, not a blocker for
+        // unrelated edits. A new size/manual-volume edit must be valid.
+        const volumeInput = row.querySelector('input[data-packing-volume]');
+        return valid || (unchangedLegacyPackingSize(sizeInput)
+            && volumeInput?.dataset.volumeEdited !== '1');
     }
 
     function showPackingVolumeWarning(input) {
@@ -5060,6 +5092,12 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
         const sizeInput = row.querySelector('input[name$="-size"]');
         const confirmationInput = row.querySelector('input[name$="-volume_is_confirmed"]');
         const confirmed = confirmationInput?.value === '1';
+        if (unchangedLegacyPackingSize(sizeInput)) {
+            showPackingSizeWarning(row);
+            input.dataset.calculatedVolume = '';
+            showPackingVolumeWarning(input);
+            return;
+        }
         if (!showPackingSizeWarning(row)) {
             input.dataset.calculatedVolume = '';
             if (!confirmed) input.value = '';
