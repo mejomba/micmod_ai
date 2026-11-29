@@ -58,6 +58,19 @@ def sweep_candidates(workflow_key, *, include_closed_legacy=False):
                         sales_admin_cancel=False) & eligible | Q(pk__in=unfinished))
     else:
         qs = qs.filter(Q(is_deleted=False) | Q(pk__in=unfinished))
+    if include_closed_legacy:
+        from .shipment_milestones import FIRST_RECEIPT, SHIPPING_ENTRY, FIRST_SHIPPING
+        required_targets = [FIRST_RECEIPT, SHIPPING_ENTRY]
+        if workflow_key == 'order':
+            from .scheduling_milestones import STAGE_MILESTONES
+            required_targets += [FIRST_SHIPPING] + [(stage, 'entry') for stage in STAGE_MILESTONES.values()]
+        fully_backfilled = forecasts.filter(forecast_status='actual').values('object_id')
+        # Include completed documents once for missing milestone records.
+        for stage, event in required_targets:
+            present = WorkflowForecast.objects.filter(content_type=ct, target_stage=stage,
+                target_event=event, is_current=True).values('object_id')
+            fully_backfilled = fully_backfilled.filter(object_id__in=present)
+        completed = fully_backfilled
     return qs.exclude(pk__in=completed).order_by('pk').values_list('pk', flat=True)
 
 

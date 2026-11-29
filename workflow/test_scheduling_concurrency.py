@@ -61,9 +61,12 @@ class SchedulingConcurrencyTests(TransactionTestCase):
             ('packing.warehouse', 'exit'),
             ('order.trade_approval', 'entry'),
             ('order.payment_gio', 'entry'),
+            ('packing.first_receipt', 'exit'),
+            ('packing.shipping', 'entry'),
+            ('packing.first_shipping', 'entry'),
         ):
             with self.subTest(stage=stage, event=event):
                 rows = forecasts.filter(target_stage=stage, target_event=event)
                 self.assertEqual(rows.count(), 1)
                 self.assertTrue(rows.get().is_current)
-        self.assertEqual(forecasts.count(), 3)
+        self.assertEqual(forecasts.count(), 6)

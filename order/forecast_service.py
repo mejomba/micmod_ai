@@ -79,17 +79,26 @@ def _recalculate_arrival(workflow_key, object_id, *, reason='manual', latest_pol
 
 @transaction.atomic
 def recalculate(workflow_key, object_id, *, reason='manual', latest_policy=False, dry_run=False):
-    """Retain the arrival return contract and refresh independent stage entries."""
+    """Retain the arrival return contract; also refresh independent milestones."""
     arrival, changed = _recalculate_arrival(workflow_key, object_id, reason=reason,
         latest_policy=latest_policy, dry_run=dry_run)
+    instance = MODELS[workflow_key]._base_manager.select_for_update().filter(pk=object_id).first()
+    if instance is None:
+        return arrival, changed
+    milestones = {}
     if workflow_key == 'order':
-        order = Order._base_manager.select_for_update().filter(pk=object_id).first()
-        if order is not None:
-            from .scheduling_milestones import refresh_stage_milestones, order_allocation_snapshot
-            milestones, milestone_changed = refresh_stage_milestones(order, reason=reason,
-                latest_policy=latest_policy, dry_run=dry_run)
-            changed |= milestone_changed
-            if dry_run and arrival is not None:
-                arrival['milestones'] = milestones
-                arrival['allocation'] = order_allocation_snapshot(order)
+        from .scheduling_milestones import refresh_stage_milestones, order_allocation_snapshot
+        milestones, milestone_changed = refresh_stage_milestones(instance, reason=reason,
+            latest_policy=latest_policy, dry_run=dry_run)
+        changed |= milestone_changed
+    if arrival is not None:
+        from .shipment_milestones import refresh_shipment_milestones
+        extra, extra_changed = refresh_shipment_milestones(instance, workflow_key, arrival,
+            reason=reason, latest_policy=latest_policy, dry_run=dry_run)
+        milestones.update(extra)
+        changed |= extra_changed
+        if dry_run:
+            arrival['milestones'] = milestones
+            if workflow_key == 'order':
+                arrival['allocation'] = order_allocation_snapshot(instance)
     return arrival, changed

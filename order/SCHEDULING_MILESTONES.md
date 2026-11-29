@@ -28,14 +28,31 @@ seed, policy overwrite or operational writes are needed.
   generated after initial trade entry are marked backfill. No backdated
   prediction is manufactured.
 
-Pending for phase 9B: distinct first/full GIO and Packing registration
-milestones, prediction for future packing readiness, shipping readiness,
-separate first receipt history, and closed-document sweep coverage. Existing
-arrival results already expose first/full receipt facts. Registration
-timestamps cannot be reconstructed reliably from current quantities alone:
-an existing row may be edited later. The business rule for allocation history
-and planned wait after stage entry must be confirmed rather than equating
-stage duration with actual registration. The stage-entry service currently
+## Phase 9B — shipment milestones
+
+- First receipt has its own history for orders and packings. Actual central
+  transfer evidence wins over overdue declared or calculated dates; unknown
+  portions make the earliest predicted candidate provisional. The selected
+  receipt key and its quantity are retained. Actual first receipt is frozen.
+- Shipping entry is predicted up to entry into packing.shipping (not exit).
+  For a saved packing, an explicit declared shipping-start date is supported,
+  but only a forward workflow transition provides actual shipping entry.
+  Returning to handover invalidates current entry; old revisions stay intact.
+- Order-level shipping uses current packing allocations and residual GIO
+  quantities once. Virtual packing routes are explicitly conditional on
+  operational registrations. Actual shipping is a packing workflow fact,
+  not proof of the historical quantity; a row created or edited later cannot
+  inherit it. This deliberately errs on the side of unknown without an
+  allocation event ledger.
+- Explicit backfill includes completed orders/packings missing new milestone
+  rows; daily sweep still excludes completed actual receipts.
+- No schema changes or seed changes. Existing arrival APIs keep their contract.
+
+Pending: precise first/full GIO and Packing registration event history and
+future packing readiness as distinct operational milestones. Generic ChangeLog
+is insufficient to reconstruct all changes (bulk updates and mutable rows).
+Do not equate a policy duration with a guaranteed registration date. A durable
+allocation event ledger and a confirmed planning rule are required. The stage-entry service currently
 uses the same atomic refresh as arrival, so database/integrity errors roll
 back the whole refresh; isolated retry for unexpected per-target failures
 is not implemented yet.

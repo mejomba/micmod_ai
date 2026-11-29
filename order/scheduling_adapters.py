@@ -94,7 +94,7 @@ def _local_date(value):
     return timezone.make_aware(datetime.combine(value, time.min), timezone.get_default_timezone()) if value else None
 
 
-def _forecast(compiled, binding, state, context, as_of, actual_gio=False):
+def _forecast(compiled, binding, state, context, as_of, actual_gio=False, *, target=TARGET, target_event='exit'):
     if state.cancelled or not state.stage or state.stage in ('packing.done', ORDER_DONE):
         return None
     if actual_gio and context.get('gio_weight_kg') is None:
@@ -102,7 +102,7 @@ def _forecast(compiled, binding, state, context, as_of, actual_gio=False):
         # must be fixed or overridden by the user.
         compiled = replace(compiled, unknown={**compiled.unknown,
             'gio_weight_kg': {'mode': 'MARK_INCOMPLETE'}})
-    return calculate(compiled, binding, state, context, TARGET, 'exit', as_of)
+    return calculate(compiled, binding, state, context, target, target_event, as_of)
 
 
 def _packing_forecast(packing, compiled, binding, as_of):
