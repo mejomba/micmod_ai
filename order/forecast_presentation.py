@@ -167,6 +167,9 @@ def panel_context(instance, kind, user, fa, *, revision=None):
         job = WorkflowForecastRefresh.objects.filter(workflow_key=kind,object_id=instance.pk).only('attempts','requested_at').first()
     result.update(current=current,pending=bool(job),retrying=bool(job and job.attempts),
                   can_history=user.has_perm('workflow.view_workflowforecast'),object_id=instance.pk,historical=revision is not None)
+    if kind == 'order' and revision is None:
+        from .order_schedule_overview import build_order_overview
+        result['order_overview'] = build_order_overview(instance, current, job, fa)
     if not current:
         return result
     snapshot = current.context_snapshot.get('result',{}) or {}

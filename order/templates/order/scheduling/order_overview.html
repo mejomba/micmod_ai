@@ -1,0 +1,68 @@
+{% load humanize %}
+<section class="card border shadow-sm mb-3" data-order-schedule-overview dir="{% if fa %}rtl{% else %}ltr{% endif %}">
+  <div class="card-body p-3 p-md-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <h3 class="fs-5 mb-0">{% if fa %}زمان‌بندی سفارش{% else %}Order scheduling{% endif %}</h3>
+      <div class="d-flex align-items-center flex-wrap gap-2">
+        <span class="badge badge-light-{{ overview.time_tone }}">{{ overview.time_status }}</span>
+        {% if overview.pending %}<span class="badge badge-light-warning">{% if overview.retrying %}{% if fa %}تلاش مجدد در صف{% else %}Retry queued{% endif %}{% else %}{% if fa %}به‌روزرسانی در صف{% else %}Refresh queued{% endif %}{% endif %}</span>{% endif %}
+      </div>
+    </div>
+    <div class="row row-cols-2 row-cols-lg-4 g-2 mb-3">
+      <div class="col"><div class="text-muted small">{% if fa %}مرحله فعلی{% else %}Current stage{% endif %}</div><strong>{{ overview.stage }}</strong></div>
+      <div class="col"><div class="text-muted small">{% if fa %}مسئول فعلی{% else %}Current assignee{% endif %}</div><strong>{{ overview.assignee }}</strong></div>
+      <div class="col"><div class="text-muted small">{% if fa %}مدت حضور (روز تقویمی){% else %}Stage age (calendar days){% endif %}</div><strong dir="ltr">{{ overview.stage_days|default_if_none:"—" }}</strong> <span class="text-muted small" dir="ltr">{{ overview.entered }}</span></div>
+      <div class="col"><div class="text-muted small">{% if fa %}انحراف رسید از اولیه (روز){% else %}Arrival variance (days){% endif %}</div><strong dir="ltr" class="{% if overview.delta > 0 %}text-danger{% endif %}">{{ overview.delta|default_if_none:"—" }}</strong></div>
+    </div>
+    <div class="row row-cols-2 row-cols-xl-4 g-2" data-order-schedule-summary>
+      {% for m in overview.summary %}
+      <div class="col">
+        <div class="border rounded p-3 h-100">
+          <div class="text-muted small mb-1">{{ m.title }}</div>
+          <div class="fw-bold fs-4" dir="ltr">{{ m.date }}</div>
+          <div class="text-{{ m.tone }} fw-semibold small">{{ m.status }}{% if m.distance != '—' %} · {{ m.distance }}{% endif %}</div>
+          {% if m.backfill %}<div class="text-muted small">{% if fa %}پیش‌بینی اولیه بازسازی‌شده{% else %}Backfilled initial forecast{% endif %}</div>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="row row-cols-2 row-cols-md-4 g-2 mt-2" data-order-schedule-quantities>
+      {% for q in overview.quantities %}
+      <div class="col"><div class="border rounded p-2 h-100">
+        <div class="text-muted small">{{ q.title }}{% if q.stored %} <span title="{% if fa %}از آخرین محاسبه رسید{% else %}From last arrival calculation{% endif %}">*</span>{% endif %}</div>
+        <strong class="fs-5" dir="ltr">{{ q.value|default_if_none:"—"|intcomma }}</strong>
+      </div></div>
+      {% endfor %}
+    </div>
+    <div class="d-flex flex-wrap gap-2 text-muted small mt-2">
+      <span>{% if fa %}مقادیر تخصیص زنده‌اند؛ مقادیر ستاره‌دار از آخرین محاسبه رسید هستند و ممکن است قدیمی باشند. مقادیر تجمعی را با هم جمع نکنید.{% else %}Allocations are live; starred quantities are from the last arrival calculation and may be stale. Cumulative quantities overlap; do not add them.{% endif %}</span>
+    </div>
+    {% if overview.discrepancy %}<div class="alert alert-warning py-2 px-3 mt-2 mb-0">{% if fa %}مغایرت تخصیص یا ظرفیت انتخاب؛ مقادیر و ردیف‌های حذف‌شده را بررسی کنید.{% else %}Allocation or selection discrepancy; check quantities and deleted rows.{% endif %}</div>{% endif %}
+    {% if overview.no_forecasts %}<div class="text-muted small mt-2">{% if fa %}هنوز پیش‌بینی ثبت نشده است؛ مقادیر زنده سفارش نمایش داده می‌شوند.{% else %}No stored forecasts yet; live order quantities are shown.{% endif %}</div>{% endif %}
+    <div class="text-muted small mt-2">{% if fa %}آخرین نسخه ثبت‌شده{% else %}Latest stored revision{% endif %}: <span dir="ltr">{{ overview.latest_updated }}</span> · {% if fa %}آخرین محاسبه رسید{% else %}Arrival calculation{% endif %}: <span dir="ltr">{{ overview.arrival_updated }}</span></div>
+    <details class="border-top mt-3 pt-2" data-order-schedule-timeline>
+      <summary class="fw-semibold" style="cursor:pointer">{% if fa %}مسیر زمانی مراحل سفارش{% else %}Order stage timeline{% endif %}</summary>
+      <div class="text-muted small my-2">{% if fa %}روز تقویمی واقعی از مقادیر ذخیره‌شده تقویم سیاست جداست. بازه‌ها اختلاف سناریوها یا محموله‌ها را نشان می‌دهند.{% else %}Actual calendar days differ from stored policy-calendar durations. Ranges represent different scenarios or shipments.{% endif %}</div>
+      <div class="table-responsive"><table class="table table-sm table-row-bordered align-middle mb-0">
+        <thead><tr><th>{% if fa %}مرحله{% else %}Stage{% endif %}</th><th>{% if fa %}ورود{% else %}Entry{% endif %}</th><th>{% if fa %}خروج{% else %}Exit{% endif %}</th><th>{% if fa %}روز تقویمی واقعی{% else %}Actual calendar days{% endif %}</th><th>{% if fa %}استاندارد / سپری‌شده / باقی‌مانده (در محاسبه){% else %}Standard / elapsed / remaining (stored){% endif %}</th></tr></thead>
+        <tbody>{% for s in overview.timeline %}<tr{% if s.phase == 'current' %} class="fw-semibold"{% endif %}>
+          <td><span class="badge badge-light-{% if s.phase == 'current' %}primary{% elif s.phase == 'past' %}success{% else %}secondary{% endif %} me-1">{% if s.phase == 'current' %}{% if fa %}جاری{% else %}Current{% endif %}{% elif s.phase == 'past' %}{% if fa %}گذشته{% else %}Past{% endif %}{% else %}{% if fa %}آینده{% else %}Future{% endif %}{% endif %}</span>{{ s.title }}</td>
+          <td dir="ltr">{% if s.phase == 'future' and s.plan %}{{ s.plan.start }}{% else %}{{ s.entry }}{% endif %}</td>
+          <td dir="ltr">{% if s.plan %}{{ s.plan.end }}{% else %}{{ s.exit }}{% endif %}</td>
+          <td dir="ltr">{{ s.days|default_if_none:"—" }}</td>
+          <td>{% if s.plan %}<span dir="ltr">{{ s.plan.standard }} / {{ s.plan.elapsed }} / {{ s.plan.remaining }}</span>{% if s.plan.overdue %} <span class="text-danger small">{% if fa %}دارای تأخیر{% else %}Overdue{% endif %}</span>{% endif %}{% if s.plan.provisional %} <span class="text-warning small">{% if fa %}مشروط{% else %}Provisional{% endif %}</span>{% endif %}<div class="text-muted small" dir="ltr">{{ s.plan.updated }}</div>{% else %}—{% endif %}</td>
+        </tr>{% empty %}<tr><td colspan="5">—</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
+    <details class="border-top mt-3 pt-2" data-order-schedule-milestones>
+      <summary class="fw-semibold" style="cursor:pointer">{% if fa %}تمام نقاط عطف زمان‌بندی{% else %}All scheduling milestones{% endif %}</summary>
+      <div class="table-responsive mt-2"><table class="table table-sm table-row-bordered align-middle mb-0">
+        <thead><tr><th>{% if fa %}نقطه عطف{% else %}Milestone{% endif %}</th><th>{% if fa %}تاریخ مؤثر{% else %}Effective date{% endif %}</th><th>{% if fa %}وضعیت{% else %}Status{% endif %}</th><th>{% if fa %}پیش‌بینی اولیه{% else %}Initial forecast{% endif %}</th><th>{% if fa %}تاریخ واقعی{% else %}Actual date{% endif %}</th><th>{% if fa %}انحراف (روز){% else %}Variance (days){% endif %}</th></tr></thead>
+        <tbody>{% for m in overview.milestones %}<tr data-milestone="{{ m.key }}">
+          <td>{{ m.title }}</td><td dir="ltr">{{ m.date }}</td><td class="text-{{ m.tone }}">{{ m.status }}{% if m.distance != '—' %}<div class="small">{{ m.distance }}</div>{% endif %}</td>
+          <td dir="ltr">{{ m.initial }}{% if m.backfill %}<div class="text-muted small">Backfill</div>{% endif %}</td><td dir="ltr">{{ m.actual }}</td><td dir="ltr">{{ m.delta|default_if_none:"—" }}</td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
+  </div>
+</section>

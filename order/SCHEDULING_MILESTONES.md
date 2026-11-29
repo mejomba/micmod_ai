@@ -102,3 +102,19 @@ is not implemented yet.
 Test on the PostgreSQL test database:
     python manage.py test order.test_allocation_history order.test_allocation_milestones order.test_scheduling_milestones order.test_shipment_milestones order.test_forecast_history workflow.test_scheduling_concurrency -v 2
     python manage.py test order workflow
+
+
+## Phase 10A — compact order scheduling overview
+
+The existing order view inclusion tag renders a read-only overview above the
+arrival detail panel. Four summary dates, live stage/assignee/age, allocation
+counts, latest stored timestamps and all 12 milestone rows are presented in
+Persian or English. Stage timeline preserves visits after returns and uses
+stored order-stage durations (ranges when scenarios differ). No recalculation
+or queue writes occur on GET. Starred receipt/transit quantities are explicitly
+from the last arrival revision; live allocations are never summed with them.
+Existing packing and historical detail panels remain unchanged. Full per-target
+history navigation and detailed per-target diagnostics are the next UI increment.
+Phase 9 residual limitation: unexpected per-target DB errors still roll back
+the refresh as a whole. Registration forecasts remain evidence-only; no new
+business rule for future registration dates has been assumed.
