@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from django.conf import settings
 from django.test import SimpleTestCase
+from order.models import PackingSepidarTransfer
 
 class QuickPackingTranslationTests(SimpleTestCase):
     @classmethod
@@ -21,6 +22,12 @@ class QuickPackingTranslationTests(SimpleTestCase):
         keys = set(re.findall(r'data-key="([a-zA-Z][a-zA-Z0-9_-]*)"', self.template))
         keys.update(re.findall(r'data-(?:placeholder|title|aria)-key="([a-zA-Z][a-zA-Z0-9_-]*)"', self.template))
         keys.update(re.findall(r"tr\('([^']+)'", self.template))
+        for prefix, choices in (
+            ('packing_sepidar_status_', PackingSepidarTransfer.STATUS_CHOICES),
+            ('packing_sepidar_type_', PackingSepidarTransfer.TYPE_CHOICES),
+        ):
+            keys.discard(prefix)
+            keys.update(prefix + value for value, _ in choices)
         for lang, dictionary in self.locales.items():
             with self.subTest(lang=lang):
                 missing = sorted(key for key in keys if key not in dictionary)
