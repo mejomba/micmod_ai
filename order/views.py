@@ -4496,16 +4496,18 @@ class QuickPackingView(LoginRequiredMixin, View):
             if quantity is None and not delete_requested:
                 raise ValueError(f'Invalid quantity for PackingItem {item_id}.')
 
-            size = str(request.POST.get(f'existing-{item_id}-size') or '').strip()
-            parse_packing_size(size)
             row = {
                 'id': item_id,
                 'delete': delete_requested,
                 'quantity': quantity,
-                'carton_number': request.POST.get(f'existing-{item_id}-carton_number'),
-                'size': size or None,
-                'description': request.POST.get(f'existing-{item_id}-description'),
             }
+            # Validate changed dimensions against the locked persisted row,
+            # not at parsing time: a legacy size may be unchanged in a POST.
+            for field in ('carton_number', 'size', 'description'):
+                key = f'existing-{item_id}-{field}'
+                if key in request.POST and not delete_requested:
+                    value = request.POST.get(key)
+                    row[field] = (str(value or '').strip() or None) if field == 'size' else value
             gross_weight_key = f'existing-{item_id}-gross_weight_kg'
             if gross_weight_key in request.POST and not delete_requested:
                 row['gross_weight_kg'] = self._parse_gross_weight(
@@ -4554,10 +4556,18 @@ class QuickPackingView(LoginRequiredMixin, View):
         saved_items = list(
             PackingItem.objects.select_for_update()
             .filter(packing=packing_obj, is_deleted=False)
-            .only('pk', 'carton_number', 'size')
+            .only('pk', 'carton_number', 'size', 'volume', 'volume_is_confirmed')
         )
         fill_saved = reconcile_carton_sizes(saved_items, existing_rows, new_rows)
         for packing_item, size in fill_saved:
+            # Inherited dimensions are also new input for the receiving row.
+            packing_item.volume = resolve_packing_volume(
+                packing_item.volume, size=size,
+                is_confirmed=packing_item.volume_is_confirmed,
+            )
+            packing_item.volume_is_confirmed = bool(
+                packing_item.volume_is_confirmed and packing_item.volume is not None
+            )
             packing_item.size = size
             packing_item.editor_user = request.user
             packing_item.extra_data.request = request
@@ -4655,16 +4665,29 @@ class QuickPackingView(LoginRequiredMixin, View):
             quantity_changed = abs(
                 float(packing_item.quantity or 0) - row['quantity']
             ) > 0.000001
+            new_size = row.get('size', packing_item.size)
+            size_changed = str(new_size or '').strip() != str(packing_item.size or '').strip()
+            if not size_changed:
+                new_size = packing_item.size
             entered_volume = row.get('volume', packing_item.volume)
+            was_confirmed = bool(packing_item.volume_is_confirmed)
             volume_is_confirmed = bool(
-                row.get('volume_is_confirmed', packing_item.volume_is_confirmed)
+                row.get('volume_is_confirmed', was_confirmed)
                 and entered_volume is not None
             )
-            resolved_volume = resolve_packing_volume(
-                entered_volume,
-                size=row.get('size', packing_item.size),
-                is_confirmed=volume_is_confirmed,
+            manual_changed = (
+                volume_is_confirmed != was_confirmed
+                or (volume_is_confirmed and entered_volume != packing_item.volume)
             )
+            # Keep stored values during unrelated edits, including legacy
+            # dimensions. A changed size or manual override still has to pass
+            # the normal CBM and Decimal validation.
+            if size_changed or manual_changed:
+                resolved_volume = resolve_packing_volume(
+                    entered_volume, size=new_size, is_confirmed=volume_is_confirmed,
+                )
+            else:
+                resolved_volume = packing_item.volume
 
             # Do not save unchanged rows, and allow metadata edits when the
             # upstream GIO capacity has changed since this Packing was created.
@@ -4674,15 +4697,15 @@ class QuickPackingView(LoginRequiredMixin, View):
                     'gross_weight_kg' in row
                     and packing_item.gross_weight_kg != row['gross_weight_kg']
                 )
-                or (packing_item.carton_number or '') != (row['carton_number'] or '')
+                or (packing_item.carton_number or '') != (row.get('carton_number', packing_item.carton_number) or '')
                 or ('carton_quantity' in row and packing_item.carton_quantity != row['carton_quantity'])
                 or ('category' in row and (packing_item.category or '') != (row['category'] or ''))
                 or ('main_category' in row and (packing_item.main_category or '') != (row['main_category'] or ''))
                 or ('brand' in row and (packing_item.brand or '') != (row['brand'] or ''))
                 or packing_item.volume != resolved_volume
                 or packing_item.volume_is_confirmed != volume_is_confirmed
-                or (packing_item.size or '') != (row['size'] or '')
-                or (packing_item.description or '') != (row['description'] or '')
+                or size_changed
+                or (packing_item.description or '') != (row.get('description', packing_item.description) or '')
                 or bool(receipt_updates)
             ):
                 continue
@@ -4709,11 +4732,13 @@ class QuickPackingView(LoginRequiredMixin, View):
                 )
             if 'gross_weight_kg' in row:
                 packing_item.gross_weight_kg = row['gross_weight_kg']
-            packing_item.carton_number = row['carton_number']
+            if 'carton_number' in row:
+                packing_item.carton_number = row['carton_number']
             if 'carton_quantity' in row:
                 packing_item.carton_quantity = row['carton_quantity']
-            packing_item.size = row['size']
-            packing_item.description = row['description']
+            packing_item.size = new_size
+            if 'description' in row:
+                packing_item.description = row['description']
             for field in ('category', 'main_category', 'brand'):
                 if field in row:
                     setattr(packing_item, field, row[field])
