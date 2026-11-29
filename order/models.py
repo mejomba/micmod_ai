@@ -23,6 +23,38 @@ from workflow.models import WorkFlow
 from tools import const
 
 
+
+class OrderAllocationEvent(models.Model):
+    """Append-only DB evidence for allocation changes, not a forecast.
+
+    IDs are intentionally not foreign keys: deleting an operational row must
+    not delete or alter its historical evidence. recorded_at is the database
+    write timestamp, not a claimed commit timestamp or a historical date.
+    """
+    kind = models.CharField(max_length=16, choices=[
+        ('order', 'Order'), ('gio', 'GIO'), ('packing', 'Packing'),
+        ('gio_item', 'GIO item'), ('packing_item', 'Packing item'),
+    ])
+    subject_id = models.PositiveBigIntegerField()
+    operation = models.CharField(max_length=6, choices=[
+        ('INSERT', 'Insert'), ('UPDATE', 'Update'), ('DELETE', 'Delete'),
+    ])
+    old_order_id = models.PositiveBigIntegerField(null=True, blank=True)
+    new_order_id = models.PositiveBigIntegerField(null=True, blank=True)
+    before = models.JSONField(null=True, blank=True)
+    after = models.JSONField(null=True, blank=True)
+    recorded_at = models.DateTimeField(default=timezone.now, editable=False)
+    transaction_id = models.CharField(max_length=32)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['kind', 'subject_id', 'id'], name='ord_alloc_subject_idx'),
+            models.Index(fields=['old_order_id', 'id'], name='ord_alloc_old_order_idx'),
+            models.Index(fields=['new_order_id', 'id'], name='ord_alloc_new_order_idx'),
+        ]
+        ordering = ['id']
+
+
 class SepidarOrderDocument(models.Model):
     """
     << data format >>

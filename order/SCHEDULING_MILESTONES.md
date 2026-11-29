@@ -48,11 +48,32 @@ seed, policy overwrite or operational writes are needed.
   rows; daily sweep still excludes completed actual receipts.
 - No schema changes or seed changes. Existing arrival APIs keep their contract.
 
-Pending: precise first/full GIO and Packing registration event history and
-future packing readiness as distinct operational milestones. Generic ChangeLog
-is insufficient to reconstruct all changes (bulk updates and mutable rows).
-Do not equate a policy duration with a guaranteed registration date. A durable
-allocation event ledger and a confirmed planning rule are required. The stage-entry service currently
+## Phase 9C-1 — durable allocation evidence
+
+Migration 0147 adds OrderAllocationEvent and PostgreSQL row triggers on Order,
+GIO, GIOItem, Packing and PackingItem. They capture selected quantity, order
+link, parent link and eligibility/deletion changes in the same transaction
+as the source write, including bulk_create, QuerySet.update and SQL DELETE.
+Unchanged or unrelated fields do not generate records. Parent changes are
+separate events, and a read-only order history includes both current and
+previous parents and reassigned rows. The event table rejects UPDATE/DELETE.
+Capture is independent of the forecasting feature flag; no external service,
+queue or user-visible behavior is changed. PostgreSQL is required for capture.
+
+No mass backfill or synthetic creation date: pre-migration history is
+incomplete. The first change to an old row captures its before image but not
+its historical creation time. The transaction ID groups writes, and the
+recorded timestamp is a DB write time, not global commit time. A consumer must
+reconcile against live facts and avoid asserting historical threshold times
+from ambiguous ordering. The migration installs triggers on existing tables;
+deploy during a suitable maintenance window after database backup.
+
+Pending for 9C-2: derive first/full registration milestones from reconciled
+transaction groups and current quantities; no existing forecast now uses
+these new timestamps. Preserve prior actual revisions and distinguish a
+new completion after a quantity change. Future packing readiness still needs
+a planning rule: GIO stage exit duration is only a provisional planning proxy,
+not a guarantee of registration. The stage-entry service currently
 uses the same atomic refresh as arrival, so database/integrity errors roll
 back the whole refresh; isolated retry for unexpected per-target failures
 is not implemented yet.
