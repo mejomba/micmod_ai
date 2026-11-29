@@ -37,18 +37,23 @@ def _values(instance):
 
 
 def _before(sender, instance, using, raw=False, **kwargs):
+    # Core change logging inspects the model's __dict__. Keep transient
+    # scheduling state in Django's ModelState, already excluded from auditing.
+    instance._state.__dict__.pop('_scheduling_old', None)
     if enabled() and not raw and using == 'default':
-        instance._scheduling_old = sender._base_manager.filter(pk=instance.pk).values(*FIELDS[sender]).first() if instance.pk else None
+        instance._state._scheduling_old = sender._base_manager.filter(
+            pk=instance.pk,
+        ).values(*FIELDS[sender]).first() if instance.pk else None
 
 
 def _after(sender, instance, using, raw=False, **kwargs):
+    old = instance._state.__dict__.pop('_scheduling_old', None)
     if not enabled() or raw or using != 'default':
         return
     # Read persisted values, not unsaved attributes omitted by update_fields.
     new = sender._base_manager.filter(pk=instance.pk).values(*FIELDS[sender]).first()
     if new is None:
         return
-    old = getattr(instance, '_scheduling_old', None)
     if old == new:
         return
     if sender is WorkFlow and new['wf_status'] == 4:
