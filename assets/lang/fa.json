@@ -1219,5 +1219,11 @@
   "packing_registration_section": "اطلاعات ثبت سفارش و پرفورما",
   "packing_row_brand": "برند",
   "packing_total_cartons": "مجموع کارتن‌ها",
-  "packing_volume": "حجم"
+  "packing_volume": "حجم",
+  "packing_fx_no_rows": "هنوز ردیف دارای مبلغ وجود ندارد.",
+  "packing_fx_select_target": "ابتدا ارز مقصد را در سربرگ انتخاب کنید.",
+  "packing_fx_same_currency": "برای ارز یکسان نرخ تبدیل برابر با ۱ است.",
+  "packing_fx_rate_label": "۱ {source} = چند {target}؟",
+  "packing_fx_rate_hint": "نرخ مثبت با حداکثر ۸ رقم اعشار وارد کنید.",
+  "packing_fx_xe_unsupported": "برای این ارز لینک استاندارد XE موجود نیست؛ نرخ را دستی وارد کنید."
 }
