@@ -243,6 +243,38 @@ def _expand(policy, binding, context, fields, assumptions=()):
     return result
 
 
+def context_for_target(policy, context, source, target, target_event):
+    """Limit revision inputs to fields referenced before the selected endpoint.
+
+    Include null-test operands (unlike condition_fields, which is specifically
+    for unknown expansion). Keep possible alternative routes, not just the
+    currently selected route, so evaluating their predicates is safe.
+    """
+    if target_event not in ('entry', 'exit'):
+        raise SchedulingError('Invalid forecast target event')
+    def referenced(node):
+        if not node:
+            return set()
+        if 'and' in node or 'or' in node:
+            return set().union(*(referenced(child) for child in node.get('and', node.get('or'))))
+        if 'not' in node:
+            return referenced(node['not'])
+        return {node['field']}
+    routes = resolve_routes(source, target, [Edge(e.source, e.target) for e in policy.edges], {}, {})
+    pairs = {(a, b) for route in routes for a, b in zip(route, route[1:])}
+    fields = set()
+    for edge in policy.edges:
+        if (edge.source, edge.target) in pairs:
+            fields |= referenced(edge.condition)
+    stages = {stage for route in routes for stage in (route if target_event == 'exit' else route[:-1])}
+    for stage in stages:
+        for rule in policy.timings[stage].rules:
+            fields |= referenced(rule.condition)
+            if rule.effect['operation'] == 'add_field_duration':
+                fields.add(rule.effect['field'])
+    return {key: value if key in fields else None for key, value in context.items()}
+
+
 def calculate(policy, binding, state, context, target, target_event, as_of):
     if target_event not in ('entry', 'exit') or target not in policy.timings or state.stage not in policy.timings:
         raise SchedulingError('Invalid forecast endpoints')

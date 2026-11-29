@@ -88,13 +88,15 @@ def _write_details(revision, result, entered_at):
 
 @transaction.atomic
 def record_forecast(instance, *, policy, target, source, entered_at, result,
-                    context, as_of, reason, initial_backfill=True):
+                    context, as_of, reason, initial_backfill=True, target_event='exit'):
+    if target_event not in ('entry', 'exit'):
+        raise ValueError('Invalid history target event')
     # Also acquire the parent lock here for callers using this generic API.
     # Operational callers must acquire it BEFORE reading inputs as well.
     type(instance)._base_manager.select_for_update().get(pk=instance.pk)
     ct = ContentType.objects.get_for_model(instance)
     history = WorkflowForecast.objects.filter(content_type=ct, object_id=instance.pk,
-                                             target_stage=target, target_event='exit')
+                                             target_stage=target, target_event=target_event)
     previous = history.select_for_update().filter(is_current=True).first()
     if previous and previous.as_of > as_of:
         return previous, False
@@ -134,7 +136,7 @@ def record_forecast(instance, *, policy, target, source, entered_at, result,
     latest = history.order_by('-revision').values_list('revision', flat=True).first() or 0
     revision = WorkflowForecast(
         content_type=ct, object_id=instance.pk, policy=policy, policy_version=policy.version,
-        revision=latest + 1, source_stage=source or 'unknown', target_stage=target, target_event='exit',
+        revision=latest + 1, source_stage=source or 'unknown', target_stage=target, target_event=target_event,
         as_of=as_of, initial_estimated_at=initial, initial_is_backfill=backfill,
         effective_estimated_at=effective, forecast_source=forecast_source,
         context_snapshot=json_value(snapshot), assumptions=json_value(assumptions),

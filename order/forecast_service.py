@@ -16,7 +16,7 @@ MODELS = {'order': Order, 'packing': Packing}
 
 
 @transaction.atomic
-def recalculate(workflow_key, object_id, *, reason='manual', latest_policy=False, dry_run=False):
+def _recalculate_arrival(workflow_key, object_id, *, reason='manual', latest_policy=False, dry_run=False):
     model = MODELS[workflow_key]
     instance = model._base_manager.select_for_update().filter(pk=object_id).first()
     if instance is None:
@@ -75,3 +75,21 @@ def recalculate(workflow_key, object_id, *, reason='manual', latest_policy=False
     return record_forecast(instance, policy=policy, target=TARGET, source=state.stage,
         entered_at=state.entered_at, result=result, context=context, as_of=as_of,
         reason=reason, initial_backfill=initial_backfill)
+
+
+@transaction.atomic
+def recalculate(workflow_key, object_id, *, reason='manual', latest_policy=False, dry_run=False):
+    """Retain the arrival return contract and refresh independent stage entries."""
+    arrival, changed = _recalculate_arrival(workflow_key, object_id, reason=reason,
+        latest_policy=latest_policy, dry_run=dry_run)
+    if workflow_key == 'order':
+        order = Order._base_manager.select_for_update().filter(pk=object_id).first()
+        if order is not None:
+            from .scheduling_milestones import refresh_stage_milestones, order_allocation_snapshot
+            milestones, milestone_changed = refresh_stage_milestones(order, reason=reason,
+                latest_policy=latest_policy, dry_run=dry_run)
+            changed |= milestone_changed
+            if dry_run and arrival is not None:
+                arrival['milestones'] = milestones
+                arrival['allocation'] = order_allocation_snapshot(order)
+    return arrival, changed

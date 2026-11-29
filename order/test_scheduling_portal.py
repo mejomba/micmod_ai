@@ -146,7 +146,7 @@ class SchedulingPortalTests(TestCase):
         self.assertTrue(response.context['selected_panel']['historical'])
         self.assertEqual(response.context['selected_panel']['current'].pk,first.pk)
         self.assertFalse(response.context['selected_panel']['actual_stages'])
-        self.assertEqual(WorkflowForecast.objects.count(),2)
+        self.assertEqual(WorkflowForecast.objects.filter(target_stage='packing.warehouse', target_event='exit').count(),2)
         restricted=panel_context(self.order,'order',self.viewer,True)
         self.assertFalse(restricted['can_history'])
         self.assertNotIn('steps',restricted)
@@ -160,7 +160,7 @@ class SchedulingPortalTests(TestCase):
             self.assertIn(title,output)
             self.assertIn('data-forecast-panel',output)
             self.assertIn(self.url('history','order',self.order.pk),output)
-        self.assertEqual(WorkflowForecast.objects.count(),1)
+        self.assertEqual(WorkflowForecast.objects.filter(target_stage='packing.warehouse', target_event='exit').count(),1)
 
     def test_mutations_require_post_and_csrf(self):
         self.assertEqual(self.client.get(self.url('clone',self.policy.pk)).status_code,405)
