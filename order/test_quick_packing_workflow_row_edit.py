@@ -1,4 +1,5 @@
 """Tests for permissions and editing existing Quick Packing rows."""
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -22,7 +23,7 @@ class QuickPackingWorkflowRowEditTests(SimpleTestCase):
             'quantity': 5,
             'carton_number': 'Carton B',
             'gross_weight_kg': 4,
-            'size': 'M',
+            'size': '40*30*20',
             'description': 'Edited',
         }
         self.item = Mock()
@@ -32,10 +33,11 @@ class QuickPackingWorkflowRowEditTests(SimpleTestCase):
         self.item.category = None
         self.item.main_category = None
         self.item.brand = 'Original packing brand'
-        self.item.volume = None
+        self.item.volume = Decimal('0.024000')
+        self.item.volume_is_confirmed = False
         self.item.carton_number = 'Carton A'
         self.item.gross_weight_kg = 4
-        self.item.size = 'M'
+        self.item.size = '40*30*20'
         self.item.description = 'Original'
         # A bare Mock().filter().exists() is truthy. No Sepidar transfer
         # exists by default; individual tests can explicitly simulate one.
@@ -73,20 +75,71 @@ class QuickPackingWorkflowRowEditTests(SimpleTestCase):
         self.item.carton_number = self.row['carton_number']
         self.item.description = self.row['description']
         self.row['volume'] = Decimal('1.250000')
+        self.row['volume_is_confirmed'] = True
         self.edit()
         self.assertEqual(self.item.volume, Decimal('1.250000'))
         self.item.save.assert_called_once_with()
         self.order.validate_for_packing.assert_not_called()
 
-    def test_blank_volume_clears_existing_manual_volume(self):
+    def test_blank_manual_volume_returns_to_calculated_volume(self):
         from decimal import Decimal
         self.item.carton_number = self.row['carton_number']
         self.item.description = self.row['description']
         self.item.volume = Decimal('0.125000')
+        self.item.volume_is_confirmed = True
         self.row['volume'] = None
+        self.row['volume_is_confirmed'] = False
         self.edit()
-        self.assertIsNone(self.item.volume)
+        self.assertEqual(self.item.volume, Decimal('0.024000'))
+        self.assertFalse(self.item.volume_is_confirmed)
         self.item.save.assert_called_once_with()
+
+    def test_unchanged_legacy_size_does_not_block_metadata_edit(self):
+        self.item.size = self.row['size'] = 'M'
+        self.item.volume = Decimal('0.125000')
+        self.edit()
+        self.assertEqual(self.item.size, 'M')
+        self.assertEqual(self.item.volume, Decimal('0.125000'))
+        self.item.save.assert_called_once_with()
+
+    def test_changed_invalid_size_is_rejected(self):
+        self.row['size'] = 'M'
+        with self.assertRaises(ValueError):
+            self.edit()
+        self.item.save.assert_not_called()
+
+    def test_changed_valid_size_recalculates_auto_volume(self):
+        self.row['size'] = '30*30*30'
+        self.edit()
+        self.assertEqual(self.item.volume, Decimal('0.027000'))
+        self.assertFalse(self.item.volume_is_confirmed)
+
+    def test_unrelated_edit_preserves_confirmed_manual_volume(self):
+        self.item.volume = Decimal('0.125000')
+        self.item.volume_is_confirmed = True
+        self.row.update(volume=Decimal('0.125000'), volume_is_confirmed=True)
+        self.edit()
+        self.assertEqual(self.item.volume, Decimal('0.125000'))
+        self.assertTrue(self.item.volume_is_confirmed)
+
+    def test_partial_metadata_post_preserves_omitted_size_and_volume(self):
+        self.row.pop('size')
+        self.row.pop('carton_number')
+        self.edit()
+        self.assertEqual(self.item.size, '40*30*20')
+        self.assertEqual(self.item.carton_number, 'Carton A')
+        self.assertEqual(self.item.volume, Decimal('0.024000'))
+
+    def test_legacy_dimensions_do_not_block_superuser_receipt_update(self):
+        self.request.user.is_superuser = True
+        self.item.size = self.row['size'] = 'M'
+        self.item.volume = Decimal('0.125000')
+        self.row.update(wh_receipt_quantity=4, ruined_quantity=1)
+        self.item.wh_receipt_quantity = self.item.ruined_quantity = None
+        self.edit()
+        self.assertEqual(self.item.wh_receipt_quantity, 4)
+        self.assertEqual(self.item.ruined_quantity, 1)
+        self.assertEqual(self.item.volume, Decimal('0.125000'))
 
     def test_volume_cannot_change_without_workflow_access(self):
         from decimal import Decimal
