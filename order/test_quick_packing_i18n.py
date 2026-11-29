@@ -21,7 +21,7 @@ class QuickPackingTranslationTests(SimpleTestCase):
     def test_packing_data_keys_are_present_in_both_locales(self):
         keys = set(re.findall(r'data-key="([a-zA-Z][a-zA-Z0-9_-]*)"', self.template))
         keys.update(re.findall(r'data-(?:placeholder|title|aria)-key="([a-zA-Z][a-zA-Z0-9_-]*)"', self.template))
-        keys.update(re.findall(r"tr\('([^']+)'", self.template))
+        keys.update(re.findall(r"\b(?:tr|fxText|packingVolumePhrase)\('([^']+)'", self.template))
         for prefix, choices in (
             ('packing_sepidar_status_', PackingSepidarTransfer.STATUS_CHOICES),
             ('packing_sepidar_type_', PackingSepidarTransfer.TYPE_CHOICES),
