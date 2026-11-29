@@ -614,5 +614,11 @@
   "packing_registration_section": "Order registration and proforma",
   "packing_row_brand": "Brand",
   "packing_total_cartons": "Total cartons",
-  "packing_volume": "Volume"
+  "packing_volume": "Volume",
+  "packing_fx_no_rows": "No priced Packing rows yet.",
+  "packing_fx_select_target": "Select a destination currency in the header.",
+  "packing_fx_same_currency": "Rate 1 is used automatically for the same currency.",
+  "packing_fx_rate_label": "1 {source} = how many {target}?",
+  "packing_fx_rate_hint": "Positive rate, up to 8 decimal places.",
+  "packing_fx_xe_unsupported": "This currency has no standard XE pair link; enter the rate manually."
 }
