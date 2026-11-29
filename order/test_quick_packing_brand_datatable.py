@@ -18,6 +18,7 @@ class QuickPackingBrandDatatableTests(SimpleTestCase):
         sql = str(queryset.query)
         self.assertIn('brand', sql.lower())
         self.assertIn('effective_brand_title', queryset.query.annotations)
+        self.assertIn('effective_currency_pk', queryset.query.annotations)
         self.assertFalse(queryset.query.select_related)
 
     def test_brand_title_uses_annotation_without_loading_brand_relation(self):
@@ -29,9 +30,11 @@ class QuickPackingBrandDatatableTests(SimpleTestCase):
             remaining_quantity_in_order=1, effective_unit_weight=0.5,
             effective_brand_title='<Example Brand>',
             effective_unit_price=2, effective_currency_title='USD',
+            effective_currency_pk=7,
             order_number='ORD-1', pk=1,
         )
         row = {}
         with patch('order.views.Packing.user_can_view_prices', return_value=True):
             view.customize_row(row, obj)
         self.assertEqual(row['brand_title'], '&lt;Example Brand&gt;')
+        self.assertEqual(row['currency_pk'], '7')
