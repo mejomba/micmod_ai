@@ -90,9 +90,9 @@ class CartonSizeValidationTests(SimpleTestCase):
         user = Mock(is_superuser=False)
         request = SimpleNamespace(user=user, POST={})
         packing = Mock()
-        missing = Mock(pk=1, carton_number='BOX', size=None)
+        missing = Mock(pk=1, carton_number='BOX', size=None, volume=None, volume_is_confirmed=False)
         missing.extra_data = Mock()
-        existing = [missing, stored(2, 'BOX', '40x30')]
+        existing = [missing, stored(2, 'BOX', '40x30x20')]
         # Unsaved new row joins an existing carton but omitted its size.
         new = [{'carton_number': 'BOX', 'size': ''}]
         with patch.object(view, '_is_warehouse_stage', return_value=False), \
@@ -101,8 +101,10 @@ class CartonSizeValidationTests(SimpleTestCase):
             lock.return_value.filter.return_value.only.return_value = existing
             result = view._prepare_carton_sizes(request, packing, new)
         self.assertEqual(result, [])
-        self.assertEqual(new[0]['size'], '40x30')
-        self.assertEqual(existing[0].size, '40x30')
+        self.assertEqual(new[0]['size'], '40x30x20')
+        self.assertEqual(existing[0].size, '40x30x20')
+        from decimal import Decimal
+        self.assertEqual(missing.volume, Decimal('0.024000'))
         missing.save.assert_called_once_with()
         self.assertIs(missing.editor_user, user)
         self.assertIs(missing.extra_data.request, request)
