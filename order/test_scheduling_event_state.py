@@ -1,8 +1,10 @@
 """Regression tests for the private snapshot used by scheduling signals."""
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
+from core.models_contenttype import AbsBaseModel
 from order.models import Order
 from order import scheduling_events as events
 
@@ -54,3 +56,35 @@ class SchedulingEventSnapshotTests(SimpleTestCase):
             self.assertFalse(hasattr(order._state, '_scheduling_old'))
             query.assert_not_called()
             defer.assert_not_called()
+
+
+class SchedulingAuditActorTests(SimpleTestCase):
+    def test_non_http_save_preserves_explicit_actor(self):
+        creator, editor = object(), object()
+        instance = SimpleNamespace(
+            extra_data=SimpleNamespace(), creator_user=creator, editor_user=editor,
+        )
+        with patch('builtins.print') as printed:
+            AbsBaseModel.save_user(instance)
+        self.assertIs(instance.creator_user, creator)
+        self.assertIs(instance.editor_user, editor)
+        printed.assert_not_called()
+
+    def test_http_save_preserves_creator_and_updates_editor(self):
+        creator, editor = object(), object()
+        instance = SimpleNamespace(
+            extra_data=SimpleNamespace(request=SimpleNamespace(user=editor)),
+            creator_user=creator, editor_user=None,
+        )
+        AbsBaseModel.save_user(instance)
+        self.assertIs(instance.creator_user, creator)
+        self.assertIs(instance.editor_user, editor)
+
+    def test_http_creation_sets_both_audit_actors(self):
+        actor = object()
+        instance = SimpleNamespace(
+            extra_data=SimpleNamespace(), creator_user=None, editor_user=None,
+        )
+        AbsBaseModel.save_user(instance, request=SimpleNamespace(user=actor))
+        self.assertIs(instance.creator_user, actor)
+        self.assertIs(instance.editor_user, actor)
