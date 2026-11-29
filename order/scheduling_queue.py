@@ -63,7 +63,9 @@ def sweep_candidates(workflow_key, *, include_closed_legacy=False):
         required_targets = [FIRST_RECEIPT, SHIPPING_ENTRY]
         if workflow_key == 'order':
             from .scheduling_milestones import STAGE_MILESTONES
+            from .allocation_milestones import ALLOCATION_TARGETS
             required_targets += [FIRST_SHIPPING] + [(stage, 'entry') for stage in STAGE_MILESTONES.values()]
+            required_targets += list(ALLOCATION_TARGETS.values())
         fully_backfilled = forecasts.filter(forecast_status='actual').values('object_id')
         # Include completed documents once for missing milestone records.
         for stage, event in required_targets:

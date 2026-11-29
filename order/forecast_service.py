@@ -91,6 +91,12 @@ def recalculate(workflow_key, object_id, *, reason='manual', latest_policy=False
         milestones, milestone_changed = refresh_stage_milestones(instance, reason=reason,
             latest_policy=latest_policy, dry_run=dry_run)
         changed |= milestone_changed
+        if arrival is not None:
+            from .allocation_milestones import refresh_allocation_milestones
+            allocation_milestones, allocation_changed = refresh_allocation_milestones(instance,
+                reason=reason, latest_policy=latest_policy, dry_run=dry_run)
+            milestones.update(allocation_milestones)
+            changed |= allocation_changed
     if arrival is not None:
         from .shipment_milestones import refresh_shipment_milestones
         extra, extra_changed = refresh_shipment_milestones(instance, workflow_key, arrival,

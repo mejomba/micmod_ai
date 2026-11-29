@@ -68,16 +68,37 @@ reconcile against live facts and avoid asserting historical threshold times
 from ambiguous ordering. The migration installs triggers on existing tables;
 deploy during a suitable maintenance window after database backup.
 
-Pending for 9C-2: derive first/full registration milestones from reconciled
-transaction groups and current quantities; no existing forecast now uses
-these new timestamps. Preserve prior actual revisions and distinguish a
-new completion after a quantity change. Future packing readiness still needs
-a planning rule: GIO stage exit duration is only a provisional planning proxy,
-not a guarantee of registration. The stage-entry service currently
+## Phase 9C-2 — registration and packing readiness
+
+- Six independent order targets: first/full GIO registration, first/full
+  Packing registration, and first/full readiness for remaining Packing.
+- Reconcile event before/after images with current rows. Replay consecutive
+  visible transaction groups as units; reject broken or interleaved evidence.
+  A new order with a captured creation can have verified first registration.
+  For pre-migration orders first-ever registration is unknown; a later
+  transition to full coverage can be recorded with the DB write timestamp.
+  This is not a proof of global commit ordering; overlapping transactions
+  with no visible interleaving cannot be ordered by commit time.
+- Full registration requires exact required quantity. Quantity changes may
+  reopen a completed milestone or establish a new completion threshold.
+  Historical revisions and initial predictions remain unchanged. First-ever
+  actual revisions remain frozen. No registration is inferred from timing.
+- Existing GIO quantity becomes selectable at entry to the authorized stage.
+  Current capacity is explicitly observed (not a historical registration);
+  retain the first observed readiness date while capacity stays ready.
+  Still-unregistered GIO quantity uses stage exit as a provisional planning
+  proxy, not a guarantee. Already packed quantity is excluded. Discrepancies
+  block readiness predictions. No future Packing registration date is
+  fabricated without a separately confirmed planning rule.
+- Existing refresh queue and explicit closed-document backfill are reused.
+  No new migration or seed needed after 0147. Existing arrival return contract
+  remains unchanged; dry-run includes the six new targets.
+- Bulk changes are recorded by the ledger, but refresh enqueue still depends
+  on existing hooks and sweep reconciliation; no extra queue is introduced. The stage-entry service currently
 uses the same atomic refresh as arrival, so database/integrity errors roll
 back the whole refresh; isolated retry for unexpected per-target failures
 is not implemented yet.
 
 Test on the PostgreSQL test database:
-    python manage.py test order.test_scheduling_milestones order.test_forecast_history order.test_scheduling_portal -v 2
+    python manage.py test order.test_allocation_history order.test_allocation_milestones order.test_scheduling_milestones order.test_shipment_milestones order.test_forecast_history workflow.test_scheduling_concurrency -v 2
     python manage.py test order workflow
