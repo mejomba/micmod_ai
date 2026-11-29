@@ -94,8 +94,14 @@ class ShipmentMilestoneTests(TestCase):
         recalculate('order', self.order.pk, reason='backfill')
         initial = self.current(self.order, FIRST_RECEIPT)
         self.assertIsNotNone(initial.initial_estimated_at)
+        # One normal transfer per Packing and destination. Split the order
+        # into two real packing allocations, rather than two transfers for
+        # the same packing (which violates the Sepidar uniqueness constraint).
         packing = Packing.objects.create(shipment_type='air')
-        item = PackingItem.objects.create(packing=packing, order=self.order, quantity=1000)
+        item = PackingItem.objects.create(packing=packing, order=self.order, quantity=100)
+        remaining_packing = Packing.objects.create(shipment_type='air')
+        remaining_item = PackingItem.objects.create(
+            packing=remaining_packing, order=self.order, quantity=900)
         received = self.receipt(packing, item, 100, timezone.now(), 501)
         arrival, changed = recalculate('order', self.order.pk)
         first = self.current(self.order, FIRST_RECEIPT)
@@ -103,9 +109,14 @@ class ShipmentMilestoneTests(TestCase):
         self.assertEqual(first.actual_at, received.sent_at)
         self.assertEqual(first.initial_estimated_at, initial.initial_estimated_at)
         self.assertIsNone(arrival.actual_at)
-        self.receipt(packing, item, 900, timezone.now(), 502)
+        self.assertEqual(Decimal(arrival.context_snapshot['result']['received_quantity']), Decimal(100))
+        self.assertEqual(Decimal(arrival.context_snapshot['result']['remaining_quantity']), Decimal(900))
+        completed = self.receipt(remaining_packing, remaining_item, 900, timezone.now(), 502)
         arrival, _ = recalculate('order', self.order.pk)
         self.assertEqual(arrival.forecast_status, 'actual')
+        self.assertEqual(arrival.actual_at, completed.sent_at)
+        self.assertEqual(Decimal(arrival.context_snapshot['result']['received_quantity']), Decimal(1000))
+        self.assertEqual(Decimal(arrival.context_snapshot['result']['remaining_quantity']), Decimal(0))
         self.assertEqual(self.current(self.order, FIRST_RECEIPT).pk, first.pk)
 
     def test_packing_shipping_transition_and_return(self):
@@ -172,11 +183,18 @@ class ShipmentMilestoneTests(TestCase):
         from order.forecast_service import _recalculate_arrival
         other = Order.objects.create(quantity=100, production_lead_time=0, transportation_method='air')
         self.event(other, 'تایید بازرگانی')
-        item = PackingItem.objects.create(packing=packing, order=other, quantity=100)
-        self.receipt(packing, item, 100, timezone.now(), 504)
-        _recalculate_arrival('order', other.pk)
+        legacy_packing = Packing.objects.create(shipment_type='air')
+        item = PackingItem.objects.create(packing=legacy_packing, order=other, quantity=100)
+        receipt = self.receipt(legacy_packing, item, 100, timezone.now(), 504)
+        legacy_arrival, _ = _recalculate_arrival('order', other.pk)
+        self.assertEqual(legacy_arrival.forecast_status, 'actual')
+        self.assertEqual(legacy_arrival.actual_at, receipt.sent_at)
+        self.assertFalse(WorkflowForecast.objects.filter(
+            content_type=ContentType.objects.get_for_model(other), object_id=other.pk,
+            target_stage=FIRST_RECEIPT[0], target_event=FIRST_RECEIPT[1]).exists())
         Order.objects.filter(pk=other.pk).update(is_over=True)
         self.assertNotIn(other.pk, list(sweep_candidates('order')))
         self.assertIn(other.pk, list(sweep_candidates('order', include_closed_legacy=True)))
         recalculate('order', other.pk, reason='backfill')
+        self.assertEqual(self.current(other, FIRST_RECEIPT).actual_at, receipt.sent_at)
         self.assertNotIn(other.pk, list(sweep_candidates('order', include_closed_legacy=True)))
