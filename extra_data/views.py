@@ -550,8 +550,10 @@ class CustomerDataTableView(AjaxDatatableView):
 
     ]
 
-    # def get_initial_queryset(self, request=None):
-    #     pass
+    def get_initial_queryset(self, request=None):
+        from .customer_contract_filters import filter_customers_by_contract
+        request = request or self.request
+        return filter_customers_by_contract(super().get_initial_queryset(request), request.POST if request.method == 'POST' else request.GET)
 
     def customize_row(self, row, obj):
         row['customer_group'] = obj.change_marketer_rel.latest('created_date').to_marketer.title if obj.change_marketer_rel.all() and obj.change_marketer_rel.latest('created_date').to_marketer else ''
