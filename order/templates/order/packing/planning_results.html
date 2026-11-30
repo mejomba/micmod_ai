@@ -34,7 +34,7 @@
 <td class="fw-bold text-success">{{ r.order.packing_ready_quantity|floatformat:"-4" }}</td><td class="fw-bold">{{ r.order.future_quantity|floatformat:"-4" }}</td>
 <td>{% if r.order.unit_weight is not None %}{{ r.order.unit_weight|floatformat:"-6" }} / {{ r.order.computed_weight|floatformat:"-4" }}{% else %}—{% endif %}</td>
 <td>{{ r.stage }}<div class="small text-muted">{{ r.assignee }}</div></td>
-<td class="text-nowrap">{{ r.gio_date }}</td><td class="text-nowrap">{{ r.first_date }}</td><td class="text-nowrap">{{ r.full_date }}</td><td>{{ r.distance|default_if_none:"—" }}</td>
+<td class="text-nowrap">{{ r.gio_date }}</td><td class="text-nowrap">{{ r.first_date }}<div class="small text-muted">{{ r.first_status }}</div></td><td class="text-nowrap">{{ r.full_date }}<div class="small text-muted">{{ r.full_status }}</div></td><td>{{ r.distance|default_if_none:"—" }}</td>
 <td><span class="fw-semibold">{{ r.status }}</span>
 {% if r.delayed %}<div class="small text-danger">{% if fa %}دارای تأخیر{% else %}Delayed{% endif %}</div>{% endif %}
 {% if r.incomplete %}<div class="small text-warning">{% if r.order.packing_problem %}{% if fa %}مغایرت تخصیص{% else %}Allocation discrepancy{% endif %}{% else %}{% if fa %}تاریخ نامشخص{% else %}Unknown date{% endif %}{% endif %}</div>{% endif %}</td>
@@ -43,7 +43,7 @@
 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
 <span class="small text-muted">{{ page.number }} / {{ page.paginator.num_pages }} · {{ page.paginator.count }}</span>
 <div class="d-flex gap-2">
-{% if page.has_previous %}<button type="button" class="btn btn-sm btn-light" data-page="{{ page.previous_page_number }}">{% if fa %}قبلی{% else %}Previous{% endif %}</button>{% endif %}
-{% if page.has_next %}<button type="button" class="btn btn-sm btn-light" data-page="{{ page.next_page_number }}">{% if fa %}بعدی{% else %}Next{% endif %}</button>{% endif %}
+{% if page.has_previous %}<button type="button" class="btn btn-sm btn-light" data-planning-page="{{ page.previous_page_number }}">{% if fa %}قبلی{% else %}Previous{% endif %}</button>{% endif %}
+{% if page.has_next %}<button type="button" class="btn btn-sm btn-light" data-planning-page="{{ page.next_page_number }}">{% if fa %}بعدی{% else %}Next{% endif %}</button>{% endif %}
 </div></div>
 {% endif %}

@@ -1,0 +1,8 @@
+# Quick Packing scheduling (Phase 11B)
+
+- The existing picker remains the only way to select orders. Planning is a separate GET-only fragment on editable draft/create pages, with order/forecast permissions and existing Packing creation permission.
+- Real quantities are calculated from active GIO and Packing children and active parents. Selection is capped by the legacy validator quantities, and anomalies (packed > GIO, GIO > required, packed > required) block new selection. Existing row edits keep existing rules. Scope follows the Phase 11A order access/MAC rules.
+- Future quantity = remaining unpacked quantity minus currently selectable quantity. Fully packed orders are hidden except discrepancies. For partial capacity, use the stored full-readiness date for distance and filters; otherwise use first readiness, falling back to full readiness. Fully ready rows are dated today. Unknown dates stay visible without date filtering.
+- Forecasts never grant selection. Earlier ready-now observations cannot serve as a future forecast after a return or allocation change. GIO stage entry is a different milestone. The display uses current stored revisions, not a recalculation.
+- Weight is kg, using the final item's same weight source as the existing picker; calculated weight is for unpacked quantity. Missing weight is not zero.
+- No migrations, seed, queue processing, backfill or external calls needed. Date input remains Gregorian; displayed dates follow portal language. Counts overlap. Tests: python manage.py test order.test_packing_planning -v 2.

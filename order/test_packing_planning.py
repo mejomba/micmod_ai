@@ -1,0 +1,170 @@
+"""Phase 11B: separate stored forecasts from live Packing capacity."""
+from datetime import date, timedelta
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
+from django.db import connection, transaction
+from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+from django.utils import timezone
+
+from workflow.models import WorkFlow
+from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
+from .gio_planning import GIO_STAGE
+from .models import Order, GIO, GIOItem, Packing, PackingItem
+from .packing_planning import planning_queryset, validate_new_packing_allocation
+from .scheduling_seed import seed_policy
+from .views import QuickPackingDataTableListView
+
+
+@override_settings(WORKFLOW_SCHEDULING_AUTO_ENABLED=False)
+class PackingPlanningTests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(username='packing_plan_admin',password=None)
+        self.client.force_login(self.admin)
+        self.client.cookies['portal_scheduling_language']='en'
+        self.url=reverse('order:quick_packing.planning')
+        self.ct=ContentType.objects.get_for_model(Order)
+        self.today=timezone.localdate()
+
+    def order(self, stage=GIO_STAGE, **kwargs):
+        order=Order.objects.create(quantity=100,creator_user=self.admin,**kwargs)
+        event=WorkFlow.objects.create(content_type=self.ct,object_id=order.pk,state=stage,
+            current_state_name=stage,wf_status=3,to_user=self.admin)
+        Order.objects.filter(pk=order.pk).update(last_work_flow=event)
+        order.refresh_from_db()
+        return order
+
+    def allocate(self,order,gio=0,packed=0):
+        if gio:
+            GIOItem.objects.create(order=order,gio=GIO.objects.create(gio_date=date.today()),quantity=gio)
+        if packed:
+            PackingItem.objects.create(order=order,packing=Packing.objects.create(shipment_type='air'),quantity=packed)
+
+    def forecast(self,order,target,days,status='provisional',observed=False):
+        policy,_=seed_policy('order',user=self.admin,publish=True)
+        when=timezone.now()+timedelta(days=days)
+        return WorkflowForecast.objects.create(content_type=self.ct,object_id=order.pk,
+            policy=policy,policy_version=policy.version,target_stage=target,target_event='entry',
+            source_stage='order.payment_gio',as_of=timezone.now(),forecast_status=status,
+            forecast_source='calculated',effective_estimated_at=when,calculated_estimated_at=when,
+            initial_estimated_at=when,context_snapshot={'result':{'ready_now':observed}})
+
+    def test_partial_ready_and_future_balances(self):
+        order=self.order()
+        self.allocate(order,gio=60,packed=40)
+        self.forecast(order,'order.first_packing_readiness',-2,'estimated',True)
+        full=self.forecast(order,'order.full_packing_readiness',5)
+        row=planning_queryset(self.admin,self.today).get(pk=order.pk)
+        self.assertEqual((row.active_gio,row.active_packing,row.packing_ready_quantity,row.future_quantity),(60,40,20,40))
+        self.assertEqual(row.planning_at,full.effective_estimated_at)
+        self.assertIsNone(row.first_at)
+        with transaction.atomic():
+            locked=Order.objects.select_for_update().get(pk=order.pk)
+            self.assertEqual(validate_new_packing_allocation(locked,self.admin,20),20)
+            self.assertTrue(locked.validate_for_packing(20)[0])
+            with self.assertRaises(ValueError):
+                validate_new_packing_allocation(locked,self.admin,21)
+        response=self.client.get(self.url,{'status':'partial'})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.context['stats']['partial'],1)
+        self.assertEqual(response.context['rows'][0]['distance'],5)
+
+    def test_future_and_return_never_gain_capacity_from_forecast(self):
+        future=self.order('تایید بازرگانی')
+        self.allocate(future,gio=60)
+        self.forecast(future,'order.first_packing_readiness',-2,'estimated',True)
+        row=planning_queryset(self.admin,self.today).get(pk=future.pk)
+        self.assertEqual(row.packing_ready_quantity,0)
+        self.assertEqual(row.future_quantity,100)
+        self.assertIsNone(row.planning_at)
+        with transaction.atomic():
+            with self.assertRaises(ValueError):
+                validate_new_packing_allocation(future,self.admin,1)
+        response=self.client.post(reverse('order:quick_packing'),
+            {'shipment_type':'air','form-TOTAL_FORMS':2,'form-1-order':future.pk,'form-1-quantity':1})
+        self.assertEqual(response.status_code,400)
+        self.assertFalse(PackingItem.objects.filter(order=future).exists())
+
+    def test_ready_waiting_and_fully_packed(self):
+        ready=self.order(); self.allocate(ready,gio=100,packed=40)
+        waiting=self.order()
+        packed=self.order(); self.allocate(packed,gio=100,packed=100)
+        response=self.client.get(self.url)
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.context['stats']['ready'],1)
+        self.assertEqual(response.context['stats']['waiting'],1)
+        self.assertEqual({r['order'].pk for r in response.context['rows']},{ready.pk,waiting.pk})
+        row=planning_queryset(self.admin,self.today).get(pk=ready.pk)
+        self.assertEqual((row.packing_ready_quantity,row.future_quantity),(60,0))
+
+    def test_deleted_parent_and_excluded_orders(self):
+        order=self.order()
+        self.allocate(order,gio=60)
+        GIO.objects.filter(gioitems__order=order).update(is_deleted=True)
+        row=planning_queryset(self.admin,self.today).get(pk=order.pk)
+        self.assertEqual(row.packing_ready_quantity,0)
+        self.assertTrue(row.packing_problem)
+        for kw in ({'cancel':True},{'sales_admin_cancel':True},{'is_bazar':True},{'is_wh':True}):
+            excluded=self.order(**kw)
+            self.assertFalse(planning_queryset(self.admin,self.today).filter(pk=excluded.pk).exists())
+
+    def test_filters_paging_permissions_and_read_only(self):
+        for _ in range(26):
+            self.order('تایید بازرگانی',transportation_method='sea')
+        self.order('تایید بازرگانی',transportation_method='air')
+        counts=(WorkflowForecast.objects.count(),WorkflowForecastRefresh.objects.count(),Packing.objects.count())
+        with patch('order.forecast_service.recalculate',side_effect=AssertionError('GET recalculated')):
+            response=self.client.get(self.url,{'transport':'sea','incomplete':'1','page':2})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.context['page'].paginator.count,26)
+        self.assertEqual(len(response.context['rows']),1)
+        self.assertEqual(response.context['stats']['attention'],26)
+        self.assertEqual(counts,(WorkflowForecast.objects.count(),WorkflowForecastRefresh.objects.count(),Packing.objects.count()))
+        self.assertEqual(self.client.get(self.url,{'date_from':'2026-12-01','date_to':'2026-11-01'}).status_code,400)
+        self.assertEqual(self.client.post(self.url).status_code,405)
+        self.client.force_login(get_user_model().objects.create_user(username='no_packing_plan'))
+        self.assertEqual(self.client.get(self.url).status_code,403)
+
+    def test_stored_forecast_date_filter_and_delay(self):
+        order=self.order('تایید بازرگانی')
+        first=self.forecast(order,'order.first_packing_readiness',3)
+        self.forecast(order,'order.full_packing_readiness',7)
+        WorkflowForecast.objects.filter(pk=first.pk).update(initial_estimated_at=first.effective_estimated_at-timedelta(days=2))
+        day=timezone.localdate(first.effective_estimated_at)
+        response=self.client.get(self.url,{'date_from':day.isoformat(),'date_to':day.isoformat(),'delayed':'1'})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual([r['order'].pk for r in response.context['rows']],[order.pk])
+        self.assertTrue(response.context['rows'][0]['delayed'])
+
+    def test_original_packing_datatable_post(self):
+        ready=self.order(); self.allocate(ready,gio=60,packed=40)
+        future=self.order('تایید بازرگانی'); self.allocate(future,gio=60)
+        columns=QuickPackingDataTableListView.column_defs
+        params={'draw':'1','start':'0','length':'10','search[value]':'','search[regex]':'false',
+                'order[0][column]':'1','order[0][dir]':'asc'}
+        for index,col in enumerate(columns):
+            prefix=f'columns[{index}]'
+            name=col['name']
+            params.update({f'{prefix}[data]':name,f'{prefix}[name]':name,
+                           f'{prefix}[searchable]':str(col.get('searchable',True)).lower(),
+                           f'{prefix}[orderable]':str(col.get('orderable',True)).lower(),
+                           f'{prefix}[search][value]':'',f'{prefix}[search][regex]':'false'})
+        response=self.client.post(reverse('order:quick_packing.datatable'),params,HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(response.status_code,200)
+        rows=response.json()['data']
+        self.assertEqual(len(rows),1)
+        self.assertEqual(str(rows[0]['order_number']),ready.order_number)
+        self.assertEqual(float(rows[0]['available_for_packing']),20)
+
+    def test_query_count_does_not_scale_with_page_size(self):
+        self.order()
+        with CaptureQueriesContext(connection) as small:
+            self.client.get(self.url)
+        for _ in range(20):
+            self.order()
+        with CaptureQueriesContext(connection) as large:
+            self.client.get(self.url)
+        self.assertLessEqual(len(large),len(small)+2)

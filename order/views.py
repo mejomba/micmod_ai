@@ -5208,7 +5208,7 @@ class QuickPackingView(LoginRequiredMixin, View):
                 and 'currency_exchange_rates' in form.fields
             ),
             'can_add_items': can_add_items,
-            'show_packing_planning': can_add_items and can_plan(request.user),
+            'show_packing_planning': can_add_items and can_plan(request.user) and Packing.user_can_create_workflow(request.user),
             'packing_planning_fa': is_farsi(request),
             'can_edit_items': can_edit_items,
             'is_superuser': getattr(request.user, 'is_superuser', False) is True,
@@ -5395,26 +5395,6 @@ class QuickPackingDataTableListView(AjaxDatatableView):
     ]
 
     def get_initial_queryset(self, request=None):
-        # BaseModel has Meta.ordering = ['-created_date'].
-        # Clear it before GROUP BY, otherwise PostgreSQL/Django can include the
-        # ordering column in the grouped subquery and [:1] would return only one
-        # grouped row instead of the sum of every active item for this Order.
-        gio_quantity_subquery = (
-            GIOItem.objects
-            .filter(order_id=OuterRef('pk'), is_deleted=False)
-            .order_by()
-            .values('order_id')
-            .annotate(total=Sum('quantity'))
-            .values('total')[:1]
-        )
-        packing_quantity_subquery = (
-            PackingItem.objects
-            .filter(order_id=OuterRef('pk'), is_deleted=False)
-            .order_by()
-            .values('order_id')
-            .annotate(total=Sum('quantity'))
-            .values('total')[:1]
-        )
         item_weight_subquery = (
             ItemWeight.objects
             .filter(
@@ -5434,18 +5414,9 @@ class QuickPackingDataTableListView(AjaxDatatableView):
             .values('weight')[:1]
         )
 
-        effective_quantity = Case(
-            When(quantity_mac__isnull=False, quantity_mac__gt=0, then=F('quantity_mac')),
-            When(quantity_trade__isnull=False, quantity_trade__gt=0, then=F('quantity_trade')),
-            When(quantity__isnull=False, quantity__gt=0, then=F('quantity')),
-            default=Value(0.0),
-            output_field=FloatField(),
-        )
-
         qs = (
             packing_capacity_queryset(scoped_orders((request or self.request).user))
             .annotate(
-                effective_quantity=effective_quantity,
                 effective_sku=Case(
                     When(item_trade__isnull=False, then=F('item_trade__sku')),
                     default=F('item__sku'),
@@ -5497,43 +5468,9 @@ class QuickPackingDataTableListView(AjaxDatatableView):
                     Value(''),
                     output_field=CharField(),
                 ),
-                quantity_in_gio=Coalesce(
-                    Subquery(
-                        gio_quantity_subquery,
-                        output_field=FloatField(),
-                    ),
-                    Value(0.0),
-                ),
-                quantity_in_packing=Coalesce(
-                    Subquery(
-                        packing_quantity_subquery,
-                        output_field=FloatField(),
-                    ),
-                    Value(0.0),
-                ),
-            )
-            .annotate(
-                packable_gio=Case(
-                    When(
-                        quantity_in_gio__gt=F('effective_quantity'),
-                        then=F('effective_quantity'),
-                    ),
-                    default=F('quantity_in_gio'),
-                    output_field=FloatField(),
-                ),
-                remaining_quantity_in_order=Case(
-                    When(
-                        effective_quantity__gt=F('quantity_in_gio'),
-                        then=ExpressionWrapper(
-                            F('effective_quantity') - F('quantity_in_gio'),
-                            output_field=FloatField(),
-                        ),
-                    ),
-                    default=Value(0.0),
-                    output_field=FloatField(),
-                ),
-            )
-            .annotate(
+                quantity_in_gio=F('active_gio'),
+                quantity_in_packing=F('active_packing'),
+                remaining_quantity_in_order=F('remaining_gio'),
                 available_for_packing=F('packing_ready_quantity'),
             )
             .filter(

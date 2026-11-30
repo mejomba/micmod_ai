@@ -9,7 +9,7 @@ from django.db.models.functions import Coalesce, Greatest, Least, TruncDate
 from extra_data.models import ItemWeight
 from workflow.scheduling.models import WorkflowForecast
 
-from .forecast_presentation import display_date
+from .forecast_presentation import display_date, label, STATUSES
 from .gio_planning import (GIO_STAGE, STAGE_FIELD, _sum, allocation_queryset,
                            can_plan, scoped_orders)
 from .models import Order, GIOItem, PackingItem
@@ -81,8 +81,9 @@ def planning_queryset(user, today):
     # An observation of earlier ready capacity is not a future forecast after
     # allocation changes or a workflow return. Never substitute it for a date.
     def future(rows):
-        return rows.filter(forecast_status__in=VALID_FORECASTS).exclude(
-            context_snapshot__result__ready_now=True)
+        return rows.filter(forecast_status__in=VALID_FORECASTS).filter(
+            Q(context_snapshot__result__ready_now__isnull=True) |
+            ~Q(context_snapshot__result__ready_now=True))
     first_future, full_future = future(first), future(full)
     weights = ItemWeight.objects.filter(sku_id=OuterRef('final_item_id'),
         creator_user__isnull=False).order_by('-editor_user__groups__name','-created_date','-pk')
@@ -92,6 +93,9 @@ def planning_queryset(user, today):
         final_part=Case(When(item_trade__isnull=False,then=F('item_trade__part_number')),default=F('item__part_number')),
         supplier_name=Coalesce('supplier_mac__title','supplier_trade__title'),
         gio_at=Subquery(gio.filter(forecast_status__in=VALID_FORECASTS).values('effective_estimated_at')[:1]),
+        gio_actual=Subquery(gio.filter(forecast_status='actual').values('actual_at')[:1]),
+        first_status=Subquery(first_future.values('forecast_status')[:1]),
+        full_status=Subquery(full_future.values('forecast_status')[:1]),
         first_at=Subquery(first_future.values('effective_estimated_at')[:1]),
         full_at=Subquery(full_future.values('effective_estimated_at')[:1]),
         first_initial=Subquery(first_future.values('initial_estimated_at')[:1]),
@@ -122,7 +126,7 @@ def conditions(today):
     partial = Q(packing_ready_quantity__gt=0,future_quantity__gt=0)
     wait = Q(packing_ready_quantity__lte=0,ready=True)
     delayed = Q(future_quantity__gt=0) & (Q(planning_day__lt=today)|Q(planning_day__gt=F('initial_day')))
-    incomplete = Q(packing_problem=True) | (Q(future_quantity__gt=0)&Q(planning_at__isnull=True))
+    incomplete = Q(packing_problem=True) | (Q(future_quantity__gt=0)&(Q(planning_at__isnull=True)|Q(full_at__isnull=True)))
     return ready, partial, wait, delayed, incomplete
 
 
@@ -171,7 +175,7 @@ def page_rows(page,today,fa):
         future = o.future_quantity
         day = o.planning_day
         delayed = bool(future and day and (day<today or (o.initial_day and day>o.initial_day)))
-        incomplete = bool(o.packing_problem or (future and not o.planning_at))
+        incomplete = bool(o.packing_problem or (future and (not o.planning_at or not o.full_at)))
         if live and future:
             status = ('آمادگی جزئی','Partially ready')
         elif live:
@@ -182,10 +186,13 @@ def page_rows(page,today,fa):
             status = ('نزدیک به آمادگی','Upcoming')
         else:
             status = ('اطلاعات ناقص','Incomplete')
-        first = ('اکنون','Now')[not fa] if live else display_date(o.first_at,fa)
-        full = ('اکنون','Now')[not fa] if live and not future else display_date(o.full_at,fa)
-        gio = ('مرحله GIO','GIO stage')[not fa] if o.last_work_flow and o.last_work_flow.current_state_name==GIO_STAGE else display_date(o.gio_at,fa)
+        first = ('اکنون','Now')[not fa] if live else display_date(None if o.packing_problem else o.first_at,fa)
+        full = ('اکنون','Now')[not fa] if live and not future else display_date(None if o.packing_problem else o.full_at,fa)
+        at_gio = o.last_work_flow and o.last_work_flow.current_state_name==GIO_STAGE
+        gio = (display_date(o.gio_actual,fa) if o.gio_actual else ('مرحله GIO','GIO stage')[not fa]) if at_gio else display_date(o.gio_at,fa)
         yield dict(order=o,status=status[not fa],first_date=first,full_date=full,gio_date=gio,
+                   first_status=label(STATUSES,o.first_status,fa) if not live and o.first_at and not o.packing_problem else '',
+                   full_status=label(STATUSES,o.full_status,fa) if future and o.full_at and not o.packing_problem else '',
                    distance=(day-today).days if day else None,delayed=delayed,incomplete=incomplete,
                    assignee=o.last_work_flow.to_user.username if o.last_work_flow and o.last_work_flow.to_user else '—',
                    stage=o.last_work_flow.current_state_name if o.last_work_flow else '—')

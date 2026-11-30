@@ -10,6 +10,7 @@ from django.views.decorators.http import require_GET
 
 from .forecast_presentation import is_farsi
 from .gio_planning import can_plan
+from .models import Packing
 from .gio_planning_views import PlanningFilters
 from .packing_planning import planning_queryset, filter_planning, summary, page_rows, SORTS
 
@@ -22,7 +23,7 @@ class PackingPlanningFilters(PlanningFilters):
 @login_required
 @require_GET
 def packing_planning(request):
-    if not can_plan(request.user):
+    if not can_plan(request.user) or not Packing.user_can_create_workflow(request.user):
         raise PermissionDenied
     fa = is_farsi(request)
     filters = PackingPlanningFilters(request.GET)
