@@ -76,7 +76,7 @@ def quantities(row, mode, today, deadline):
         ready = min(remaining,amount(row['selection_capacity'])) if row['ready'] else ZERO
         pending = remaining-ready
         if not pending:
-            return ready,ZERO,ZERO,None
+            return ready,ZERO,ZERO,'problem' if row['allocation_problem'] else None
         if row['allocation_problem'] or row['ready']:
             return ready,ZERO,pending,'problem'
         day = row['planning_day']
@@ -87,7 +87,7 @@ def quantities(row, mode, today, deadline):
     ready = amount(row['packing_ready_quantity'])
     pending = amount(row['future_quantity'])
     if not pending:
-        return ready,ZERO,ZERO,None
+        return ready,ZERO,ZERO,'problem' if row['packing_problem'] else None
     if row['packing_problem']:
         return ready,ZERO,pending,'problem'
     full,first = row['full_day'],row['first_day']

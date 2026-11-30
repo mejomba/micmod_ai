@@ -27,7 +27,7 @@
         <button type="button" class="btn btn-light btn-sm" data-days="1">1</button><button type="button" class="btn btn-light btn-sm" data-days="3">3</button><button type="button" class="btn btn-light btn-sm" data-days="7">7</button><button type="button" class="btn btn-light btn-sm" data-days="14">14</button>
       </div>
     </form>
-    <div class="small text-muted mt-2" role="status" aria-live="polite" data-consolidation-status></div>
+    <div class="small text-muted mt-2" role="status" aria-live="polite" data-consolidation-status>{% if fa %}برای دریافت سناریو، بازه را انتخاب کنید و مقایسه را بزنید.{% else %}Choose a horizon and select Compare to load the scenario.{% endif %}</div>
     <div data-consolidation-results aria-busy="false" style="min-width:0;max-width:100%"></div>
     {% if mode == 'gio' %}
     <p class="small text-muted mt-2 mb-0">{% if fa %}وزن مؤثر سند ذخیره‌شده در پنل وزن GIO بالای صفحه طبق وزن دستی یا محاسباتی نمایش داده می‌شود؛ اعداد این سناریو فقط برای مقدار تخصیص‌نیافته‌اند و به وزن سند اضافه نمی‌شوند.{% else %}The saved GIO effective weight is shown in the existing weight panel above. This scenario covers unallocated quantities only; it does not change or sum into the saved document weight.{% endif %}</p>
@@ -59,6 +59,6 @@
   form.addEventListener('reset',()=>setTimeout(apply,0));
   form.addEventListener('click',e=>{const b=e.target.closest('[data-days]');if(b){form.elements.days.value=b.dataset.days;apply();}});
   result.addEventListener('click',e=>{const b=e.target.closest('[data-consolidation-page]');if(b)load(b.dataset.consolidationPage);});
-  load(1);
+  // On demand: do not scan all scoped orders just by opening an editor.
 })();
 </script>

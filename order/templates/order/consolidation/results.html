@@ -1,7 +1,7 @@
 {% if invalid %}
 <div class="alert alert-warning mt-3">{% if fa %}بازه یا فیلتر معتبر نیست (۰ تا ۹۰ روز).{% else %}Invalid horizon or filter (0–90 days).{% endif %}</div>
 {% else %}
-<div class="small text-muted mt-3">{% if fa %}بازه شامل امروز تا{% else %}Inclusive horizon: {{ today }} to{% endif %} <strong dir="ltr">{{ deadline }}</strong> · {% if fa %}{{ days }} روز انتظار{% else %}{{ days }} days of waiting{% endif %}</div>
+<div class="small text-muted mt-3">{% if fa %}بازه از {{ today }} تا{% else %}Inclusive horizon: {{ today }} to{% endif %} <strong dir="ltr">{{ deadline }}</strong> · {% if fa %}{{ days }} روز انتظار{% else %}{{ days }} days of waiting{% endif %}</div>
 <div class="table-responsive mt-2">
 <table class="table table-sm align-middle table-row-bordered mb-2">
 <thead><tr><th>{% if fa %}شاخص{% else %}Metric{% endif %}</th><th>{% if fa %}آماده اکنون{% else %}Ready now{% endif %}</th><th>{% if fa %}اضافه‌شونده (مشروط){% else %}Additional (conditional){% endif %}</th><th>{% if fa %}مجموع سناریو{% else %}Scenario total{% endif %}</th></tr></thead>
