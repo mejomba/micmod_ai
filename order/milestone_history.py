@@ -8,7 +8,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.utils import timezone
 
 from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
-from .forecast_presentation import display_date, display_datetime, _date_delta
+from .forecast_presentation import display_date, display_datetime, _date_delta, stage_label
 from .order_schedule_overview import MILESTONES, STATUS, SOURCE
 from .scheduling_rules import TARGET
 from .shipment_milestones import FIRST_RECEIPT, SHIPPING_ENTRY
@@ -123,7 +123,7 @@ def revision_diagnostics(row, previous, fa):
         previous_revision=previous.revision if previous else None,
         previous_version=previous.policy_version if previous else None,
         as_of=display_datetime(row.as_of, fa),
-        anchors=[dict(stage=a.stage_key, event=a.target_event,
+        anchors=[dict(stage=stage_label(a.stage_key,fa), event=('ورود' if fa else 'Entry') if a.target_event=='entry' else ('خروج' if fa else 'Exit'),
                       type=_label(SOURCE, a.anchor_type, fa),
                       date=display_datetime(a.anchor_datetime, fa), description=a.description)
                  for a in row.anchors.order_by('pk')],

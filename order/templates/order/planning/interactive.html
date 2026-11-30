@@ -32,6 +32,7 @@
   }
   function translate(next){
     lang=next;panel.dir=lang==='fa'?'rtl':'ltr';
+    document.cookie='portal_scheduling_language='+lang+'; path=/; SameSite=Lax';
     panel.querySelectorAll('[data-plan-fa][data-plan-en]').forEach(el=>el.textContent=lang==='fa'?el.dataset.planFa:el.dataset.planEn);
   }
   function request(p,force=false){

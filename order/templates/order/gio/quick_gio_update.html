@@ -151,12 +151,12 @@
 <div class="main-content" id="main-content">
   <div class="page-content">
     <div class="container-fluid">
-      <main class="gio-workspace" id="gio-workspace" data-locked="{{ gio_is_locked|yesno:'true,false' }}" data-saved="{{ form.instance.pk|yesno:'true,false' }}">
+      <main class="gio-workspace" data-gio-language="{% if gio_planning_fa %}fa{% else %}en{% endif %}" id="gio-workspace" data-locked="{{ gio_is_locked|yesno:'true,false' }}" data-saved="{{ form.instance.pk|yesno:'true,false' }}">
         <header class="gio-hero">
           <div>
             <div class="gio-eyebrow">PURCHASE · GIO · SEPIDAR</div>
-            <h2>{% if form.instance.pk %}سند GIO شماره {{ form.instance.pk }}{% else %}ایجاد سند GIO{% endif %}</h2>
-            <p>ثبت اقلام در پرتال، بررسی تفکیک تأمین‌کننده و ارز، سپس صدور اسناد سپیدار</p>
+            <h2>{% if form.instance.pk %}<span data-gio-text data-plan-fa="سند GIO شماره" data-plan-en="GIO document">{% if gio_planning_fa %}سند GIO شماره{% else %}GIO document{% endif %}</span> {{ form.instance.pk }}{% else %}<span data-gio-text data-plan-fa="ایجاد سند GIO" data-plan-en="Create GIO">{% if gio_planning_fa %}ایجاد سند GIO{% else %}Create GIO{% endif %}</span>{% endif %}</h2>
+            <p><span data-gio-text data-plan-fa="ثبت اقلام در پرتال، بررسی تفکیک تأمین‌کننده و ارز، سپس صدور اسناد سپیدار" data-plan-en="Register items, review supplier and currency groups, then issue Sepidar documents.">{% if gio_planning_fa %}ثبت اقلام در پرتال، بررسی تفکیک تأمین‌کننده و ارز، سپس صدور اسناد سپیدار{% else %}Register items, review supplier and currency groups, then issue Sepidar documents.{% endif %}</span></p>
           </div>
           <div class="gio-hero-status gio-hero-status--{{ gio_hero_status.tone }}" role="status">
             {{ gio_hero_status.label }}
@@ -165,29 +165,29 @@
         {% include 'order/gio/weight_panel.html' %}
 
         <nav class="gio-tabs" role="tablist" aria-label="بخش‌های GIO">
-          <button type="button" role="tab" aria-selected="true" aria-controls="gio-stage-editor" data-gio-tab="editor">سند و اقلام</button>
-          <button type="button" role="tab" aria-selected="false" aria-controls="gio-stage-preview" data-gio-tab="preview" {% if not form.instance.pk %}disabled title="ابتدا سند را ثبت کنید"{% endif %}>پیش‌نمایش سپیدار</button>
-          <button type="button" role="tab" aria-selected="false" aria-controls="gio-stage-documents" data-gio-tab="documents" {% if not form.instance.pk %}disabled title="ابتدا سند را ثبت کنید"{% endif %}>اسناد ثبت‌شده <span class="gio-tab-count{% if not gio_registered_group_count %} gio-tab-count--empty{% endif %}" aria-label="{{ gio_registered_group_count }} گروه دارای اسناد ثبت‌شده">{{ gio_registered_group_count|intcomma }}</span></button>
+          <button type="button" role="tab" aria-selected="true" aria-controls="gio-stage-editor" data-gio-tab="editor"><span data-gio-text data-plan-fa="سند و اقلام" data-plan-en="Document and items">{% if gio_planning_fa %}سند و اقلام{% else %}Document and items{% endif %}</span></button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="gio-stage-preview" data-gio-tab="preview" {% if not form.instance.pk %}disabled title="ابتدا سند را ثبت کنید"{% endif %}><span data-gio-text data-plan-fa="پیش‌نمایش سپیدار" data-plan-en="Sepidar preview">{% if gio_planning_fa %}پیش‌نمایش سپیدار{% else %}Sepidar preview{% endif %}</span></button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="gio-stage-documents" data-gio-tab="documents" {% if not form.instance.pk %}disabled title="ابتدا سند را ثبت کنید"{% endif %}><span data-gio-text data-plan-fa="اسناد ثبت‌شده" data-plan-en="Recorded documents">{% if gio_planning_fa %}اسناد ثبت‌شده{% else %}Recorded documents{% endif %}</span> <span class="gio-tab-count{% if not gio_registered_group_count %} gio-tab-count--empty{% endif %}" aria-label="{{ gio_registered_group_count }} گروه دارای اسناد ثبت‌شده">{{ gio_registered_group_count|intcomma }}</span></button>
         </nav>
 
         <section id="gio-stage-editor" class="gio-tab-pane" role="tabpanel" data-gio-panel="editor">
           <div class="gio-layout">
             <section class="gio-panel gio-table-panel" id="section-1" aria-label="جدول سفارش‌ها">
               <div class="gio-panel-header">
-                <h3>سفارش‌های قابل انتخاب</h3>
-                <p>سفارش را جست‌وجو کنید و از ستون «انتخاب» به ردیف‌های GIO اضافه کنید. ستون مخفی عملیاتی وجود ندارد.</p>
+                <h3><span data-gio-text data-plan-fa="سفارش‌های قابل انتخاب" data-plan-en="Selectable orders">{% if gio_planning_fa %}سفارش‌های قابل انتخاب{% else %}Selectable orders{% endif %}</span></h3>
+                <p><span data-gio-text data-plan-fa="سفارش را جست‌وجو کنید و از ستون «انتخاب» به ردیف‌های GIO اضافه کنید. ستون مخفی عملیاتی وجود ندارد." data-plan-en="Search for an order and use Select to add it to GIO.">{% if gio_planning_fa %}سفارش را جست‌وجو کنید و از ستون «انتخاب» به ردیف‌های GIO اضافه کنید. ستون مخفی عملیاتی وجود ندارد.{% else %}Search for an order and use Select to add it to GIO.{% endif %}</span></p>
               </div>
               <div class="gio-panel-body">
                 <div class="table-responsive">
-                  <table id="quick-gio-list" class="table table-hover table-bordered align-middle w-100"></table>
+                  <table id="quick-gio-list" class="table table-hover table-bordered align-middle text-center w-100"></table>
                 </div>
               </div>
             </section>
 
             <section class="gio-panel gio-form-panel" id="section-2" aria-label="فرم GIO">
               <div class="gio-panel-header">
-                <h3>اطلاعات سند</h3>
-                <p>اطلاعات پایه GIO و ردیف‌های سند</p>
+                <h3><span data-gio-text data-plan-fa="اطلاعات سند" data-plan-en="Document information">{% if gio_planning_fa %}اطلاعات سند{% else %}Document information{% endif %}</span></h3>
+                <p><span data-gio-text data-plan-fa="اطلاعات پایه GIO و ردیف‌های سند" data-plan-en="GIO header and document rows">{% if gio_planning_fa %}اطلاعات پایه GIO و ردیف‌های سند{% else %}GIO header and document rows{% endif %}</span></p>
               </div>
               <div class="gio-panel-body" id="gio-form-inputs">
                 <input type="hidden" id="gio_id" name="gio_id" value="{{ form.instance.pk|default_if_none:'' }}">
@@ -198,7 +198,7 @@
                 </div>
 
                 <div class="d-flex justify-content-between align-items-center mt-7 mb-3">
-                  <h4 class="fs-5 fw-bold mb-0">ردیف‌های سند</h4>
+                  <h4 class="fs-5 fw-bold mb-0"><span data-gio-text data-plan-fa="ردیف‌های سند" data-plan-en="Document rows">{% if gio_planning_fa %}ردیف‌های سند{% else %}Document rows{% endif %}</span></h4>
                   <span class="gio-state">{{ gios.count|intcomma }} ردیف ثبت‌شده</span>
                 </div>
 
@@ -227,14 +227,14 @@
                       </div>
                     </article>
                   {% empty %}
-                    <div class="gio-empty">هنوز ردیفی در این سند ثبت نشده است.</div>
+                    <div class="gio-empty"><span data-gio-text data-plan-fa="هنوز ردیفی در این سند ثبت نشده است." data-plan-en="No rows have been saved in this document.">{% if gio_planning_fa %}هنوز ردیفی در این سند ثبت نشده است.{% else %}No rows have been saved in this document.{% endif %}</span></div>
                   {% endfor %}
                 </div>
 
                 {% if not gio_is_locked %}
                 <div class="gio-queue" id="items-area">
-                  <h5 class="fs-6 fw-bold">ردیف‌های آماده ثبت</h5>
-                  <p class="text-muted fs-8">با زدن «افزودن» در جدول، ردیف در این بخش ظاهر می‌شود.</p>
+                  <h5 class="fs-6 fw-bold"><span data-gio-text data-plan-fa="ردیف‌های آماده ثبت" data-plan-en="Rows pending save">{% if gio_planning_fa %}ردیف‌های آماده ثبت{% else %}Rows pending save{% endif %}</span></h5>
+                  <p class="text-muted fs-8"><span data-gio-text data-plan-fa="با زدن «افزودن» در جدول، ردیف در این بخش ظاهر می‌شود." data-plan-en="Selected rows appear here before saving.">{% if gio_planning_fa %}با زدن «افزودن» در جدول، ردیف در این بخش ظاهر می‌شود.{% else %}Selected rows appear here before saving.{% endif %}</span></p>
                   {{ formset.management_form }}
                   <div id="formset-container">
                     {% for form_s in formset %}
@@ -249,20 +249,20 @@
                       </div>
                     {% endfor %}
                   </div>
-                  <div id="gio-queue-empty" class="gio-alert">برای افزودن ردیف از جدول سمت راست استفاده کنید.</div>
+                  <div id="gio-queue-empty" class="gio-alert"><span data-gio-text data-plan-fa="برای افزودن ردیف از جدول سمت راست استفاده کنید." data-plan-en="Use the order table to add a row.">{% if gio_planning_fa %}برای افزودن ردیف از جدول سمت راست استفاده کنید.{% else %}Use the order table to add a row.{% endif %}</span></div>
                 </div>
                 {% endif %}
 
                 <div class="gio-quantity-total">
-                  <span>مجموع تعداد کالاها</span>
+                  <span><span data-gio-text data-plan-fa="مجموع تعداد کالاها" data-plan-en="Total quantity">{% if gio_planning_fa %}مجموع تعداد کالاها{% else %}Total quantity{% endif %}</span></span>
                   <strong id="qio-total-quantity">0</strong>
                 </div>
                 {% if gio_is_locked %}
                   <div class="gio-alert gio-alert--warning mb-3">به‌دلیل ثبت موفق یا وضعیت نامشخص ارسال به سپیدار، ویرایش این سند در سرور مسدود است.</div>
                 {% endif %}
                 <div class="gio-actions">
-                  {% if not gio_is_locked %}<button type="button" id="submit-gio" class="btn btn-primary">ثبت تغییرات GIO</button>{% endif %}
-                  <a href="{% url 'order:quick_gio' %}" class="btn btn-light-primary">سند جدید</a>
+                  {% if not gio_is_locked %}<button type="button" id="submit-gio" class="btn btn-primary"><span data-gio-text data-plan-fa="ثبت تغییرات GIO" data-plan-en="Save GIO">{% if gio_planning_fa %}ثبت تغییرات GIO{% else %}Save GIO{% endif %}</span></button>{% endif %}
+                  <a href="{% url 'order:quick_gio' %}" class="btn btn-light-primary"><span data-gio-text data-plan-fa="سند جدید" data-plan-en="New document">{% if gio_planning_fa %}سند جدید{% else %}New document{% endif %}</span></a>
                 </div>
                 <div id="ajax-response" class="mt-3" role="alert" aria-live="polite"></div>
               </div>
@@ -274,11 +274,11 @@
 
         <section id="gio-stage-preview" class="gio-tab-pane" role="tabpanel" data-gio-panel="preview" hidden>
           <div class="gio-preview-intro">
-            <div><h3>پیش‌نمایش اسناد سپیدار</h3><p>هر ترکیب تأمین‌کننده و ارز به‌صورت مستقل ارسال می‌شود و دقیقاً سه نوع سند ایجاد می‌کند.</p></div>
-            <button type="button" class="btn btn-light-primary" data-go-tab="editor">بازگشت به اقلام</button>
+            <div><h3><span data-gio-text data-plan-fa="پیش‌نمایش اسناد سپیدار" data-plan-en="Sepidar document preview">{% if gio_planning_fa %}پیش‌نمایش اسناد سپیدار{% else %}Sepidar document preview{% endif %}</span></h3><p>هر ترکیب تأمین‌کننده و ارز به‌صورت مستقل ارسال می‌شود و دقیقاً سه نوع سند ایجاد می‌کند.</p></div>
+            <button type="button" class="btn btn-light-primary" data-go-tab="editor"><span data-gio-text data-plan-fa="بازگشت به اقلام" data-plan-en="Back to items">{% if gio_planning_fa %}بازگشت به اقلام{% else %}Back to items{% endif %}</span></button>
           </div>
           {% if not form.instance.pk %}
-            <div class="gio-empty">ابتدا سند GIO را در پرتال ثبت کنید.</div>
+            <div class="gio-empty"><span data-gio-text data-plan-fa="ابتدا سند GIO را در پرتال ثبت کنید." data-plan-en="Save the GIO document first.">{% if gio_planning_fa %}ابتدا سند GIO را در پرتال ثبت کنید.{% else %}Save the GIO document first.{% endif %}</span></div>
           {% elif gio_sepidar_preview_error %}
             <div class="gio-alert gio-alert--error">{{ gio_sepidar_preview_error }}</div>
           {% else %}
@@ -289,8 +289,8 @@
 
         <section id="gio-stage-documents" class="gio-tab-pane" role="tabpanel" data-gio-panel="documents" hidden>
           <div class="gio-preview-intro">
-            <div><h3>اسناد ثبت‌شده در سپیدار</h3><p>شماره اسناد ثبت‌شده واقعی است؛ جزئیات داخل پنجره در این نسخه آزمایشی و مبتنی بر اطلاعات پرتال است.</p></div>
-            <button type="button" class="btn btn-light-primary" data-go-tab="preview">مشاهده پیش‌نمایش</button>
+            <div><h3><span data-gio-text data-plan-fa="اسناد ثبت‌شده در سپیدار" data-plan-en="Recorded Sepidar documents">{% if gio_planning_fa %}اسناد ثبت‌شده در سپیدار{% else %}Recorded Sepidar documents{% endif %}</span></h3><p>شماره اسناد ثبت‌شده واقعی است؛ جزئیات داخل پنجره در این نسخه آزمایشی و مبتنی بر اطلاعات پرتال است.</p></div>
+            <button type="button" class="btn btn-light-primary" data-go-tab="preview"><span data-gio-text data-plan-fa="مشاهده پیش‌نمایش" data-plan-en="View preview">{% if gio_planning_fa %}مشاهده پیش‌نمایش{% else %}View preview{% endif %}</span></button>
           </div>
           {% if gio_has_group_submissions and gio_sepidar_groups %}
             <div class="gio-groups">
@@ -748,6 +748,16 @@
         // Select-choice filters keep their original immediate change behavior.
     }
 
+    const gioLangRoot=document.getElementById('gio-workspace');
+    let gioLang=gioLangRoot.dataset.gioLanguage;
+    function translateGio(next){
+        if(next)gioLang=next==='fa'?'fa':'en';
+        gioLangRoot.querySelectorAll('[data-gio-text][data-plan-fa][data-plan-en]').forEach(el=>el.textContent=gioLang==='fa'?el.dataset.planFa:el.dataset.planEn);
+        gioLangRoot.querySelectorAll('#quick-gio-list [data-plan-fa][data-plan-en]').forEach(el=>el.textContent=gioLang==='fa'?el.dataset.planFa:el.dataset.planEn);
+    }
+    try{const stored=localStorage.getItem('Dason-language');if(stored)translateGio(stored);}catch(e){}
+    document.addEventListener('dason:language-changed',e=>{if(e.detail&&e.detail.language)translateGio(e.detail.language);});
+    document.addEventListener('click',e=>{const n=e.target.closest('.language[data-lang]');if(n)translateGio(n.dataset.lang);});
     $(function () {
         if (window.AjaxDatatableViewUtils) {
             const $table = $('#quick-gio-list');
@@ -764,6 +774,7 @@
                 {q:q}
             );
             $table.on('draw.dt', window.sync_datatable);
+            $table.on('draw.dt.gioLanguage',function(){translateGio();});
         }
     });
 

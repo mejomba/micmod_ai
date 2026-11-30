@@ -3862,17 +3862,17 @@ class QuickGIODataTableListView(AjaxDatatableView):
     search_values_separator = '+'
     show_column_filters = True
     column_defs = [
-        {'name': 'order_number', 'title': 'سفارش', 'orderable': True,
+        {'name': 'order_number', 'title': '<span data-plan-fa="سفارش" data-plan-en="Order">سفارش</span>', 'orderable': True,
          'visible': True, 'searchable': True, 'className': 'gio-order-number'},
-        {'name': 'item__part_number', 'title': 'پارت نامبر', 'orderable': True,
+        {'name': 'item__part_number', 'title': '<span data-plan-fa="پارت نامبر" data-plan-en="Part number">پارت نامبر</span>', 'orderable': True,
          'visible': True, 'searchable': True, 'lookup_field': '__icontains'},
-        {'name': 'quantity', 'title': 'تعداد کل', 'orderable': False,
+        {'name': 'quantity', 'title': '<span data-plan-fa="تعداد کل" data-plan-en="Total quantity">تعداد کل</span>', 'orderable': False,
          'visible': True, 'searchable': False},
-        {'name': 'remaining_quantity', 'title': 'قابل انتخاب', 'orderable': False,
+        {'name': 'remaining_quantity', 'title': '<span data-plan-fa="قابل انتخاب" data-plan-en="Available">قابل انتخاب</span>', 'orderable': False,
          'visible': True, 'searchable': False},
-        {'name': 'currency', 'title': 'ارز', 'orderable': False,
+        {'name': 'currency', 'title': '<span data-plan-fa="ارز" data-plan-en="Currency">ارز</span>', 'orderable': False,
          'visible': True, 'searchable': False},
-        {'name': 'buy_factor', 'title': 'انتخاب', 'orderable': False,
+        {'name': 'buy_factor', 'title': '<span data-plan-fa="انتخاب" data-plan-en="Select">انتخاب</span>', 'orderable': False,
          'visible': True, 'searchable': False, 'className': 'gio-pick-cell'},
     ]
 
@@ -3895,7 +3895,7 @@ class QuickGIODataTableListView(AjaxDatatableView):
         row['buy_factor'] = mark_safe(
             '<button type="button" class="btn btn-sm btn-light-primary gio-pick-order" '
             'data-order-id="%s" data-max-qty="%s" data-label="%s" '
-            'onclick="order_to_gio_item(event)">افزودن</button>' % (
+            'onclick="order_to_gio_item(event)"><span data-plan-fa="افزودن" data-plan-en="Add">افزودن</span></button>' % (
                 obj.pk, remaining, escape(label),
             )
         )

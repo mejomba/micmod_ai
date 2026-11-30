@@ -1,27 +1,26 @@
 {% load i18n l10n %}
-{% get_current_language as gio_language %}
-<section class="gio-panel px-4 py-3 mb-3" aria-label="{% if gio_language == 'en' %}Weight information{% else %}اطلاعات وزن{% endif %}">
+<section class="gio-panel px-4 py-3 mb-3" aria-label="{% if not gio_planning_fa %}Weight information{% else %}اطلاعات وزن{% endif %}">
     {% if form.instance.pk %}
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
             {% include 'order/gio/weight_summary.html' %}
             {% if gio_can_change_weight and not gio_is_locked %}
             <form method="post" action="{% url 'order:gio.weight' pk=form.instance.pk %}" id="gio-weight-form" class="d-flex flex-wrap align-items-center gap-2">
                 {% csrf_token %}
-                <label for="gio-manual-weight" class="visually-hidden">{% if gio_language == 'en' %}Manual weight (kg){% else %}وزن دستی (کیلوگرم){% endif %}</label>
-                <input id="gio-manual-weight" name="weight" type="number" dir="ltr" min="0" max="999999999999.999999" step="0.000001" inputmode="decimal" class="form-control form-control-sm w-auto" value="{{ gio_weight_summary.manual_weight_kg|default_if_none:''|unlocalize }}" placeholder="{% if gio_language == 'en' %}Manual weight (kg){% else %}وزن دستی (kg){% endif %}">
-                <button type="submit" name="action" value="manual" class="btn btn-sm btn-primary">{% if gio_language == 'en' %}Save weight{% else %}ثبت وزن{% endif %}</button>
-                <button type="submit" name="action" value="automatic" formnovalidate class="btn btn-sm btn-light">{% if gio_language == 'en' %}Automatic{% else %}بازگشت به خودکار{% endif %}</button>
-                <small class="w-100 text-muted">{% if gio_language == 'en' %}Calculated from saved rows only.{% else %}محاسبه فقط بر اساس ردیف‌های ذخیره‌شده است.{% endif %}</small>
+                <label for="gio-manual-weight" class="visually-hidden"><span data-gio-text data-plan-fa="وزن دستی (کیلوگرم)" data-plan-en="Manual weight (kg)">{% if gio_planning_fa %}وزن دستی (کیلوگرم){% else %}Manual weight (kg){% endif %}</span></label>
+                <input id="gio-manual-weight" name="weight" type="number" dir="ltr" min="0" max="999999999999.999999" step="0.000001" inputmode="decimal" class="form-control form-control-sm w-auto" value="{{ gio_weight_summary.manual_weight_kg|default_if_none:''|unlocalize }}" placeholder="{% if not gio_planning_fa %}Manual weight (kg){% else %}وزن دستی (kg){% endif %}">
+                <button type="submit" name="action" value="manual" class="btn btn-sm btn-primary"><span data-gio-text data-plan-fa="ثبت وزن" data-plan-en="Save weight">{% if gio_planning_fa %}ثبت وزن{% else %}Save weight{% endif %}</span></button>
+                <button type="submit" name="action" value="automatic" formnovalidate class="btn btn-sm btn-light"><span data-gio-text data-plan-fa="بازگشت به خودکار" data-plan-en="Automatic">{% if gio_planning_fa %}بازگشت به خودکار{% else %}Automatic{% endif %}</span></button>
+                <small class="w-100 text-muted"><span data-gio-text data-plan-fa="محاسبه فقط بر اساس ردیف‌های ذخیره‌شده است." data-plan-en="Calculated from saved rows only.">{% if gio_planning_fa %}محاسبه فقط بر اساس ردیف‌های ذخیره‌شده است.{% else %}Calculated from saved rows only.{% endif %}</span></small>
                 <span role="status" aria-live="polite" class="w-100 fs-8" id="gio-weight-status"
-                      data-ok="{% if gio_language == 'en' %}Weight saved.{% else %}وزن ذخیره شد.{% endif %}"
-                      data-error="{% if gio_language == 'en' %}Unable to save weight. Check permission, lock status and input.{% else %}ثبت وزن ناموفق بود؛ مجوز، قفل سند و مقدار ورودی را بررسی کنید.{% endif %}"></span>
+                      data-ok="{% if not gio_planning_fa %}Weight saved.{% else %}وزن ذخیره شد.{% endif %}"
+                      data-error="{% if not gio_planning_fa %}Unable to save weight. Check permission, lock status and input.{% else %}ثبت وزن ناموفق بود؛ مجوز، قفل سند و مقدار ورودی را بررسی کنید.{% endif %}"></span>
             </form>
             {% elif gio_is_locked %}
-            <small class="text-muted">{% if gio_language == 'en' %}Weight is read-only while GIO is locked.{% else %}وزن سند قفل‌شده فقط قابل مشاهده است.{% endif %}</small>
+            <small class="text-muted"><span data-gio-text data-plan-fa="وزن سند قفل‌شده فقط قابل مشاهده است." data-plan-en="Weight is read-only while GIO is locked.">{% if gio_planning_fa %}وزن سند قفل‌شده فقط قابل مشاهده است.{% else %}Weight is read-only while GIO is locked.{% endif %}</span></small>
             {% endif %}
         </div>
     {% else %}
-        <span class="text-muted">{% if gio_language == 'en' %}Weight is calculated after saving GIO rows.{% else %}وزن پس از ثبت ردیف‌های GIO محاسبه می‌شود.{% endif %}</span>
+        <span class="text-muted"><span data-gio-text data-plan-fa="وزن پس از ثبت ردیف‌های GIO محاسبه می‌شود." data-plan-en="Weight is calculated after saving GIO rows.">{% if gio_planning_fa %}وزن پس از ثبت ردیف‌های GIO محاسبه می‌شود.{% else %}Weight is calculated after saving GIO rows.{% endif %}</span></span>
     {% endif %}
 </section>
 <script>

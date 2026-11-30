@@ -1,20 +1,19 @@
 {% load i18n %}
-{% get_current_language as gio_language %}
 <div class="d-flex flex-wrap align-items-center gap-4" data-gio-weight-summary>
     <div>
-        <div class="text-muted fs-8">{% if gio_language == 'en' %}Calculated weight{% else %}وزن محاسباتی کالاها{% endif %}</div>
+        <div class="text-muted fs-8"><span data-gio-text data-plan-fa="وزن محاسباتی کالاها" data-plan-en="Calculated weight">{% if gio_planning_fa %}وزن محاسباتی کالاها{% else %}Calculated weight{% endif %}</span></div>
         <strong dir="ltr" data-weight-calculated>{{ gio_weight_summary.calculated_weight_kg|default_if_none:"—" }}</strong> kg
     </div>
     <div>
-        <div class="text-muted fs-8">{% if gio_language == 'en' %}Effective weight{% else %}وزن کل مؤثر GIO{% endif %}</div>
+        <div class="text-muted fs-8"><span data-gio-text data-plan-fa="وزن کل مؤثر GIO" data-plan-en="Effective weight">{% if gio_planning_fa %}وزن کل مؤثر GIO{% else %}Effective weight{% endif %}</span></div>
         <strong dir="ltr" data-weight-effective>{{ gio_weight_summary.effective_weight_kg|default_if_none:"—" }}</strong> kg
     </div>
     <div>
-        <div class="text-muted fs-8">{% if gio_language == 'en' %}Source{% else %}منبع وزن{% endif %}</div>
-        <strong data-weight-source data-manual="{% if gio_language == 'en' %}Manual{% else %}اعلامی کاربر{% endif %}" data-auto="{% if gio_language == 'en' %}Calculated{% else %}محاسباتی{% endif %}">{% if gio_weight_summary.is_overridden %}{% if gio_language == 'en' %}Manual{% else %}اعلامی کاربر{% endif %}{% else %}{% if gio_language == 'en' %}Calculated{% else %}محاسباتی{% endif %}{% endif %}</strong>
+        <div class="text-muted fs-8"><span data-gio-text data-plan-fa="منبع وزن" data-plan-en="Source">{% if gio_planning_fa %}منبع وزن{% else %}Source{% endif %}</span></div>
+        <strong data-weight-source data-manual="{% if not gio_planning_fa %}Manual{% else %}اعلامی کاربر{% endif %}" data-auto="{% if not gio_planning_fa %}Calculated{% else %}محاسباتی{% endif %}">{% if gio_weight_summary.is_overridden %}{% if not gio_planning_fa %}Manual{% else %}اعلامی کاربر{% endif %}{% else %}{% if not gio_planning_fa %}Calculated{% else %}محاسباتی{% endif %}{% endif %}</strong>
     </div>
     <div class="text-warning fs-8" data-weight-warning {% if not gio_weight_summary.missing_row_ids %}hidden{% endif %}>
-        {% if gio_language == 'en' %}Incomplete weight: rows missing a valid quantity or unit weight{% else %}وزن ناقص: تعداد یا وزن واحد برخی ردیف‌ها نامعتبر یا نامشخص است{% endif %}
+        {% if not gio_planning_fa %}Incomplete weight: rows missing a valid quantity or unit weight{% else %}وزن ناقص: تعداد یا وزن واحد برخی ردیف‌ها نامعتبر یا نامشخص است{% endif %}
         (<span data-weight-missing>{{ gio_weight_summary.missing_row_ids|length }}</span>)
     </div>
 </div>

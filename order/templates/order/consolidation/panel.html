@@ -1,57 +1,63 @@
 {% load i18n %}
-<section class="{% if mode == 'gio' %}gio-panel{% else %}pk-card{% endif %} mt-4" id="{{ mode }}-consolidation"
+<section class="{% if mode == 'gio' %}gio-panel{% else %}pk-card{% endif %} mt-4" id="{{ mode }}-consolidation" data-consolidation-lang="{% if fa %}fa{% else %}en{% endif %}"
   dir="{% if fa %}rtl{% else %}ltr{% endif %}" style="width:100%;min-width:0"
   data-url="{% if mode == 'gio' %}{% url 'order:quick_gio.consolidation' %}{% else %}{% url 'order:quick_packing.consolidation' %}{% endif %}">
   <div class="{% if mode == 'gio' %}gio-panel-header{% else %}pk-card-header{% endif %}">
     <div>
-      <h3 class="fs-5 fw-bold mb-1">{% if fa %}برنامه‌ریزی تجمیع محموله‌ها{% else %}Shipment consolidation planner{% endif %}</h3>
-      <p class="small text-muted mb-0">{% if fa %}اگر برای سفارش‌های آینده منتظر بمانیم، چه تعداد کالا و چه مقدار وزن به محموله احتمالی اضافه می‌شود؟{% else %}Compare the currently available load with what could be added by waiting.{% endif %}</p>
+      <h3 class="fs-5 fw-bold mb-1"><span data-plan-fa="برنامه‌ریزی تجمیع محموله‌ها" data-plan-en="Shipment consolidation planner">{% if fa %}برنامه‌ریزی تجمیع محموله‌ها{% else %}Shipment consolidation planner{% endif %}</span></h3>
+      <p class="small text-muted mb-0"><span data-plan-fa="اگر برای سفارش‌های آینده منتظر بمانیم، چه تعداد کالا و چه مقدار وزن به محموله احتمالی اضافه می‌شود؟" data-plan-en="Compare the currently available load with what could be added by waiting.">{% if fa %}اگر برای سفارش‌های آینده منتظر بمانیم، چه تعداد کالا و چه مقدار وزن به محموله احتمالی اضافه می‌شود؟{% else %}Compare the currently available load with what could be added by waiting.{% endif %}</span></p>
     </div>
   </div>
   <div class="{% if mode == 'gio' %}gio-panel-body{% else %}pk-card-body{% endif %}">
     <form class="d-flex flex-wrap gap-3 align-items-end" data-consolidation-form>
-      <label class="small fw-semibold">{% if fa %}تعداد روز انتظار (۰ تا ۹۰){% else %}Days to wait (0–90){% endif %}
+      <label class="small fw-semibold"><span data-plan-fa="تعداد روز انتظار (۰ تا ۹۰)" data-plan-en="Days to wait (0–90)">{% if fa %}تعداد روز انتظار (۰ تا ۹۰){% else %}Days to wait (0–90){% endif %}</span>
         <input name="days" type="number" min="0" max="90" step="1" value="3" required class="form-control form-control-sm mt-1" style="width:135px">
       </label>
-      <label class="small fw-semibold">{% if fa %}گروه‌بندی{% else %}Group by{% endif %}
-        <select name="group" class="form-select form-select-sm mt-1"><option value="supplier">{% if fa %}تأمین‌کننده{% else %}Supplier{% endif %}</option><option value="transport">{% if fa %}روش حمل{% else %}Transport{% endif %}</option><option value="brand">{% if fa %}برند{% else %}Brand{% endif %}</option></select>
+      <label class="small fw-semibold"><span data-plan-fa="گروه‌بندی" data-plan-en="Group by">{% if fa %}گروه‌بندی{% else %}Group by{% endif %}</span>
+        <select name="group" class="form-select form-select-sm mt-1"><option value="supplier" data-plan-fa="تأمین‌کننده" data-plan-en="Supplier">{% if fa %}تأمین‌کننده{% else %}Supplier{% endif %}</option><option value="transport" data-plan-fa="روش حمل" data-plan-en="Transport">{% if fa %}روش حمل{% else %}Transport{% endif %}</option><option value="brand" data-plan-fa="برند" data-plan-en="Brand">{% if fa %}برند{% else %}Brand{% endif %}</option></select>
       </label>
-      <label class="small fw-semibold">{% if fa %}تأمین‌کننده{% else %}Supplier{% endif %}<input name="supplier" maxlength="100" class="form-control form-control-sm mt-1"></label>
-      <label class="small fw-semibold">{% if fa %}برند{% else %}Brand{% endif %}<input name="brand" maxlength="100" class="form-control form-control-sm mt-1"></label>
-      <label class="small fw-semibold">{% if fa %}روش حمل{% else %}Transport{% endif %}<select name="transport" class="form-select form-select-sm mt-1"><option value="">—</option><option value="air">Air</option><option value="express">Express</option><option value="sea">Sea</option><option value="road">Road</option><option value="rail">Rail</option></select></label>
-      <label class="small fw-semibold">{% if fa %}سفارش / SKU / پارت نامبر{% else %}Order / SKU / part{% endif %}<input type="search" name="search" maxlength="350" class="form-control form-control-sm mt-1"></label>
-      <div class="d-flex gap-2"><button type="submit" class="btn btn-primary btn-sm">{% if fa %}مقایسه{% else %}Compare{% endif %}</button><button type="reset" class="btn btn-light btn-sm">{% if fa %}پاک کردن{% else %}Reset{% endif %}</button></div>
+      <label class="small fw-semibold"><span data-plan-fa="تأمین‌کننده" data-plan-en="Supplier">{% if fa %}تأمین‌کننده{% else %}Supplier{% endif %}</span><input name="supplier" maxlength="100" class="form-control form-control-sm mt-1"></label>
+      <label class="small fw-semibold"><span data-plan-fa="برند" data-plan-en="Brand">{% if fa %}برند{% else %}Brand{% endif %}</span><input name="brand" maxlength="100" class="form-control form-control-sm mt-1"></label>
+      <label class="small fw-semibold"><span data-plan-fa="روش حمل" data-plan-en="Transport">{% if fa %}روش حمل{% else %}Transport{% endif %}</span><select name="transport" class="form-select form-select-sm mt-1"><option value="">—</option><option value="air" data-plan-fa="هوایی" data-plan-en="Air">{% if fa %}هوایی{% else %}Air{% endif %}</option><option value="express" data-plan-fa="اکسپرس" data-plan-en="Express">{% if fa %}اکسپرس{% else %}Express{% endif %}</option><option value="sea" data-plan-fa="دریایی" data-plan-en="Sea">{% if fa %}دریایی{% else %}Sea{% endif %}</option><option value="road" data-plan-fa="زمینی" data-plan-en="Road">{% if fa %}زمینی{% else %}Road{% endif %}</option><option value="rail" data-plan-fa="ریلی" data-plan-en="Rail">{% if fa %}ریلی{% else %}Rail{% endif %}</option></select></label>
+      <label class="small fw-semibold"><span data-plan-fa="سفارش / SKU / پارت نامبر" data-plan-en="Order / SKU / part">{% if fa %}سفارش / SKU / پارت نامبر{% else %}Order / SKU / part{% endif %}</span><input type="search" name="search" maxlength="350" class="form-control form-control-sm mt-1"></label>
+      <div class="d-flex gap-2"><button type="submit" class="btn btn-primary btn-sm"><span data-plan-fa="مقایسه" data-plan-en="Compare">{% if fa %}مقایسه{% else %}Compare{% endif %}</span></button><button type="reset" class="btn btn-light btn-sm"><span data-plan-fa="پاک کردن" data-plan-en="Reset">{% if fa %}پاک کردن{% else %}Reset{% endif %}</span></button></div>
       <div class="d-flex gap-1 align-items-center flex-wrap w-100">
         {% if fa %}<span class="small text-muted">بازه سریع:</span>{% else %}<span class="small text-muted">Quick horizon:</span>{% endif %}
-        <button type="button" class="btn btn-light btn-sm" data-days="0">{% if fa %}امروز{% else %}Today{% endif %}</button>
+        <button type="button" class="btn btn-light btn-sm" data-days="0"><span data-plan-fa="امروز" data-plan-en="Today">{% if fa %}امروز{% else %}Today{% endif %}</span></button>
         <button type="button" class="btn btn-light btn-sm" data-days="1">1</button><button type="button" class="btn btn-light btn-sm" data-days="3">3</button><button type="button" class="btn btn-light btn-sm" data-days="7">7</button><button type="button" class="btn btn-light btn-sm" data-days="14">14</button>
       </div>
     </form>
-    <div class="small text-muted mt-2" role="status" aria-live="polite" data-consolidation-status>{% if fa %}برای دریافت سناریو، بازه را انتخاب کنید و مقایسه را بزنید.{% else %}Choose a horizon and select Compare to load the scenario.{% endif %}</div>
+    <div class="small text-muted mt-2" role="status" aria-live="polite" data-consolidation-status><span data-plan-fa="برای دریافت سناریو، بازه را انتخاب کنید و مقایسه را بزنید." data-plan-en="Choose a horizon and select Compare to load the scenario.">{% if fa %}برای دریافت سناریو، بازه را انتخاب کنید و مقایسه را بزنید.{% else %}Choose a horizon and select Compare to load the scenario.{% endif %}</span></div>
     <div data-consolidation-results aria-busy="false" style="min-width:0;max-width:100%"></div>
     {% if mode == 'gio' %}
-    <p class="small text-muted mt-2 mb-0">{% if fa %}وزن مؤثر سند ذخیره‌شده در پنل وزن GIO بالای صفحه طبق وزن دستی یا محاسباتی نمایش داده می‌شود؛ اعداد این سناریو فقط برای مقدار تخصیص‌نیافته‌اند و به وزن سند اضافه نمی‌شوند.{% else %}The saved GIO effective weight is shown in the existing weight panel above. This scenario covers unallocated quantities only; it does not change or sum into the saved document weight.{% endif %}</p>
+    <p class="small text-muted mt-2 mb-0"><span data-plan-fa="وزن مؤثر سند ذخیره‌شده در پنل وزن GIO بالای صفحه طبق وزن دستی یا محاسباتی نمایش داده می‌شود؛ اعداد این سناریو فقط برای مقدار تخصیص‌نیافته‌اند و به وزن سند اضافه نمی‌شوند." data-plan-en="The saved GIO effective weight is shown in the existing weight panel above. This scenario covers unallocated quantities only; it does not change or sum into the saved document weight.">{% if fa %}وزن مؤثر سند ذخیره‌شده در پنل وزن GIO بالای صفحه طبق وزن دستی یا محاسباتی نمایش داده می‌شود؛ اعداد این سناریو فقط برای مقدار تخصیص‌نیافته‌اند و به وزن سند اضافه نمی‌شوند.{% else %}The saved GIO effective weight is shown in the existing weight panel above. This scenario covers unallocated quantities only; it does not change or sum into the saved document weight.{% endif %}</span></p>
     {% endif %}
   </div>
 </section>
+<style>[data-consolidation-lang] table th,[data-consolidation-lang] table td{text-align:center!important;vertical-align:middle!important;padding:7px 9px}[data-consolidation-lang] table thead th{background:var(--bs-gray-100,#f3f6f9);font-weight:700}</style>
 <script>
 (function(){
   const panel=document.getElementById('{{ mode }}-consolidation');
   if(!panel)return;
   const form=panel.querySelector('[data-consolidation-form]'), result=panel.querySelector('[data-consolidation-results]'), status=panel.querySelector('[data-consolidation-status]');
-  let active, applied=new URLSearchParams(new FormData(form));
+  let active, applied=new URLSearchParams(new FormData(form)), loaded=false, lastPage='1', lang=panel.dataset.consolidationLang;
+  function translate(next){lang=next==='fa'?'fa':'en';panel.dir=lang==='fa'?'rtl':'ltr';panel.querySelectorAll('[data-plan-fa][data-plan-en]').forEach(e=>e.textContent=lang==='fa'?e.dataset.planFa:e.dataset.planEn);}
+  function changeLanguage(next){const value=next==='fa'?'fa':'en';if(value===lang)return;translate(value);if(loaded)load(lastPage);}
+  try{const saved=localStorage.getItem('Dason-language');if(saved)translate(saved);}catch(e){}
+  document.addEventListener('dason:language-changed',e=>{if(e.detail&&e.detail.language)changeLanguage(e.detail.language);});
+  document.addEventListener('click',e=>{const n=e.target.closest('.language[data-lang]');if(n)changeLanguage(n.dataset.lang);});
   async function load(page){
     if(active)active.abort();
     const current=new AbortController();active=current;
-    const params=new URLSearchParams(applied);params.set('page',page||'1');
-    status.textContent='{% if fa %}در حال محاسبه سناریو…{% else %}Loading scenario…{% endif %}';
+    loaded=true;lastPage=page||'1';const params=new URLSearchParams(applied);params.set('page',lastPage);params.set('lang',lang);
+    status.textContent=lang==='fa'?'در حال محاسبه سناریو…':'Loading scenario…';
     result.setAttribute('aria-busy','true');
     try{
       const response=await fetch(panel.dataset.url+'?'+params.toString(),{credentials:'same-origin',signal:current.signal,headers:{'X-Requested-With':'XMLHttpRequest'}});
       if(response.redirected||(!response.ok&&response.status!==400))throw new Error();
       const html=await response.text();if(active!==current)return;
       result.innerHTML=html;status.textContent='';
-    }catch(e){if(e.name!=='AbortError'&&active===current){result.innerHTML='';status.textContent='{% if fa %}دریافت سناریو ناموفق بود.{% else %}Unable to load scenario.{% endif %}';}}
+    }catch(e){if(e.name!=='AbortError'&&active===current){result.innerHTML='';status.textContent=lang==='fa'?'دریافت سناریو ناموفق بود.':'Unable to load scenario.';}}
     finally{if(active===current)result.setAttribute('aria-busy','false');}
   }
   function apply(){applied=new URLSearchParams(new FormData(form));load(1);}
