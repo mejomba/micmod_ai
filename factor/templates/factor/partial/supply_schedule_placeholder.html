@@ -1,6 +1,6 @@
 {% if supply_line.pk and supply_line.factor_id %}
 {% if perms.factor.view_factor or perms.factor.change_factor %}
-<div class="col-12 px-2" data-invoice-supply="{{ supply_line.pk }}" data-invoice-supply-url="{% url 'factor:invoice_supply_schedule' supply_line.factor_id %}">
+<div class="col-12" style="padding-left: .5rem; padding-right: 5rem;" data-invoice-supply="{{ supply_line.pk }}" data-invoice-supply-url="{% url 'factor:invoice_supply_schedule' supply_line.factor_id %}">
   <span class="small text-muted" role="status">…</span>
 </div>
 {% endif %}

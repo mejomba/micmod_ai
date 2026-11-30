@@ -9,6 +9,7 @@ from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test import TestCase, SimpleTestCase, override_settings
+from django.template.loader import render_to_string
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -26,6 +27,23 @@ from workflow.scheduling.history import record_forecast
 
 
 class EvidenceTests(SimpleTestCase):
+    def test_supply_summary_has_no_separator_and_reserves_row_id_space(self):
+        placeholder = render_to_string("factor/partial/supply_schedule_placeholder.html", {
+            "supply_line": SimpleNamespace(pk=123, factor_id=456),
+            "perms": {"factor": {"view_factor": True}},
+        })
+        self.assertIn("padding-right: 5rem;", placeholder)
+        self.assertIn('data-invoice-supply="123"', placeholder)
+        for fa in (True, False):
+            with self.subTest(fa=fa):
+                fragment = render_to_string("factor/partial/supply_schedule_result.html", {
+                    "fa": fa, "summary": {"status": "Ready"},
+                })
+                self.assertNotIn("border-top", fragment)
+                self.assertIn("<details>", fragment)
+                self.assertIn('<summary class="cursor-pointer">', fragment)
+                self.assertIn("</details>", fragment)
+
     def test_stored_forecast_requires_full_current_coverage(self):
         today = timezone.localdate()
         end = today + timedelta(days=7)
