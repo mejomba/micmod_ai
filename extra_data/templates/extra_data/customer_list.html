@@ -45,8 +45,10 @@
                         <div href="{% url 'core:import_customer_from_sepidar' %}" data-url="{% url 'core:import_customer_from_sepidar' %}" class="btn btn-secondary cursor-pointer" onclick="import_customer_from_sepidar(event)">وارد کردن مشتری از سپیدار</div>
 {#                        <a href="{% url 'extra_data:customer_document.create' %}" class="btn btn-primary" target="_blank">داکیومنت ها</a>#}
                     </div>
-<div class="col-12 mt-3">
-<details class="border rounded p-3 bg-white" dir="rtl">
+<div class="col-12">
+    <div class="container-fluid">
+        <div class="p-2" id="customer-list-content">
+<details class="border rounded p-3 bg-white mt-3 mb-4" dir="rtl">
     <summary class="fw-bold cursor-pointer">فیلتر شرایط مالی قرارداد</summary>
     <form id="contract-filters" class="mt-3">
         <div class="row g-3">
@@ -67,16 +69,12 @@
         <div id="contract-filter-error" class="text-danger mt-2" role="alert"></div>
     </form>
 </details>
+            <div class="table-responsive">
+                <table id="customer_list" width="100%" class="m-table table-striped table-bordered w-100"></table>
+            </div>
+        </div>
+    </div>
 </div>
-                            <div class="col-12">
-                                <div class="container-fluid">
-                                    <div class="table-responsive p-2">
-                                        <table id="customer_list" width="100%" class="m-table table-striped table-bordered w-100">
-
-                                        </table>
-                                    </div>
-                                </div>
-                            </div>
                 </div>
 
                 </div> <!-- container-fluid -->

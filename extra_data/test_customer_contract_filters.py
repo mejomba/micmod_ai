@@ -172,3 +172,23 @@ class ContractAccessAndTemplateTests(SimpleTestCase):
         self.assertIn('contract.get_financial_contract_type_display', profile)
         self.assertIn('contract.has_currency_adjustment is None', profile)
         self.assertIn('contract.has_delay_adjustment is None', profile)
+
+
+    def test_filter_and_table_share_horizontal_padding(self):
+        from django.template.loader import get_template
+        source = get_template('extra_data/customer_list.html').template.source
+        wrapper = source.index('id="customer-list-content"')
+        panel = source.index('<details class="border rounded p-3 bg-white mt-3 mb-4"', wrapper)
+        table = source.index('<div class="table-responsive">', panel)
+        self.assertLess(wrapper, panel)
+        self.assertLess(panel, table)
+        self.assertNotIn('class="table-responsive p-2"', source[wrapper:])
+
+    def test_adjustment_status_selects_have_scoped_padding(self):
+        from django.template.loader import get_template
+        source = get_template('extra_data/customer_contract.html').template.source
+        self.assertIn('#customer-contract-form select[name="has_currency_adjustment"]', source)
+        self.assertIn('#customer-contract-form select[name="has_delay_adjustment"]', source)
+        self.assertIn('padding: 0.6rem 0.85rem;', source)
+        self.assertIn('padding-inline-end: 2rem;', source)
+        self.assertIn('min-height: 42px;', source)

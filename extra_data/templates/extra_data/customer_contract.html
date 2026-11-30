@@ -2,6 +2,17 @@
 {% load more_tags %}
 <link href="{% static 'libs/select2/dist/css/select2.min.css' %}" rel="stylesheet" type="text/css"/>
 <link href="{% static 'css/modal.css' %}" rel="stylesheet" type="text/css"/>
+<style>
+    #customer-contract-form select[name="has_currency_adjustment"],
+    #customer-contract-form select[name="has_delay_adjustment"] {
+        box-sizing: border-box;
+        height: auto;
+        min-height: 42px;
+        padding: 0.6rem 0.85rem;
+        padding-inline-end: 2rem;
+        line-height: 1.6;
+    }
+</style>
 <form action="{% if form.instance.pk %}{% url 'extra_data:customer_contract.update' form.instance.pk %}{% else %}{% url 'extra_data:customer_contract.create' %}{% endif %}" method="POST" id="customer-contract-form" enctype="multipart/form-data" dir="rtl">
     {% csrf_token %}
     <div class="border rounded p-4 mb-3">
