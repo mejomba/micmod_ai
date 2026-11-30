@@ -1,9 +1,11 @@
 # Phase 12B — quotation supply scheduling
 
-Read-only saved quotation rows. The compact hover summary uses the invoice
-loader and disclosure interaction; expanded details stay open after mouse
-leave. Touch devices show the summary. FA/EN and Jalali/Gregorian formatting
-follow the existing scheduling language setting. No print-template changes.
+Read-only saved quotation rows. The compact summary is always visible,
+independent of pointer hover. Details are collapsed initially and expand on
+click using the shared invoice loader and native disclosure interaction.
+Invoice-only hover behavior remains unchanged. FA/EN and Jalali/Gregorian
+formatting follow the existing scheduling language setting. No print-template
+changes.
 
 - Quotation scope and view/change permission are mandatory. Only row IDs
   belonging to the quotation are returned. Linked invoice data is aggregated

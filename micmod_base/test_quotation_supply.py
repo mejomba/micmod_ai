@@ -6,7 +6,8 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.db import connection
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.template.loader import get_template, render_to_string
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -23,6 +24,21 @@ from order.scheduling_seed import seed_policy
 from transportation.models import TradeTransportationMethod
 from workflow.scheduling.history import record_forecast
 from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
+
+
+class QuotationSupplyPresentationTests(SimpleTestCase):
+    def test_summary_is_always_visible_and_details_are_collapsed(self):
+        row = get_template('micmod-base/quotation/item3.html').template.source
+        self.assertNotIn('invoice-supply-row', row)
+        self.assertIn('micmod-base/quotation/partial/supply_schedule_placeholder.html', row)
+        for fa in (True, False):
+            with self.subTest(fa=fa):
+                fragment = render_to_string(
+                    'micmod-base/quotation/partial/supply_schedule_result.html',
+                    {'fa': fa, 'result': {'status': 'Unknown'}})
+                self.assertIn('<details>', fragment)
+                self.assertIn('<summary class="cursor-pointer">', fragment)
+                self.assertNotIn('<details open', fragment)
 
 
 @override_settings(WORKFLOW_SCHEDULING_AUTO_ENABLED=False)
