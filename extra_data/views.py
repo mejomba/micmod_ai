@@ -704,7 +704,7 @@ class CustomerContractView(LoginRequiredMixin, BaseView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         customer = Customer.objects.filter(pk=self.request.GET.get('pk')).first()
-        context['form'] = CustomerContractForm(initial={'customer': customer or self.object.customer},
+        context['form'] = CustomerContractForm(initial={'customer': customer or getattr(self.object, 'customer', None)},
                                                instance=self.object)
         return context
     
