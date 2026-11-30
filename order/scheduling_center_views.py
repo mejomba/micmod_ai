@@ -209,7 +209,7 @@ def scheduling_center(request):
             history_url=reverse('scheduling:history',args=[kind,obj.pk])+'?milestone='+milestone))
     export_params = params.copy()
     export_params['export'] = 'xlsx'
-    ctx.update(page=page,rows=rows,headers=[label(COLUMNS,k,fa) for k in columns],cards=cards,
+    ctx.update(has_results=True,page=page,rows=rows,headers=[label(COLUMNS,k,fa) for k in columns],cards=cards,
                query=params.urlencode(),export_query=export_params.urlencode(),
                milestone_title=choices(kind,fa)[milestone]['title'])
     return render(request,'order/scheduling/center.html',KTLayout.init(ctx))

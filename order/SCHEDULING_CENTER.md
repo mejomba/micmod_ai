@@ -1,0 +1,42 @@
+# Phase 13 — scheduling centre
+
+Entry: Order > Scheduling centre (sidebar) or /order/scheduling-center/.
+Requires workflow.view_workflowforecast and the appropriate Order/Packing
+view permission, plus existing document scope. MAC restrictions remain.
+Packing uses the same instance authorization as the existing transport
+schedule; restricted packing users may incur per-document permission checks.
+
+## Scope and usage
+- Select order or packing, and any supported milestone (12 order, 3 packing).
+- Filter by document ID/number, final SKU/part, supplier/brand/trade username
+  (order only), transport, stage, assignee, stored forecast status/source,
+  and valid effective date range. Date inputs are Gregorian; displayed dates
+  follow Persian/English preference.
+- Cards respect the other filters, and clicking a card filters the table.
+  Within 3/7 days includes today and the endpoint; groups can overlap.
+  Overdue = valid nonactual forecast before today; slipped = later than initial.
+  Actual and queued can overlap; queued forecasts are withheld for planning.
+  Unknown includes missing/incomplete or queued nonactual dates.
+- The selected milestone's current revision is read, never recalculated.
+  Initial, calculated, declared, actual, effective and revision columns are
+  separately selectable. This is a stored forecast report, not a live
+  GIO/Packing readiness gate. Historical actual milestones may remain after
+  workflow re-entry; use the live document overview for current readiness.
+- Stable sorting, 50-row pagination, links to document and milestone history.
+  Excel exports all filtered rows (not only the current page), same selected
+  columns, maximum 10,000 rows, strings are forced to text to avoid formulas.
+- No new model, migration, policy, scheduled task or write endpoint.
+- Query execution and packing authorization need performance testing with
+  representative production-like data; the existing forecast index is reused.
+  The page is intentionally not an operational allocation UI.
+
+## Local validation
+
+    python manage.py check
+    python manage.py makemigrations --check --dry-run
+    python manage.py test order.test_scheduling_center -v 2
+    python manage.py test order.test_milestone_history order.test_order_schedule_overview order.test_gio_planning order.test_packing_planning -v 2
+
+Check both languages, card filters, date filters, column choices, 50-row paging,
+Excel, a restricted MAC user, a restricted packing workflow user and a global
+packing viewer. Confirm no writes or Sepidar calls on GET. Phase 14 is separate.
