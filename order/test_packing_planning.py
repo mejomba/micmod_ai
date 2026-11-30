@@ -10,6 +10,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
+from extra_data.models import Item, ItemWeight, PurchaseGroup
 from workflow.models import WorkFlow
 from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
 from .gio_planning import GIO_STAGE
@@ -83,9 +84,12 @@ class PackingPlanningTests(TestCase):
         with transaction.atomic():
             with self.assertRaises(ValueError):
                 validate_new_packing_allocation(future,self.admin,1)
+        count=Packing.objects.count()
         response=self.client.post(reverse('order:quick_packing'),
             {'shipment_type':'air','form-TOTAL_FORMS':2,'form-1-order':future.pk,'form-1-quantity':1})
         self.assertEqual(response.status_code,400)
+        self.assertIn('Order is not currently available for Packing.',str(response.json()['res']))
+        self.assertEqual(Packing.objects.count(),count)
         self.assertFalse(PackingItem.objects.filter(order=future).exists())
 
     def test_ready_waiting_and_fully_packed(self):
@@ -168,3 +172,20 @@ class PackingPlanningTests(TestCase):
         with CaptureQueriesContext(connection) as large:
             self.client.get(self.url)
         self.assertLessEqual(len(large),len(small)+2)
+
+    def test_final_item_weight_and_unpacked_weight(self):
+        group=PurchaseGroup.objects.create(title='Packing plan test group')
+        # bulk_create avoids the external sequence-reset helper in Item.save.
+        sale,trade=Item.objects.bulk_create([
+            Item(sku='PLAN-SALE',part_number='SALE-PART',purchase_group=group),
+            Item(sku='PLAN-TRADE',part_number='TRADE-PART',purchase_group=group),
+        ])
+        ItemWeight.objects.create(sku=sale,weight=0.1,creator_user=self.admin)
+        ItemWeight.objects.create(sku=trade,weight=0.25,creator_user=self.admin)
+        order=self.order(item=sale,item_trade=trade)
+        self.allocate(order,gio=60,packed=40)
+        row=planning_queryset(self.admin,self.today).get(pk=order.pk)
+        self.assertEqual(row.final_sku,trade.sku)
+        self.assertEqual(row.final_part,trade.part_number)
+        self.assertAlmostEqual(row.unit_weight,0.25)
+        self.assertAlmostEqual(row.computed_weight,15)
