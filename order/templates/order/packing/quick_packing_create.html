@@ -2534,7 +2534,19 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
 .pk-ov-list-link:hover,.pk-ov-list-link:focus-visible{background:#fff;color:#237d80}
 .pk-ov-tab[aria-selected="true"]{background:#fff;color:#237d80;box-shadow:0 3px 10px #1a43501b}
 .pk-ov-tab:focus-visible{outline:2px solid #438f91;outline-offset:2px}
-.packing-layout[hidden],.pk-ov-panel[hidden]{display:none!important}
+.packing-layout[hidden],.pk-details-content[hidden],.pk-ov-panel[hidden]{display:none!important}
+.pk-details-content{display:block;width:100%;min-width:0}
+#packing-planning{display:block;width:100%;min-width:0;margin-top:20px}
+#packing-planning .pk-card-header{display:block}
+#packing-planning .pk-card-title{margin:0}
+#packing-planning-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;align-items:end}
+#packing-planning-filters>label{min-width:0;margin:0;font-size:.82rem;font-weight:600}
+#packing-planning-filters .form-control,#packing-planning-filters .form-select{width:100%;min-width:0;margin-top:4px}
+#packing-planning-filters .pk-plan-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;grid-column:1/-1}
+#packing-planning-filters .pk-plan-actions label{font-size:.82rem;margin:0}
+#packing-planning-results{min-width:0;max-width:100%}
+#packing-planning-results .table-responsive{width:100%;overflow-x:auto}
+@media(max-width:576px){#packing-planning-filters{grid-template-columns:minmax(0,1fr)}}
 .pk-ov-panel{margin-bottom:30px;direction:rtl}
 .pk-ov-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:15px}
 .pk-ov-kpi,.pk-ov-card,.pk-ov-extra-item{background:#fff;border:1px solid #e2e9ef;border-radius:14px;padding:16px 18px;box-shadow:0 5px 18px #1e41500b}
@@ -2747,7 +2759,8 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                 <div id="pk-ov-issues" class="pk-ov-issues" role="status" aria-live="polite"></div>
             </section>
             {% endif %}
-            <div class="packing-layout{% if not can_add_items %} packing-layout-form-only{% endif %}{% if state_index > 0 %} packing-layout-workflow-rows{% endif %}"{% if packing_object %} id="pk-details-panel" role="tabpanel" aria-labelledby="pk-tab-details"{% endif %}>
+            <div class="pk-details-content"{% if packing_object %} id="pk-details-panel" role="tabpanel" aria-labelledby="pk-tab-details"{% endif %}>
+            <div class="packing-layout{% if not can_add_items %} packing-layout-form-only{% endif %}{% if state_index > 0 %} packing-layout-workflow-rows{% endif %}">
                 {% if can_add_items %}
                 <section class="pk-card packing-source-panel" id="packing-source-panel">
                     <div class="pk-card-header">
@@ -3867,7 +3880,8 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                         </div>
                     </div>
                 </aside>
-                {% if show_packing_planning %}{% include 'order/packing/planning.html' %}{% endif %}
+            </div>
+            {% if show_packing_planning %}{% include 'order/packing/planning.html' %}{% endif %}
             </div>
         </div>
     </div>

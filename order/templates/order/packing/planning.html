@@ -1,11 +1,11 @@
 {% load i18n %}
-<section dir="{% if packing_planning_fa %}rtl{% else %}ltr{% endif %}" class="pk-card mt-4" style="grid-column:1 / -1; min-width:0" id="packing-planning" data-url="{% url 'order:quick_packing.planning' %}">
+<section dir="{% if packing_planning_fa %}rtl{% else %}ltr{% endif %}" class="pk-card" id="packing-planning" data-url="{% url 'order:quick_packing.planning' %}">
   <div class="pk-card-header">
-    <h3>{% if packing_planning_fa %}برنامه‌ریزی آمادگی Packing{% else %}Packing readiness planning{% endif %}</h3>
-    <p>{% if packing_planning_fa %}فقط برای برنامه‌ریزی؛ مقدار آماده را از انتخابگر عملیاتی ثبت کنید. مقدار آینده قابل ثبت نیست.{% else %}Planning only. Use the operational picker for ready quantities; future quantities cannot be added.{% endif %}</p>
+    <h2 class="pk-card-title">{% if packing_planning_fa %}برنامه‌ریزی آمادگی Packing{% else %}Packing readiness planning{% endif %}</h2>
+    <p class="pk-card-help mb-0 mt-1">{% if packing_planning_fa %}فقط برای برنامه‌ریزی؛ مقدار آماده را از انتخابگر عملیاتی ثبت کنید. مقدار آینده قابل ثبت نیست.{% else %}Planning only. Use the operational picker for ready quantities; future quantities cannot be added.{% endif %}</p>
   </div>
   <div class="pk-card-body">
-    <form id="packing-planning-filters" class="d-flex flex-wrap gap-2 align-items-end">
+    <form id="packing-planning-filters">
       <label>{% if packing_planning_fa %}بازه آمادگی{% else %}Readiness window{% endif %}
       <select name="period" class="form-select form-select-sm">
         <option value="">{% if packing_planning_fa %}همه، شامل نامشخص{% else %}All, including unknown{% endif %}</option>
@@ -43,10 +43,12 @@
         <option value="delayed">{% if packing_planning_fa %}تأخیر{% else %}Delayed{% endif %}</option>
         <option value="incomplete">{% if packing_planning_fa %}ناقص{% else %}Incomplete{% endif %}</option>
       </select></label>
+      <div class="pk-plan-actions">
       <label class="p-2"><input type="checkbox" name="delayed" value="1"> {% if packing_planning_fa %}دارای تأخیر{% else %}Delayed{% endif %}</label>
       <label class="p-2"><input type="checkbox" name="incomplete" value="1"> {% if packing_planning_fa %}اطلاعات ناقص{% else %}Incomplete{% endif %}</label>
       <button class="btn btn-sm btn-primary" type="submit">{% if packing_planning_fa %}اعمال فیلتر{% else %}Apply filters{% endif %}</button>
       <button class="btn btn-sm btn-light" type="reset">{% if packing_planning_fa %}پاک کردن{% else %}Reset{% endif %}</button>
+      </div>
     </form>
     <div id="packing-planning-status" class="small text-muted my-2" role="status" aria-live="polite"></div>
     <div id="packing-planning-results" aria-busy="false"></div>

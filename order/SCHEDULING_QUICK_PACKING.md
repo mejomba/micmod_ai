@@ -6,3 +6,4 @@
 - Forecasts never grant selection. Earlier ready-now observations cannot serve as a future forecast after a return or allocation change. GIO stage entry is a different milestone. The display uses current stored revisions, not a recalculation.
 - Weight is kg, using the final item's same weight source as the existing picker; calculated weight is for unpacked quantity. Missing weight is not zero.
 - No migrations, seed, queue processing, backfill or external calls needed. Date input remains Gregorian; displayed dates follow portal language. Counts overlap. Tests: python manage.py test order.test_packing_planning -v 2.
+- Layout: planning is a full-width sibling after the existing flex split, within the details tab wrapper; Overview hides both. The DataTable integration test initializes the real endpoint before requesting rows, and forecast-delay fixtures preserve append-only history.

@@ -7,6 +7,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import connection, transaction
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
+from django.template.loader import get_template
 from django.urls import reverse
 from django.utils import timezone
 
@@ -17,7 +18,6 @@ from .gio_planning import GIO_STAGE
 from .models import Order, GIO, GIOItem, Packing, PackingItem
 from .packing_planning import planning_queryset, validate_new_packing_allocation
 from .scheduling_seed import seed_policy
-from .views import QuickPackingDataTableListView
 
 
 @override_settings(WORKFLOW_SCHEDULING_AUTO_ENABLED=False)
@@ -44,14 +44,20 @@ class PackingPlanningTests(TestCase):
         if packed:
             PackingItem.objects.create(order=order,packing=Packing.objects.create(shipment_type='air'),quantity=packed)
 
-    def forecast(self,order,target,days,status='provisional',observed=False):
+    def forecast(self,order,target,days,status='provisional',observed=False,previous=None):
         policy,_=seed_policy('order',user=self.admin,publish=True)
         when=timezone.now()+timedelta(days=days)
+        # The history trigger allows retiring a current revision, never editing
+        # its dates. A replacement must carry forward the initial baseline.
+        if previous is not None:
+            WorkflowForecast.objects.filter(pk=previous.pk).update(is_current=False)
         return WorkflowForecast.objects.create(content_type=self.ct,object_id=order.pk,
             policy=policy,policy_version=policy.version,target_stage=target,target_event='entry',
             source_stage='order.payment_gio',as_of=timezone.now(),forecast_status=status,
             forecast_source='calculated',effective_estimated_at=when,calculated_estimated_at=when,
-            initial_estimated_at=when,context_snapshot={'result':{'ready_now':observed}})
+            revision=previous.revision+1 if previous else 1,
+            initial_estimated_at=previous.initial_estimated_at if previous else when,
+            context_snapshot={'result':{'ready_now':observed}})
 
     def test_partial_ready_and_future_balances(self):
         order=self.order()
@@ -134,9 +140,14 @@ class PackingPlanningTests(TestCase):
 
     def test_stored_forecast_date_filter_and_delay(self):
         order=self.order('تایید بازرگانی')
-        first=self.forecast(order,'order.first_packing_readiness',3)
+        original=self.forecast(order,'order.first_packing_readiness',1)
+        first=self.forecast(order,'order.first_packing_readiness',3,previous=original)
         self.forecast(order,'order.full_packing_readiness',7)
-        WorkflowForecast.objects.filter(pk=first.pk).update(initial_estimated_at=first.effective_estimated_at-timedelta(days=2))
+        original.refresh_from_db()
+        self.assertFalse(original.is_current)
+        self.assertEqual(original.effective_estimated_at,original.initial_estimated_at)
+        self.assertEqual(first.revision,2)
+        self.assertEqual(first.initial_estimated_at,original.initial_estimated_at)
         day=timezone.localdate(first.effective_estimated_at)
         response=self.client.get(self.url,{'date_from':day.isoformat(),'date_to':day.isoformat(),'delayed':'1'})
         self.assertEqual(response.status_code,200)
@@ -146,22 +157,32 @@ class PackingPlanningTests(TestCase):
     def test_original_packing_datatable_post(self):
         ready=self.order(); self.allocate(ready,gio=60,packed=40)
         future=self.order('تایید بازرگانی'); self.allocate(future,gio=60)
-        columns=QuickPackingDataTableListView.column_defs
+        url=reverse('order:quick_packing.datatable')
+        # Follow the browser protocol: initialize normalizes id to pk and
+        # includes the unnamed row-tools placeholder. Raw column_defs do not.
+        init=self.client.get(url,{'action':'initialize'},HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(init.status_code,200)
+        columns=init.json()['columns']
+        names=[col['name'] for col in columns]
+        self.assertIn('pk',names)
+        self.assertIn('',names)
         params={'draw':'1','start':'0','length':'10','search[value]':'','search[regex]':'false',
-                'order[0][column]':'1','order[0][dir]':'asc'}
+                'order[0][column]':str(names.index('order_number')),'order[0][dir]':'asc'}
         for index,col in enumerate(columns):
             prefix=f'columns[{index}]'
             name=col['name']
-            params.update({f'{prefix}[data]':name,f'{prefix}[name]':name,
+            params.update({f'{prefix}[data]':col.get('data') or '',f'{prefix}[name]':name,
                            f'{prefix}[searchable]':str(col.get('searchable',True)).lower(),
                            f'{prefix}[orderable]':str(col.get('orderable',True)).lower(),
                            f'{prefix}[search][value]':'',f'{prefix}[search][regex]':'false'})
-        response=self.client.post(reverse('order:quick_packing.datatable'),params,HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        response=self.client.post(url,params,HTTP_X_REQUESTED_WITH='XMLHttpRequest')
         self.assertEqual(response.status_code,200)
         rows=response.json()['data']
         self.assertEqual(len(rows),1)
         self.assertEqual(str(rows[0]['order_number']),ready.order_number)
         self.assertEqual(float(rows[0]['available_for_packing']),20)
+        self.assertEqual(int(rows[0]['pk']),ready.pk)
+        self.assertEqual(response.json()['recordsFiltered'],1)
 
     def test_query_count_does_not_scale_with_page_size(self):
         self.order()
@@ -189,3 +210,12 @@ class PackingPlanningTests(TestCase):
         self.assertEqual(row.final_part,trade.part_number)
         self.assertAlmostEqual(row.unit_weight,0.25)
         self.assertAlmostEqual(row.computed_weight,15)
+
+    def test_planning_is_outside_main_flex_layout(self):
+        # Check the template boundary, not just the presence of the panel:
+        # placing it inside packing-layout makes it a third flex column.
+        source=get_template('order/packing/quick_packing_create.html').template.source
+        self.assertIn('class="pk-details-content"',source)
+        self.assertRegex(source,r'</aside>\s*</div>\s*{% if show_packing_planning %}')
+        self.assertIn("include 'order/packing/planning.html'",source)
+        self.assertIn('.pk-details-content[hidden]',source)
