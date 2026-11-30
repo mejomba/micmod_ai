@@ -1,0 +1,136 @@
+"""Phase 13: read-only, scoped operational scheduling centre."""
+from datetime import timedelta
+
+from django.contrib.contenttypes.models import ContentType
+from django.db.models import (Case, Count, Exists, F, OuterRef, Q, Subquery, When)
+from django.db.models.functions import Coalesce, TruncDate
+
+from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
+from .gio_planning import scoped_orders, allocation_queryset
+from .milestone_history import choices
+from .models import Order, Packing
+from .packing_transport_schedule import has_global_schedule_access, visible_schedule_packings
+
+VALID = ('estimated', 'provisional', 'declared')
+FACETS = ('all', 'actual', 'within3', 'within7', 'overdue', 'slipped', 'unknown', 'queued')
+SORTS = ('date', 'date_desc', 'variance', 'document', 'updated')
+
+
+def permitted_kinds(user):
+    if not user.is_authenticated or not user.is_active or not user.has_perm('workflow.view_workflowforecast'):
+        return ()
+    return tuple(kind for kind in ('order', 'packing') if user.has_perm('order.view_' + kind))
+
+
+def document_queryset(user, kind, filters):
+    if kind not in permitted_kinds(user):
+        raise ValueError('Document type not permitted')
+    if kind == 'order':
+        qs = scoped_orders(user).annotate(
+            document_number=F('order_number'),
+            final_sku=Case(When(item_trade__isnull=False, then=F('item_trade__sku')), default=F('item__sku')),
+            final_part=Case(When(item_trade__isnull=False, then=F('item_trade__part_number')), default=F('item__part_number')),
+            supplier_name=Coalesce('supplier_mac__title', 'supplier_trade__title'),
+            transport=F('transportation_method'))
+        for key, field in (('supplier','supplier_name'), ('brand','brand__title'), ('trade_user','trade_user__username')):
+            if filters.get(key):
+                qs = qs.filter(**{field+'__icontains': filters[key]})
+        search = Q(document_number__icontains=filters['search']) | Q(final_sku__icontains=filters['search']) | Q(final_part__icontains=filters['search']) if filters.get('search') else Q()
+    else:
+        qs = Packing.objects.filter(is_deleted=False).annotate(
+            document_number=F('packing_number'), transport=F('shipment_type'))
+        search = Q(document_number__icontains=filters['search']) | Q(bl_number__icontains=filters['search']) if filters.get('search') else Q()
+    if filters.get('search'):
+        term = filters['search']
+        if term.isascii() and term.isdecimal() and len(term) <= 18:
+            search |= Q(pk=int(term))
+        qs = qs.filter(search)
+    if filters.get('transport'):
+        qs = qs.filter(transport=filters['transport'])
+    if filters.get('stage'):
+        qs = qs.filter(last_work_flow__current_state_name__icontains=filters['stage'])
+    if filters.get('assignee'):
+        qs = qs.filter(last_work_flow__to_user__username__icontains=filters['assignee'])
+    if kind == 'packing' and not has_global_schedule_access(user):
+        # Match existing instance authorization; no global access from a model
+        # permission alone. Evaluate only candidates narrowed by document filters.
+        allowed = [obj.pk for obj in visible_schedule_packings(user, qs.iterator(chunk_size=200))]
+        qs = qs.filter(pk__in=allowed)
+    return qs
+
+
+def annotated_queryset(user, kind, milestone, filters):
+    qs = document_queryset(user, kind, filters)
+    target, event = choices(kind, False)[milestone]['target']
+    forecast = WorkflowForecast.objects.filter(content_type=ContentType.objects.get_for_model(qs.model),
+        object_id=OuterRef('pk'), target_stage=target, target_event=event, is_current=True)
+    job = WorkflowForecastRefresh.objects.filter(workflow_key=kind, object_id=OuterRef('pk'))
+    fields = {'effective_at':'effective_estimated_at', 'initial_at':'initial_estimated_at',
+              'actual_at':'actual_at', 'declared_at':'declared_at',
+              'calculated_at':'calculated_estimated_at', 'status':'forecast_status',
+              'source':'forecast_source', 'recorded_at':'calculated_at', 'revision':'revision',
+              'policy_version':'policy_version', 'backfill':'initial_is_backfill'}
+    qs = qs.annotate(**{'sc_'+key: Subquery(forecast.values(field)[:1]) for key,field in fields.items()},
+                     sc_queued=Exists(job)).annotate(sc_day=TruncDate('sc_effective_at'),
+                        sc_initial_day=TruncDate('sc_initial_at'), sc_actual_day=TruncDate('sc_actual_at'))
+    if filters.get('date_from'):
+        qs = qs.filter(sc_day__gte=filters['date_from'])
+    if filters.get('date_to'):
+        qs = qs.filter(sc_day__lte=filters['date_to'])
+    if filters.get('status') == 'missing':
+        qs = qs.filter(sc_status__isnull=True)
+    elif filters.get('status'):
+        qs = qs.filter(sc_status=filters['status'])
+    if filters.get('source'):
+        qs = qs.filter(sc_source=filters['source'])
+    return qs
+
+
+def facet_conditions(today):
+    actual = Q(sc_status='actual', sc_actual_at__isnull=False)
+    planned = Q(sc_status__in=VALID, sc_actual_at__isnull=True, sc_day__isnull=False)
+    fresh = planned & Q(sc_queued=False)
+    return {
+        'all': Q(),
+        'actual': actual,
+        'within3': fresh & Q(sc_day__range=(today,today+timedelta(days=3))),
+        'within7': fresh & Q(sc_day__range=(today,today+timedelta(days=7))),
+        'overdue': fresh & Q(sc_day__lt=today),
+        'slipped': (actual | fresh) & Q(sc_initial_day__isnull=False, sc_day__gt=F('sc_initial_day')),
+        'unknown': ~(actual | fresh),
+        'queued': Q(sc_queued=True),
+    }
+
+
+def summary(qs, today):
+    return qs.aggregate(**{key: Count('pk', filter=condition) if key != 'all' else Count('pk')
+                           for key,condition in facet_conditions(today).items()})
+
+
+def selected_queryset(qs, filters, today):
+    qs = qs.filter(facet_conditions(today)[filters.get('facet') or 'all'])
+    sort = filters.get('sort') or 'date'
+    if sort == 'date':
+        ordering = F('sc_day').asc(nulls_last=True)
+    elif sort == 'date_desc':
+        ordering = F('sc_day').desc(nulls_last=True)
+    elif sort == 'variance':
+        qs = qs.annotate(sc_variance=F('sc_day')-F('sc_initial_day'))
+        ordering = F('sc_variance').desc(nulls_last=True)
+    elif sort == 'updated':
+        ordering = F('sc_recorded_at').desc(nulls_last=True)
+    else:
+        ordering = F('document_number').asc(nulls_last=True)
+    return qs.order_by(ordering,'pk')
+
+
+def dates_and_flags(obj, today):
+    actual = obj.sc_status == 'actual' and obj.sc_actual_at is not None
+    valid = obj.sc_status in VALID and obj.sc_actual_at is None and obj.sc_day is not None and not obj.sc_queued
+    comparable = actual or valid
+    day = obj.sc_day if comparable else None
+    delta = (day-obj.sc_initial_day).days if day and obj.sc_initial_day else None
+    distance = (day-today).days if valid else None
+    return {'actual': actual, 'valid': valid, 'day': day, 'delta': delta,
+            'distance': distance, 'overdue': distance is not None and distance < 0,
+            'queued': obj.sc_queued}

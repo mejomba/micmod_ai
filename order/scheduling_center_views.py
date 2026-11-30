@@ -1,0 +1,213 @@
+"""Scheduling centre HTML and bounded Excel export share one filtered queryset."""
+from io import BytesIO
+
+from django import forms
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.http import HttpResponse
+from django.shortcuts import render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment
+from openpyxl.utils import get_column_letter
+
+from _keenthemes import KTLayout
+from .forecast_presentation import is_farsi, display_date, display_datetime, stage_label, label, METHODS
+from .milestone_history import choices
+from .order_schedule_overview import STATUS, SOURCE
+from .scheduling_center import (permitted_kinds, annotated_queryset, selected_queryset,
+    summary, dates_and_flags, FACETS, SORTS)
+
+MAX_EXPORT = 10000
+COLUMNS = {
+    'document': ('سند','Document'), 'sku': ('کد کالا / پارت نامبر','SKU / part number'),
+    'stage': ('مرحله فعلی','Current stage'), 'assignee': ('مسئول فعلی','Current assignee'),
+    'supplier': ('تأمین‌کننده','Supplier'), 'transport': ('روش حمل','Transport'),
+    'initial': ('پیش‌بینی اولیه','Initial forecast'), 'calculated': ('محاسباتی','Calculated'),
+    'declared': ('اعلامی','Declared'), 'effective': ('تاریخ مؤثر معتبر','Valid effective date'),
+    'actual': ('واقعی','Actual'), 'source': ('منبع','Source'), 'status': ('وضعیت','Status'),
+    'variance': ('انحراف (روز)','Variance (days)'), 'distance': ('فاصله تا موعد (روز)','Days until due'),
+    'updated': ('آخرین محاسبه','Last calculated'), 'revision': ('نسخه پیش‌بینی / سیاست','Forecast / policy revision'),
+    'queue': ('به‌روزرسانی','Refresh'),
+}
+ORDER_ONLY = {'sku','supplier'}
+DEFAULTS = ('document','sku','stage','assignee','transport','initial','effective','actual','status','variance','distance','queue')
+FACET_LABELS = {
+    'all': ('همه','All'), 'actual': ('واقعی','Actual'), 'within3': ('تا ۳ روز آینده','Within 3 days'),
+    'within7': ('تا ۷ روز آینده','Within 7 days'), 'overdue': ('گذشته از موعد','Overdue'),
+    'slipped': ('عقب‌تر از پیش‌بینی اولیه','Slipped vs initial'), 'unknown': ('نامشخص / نیازمند بررسی','Unknown / review'),
+    'queued': ('در صف به‌روزرسانی','Refresh pending'),
+}
+SORT_LABELS = {'date':('نزدیک‌ترین تاریخ','Earliest date'),'date_desc':('دورترین تاریخ','Latest date'),
+    'variance':('بیشترین انحراف','Largest variance'),'document':('شماره سند','Document'),
+    'updated':('آخرین محاسبه','Last calculated')}
+TITLES = {
+    'kind':('نوع سند','Document type'), 'milestone':('نقطه عطف','Milestone'),
+    'search':('شماره سند / کالا','Document / item'), 'stage':('مرحله (نام ثبت‌شده)','Stage (stored name)'),
+    'assignee':('نام کاربری مسئول','Assignee username'), 'supplier':('تأمین‌کننده','Supplier'),
+    'brand':('برند','Brand'), 'trade_user':('کارشناس بازرگانی','Trade username'),
+    'transport':('روش حمل','Transport'), 'status':('وضعیت پیش‌بینی ذخیره‌شده','Stored forecast status'),
+    'source':('منبع تاریخ','Date source'), 'date_from':('از تاریخ مؤثر (میلادی)','Effective date from'),
+    'date_to':('تا تاریخ مؤثر (میلادی)','Effective date to'), 'sort':('ترتیب','Sort'),
+    'columns':('ستون‌ها','Columns'), 'facet':('گروه آماری','Summary filter'),
+}
+KINDS = {'order':('سفارش‌ها','Orders'),'packing':('پکینگ‌ها','Packings')}
+
+
+def pairs(mapping, fa):
+    return [(key,label(mapping,key,fa)) for key in mapping]
+
+
+class CenterFilters(forms.Form):
+    search = forms.CharField(required=False,max_length=150)
+    stage = forms.CharField(required=False,max_length=100)
+    assignee = forms.CharField(required=False,max_length=150)
+    supplier = forms.CharField(required=False,max_length=100)
+    brand = forms.CharField(required=False,max_length=100)
+    trade_user = forms.CharField(required=False,max_length=150)
+    date_from = forms.DateField(required=False,input_formats=['%Y-%m-%d'],widget=forms.DateInput(attrs={'type':'date'}))
+    date_to = forms.DateField(required=False,input_formats=['%Y-%m-%d'],widget=forms.DateInput(attrs={'type':'date'}))
+
+    def __init__(self, data, kind, fa):
+        super().__init__(data)
+        if kind != 'order':
+            for key in ('supplier','brand','trade_user'):
+                del self.fields[key]
+        for key, options in (('transport',METHODS),('status',STATUS),('source',SOURCE),
+                              ('sort',SORT_LABELS),('facet',FACET_LABELS)):
+            if key == 'status':
+                options = {k:v for k,v in options.items() if k in ('actual','estimated','provisional','declared','incomplete','cancelled','missing')}
+            if key == 'source':
+                options = {k:v for k,v in options.items() if k != 'none'}
+            self.fields[key] = forms.ChoiceField(required=False,choices=[('', '—')]+pairs(options,fa))
+        self.fields['milestone'] = forms.ChoiceField(required=True,
+            choices=[(v['key'],v['title']) for v in choices(kind,fa).values()])
+        self.fields['columns'] = forms.MultipleChoiceField(required=False,widget=forms.CheckboxSelectMultiple,
+            choices=[(key,label(COLUMNS,key,fa)) for key in COLUMNS if kind=='order' or key not in ORDER_ONLY])
+        for key, field in self.fields.items():
+            field.label = label(TITLES,key,fa)
+            if key != 'columns':
+                field.widget.attrs['class'] = 'form-select form-select-sm' if isinstance(field.widget,forms.Select) else 'form-control form-control-sm'
+
+    def clean(self):
+        data = super().clean()
+        if data.get('date_from') and data.get('date_to') and data['date_from'] > data['date_to']:
+            raise forms.ValidationError('Invalid date range / بازه تاریخ نامعتبر است')
+        return data
+
+
+def cell_values(obj, kind, fa, today):
+    flags = dates_and_flags(obj,today)
+    values = {
+        'document': obj.document_number or str(obj.pk),
+        'sku': ' / '.join(str(v) for v in (getattr(obj,'final_sku',None),getattr(obj,'final_part',None)) if v) or '—',
+        'stage': stage_label(obj.last_work_flow.current_state_name if obj.last_work_flow else None,fa),
+        'assignee': obj.last_work_flow.to_user.username if obj.last_work_flow and obj.last_work_flow.to_user else '—',
+        'supplier': getattr(obj,'supplier_name',None) or '—',
+        'transport': label(METHODS,obj.transport,fa),
+        'initial': display_date(obj.sc_initial_at,fa) + (' *' if obj.sc_backfill else ''),
+        'calculated': display_date(obj.sc_calculated_at,fa), 'declared': display_date(obj.sc_declared_at,fa),
+        'effective': display_date(flags['day'],fa), 'actual': display_date(obj.sc_actual_at,fa),
+        'source': label(SOURCE,obj.sc_source or 'none',fa),
+        'status': label(STATUS,obj.sc_status or 'missing',fa),
+        'variance': flags['delta'], 'distance': flags['distance'],
+        'updated': display_datetime(obj.sc_recorded_at,fa),
+        'revision': ('%s / v%s' % (obj.sc_revision,obj.sc_policy_version)) if obj.sc_revision else '—',
+        'queue': label(FACET_LABELS,'queued',fa) if flags['queued'] else '—',
+    }
+    return values,flags
+
+
+def excel_response(qs, columns, kind, fa, today, milestone):
+    if qs.count() > MAX_EXPORT:
+        return HttpResponse('Export limit: 10,000 rows. Narrow the filters. / فیلترها را محدود کنید.',status=400)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Scheduling'
+    ws.sheet_view.rightToLeft = fa
+    ws.append([label(COLUMNS,key,fa) for key in columns])
+    for cell in ws[1]:
+        cell.font = Font(bold=True,color='FFFFFF')
+        cell.fill = PatternFill('solid',fgColor='334155')
+        cell.alignment = Alignment(horizontal='center')
+    for obj in qs.select_related('last_work_flow__to_user').iterator(chunk_size=300):
+        values,_ = cell_values(obj,kind,fa,today)
+        ws.append([values[key] for key in columns])
+        for cell in ws[ws.max_row]:
+            if isinstance(cell.value,str):
+                # Prevent formula injection from operational free-text fields.
+                cell.data_type = 's'
+    ws.freeze_panes = 'A2'
+    ws.auto_filter.ref = ws.dimensions
+    for i,key in enumerate(columns,1):
+        ws.column_dimensions[get_column_letter(i)].width = 28 if key in ('sku','stage','supplier','updated') else 22
+    info = wb.create_sheet('Info')
+    info.append(['Milestone',choices(kind,fa)[milestone]['title']])
+    info.append(['Date',today.isoformat()])
+    info.append(['Note','Stored forecasts only. * = backfill. Queued or invalid dates withheld. Not a delivery promise.'])
+    stream = BytesIO()
+    wb.save(stream)
+    response = HttpResponse(stream.getvalue(),content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    response['Content-Disposition'] = 'attachment; filename="scheduling-center.xlsx"'
+    return response
+
+
+@login_required
+@require_GET
+@never_cache
+def scheduling_center(request):
+    kinds = permitted_kinds(request.user)
+    if not kinds:
+        raise PermissionDenied
+    kind = request.GET.get('kind') or kinds[0]
+    if kind not in kinds:
+        raise PermissionDenied
+    fa = is_farsi(request)
+    today = timezone.localdate()
+    data = request.GET.copy()
+    data.setdefault('milestone','complete_receipt')
+    data.setdefault('sort','date')
+    data.setdefault('facet','all')
+    if 'columns' not in data:
+        data.setlist('columns',[k for k in DEFAULTS if kind=='order' or k not in ORDER_ONLY])
+    form = CenterFilters(data,kind,fa)
+    tabs = [{'key':k,'title':label(KINDS,k,fa),'active':k==kind} for k in kinds]
+    ctx = dict(fa=fa,kind=kind,tabs=tabs,form=form)
+    if not form.is_valid():
+        return render(request,'order/scheduling/center.html',KTLayout.init(ctx),status=400)
+    filters = form.cleaned_data
+    milestone = filters['milestone']
+    columns = ['document']+[k for k in filters['columns'] if k!='document']
+    qs = annotated_queryset(request.user,kind,milestone,filters)
+    selected = selected_queryset(qs,filters,today)
+    if request.GET.get('export')=='xlsx':
+        return excel_response(selected,columns,kind,fa,today,milestone)
+    counts = summary(qs,today)
+    page = Paginator(selected.select_related('last_work_flow__to_user'),50).get_page(request.GET.get('page'))
+    params = data.copy()
+    params['kind'] = kind
+    params['lang'] = 'fa' if fa else 'en'
+    for k in ('page','export'):
+        params.pop(k,None)
+    cards = []
+    for key in FACETS:
+        card_params = params.copy()
+        card_params['facet'] = key
+        cards.append(dict(key=key,title=label(FACET_LABELS,key,fa),count=counts[key],
+                          active=key==(filters.get('facet') or 'all'),query=card_params.urlencode()))
+    rows = []
+    for obj in page:
+        values,flags = cell_values(obj,kind,fa,today)
+        rows.append(dict(cells=[dict(key=k,value=values[k]) for k in columns], flags=flags,
+            document_url=reverse('order:order.view.safe' if kind=='order' else 'order:packing.update',args=[obj.pk]),
+            history_url=reverse('scheduling:history',args=[kind,obj.pk])+'?milestone='+milestone))
+    export_params = params.copy()
+    export_params['export'] = 'xlsx'
+    ctx.update(page=page,rows=rows,headers=[label(COLUMNS,k,fa) for k in columns],cards=cards,
+               query=params.urlencode(),export_query=export_params.urlencode(),
+               milestone_title=choices(kind,fa)[milestone]['title'])
+    return render(request,'order/scheduling/center.html',KTLayout.init(ctx))
