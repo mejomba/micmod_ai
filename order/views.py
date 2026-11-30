@@ -59,6 +59,9 @@ from .packing_volume import calculate_packing_volume, parse_packing_size, parse_
 from .packing_excel import build_packing_workbook, XLSX_CONTENT_TYPE
 from .packing_inline_labels import normalize_packing_label, packing_label_suggestions
 from .packing_carton_size import reconcile_carton_sizes
+from .gio_planning_views import gio_planning
+from .gio_planning import can_plan, ready_orders, validate_new_allocation
+from .forecast_presentation import is_farsi
 from .gio_sepidar import (
     GIOSepidarError, gio_is_locked, gio_document_display, group_states,
     plan_gio_groups, send_gio_groups, user_can_send_gio, gio_preview_groups,
@@ -1942,7 +1945,16 @@ class GIOItemView(LoginRequiredMixin, BaseView):
             return JsonResponse({'res': {'error': 'GIO is locked after Sepidar sending.'}}, status=409)
         quantity = float(self.request.POST.get('quantity', 0))
         if order_id:
-            order = Order.objects.filter(pk=order_id).first()
+            order = Order.objects.select_for_update().filter(pk=order_id).first()
+            if not order:
+                return JsonResponse({'res': 'fail'}, status=400)
+            if (not self.object or self.object.order_id != order.pk
+                    or self.object.gio_id != getattr(target_gio, 'pk', None)):
+                try:
+                    validate_new_allocation(order, request.user, quantity, target_gio)
+                except ValueError as exc:
+                    messages.error(request, str(exc))
+                    return JsonResponse({'res': 'fail'}, status=400)
 
             order_quantity = order.final_quantity
 
@@ -3733,14 +3745,14 @@ class QuickGIOView(LoginRequiredMixin, View):
                     gio_obj.save()
 
                 gio_items_data = {k: v for k, v in data.items() if 'form-' in k}  # remove form-0- from data
+                # Lock all affected orders in stable order before checking capacity.
+                ids = sorted({int(gio_items_data.get(f'form-{row}-order')) for row in range(1, total_forms)})
+                list(Order.objects.select_for_update().filter(pk__in=ids).order_by('pk').values_list('pk', flat=True))
                 for row in range(1, total_forms):
                     quantity = gio_items_data.get(f'form-{row}-quantity')
                     order_id = gio_items_data.get(f'form-{row}-order')
-                    o = Order.objects.get(pk=order_id)
-
-                    is_valid_for_gio = o.validate_for_gio(quantity, gio_obj)
-                    if not is_valid_for_gio[0]:
-                        return JsonResponse({'res': {'ERROR: ': is_valid_for_gio[1]}}, status=400)
+                    o = Order.objects.select_for_update().get(pk=order_id)
+                    quantity = validate_new_allocation(o, request.user, quantity, gio_obj)
 
                     gio_item_data = {
                         'quantity': quantity,
@@ -3792,6 +3804,8 @@ class QuickGIOView(LoginRequiredMixin, View):
         sepidar_response = gio_document_display(gio_object) if gio_object else {}
         from .gio_weight_views import can_change_gio_weight
         context = {
+            'gio_can_plan': can_plan(request.user),
+            'gio_planning_fa': is_farsi(request),
             'gio_weight_summary': gio_object.get_weight_summary() if gio_object else None,
             'gio_can_change_weight': can_change_gio_weight(request.user, gio_object),
             'form': gio_form,
@@ -3855,28 +3869,11 @@ class QuickGIODataTableListView(AjaxDatatableView):
     ]
 
     def get_initial_queryset(self, request=None):
-        effective_quantity = Case(
-            When(quantity_mac__isnull=False, quantity_mac__gt=0, then=F('quantity_mac')),
-            When(quantity_trade__isnull=False, quantity_trade__gt=0, then=F('quantity_trade')),
-            When(quantity__isnull=False, quantity__gt=0, then=F('quantity')),
-            default=Value(0),
-            output_field=FloatField(),
-        )
-        return self.model.objects.annotate(
-            quantity_in_gio=Coalesce(
-                Sum('gio_items__quantity', filter=Q(gio_items__is_deleted=False)),
-                Value(0, output_field=FloatField()),
-            ),
-            effective_quantity=effective_quantity,
-        ).filter(
-            is_deleted=False,
-            is_wh=False,
-            last_work_flow__current_state_name='پرداخت / PACKING / GIO',
-            effective_quantity__gt=F('quantity_in_gio'),
-        )
+        return ready_orders((request or self.request).user).select_related(
+            'item', 'item_trade', 'currency')
 
     def customize_row(self, row, obj):
-        remaining = max(0, obj.final_quantity - obj.quantity_in_gio)
+        remaining = min(obj.remaining_gio, obj.selection_capacity)
         part_number = getattr(obj.final_item, 'part_number', None) or '-'
         # Human-readable quantities only; leave picker data-max-qty numeric for JS.
         row['quantity'] = intcomma(obj.final_quantity)

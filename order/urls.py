@@ -68,6 +68,7 @@ urlpatterns = [
     path('gio/list/datatable/', views.GIODataTableListView.as_view(), name='gio.list.datatable'),
 
     #  quick gio
+    path('quick_gio/planning/', views.gio_planning, name='quick_gio.planning'),
     path('quick_gio/', QuickGIOView.as_view(), name='quick_gio'),
     path('quick_gio/<int:pk>/', QuickGIOView.as_view(), name='quick_gio'),
     path('quick_gio/<int:pk>/weight/', update_gio_weight, name='gio.weight'),

@@ -1,0 +1,33 @@
+# Phase 11A – Quick GIO planning
+
+Quick GIO create/update share a read-only AJAX planning section. Users need
+order.view_order and workflow.view_workflowforecast, plus the same document
+scope as milestone history (including the MAC restriction). No operational
+action is offered in the planning table. The existing picker uses live scoped
+capacity; the Quick POST independently locks orders and validates live
+eligibility, quantity and duplicate rows. A rejected row rolls back the entire
+Quick POST. The standalone GIOItem endpoint also validates new/moved orders.
+
+The report includes active foreign orders with remaining active GIO quantity,
+excluding terminal stage. Unknown forecasts are visible in the default view.
+An actual milestone from a previous workflow pass cannot be a future estimate.
+Counts are over the filtered set before pagination. Ready counts are live;
+3/7-day counts exclude ready orders and overlap, including today. Overdue or
+later-than-initial estimates, unknown dates and allocation discrepancies need
+follow-up. Date filters use inclusive calendar days, unknown dates are excluded
+when a date range is set. The native date inputs are explicitly Gregorian;
+display dates are Jalali in Persian. User filters use usernames.
+Stored Packing/receipt dates can be stale; history links expose the rationale.
+No calculation, queue drain, migration or seed is triggered by the report.
+
+SQL allocation annotations mirror the existing allocation_quantities helper.
+Correlated sums avoid cross multiplication; page workflow events are fetched
+in a single batch and use stage_state. No per-row engine execution.
+
+Run:
+    python manage.py test order.test_gio_planning order.test_scheduling_milestones order.test_allocation_milestones order.test_order_schedule_overview order.test_milestone_history order.test_scheduling_portal -v 2
+    python manage.py check
+    python manage.py makemigrations --check --dry-run
+
+Review actual PostgreSQL query plans, access grants, the existing legacy GIO
+formset routes, concurrent writers and both language layouts before final merge.

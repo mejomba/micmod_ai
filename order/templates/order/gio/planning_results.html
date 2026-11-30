@@ -1,0 +1,47 @@
+{% load humanize %}
+{% if invalid %}
+<p class="text-danger" role="alert">{% if fa %}فیلتر یا بازه تاریخ معتبر نیست.{% else %}Invalid filter or date range.{% endif %}</p>
+{% else %}
+<div class="d-flex flex-wrap gap-2 mb-2" data-gio-planning-summary>
+  <span class="border rounded px-3 py-2">{% if fa %}آماده ثبت{% else %}Ready now{% endif %}: <strong>{{ stats.ready_count|intcomma }}</strong></span>
+  <span class="border rounded px-3 py-2">{% if fa %}تا 3 روز{% else %}Within 3 days{% endif %}: <strong>{{ stats.within3|intcomma }}</strong></span>
+  <span class="border rounded px-3 py-2">{% if fa %}تا 7 روز{% else %}Within 7 days{% endif %}: <strong>{{ stats.within7|intcomma }}</strong></span>
+  <span class="border rounded px-3 py-2">{% if fa %}نیازمند پیگیری{% else %}Needs follow-up{% endif %}: <strong>{{ stats.attention|intcomma }}</strong></span>
+  <span class="border rounded px-3 py-2">{% if fa %}نامشخص{% else %}Unknown{% endif %}: <strong>{{ stats.unknown|intcomma }}</strong></span>
+</div>
+<p class="small text-muted">{% if fa %}شمارش کل نتایج فیلترشده است. گروه‌های 3 و 7 روز فقط سفارش‌های غیرآماده با تاریخ امروز تا پایان بازه را شامل می‌شوند و هم‌پوشانی دارند. پیگیری شامل تأخیر، مغایرت و تاریخ نامشخص است. جدول فقط سفارش‌های غیرآماده را نشان می‌دهد.{% else %}Counts cover all filtered results. The 3/7 day groups overlap and include non-ready orders dated today through the end of the window. Follow-up includes delay, discrepancies and unknown dates. Only non-ready orders appear below.{% endif %}</p>
+<div class="table-responsive">
+<table class="table table-sm table-hover align-middle" data-gio-planning-table>
+<thead><tr>
+<th>{% if fa %}سفارش{% else %}Order{% endif %}</th><th>SKU / {% if fa %}پارت نامبر{% else %}Part number{% endif %}</th>
+<th>{% if fa %}برند / تأمین‌کننده{% else %}Brand / supplier{% endif %}</th>
+<th>{% if fa %}تعداد کل / باقی‌مانده{% else %}Total / remaining{% endif %}</th>
+<th>{% if fa %}مرحله / مسئول / مدت{% else %}Stage / assignee / age{% endif %}</th>
+<th>{% if fa %}آمادگی GIO{% else %}GIO forecast{% endif %}</th>
+<th>{% if fa %}فاصله (روز){% else %}Days away{% endif %}</th>
+<th>{% if fa %}وضعیت و جزئیات{% else %}Status and details{% endif %}</th>
+</tr></thead><tbody>
+{% for row in rows %}
+<tr data-planning-order="{{ row.order.pk }}">
+<td><a href="{% url 'order:order.view' row.order.pk %}" target="_blank" rel="noopener">{{ row.order.order_number|default:row.order.pk }}</a></td>
+<td><span dir="ltr">{{ row.order.final_sku|default:"—" }}</span><div dir="ltr">{{ row.order.final_part|default:"—" }}</div></td>
+<td>{{ row.order.brand|default:"—" }}<div class="text-muted">{{ row.order.supplier_name|default:"—" }}</div></td>
+<td dir="ltr">{{ row.order.effective_quantity|intcomma }} / <strong>{{ row.order.remaining_gio|intcomma }}</strong></td>
+<td>{{ row.stage }}<div class="text-muted">{{ row.assignee }} · {{ row.stage_days|default_if_none:"—" }} {% if fa %}روز{% else %}days{% endif %}</div></td>
+<td dir="ltr">{{ row.gio_date }}</td><td dir="ltr">{{ row.distance|default_if_none:"—" }}</td>
+<td><details><summary>{{ row.status }}{% if row.delayed %} · <span class="text-danger">{% if fa %}تأخیر{% else %}Delayed{% endif %}</span>{% endif %}{% if row.order.allocation_problem %} · <span class="text-warning">{% if fa %}مغایرت{% else %}Discrepancy{% endif %}</span>{% endif %}</summary>
+<div class="small">{% if fa %}آمادگی Packing (پیش‌بینی ذخیره‌شده){% else %}Packing readiness (stored){% endif %}: {{ row.packing_date }}</div>
+<div class="small">{% if fa %}رسید کامل (پیش‌بینی ذخیره‌شده){% else %}Complete receipt (stored){% endif %}: {{ row.receipt_date }}</div>
+{% if row.delayed %}<div>{% if fa %}تاریخ گذشته یا عقب‌تر از پیش‌بینی اولیه است.{% else %}Date is overdue or later than the initial forecast.{% endif %}</div>{% endif %}
+{% if not row.order.planning_at %}<div>{% if fa %}پیش‌بینی معتبر آینده موجود نیست؛ احتمال اطلاعات ناقص یا بازگشت گردش کار وجود دارد.{% else %}No valid future estimate; missing data or a workflow return may require review.{% endif %}</div>{% endif %}
+<a href="{% url 'scheduling:history' 'order' row.order.pk %}?milestone=gio_stage_entry" target="_blank" rel="noopener">{% if fa %}تاریخچه و علت محاسبه{% else %}Forecast history and rationale{% endif %}</a>
+</details></td>
+</tr>
+{% empty %}<tr><td colspan="8" class="text-center text-muted">{% if fa %}سفارش غیرآماده‌ای مطابق فیلتر وجود ندارد.{% else %}No matching non-ready orders.{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="d-flex align-items-center gap-2">
+{% if page.has_previous %}<button type="button" class="btn btn-sm btn-light" data-planning-page="{{ page.previous_page_number }}">‹</button>{% endif %}
+<span>{{ page.number }} / {{ page.paginator.num_pages }} · {{ page.paginator.count|intcomma }} {% if fa %}سفارش{% else %}orders{% endif %}</span>
+{% if page.has_next %}<button type="button" class="btn btn-sm btn-light" data-planning-page="{{ page.next_page_number }}">›</button>{% endif %}
+</div>
+{% endif %}
