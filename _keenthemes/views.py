@@ -17,6 +17,13 @@ class SystemView(TemplateView):
     template_name = 'pages/system/not-found.html'
     status = ''
 
+    def render_to_response(self, context, **response_kwargs):
+        # The error handlers configure status via as_view(status=404/500).
+        # A template context variable alone does not set the HTTP status.
+        if self.status:
+            response_kwargs.setdefault('status', self.status)
+        return super().render_to_response(context, **response_kwargs)
+
     def get_context_data(self, **kwargs):
         # Call the base implementation first to get a context
         context = super().get_context_data(**kwargs)

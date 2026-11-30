@@ -77,6 +77,10 @@ class MilestoneHistoryTests(TestCase):
         self.assertContains(response, 'No stored revisions for this milestone yet.')
         self.assertEqual(self.client.get(self.url(), {'milestone':'not-a-target'}).status_code,404)
         self.assertEqual(self.client.get(self.url(), {'milestone':'first_receipt','revision':999}).status_code,404)
+        self.assertEqual(self.client.get(self.url(), {'milestone':'first_receipt','revision':'invalid'}).status_code,404)
+        self.assertEqual(self.client.get(self.url(), {'milestone':'first_receipt','revision':0}).status_code,404)
+        missing_url = reverse('scheduling:history', args=['order', self.order.pk + 1000000])
+        self.assertEqual(self.client.get(missing_url).status_code,404)
 
     def test_document_and_history_permissions(self):
         recalculate('order', self.order.pk)
