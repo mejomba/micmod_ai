@@ -207,8 +207,8 @@ def page_rows(page, today, fa):
     for o in orders:
         state = stage_state(events[o.pk], ORDER_HISTORY_STAGES, 'order')
         day = o.planning_day
-        distance = (day-today).days if day else None
-        delayed = bool(day and (day < today or (o.initial_day and day > o.initial_day)))
+        distance = 0 if o.ready else (day-today).days if day else None
+        delayed = not o.ready and bool(day and (day < today or (o.initial_day and day > o.initial_day)))
         reasons = {
             None: ('پیش‌بینی هنوز ذخیره نشده است.', 'No stored forecast yet.'),
             'actual': ('تاریخ واقعی ورود قبلی، مجوز ورود فعلی نیست.',

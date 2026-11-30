@@ -1,0 +1,20 @@
+<script>
+(function(){
+  const rendered='{% if fa %}fa{% else %}en{% endif %}';
+  function sync(value){
+    if(!value)return;
+    const next=String(value).toLowerCase().split(/[-_]/)[0]==='fa'?'fa':'en';
+    document.cookie='portal_scheduling_language='+next+'; path=/; SameSite=Lax';
+    {% if reload_language %}
+    const url=new URL(window.location.href);
+    if(next!==rendered&&url.searchParams.get('lang')!==next){
+      url.searchParams.set('lang',next);
+      window.location.replace(url.toString());
+    }
+    {% endif %}
+  }
+  try{sync(localStorage.getItem('Dason-language'));}catch(e){}
+  document.addEventListener('dason:language-changed',e=>sync(e.detail&&e.detail.language));
+  document.addEventListener('click',e=>{const n=e.target.closest('.language[data-lang]');if(n)sync(n.dataset.lang);});
+})();
+</script>

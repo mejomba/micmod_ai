@@ -3,7 +3,7 @@
 {% block title %}{{ policy.name }} · {{ kind }}{% endblock %}
 {% block content %}
 <div class="card p-5" dir="{% if fa %}rtl{% else %}ltr{% endif %}">
-  <div><a href="{% url 'scheduling:detail' policy.pk %}">{{ policy.name }} / v{{ policy.version }}</a><h2 class="mt-2">{% if fa %}ویرایش پیش‌نویس{% else %}Edit draft{% endif %} · {{ kind }}</h2></div>
+  <div><a href="{% url 'scheduling:detail' policy.pk %}">{{ policy.name }} / v{{ policy.version }}</a><h2 class="mt-2">{% if fa %}ویرایش پیش‌نویس{% else %}Edit draft{% endif %} · {{ kind_label }}</h2></div>
   <form method="post" id="scheduling-editor" novalidate>{% csrf_token %}
     {{ form.non_field_errors }}
     {% for hidden in form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
@@ -16,4 +16,5 @@
     <div class="d-flex gap-2 mt-4"><button class="btn btn-primary" type="submit">{% if fa %}ذخیره پیش‌نویس{% else %}Save draft{% endif %}</button><a class="btn btn-light" href="{% url 'scheduling:detail' policy.pk %}">{% if fa %}بازگشت{% else %}Back{% endif %}</a></div>
   </form>
 </div>
+{% include 'order/scheduling/language_bridge.html' with fa=fa reload_language=False only %}
 {% endblock %}

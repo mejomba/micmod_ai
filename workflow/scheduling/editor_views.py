@@ -182,7 +182,12 @@ def edit(request,pk,kind,row_id=None):
                 form.add_error(None, _error(exc) if isinstance(exc,ValidationError) else 'Duplicate or invalid configuration.')
         meta = [{'key':key,'label':label_field(key,spec,fa),'kind':spec.kind,'choices':list(spec.choices)}
                 for key,spec in binding.fields.items()]
-        return _render_portal(request,'workflow/scheduling/edit.html', {'policy':policy,'kind':kind,'form':form,'fa':fa,
+        kind_labels={'calendar':('تقویم','Calendar'),'exception':('استثنای تقویم','Calendar exception'),
+                     'stage':('مدت مرحله','Stage timing'),'rule':('قانون','Rule'),
+                     'transition':('مسیر','Transition'),'policy':('سیاست','Policy'),
+                     'unknown':('اطلاعات نامشخص','Unknown values')}
+        return _render_portal(request,'workflow/scheduling/edit.html', {'policy':policy,'kind':kind,
+            'kind_label':kind_labels[kind][0 if fa else 1],'form':form,'fa':fa,
             'field_metadata':meta,'condition_editor':kind in ('rule','transition')})
 
 

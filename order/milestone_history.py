@@ -146,7 +146,9 @@ def revision_diagnostics(row, previous, fa):
                  for a in row.anchors.order_by('pk')],
         unit=snapshot.get('unit', 'quantity'),
         candidate_quantity=snapshot.get('candidate_quantity'),
-        facts=[dict(key=key, title=fact_title(key,fa), value=snapshot[key]) for key in (
+        facts=[dict(key=key, title=fact_title(key,fa), value=snapshot[key],
+                    display=('بله' if fa else 'Yes') if snapshot[key] is True else
+                            ('خیر' if fa else 'No') if snapshot[key] is False else snapshot[key]) for key in (
             'required_quantity', 'registered_quantity', 'remaining_packing_quantity',
             'ready_now_quantity', 'pending_gio_quantity', 'received_quantity',
             'remaining_quantity', 'in_transit_quantity', 'evidence_reconciled',

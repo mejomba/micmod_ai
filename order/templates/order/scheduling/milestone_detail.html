@@ -22,7 +22,7 @@
   {% if diagnostics.facts or diagnostics.candidate_quantity != None %}
   <details class="mb-3"><summary class="fw-semibold">{% if fa %}مقادیر و شواهد ذخیره‌شده{% else %}Stored quantity and evidence facts{% endif %}</summary>
     {% if diagnostics.candidate_quantity != None %}<p>{% if fa %}تعداد بخش منتخب{% else %}Selected portion quantity{% endif %}: {{ diagnostics.candidate_quantity }}</p>{% endif %}
-    <dl class="row mb-0">{% for fact in diagnostics.facts %}<dt class="col-sm-6">{{ fact.title|default:fact.key }}</dt><dd class="col-sm-6">{% if fact.value == True %}{% if fa %}بله{% else %}Yes{% endif %}{% elif fact.value == False %}{% if fa %}خیر{% else %}No{% endif %}{% else %}{{ fact.value }}{% endif %}</dd>{% endfor %}</dl>
+    <dl class="row mb-0">{% for fact in diagnostics.facts %}<dt class="col-sm-6">{{ fact.title|default:fact.key }}</dt><dd class="col-sm-6">{{ fact.display }}</dd>{% endfor %}</dl>
   </details>{% endif %}
   {% if diagnostics.anchors %}<details class="mb-3"><summary class="fw-semibold">{% if fa %}مبناهای تاریخی محاسبه{% else %}Stored forecast anchors{% endif %}</summary>
     <div class="table-responsive"><table class="table table-sm"><tbody>{% for anchor in diagnostics.anchors %}<tr><td>{{ anchor.stage }} / {{ anchor.event }}</td><td>{{ anchor.type }}</td><td dir="ltr">{{ anchor.date }}</td><td>{{ anchor.description }}</td></tr>{% endfor %}</tbody></table></div>

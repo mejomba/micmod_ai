@@ -39,10 +39,8 @@ def label_field(key, field, fa):
 
 def stage_choices(binding, fa):
     # Labels are supplied by the operational registry when available; keys remain stable.
-    from order.scheduling_rules import ORDER_STAGES, PACKING_STAGES
-    labels = {w + '.' + key: label for w, rows in [('order', ORDER_STAGES), ('packing', PACKING_STAGES)]
-              for key, label, _ in rows}
-    return [(s, labels.get(s, s) + ' (' + s + ')' if fa else s) for s in sorted(binding.stages)]
+    from order.forecast_presentation import stage_label
+    return [(key, stage_label(key,fa)+' ('+key+')') for key in sorted(binding.stages)]
 
 
 def style(form, fa):
@@ -140,7 +138,8 @@ class RuleForm(ConditionForm):
         super().__init__(*args, **kwargs)
         self.binding = binding
         self.fields['stage_timing'].queryset = policy.stage_timings.order_by('workflow_key','stage_key')
-        self.fields['stage_timing'].label_from_instance = lambda obj: obj.workflow_key + '.' + obj.stage_key
+        from order.forecast_presentation import stage_label
+        self.fields['stage_timing'].label_from_instance = lambda obj: stage_label(obj.workflow_key+'.'+obj.stage_key,fa)
         self.fields['operation'].choices = [(op, f if fa else e) for op, f, e in OPS]
         self.fields['duration_field'].choices = [('', '—')] + [(key,label_field(key,field,fa)) for key,field in binding.fields.items() if field.kind == 'number']
         self.fields['effect_calendar'].choices = [('', '—')] + list(policy.calendars.values_list('code','name'))

@@ -5,7 +5,7 @@
   <h2>{% if fa %}مدیریت زمان‌بندی گردش کار{% else %}Workflow scheduling{% endif %}</h2>
   <p class="text-muted">{% if fa %}نسخه منتشرشده قابل ویرایش نیست؛ برای تغییر قوانین یک نسخه پیش‌نویس بسازید.{% else %}Published versions are read-only. Clone a version to edit its rules.{% endif %}</p>
   <form method="get" class="d-flex align-items-center gap-2 mb-4">
-    <select name="workflow" class="form-select form-select-sm w-auto" aria-label="Workflow"><option value="">{% if fa %}همه گردش کارها{% else %}All workflows{% endif %}</option>{% for workflow in workflows %}<option value="{{ workflow }}" {% if selected == workflow %}selected{% endif %}>{{ workflow }}</option>{% endfor %}</select>
+    <select name="workflow" class="form-select form-select-sm w-auto" aria-label="Workflow"><option value="">{% if fa %}همه گردش کارها{% else %}All workflows{% endif %}</option>{% for workflow in workflows %}<option value="{{ workflow }}" {% if selected == workflow %}selected{% endif %}>{% if workflow == 'order' %}{% if fa %}سفارش{% else %}Order{% endif %}{% elif workflow == 'packing' %}{% if fa %}پکینگ{% else %}Packing{% endif %}{% else %}{{ workflow }}{% endif %}</option>{% endfor %}</select>
     <button class="btn btn-sm btn-light-primary">{% if fa %}فیلتر{% else %}Filter{% endif %}</button>
   </form>
   <div class="table-responsive"><table class="table table-row-bordered align-middle"><thead><tr>
@@ -14,4 +14,5 @@
     {% empty %}<tr><td colspan="5">{% if fa %}سیاستی ثبت نشده است.{% else %}No policies.{% endif %}</td></tr>{% endfor %}</tbody></table></div>
   <div class="d-flex gap-3 align-items-center">{% if page.has_previous %}<a href="?workflow={{ selected|default:''|urlencode }}&page={{ page.previous_page_number }}">«</a>{% endif %}{{ page.number }} / {{ page.paginator.num_pages }}{% if page.has_next %}<a href="?workflow={{ selected|default:''|urlencode }}&page={{ page.next_page_number }}">»</a>{% endif %}</div>
 </div>
+{% include 'order/scheduling/language_bridge.html' with fa=fa reload_language=True only %}
 {% endblock %}
