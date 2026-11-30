@@ -497,7 +497,7 @@ class CustomerListView(LoginRequiredMixin, generic.ListView):
     context_object_name = 'items'
 
 
-class CustomerDataTableView(AjaxDatatableView):
+class CustomerDataTableView(LoginRequiredMixin, AjaxDatatableView):
     model = Customer
     title = 'customer_list'
     initial_order = [["created_date", "des"], ]

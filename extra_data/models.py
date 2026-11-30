@@ -1215,9 +1215,29 @@ class CustomerContract(AbsBaseModel):
     class Meta:
         constraints = [
             models.CheckConstraint(name='cc_financial_type_valid', check=Q(financial_contract_type__in=['rial', 'foreign', 'unknown'])),
-            models.CheckConstraint(name='cc_currency_adjustment_valid', check=(Q(has_currency_adjustment=True, currency_change_percent__isnull=False, currency_change_percent__gt=0) | ((Q(has_currency_adjustment=False) | Q(has_currency_adjustment__isnull=True)) & Q(currency_change_percent__isnull=True)))),
-            models.CheckConstraint(name='cc_delay_adjustment_valid', check=(Q(has_delay_adjustment=True, delay_change_percent__isnull=False, delay_change_percent__gt=0, delay_days__isnull=False, delay_days__gt=0) | ((Q(has_delay_adjustment=False) | Q(has_delay_adjustment__isnull=True)) & Q(delay_change_percent__isnull=True, delay_days__isnull=True)))),
+            models.CheckConstraint(name='cc_currency_adjustment_valid', check=(Q(has_currency_adjustment=True, has_currency_adjustment__isnull=False, currency_change_percent__isnull=False, currency_change_percent__gt=0) | ((Q(has_currency_adjustment=False) | Q(has_currency_adjustment__isnull=True)) & Q(currency_change_percent__isnull=True)))),
+            models.CheckConstraint(name='cc_delay_adjustment_valid', check=(Q(has_delay_adjustment=True, has_delay_adjustment__isnull=False, delay_change_percent__isnull=False, delay_change_percent__gt=0, delay_days__isnull=False, delay_days__gt=0) | ((Q(has_delay_adjustment=False) | Q(has_delay_adjustment__isnull=True)) & Q(delay_change_percent__isnull=True, delay_days__isnull=True)))),
         ]
+
+    def _normalize_financial_conditions(self, update_fields=None):
+        for flag, fields in (
+            ('has_currency_adjustment', ('currency_change_percent',)),
+            ('has_delay_adjustment', ('delay_change_percent', 'delay_days')),
+        ):
+            if getattr(self, flag) is not True and (update_fields is None or flag in update_fields):
+                for field in fields:
+                    setattr(self, field, None)
+                    if update_fields is not None:
+                        update_fields.add(field)
+
+    def clean_fields(self, exclude=None):
+        self._normalize_financial_conditions()
+        super().clean_fields(exclude=exclude)
+
+    def save(self, force_insert=False, force_update=False, using=None, update_fields=None):
+        fields = None if update_fields is None else set(update_fields)
+        self._normalize_financial_conditions(fields)
+        return super().save(force_insert, force_update, using, fields)
 
     def clean(self):
         super().clean()

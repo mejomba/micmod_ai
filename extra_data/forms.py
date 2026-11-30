@@ -199,6 +199,17 @@ class CustomerContractForm(CustomBaseModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['customer'].required = True
+        # Ignore values posted for inactive clauses, before individual numeric fields are cleaned.
+        if self.is_bound:
+            self.data = self.data.copy()
+            for flag, names in (
+                ('has_currency_adjustment', ('currency_change_percent',)),
+                ('has_delay_adjustment', ('delay_change_percent', 'delay_days')),
+            ):
+                if self.data.get(self.add_prefix(flag), '') in ('', 'False'):
+                    for name in names:
+                        self.data[self.add_prefix(name)] = ''
         self.fields['contract_date'] = JalaliDateField(widget=AdminJalaliDateWidget(attrs={'class': 'jalali_date-date form-control', 'size': '10'}), required=True)
         self.fields['contract_due_date'] = JalaliDateField(widget=AdminJalaliDateWidget(attrs={'class': 'jalali_date-date form-control', 'size': '10'}), required=True)
         self.fields['description'].widget.attrs.update({'rows': 2})
