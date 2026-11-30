@@ -1,25 +1,16 @@
 {% if invalid %}
 <div class="alert alert-warning my-2">{% if fa %}فیلتر یا بازه تاریخ معتبر نیست.{% else %}Invalid filter or date range.{% endif %}</div>
 {% else %}
-<div class="d-flex flex-wrap gap-2 my-3">
-{% if fa %}
-  <span class="border rounded px-3 py-2">آماده کامل: <strong>{{ stats.ready }}</strong></span>
-  <span class="border rounded px-3 py-2">آمادگی جزئی: <strong>{{ stats.partial }}</strong></span>
-  <span class="border rounded px-3 py-2">منتظر GIO: <strong>{{ stats.waiting }}</strong></span>
-  <span class="border rounded px-3 py-2">۳ روز: <strong>{{ stats.within3 }}</strong></span>
-  <span class="border rounded px-3 py-2">۷ روز: <strong>{{ stats.within7 }}</strong></span>
-  <span class="border rounded px-3 py-2">نیازمند پیگیری: <strong>{{ stats.attention }}</strong></span>
-{% else %}
-  <span class="border rounded px-3 py-2">Fully ready: <strong>{{ stats.ready }}</strong></span>
-  <span class="border rounded px-3 py-2">Partial: <strong>{{ stats.partial }}</strong></span>
-  <span class="border rounded px-3 py-2">Awaiting GIO: <strong>{{ stats.waiting }}</strong></span>
-  <span class="border rounded px-3 py-2">3 days: <strong>{{ stats.within3 }}</strong></span>
-  <span class="border rounded px-3 py-2">7 days: <strong>{{ stats.within7 }}</strong></span>
-  <span class="border rounded px-3 py-2">Attention: <strong>{{ stats.attention }}</strong></span>
-{% endif %}
+<div class="plan-facets" role="group" aria-label="{% if fa %}فیلتر آماری{% else %}Summary filters{% endif %}">
+<button type="button" class="plan-facet" data-planning-facet="ready" aria-pressed="{% if facet == 'ready' %}true{% else %}false{% endif %}"><span>{% if fa %}آماده کامل{% else %}Fully ready{% endif %}</span><strong>{{ stats.ready }}</strong></button>
+<button type="button" class="plan-facet" data-planning-facet="partial" aria-pressed="{% if facet == 'partial' %}true{% else %}false{% endif %}"><span>{% if fa %}آمادگی جزئی{% else %}Partial{% endif %}</span><strong>{{ stats.partial }}</strong></button>
+<button type="button" class="plan-facet" data-planning-facet="wait" aria-pressed="{% if facet == 'wait' %}true{% else %}false{% endif %}"><span>{% if fa %}منتظر GIO{% else %}Awaiting GIO{% endif %}</span><strong>{{ stats.waiting }}</strong></button>
+<button type="button" class="plan-facet" data-planning-facet="within3" aria-pressed="{% if facet == 'within3' %}true{% else %}false{% endif %}"><span>{% if fa %}تا ۳ روز{% else %}Within 3 days{% endif %}</span><strong>{{ stats.within3 }}</strong></button>
+<button type="button" class="plan-facet" data-planning-facet="within7" aria-pressed="{% if facet == 'within7' %}true{% else %}false{% endif %}"><span>{% if fa %}تا ۷ روز{% else %}Within 7 days{% endif %}</span><strong>{{ stats.within7 }}</strong></button>
+<button type="button" class="plan-facet" data-planning-facet="attention" aria-pressed="{% if facet == 'attention' %}true{% else %}false{% endif %}"><span>{% if fa %}نیازمند پیگیری{% else %}Attention{% endif %}</span><strong>{{ stats.attention }}</strong></button><button type="button" class="plan-facet" data-planning-facet="all" aria-pressed="{% if facet == 'all' %}true{% else %}false{% endif %}">{% if fa %}همه سفارش‌ها{% else %}All orders{% endif %}</button>
 </div>
 <p class="small text-muted">{% if fa %}شمارش روی همه نتایج فیلترشده؛ بازه‌ها هم‌پوشانی دارند. برای آمادگی جزئی فاصله زمانی تا آمادگی کاملِ مقدار باقی‌مانده است. وزن محاسباتی مربوط به مقدار بسته‌بندی‌نشده است (کیلوگرم).{% else %}Counts cover all filtered results; windows overlap. For partial readiness, distance refers to the remaining full readiness date. Calculated weight covers unpacked quantity (kg).{% endif %}</p>
-<div class="table-responsive"><table class="table table-sm align-middle table-row-bordered mb-2">
+<div class="table-responsive"><table class="table table-sm align-middle table-row-bordered mb-2 text-center">
 <thead><tr class="text-nowrap">
 {% if fa %}
 <th>سفارش / SKU / پارت نامبر</th><th>برند / تأمین‌کننده / حمل</th><th>کل</th><th>GIO</th><th>Packing</th><th>آماده</th><th>آینده</th><th>وزن واحد / محاسباتی (kg)</th><th>مرحله / مسئول</th><th>GIO</th><th>اولین آمادگی</th><th>آمادگی کامل</th><th>فاصله (روز)</th><th>وضعیت</th>
@@ -29,7 +20,7 @@
 </tr></thead><tbody>
 {% for r in rows %}<tr>
 <td><strong>{{ r.order.order_number }}</strong><div class="small text-muted" dir="ltr">{{ r.order.final_sku|default_if_none:"—" }} / {{ r.order.final_part|default_if_none:"—" }}</div></td>
-<td>{{ r.order.brand.title|default:"—" }}<div class="small">{{ r.order.supplier_name|default:"—" }} · {{ r.order.get_transportation_method_display|default:"—" }}</div></td>
+<td>{{ r.order.brand.title|default:"—" }}<div class="small">{{ r.order.supplier_name|default:"—" }} · {{ r.transport|default:"—" }}</div></td>
 <td>{{ r.order.effective_quantity|floatformat:"-4" }}</td><td>{{ r.order.active_gio|floatformat:"-4" }}</td><td>{{ r.order.active_packing|floatformat:"-4" }}</td>
 <td class="fw-bold text-success">{{ r.order.packing_ready_quantity|floatformat:"-4" }}</td><td class="fw-bold">{{ r.order.future_quantity|floatformat:"-4" }}</td>
 <td>{% if r.order.unit_weight is not None %}{{ r.order.unit_weight|floatformat:"-6" }} / {{ r.order.computed_weight|floatformat:"-4" }}{% else %}—{% endif %}</td>

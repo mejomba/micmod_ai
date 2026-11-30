@@ -1,0 +1,91 @@
+<style>
+[data-plan-panel] {width:100%;min-width:0}
+[data-plan-panel] [data-plan-form]{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;align-items:end}
+[data-plan-panel] [data-plan-form]>label{font-size:.83rem;font-weight:600;margin:0;min-width:0}
+[data-plan-panel] [data-plan-form] input:not([type=checkbox]),[data-plan-panel] select{width:100%;min-width:0;margin-top:4px}
+[data-plan-panel] [data-plan-form] .plan-search{grid-column:span 2}
+[data-plan-panel] .plan-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;grid-column:1/-1}
+[data-plan-panel] .plan-actions label{margin:0;font-size:.83rem}
+[data-plan-panel] .plan-facets{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+[data-plan-panel] .plan-facet{border:1px solid var(--bs-border-color,#dce2e8);border-radius:8px;background:var(--bs-body-bg,#fff);color:inherit;padding:8px 12px;min-width:112px;text-align:center;line-height:1.45}
+[data-plan-panel] .plan-facet:hover{border-color:var(--bs-primary,#356c8c)}
+[data-plan-panel] .plan-facet[aria-pressed=true]{background:var(--bs-primary,#356c8c);border-color:var(--bs-primary,#356c8c);color:#fff}
+[data-plan-panel] .plan-facet strong{display:block;font-size:1.14rem;font-variant-numeric:tabular-nums}
+[data-plan-panel] .table-responsive{overflow-x:auto;max-width:100%}
+[data-plan-panel] table th,[data-plan-panel] table td{text-align:center!important;vertical-align:middle!important;padding:7px 9px;line-height:1.5}
+[data-plan-panel] table thead th{background:var(--bs-gray-100,#f3f6f9);font-size:.8rem;font-weight:700;white-space:nowrap}
+[data-plan-panel] table tbody td{font-size:.83rem;border-bottom:1px solid var(--bs-border-color,#e5e9ee)}
+[data-plan-panel] table tbody td:first-child{white-space:nowrap}
+[data-plan-panel] [aria-busy=true]{opacity:.6;transition:opacity .12s ease}
+@media(max-width:576px){[data-plan-panel] [data-plan-form]{grid-template-columns:minmax(0,1fr)!important}[data-plan-panel] [data-plan-form] .plan-search{grid-column:auto}}
+</style>
+<script>
+(function(){
+  const panel=document.getElementById('{{ mode }}-planning');
+  if(!panel)return;
+  const form=panel.querySelector('[data-plan-form]'), results=panel.querySelector('[data-plan-results]'), status=panel.querySelector('[data-plan-status]');
+  const initialLang=panel.dataset.lang;
+  let lang=initialLang, facet='', timer=null, running=false, queued=null, seq=0, lastKey='', page='1', composing=false;
+  function currentLang(){
+    try { const v=localStorage.getItem('Dason-language');if(v)return v==='fa'?'fa':'en'; } catch(e){}
+    return lang;
+  }
+  function translate(next){
+    lang=next;panel.dir=lang==='fa'?'rtl':'ltr';
+    panel.querySelectorAll('[data-plan-fa][data-plan-en]').forEach(el=>el.textContent=lang==='fa'?el.dataset.planFa:el.dataset.planEn);
+  }
+  function request(p,force=false){
+    clearTimeout(timer);timer=null;
+    const params=new URLSearchParams(new FormData(form));
+    params.set('page',String(p||1));params.set('facet',facet);params.set('lang',lang);
+    const key=params.toString();
+    if(!force&&(queued&&queued.key===key||!running&&lastKey===key))return;
+    queued={key,seq:++seq,page:String(p||1)};
+    status.textContent=lang==='fa'?'در حال دریافت اطلاعات…':'Loading…';
+    results.setAttribute('aria-busy','true');
+    if(!running)drain();
+  }
+  async function drain(){
+    if(running||!queued)return;
+    const job=queued;queued=null;running=true;
+    try{
+      const response=await fetch(panel.dataset.url+'?'+job.key,{credentials:'same-origin',headers:{'X-Requested-With':'XMLHttpRequest'},cache:'no-store'});
+      if(response.redirected||(!response.ok&&response.status!==400))throw Error('request');
+      const html=await response.text();
+      if(job.seq===seq){
+        results.innerHTML=html;status.textContent='';page=job.page;
+        lastKey=response.ok?job.key:'';
+      }
+    }catch(e){if(job.seq===seq){status.textContent=lang==='fa'?'دریافت ناموفق بود؛ دوباره تلاش کنید.':'Unable to load. Retry.';lastKey='';}}
+    finally{
+      running=false;
+      if(queued)drain();
+      else{results.setAttribute('aria-busy','false');}
+    }
+  }
+  function debounce(){clearTimeout(timer);timer=setTimeout(()=>request(1),400);}
+  form.addEventListener('submit',e=>{e.preventDefault();request(1,true);});
+  form.addEventListener('compositionstart',()=>composing=true);
+  form.addEventListener('compositionend',()=>{composing=false;debounce();});
+  form.addEventListener('input',e=>{if(!composing&&e.target.matches('input:not([type=checkbox]):not([type=date])'))debounce();});
+  form.addEventListener('change',e=>{
+    if(e.target.name==='period'&&e.target.value!=='custom'){form.elements.date_from.value='';form.elements.date_to.value='';}
+    if(e.target.type==='date'&&e.target.value)form.elements.period.value='custom';
+    if(e.target.matches('select,input[type=checkbox],input[type=date]'))request(1);
+  });
+  form.addEventListener('reset',()=>{facet='';setTimeout(()=>request(1,true),0);});
+  results.addEventListener('click',e=>{
+    const f=e.target.closest('[data-planning-facet]'),p=e.target.closest('[data-planning-page]');
+    if(f){facet=facet===f.dataset.planningFacet?'':f.dataset.planningFacet;request(1);}
+    else if(p)request(p.dataset.planningPage);
+  });
+  function language(next){
+    const value=String(next||currentLang()).toLowerCase().split(/[-_]/)[0]==='fa'?'fa':'en';
+    if(value===lang)return;
+    translate(value);request(page);
+  }
+  document.addEventListener('dason:language-changed',e=>language(e.detail&&e.detail.language));
+  document.addEventListener('click',e=>{const node=e.target.closest('.language[data-lang]');if(node)language(node.dataset.lang);});
+  translate(currentLang());request(1);
+})();
+</script>

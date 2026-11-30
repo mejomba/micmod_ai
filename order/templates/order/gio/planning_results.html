@@ -2,16 +2,16 @@
 {% if invalid %}
 <p class="text-danger" role="alert">{% if fa %}فیلتر یا بازه تاریخ معتبر نیست.{% else %}Invalid filter or date range.{% endif %}</p>
 {% else %}
-<div class="d-flex flex-wrap gap-2 mb-2" data-gio-planning-summary>
-  <span class="border rounded px-3 py-2">{% if fa %}آماده ثبت{% else %}Ready now{% endif %}: <strong>{{ stats.ready_count|intcomma }}</strong></span>
-  <span class="border rounded px-3 py-2">{% if fa %}تا 3 روز{% else %}Within 3 days{% endif %}: <strong>{{ stats.within3|intcomma }}</strong></span>
-  <span class="border rounded px-3 py-2">{% if fa %}تا 7 روز{% else %}Within 7 days{% endif %}: <strong>{{ stats.within7|intcomma }}</strong></span>
-  <span class="border rounded px-3 py-2">{% if fa %}نیازمند پیگیری{% else %}Needs follow-up{% endif %}: <strong>{{ stats.attention|intcomma }}</strong></span>
-  <span class="border rounded px-3 py-2">{% if fa %}نامشخص{% else %}Unknown{% endif %}: <strong>{{ stats.unknown|intcomma }}</strong></span>
+<div class="plan-facets" role="group" aria-label="{% if fa %}فیلتر آماری{% else %}Summary filters{% endif %}">
+<button type="button" class="plan-facet" data-planning-facet="ready" aria-pressed="{% if facet == 'ready' %}true{% else %}false{% endif %}"><span>{% if fa %}آماده ثبت{% else %}Ready now{% endif %}</span><strong>{{ stats.ready_count }}</strong></button>
+<button type="button" class="plan-facet" data-planning-facet="within3" aria-pressed="{% if facet == 'within3' %}true{% else %}false{% endif %}"><span>{% if fa %}تا ۳ روز{% else %}Within 3 days{% endif %}</span><strong>{{ stats.within3 }}</strong></button>
+<button type="button" class="plan-facet" data-planning-facet="within7" aria-pressed="{% if facet == 'within7' %}true{% else %}false{% endif %}"><span>{% if fa %}تا ۷ روز{% else %}Within 7 days{% endif %}</span><strong>{{ stats.within7 }}</strong></button>
+<button type="button" class="plan-facet" data-planning-facet="attention" aria-pressed="{% if facet == 'attention' %}true{% else %}false{% endif %}"><span>{% if fa %}نیازمند پیگیری{% else %}Needs follow-up{% endif %}</span><strong>{{ stats.attention }}</strong></button>
+<button type="button" class="plan-facet" data-planning-facet="unknown" aria-pressed="{% if facet == 'unknown' %}true{% else %}false{% endif %}"><span>{% if fa %}نامشخص{% else %}Unknown{% endif %}</span><strong>{{ stats.unknown }}</strong></button><button type="button" class="plan-facet" data-planning-facet="all" aria-pressed="{% if facet == 'all' %}true{% else %}false{% endif %}">{% if fa %}همه سفارش‌ها{% else %}All orders{% endif %}</button>
 </div>
-<p class="small text-muted">{% if fa %}شمارش کل نتایج فیلترشده است. گروه‌های 3 و 7 روز فقط سفارش‌های غیرآماده با تاریخ امروز تا پایان بازه را شامل می‌شوند و هم‌پوشانی دارند. پیگیری شامل تأخیر، مغایرت و تاریخ نامشخص است. جدول فقط سفارش‌های غیرآماده را نشان می‌دهد.{% else %}Counts cover all filtered results. The 3/7 day groups overlap and include non-ready orders dated today through the end of the window. Follow-up includes delay, discrepancies and unknown dates. Only non-ready orders appear below.{% endif %}</p>
+<p class="small text-muted">{% if fa %}شمارش کل نتایج فیلترشده است. گروه‌های 3 و 7 روز فقط سفارش‌های غیرآماده با تاریخ امروز تا پایان بازه را شامل می‌شوند و هم‌پوشانی دارند. پیگیری شامل تأخیر، مغایرت و تاریخ نامشخص است. در حالت پیش‌فرض جدول سفارش‌های غیرآماده را نشان می‌دهد؛ با کلیک روی آمار، گروه مربوط نمایش داده می‌شود.{% else %}Counts cover all filtered results. The 3/7 day groups overlap and include non-ready orders dated today through the end of the window. Follow-up includes delay, discrepancies and unknown dates. The default shows non-ready orders; select a summary filter to see its orders.{% endif %}</p>
 <div class="table-responsive">
-<table class="table table-sm table-hover align-middle" data-gio-planning-table>
+<table class="table table-sm table-hover align-middle text-center" data-gio-planning-table>
 <thead><tr>
 <th>{% if fa %}سفارش{% else %}Order{% endif %}</th><th>SKU / {% if fa %}پارت نامبر{% else %}Part number{% endif %}</th>
 <th>{% if fa %}برند / تأمین‌کننده{% else %}Brand / supplier{% endif %}</th>
@@ -25,7 +25,7 @@
 <tr data-planning-order="{{ row.order.pk }}">
 <td><a href="{% url 'order:order.view' row.order.pk %}" target="_blank" rel="noopener">{{ row.order.order_number|default:row.order.pk }}</a></td>
 <td><span dir="ltr">{{ row.order.final_sku|default:"—" }}</span><div dir="ltr">{{ row.order.final_part|default:"—" }}</div></td>
-<td>{{ row.order.brand|default:"—" }}<div class="text-muted">{{ row.order.supplier_name|default:"—" }}</div></td>
+<td>{{ row.order.brand.title|default:"—" }}<div class="text-muted">{{ row.order.supplier_name|default:"—" }}</div></td>
 <td dir="ltr">{{ row.order.effective_quantity|intcomma }} / <strong>{{ row.order.remaining_gio|intcomma }}</strong></td>
 <td>{{ row.stage }}<div class="text-muted">{{ row.assignee }} · {{ row.stage_days|default_if_none:"—" }} {% if fa %}روز{% else %}days{% endif %}</div></td>
 <td dir="ltr">{{ row.gio_date }}</td><td dir="ltr">{{ row.distance|default_if_none:"—" }}</td>
@@ -37,7 +37,7 @@
 <a href="{% url 'scheduling:history' 'order' row.order.pk %}?milestone=gio_stage_entry" target="_blank" rel="noopener">{% if fa %}تاریخچه و علت محاسبه{% else %}Forecast history and rationale{% endif %}</a>
 </details></td>
 </tr>
-{% empty %}<tr><td colspan="8" class="text-center text-muted">{% if fa %}سفارش غیرآماده‌ای مطابق فیلتر وجود ندارد.{% else %}No matching non-ready orders.{% endif %}</td></tr>{% endfor %}
+{% empty %}<tr><td colspan="8" class="text-center text-muted">{% if fa %}سفارشی مطابق فیلتر وجود ندارد.{% else %}No matching orders.{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>
 <div class="d-flex align-items-center gap-2">
 {% if page.has_previous %}<button type="button" class="btn btn-sm btn-light" data-planning-page="{{ page.previous_page_number }}">‹</button>{% endif %}
