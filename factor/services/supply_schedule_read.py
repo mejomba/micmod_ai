@@ -210,21 +210,32 @@ def stored_completion(forecast, required, received, today, queued=False):
 
 
 def load_invoice_supply(factor, user, line_ids, *, today=None):
-    """Return at most one batch of the permitted invoice's saved rows.
-    Cross-invoice evidence is only used internally for coverage checks.
+    """Return one batch of the permitted invoice's saved rows."""
+    lines = list(FactorItem.objects.filter(factor_id=factor.pk, pk__in=line_ids,
+                                         is_deleted=False).select_related('factor').order_by('pk'))
+    return load_supply_lines(lines, user, today=today)
+
+
+def load_supply_lines(lines, user, *, today=None):
+    """Internal batch projection for already-authorized saved invoice rows.
+
+    The caller must enforce object scope. Cross-invoice evidence is used only
+    for reconciliation. Never expose related invoice identities to quotations.
     """
     today = today or timezone.localdate()
-    lines = list(FactorItem.objects.filter(factor_id=factor.pk, pk__in=line_ids,
-                                         is_deleted=False).order_by('pk'))
     rows = {line.pk: {'line_id': line.pk, 'result': None, 'details': [],
                      'reason': None} for line in lines}
+    active = []
+    for line in lines:
+        if line.factor.cancel or line.factor.sepidar_id is not None or line.factor.is_deleted:
+            rows[line.pk]['reason'] = ('cancelled_invoice' if line.factor.cancel or line.factor.is_deleted
+                                       else 'posted_invoice')
+        else:
+            active.append(line)
+    lines = active
     if not lines:
         return rows
-    if factor.cancel or factor.sepidar_id is not None:
-        for entry in rows.values():
-            entry['reason'] = 'cancelled_invoice' if factor.cancel else 'posted_invoice'
-        return rows
-    own = list(_active_claims().filter(fi_id__in=rows))
+    own = list(_active_claims().filter(fi_id__in=[line.pk for line in lines]))
     by_line = defaultdict(list)
     foreign_ids, market_ids, pools = set(), set(), set()
     for claim in own:
@@ -257,8 +268,8 @@ def load_invoice_supply(factor, user, line_ids, *, today=None):
                 c.fi.goods_code_id,c.fi.factor.sepidar_id)
     observed = {c.pk: facts(c) for c in competing}
     if any(_links(c) and observed.get(c.pk) != facts(c) for c in own):
-        for entry in rows.values():
-            entry['reason'] = 'concurrent_change'
+        for line in lines:
+            rows[line.pk]['reason'] = 'concurrent_change'
         return rows
     orders = {o.pk: o for o in Order._base_manager.filter(pk__in=foreign_ids)}
     markets = {o.pk: o for o in OrderBazar._base_manager.filter(pk__in=market_ids)}
