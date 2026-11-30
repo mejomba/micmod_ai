@@ -1,6 +1,7 @@
 from django.urls import path, include
 
 from .views import *
+from .quotation_supply_views import quotation_supply_schedule
 
 from rest_framework.routers import DefaultRouter
 
@@ -11,6 +12,7 @@ router.register(r'customer', CustomerViewSet, basename='customer')
 
 app_name = "micmod_base"
 urlpatterns = [
+    path('quotation/<int:pk>/supply-schedule/', quotation_supply_schedule, name='quotation_supply_schedule'),
     path('', include(router.urls)),
     path(
         r"quotation/view/<int:pk>",

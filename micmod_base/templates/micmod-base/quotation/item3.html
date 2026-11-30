@@ -5,7 +5,7 @@
 {% load more_tags %}
 {% load accounts_tag %}
 
-<div class="card item p-0 my-2 {% if not forloop.last %} sortable-item {% endif %}" dir="rtl">
+<div class="card item invoice-supply-row p-0 my-2 {% if not forloop.last %} sortable-item {% endif %}" dir="rtl">
 {% if form_s.errors %}
     <div class="position-fixed fixed-top w-50 p-3 mx-auto bg-light-danger text-danger bold">خطا در ردیف های پیش فاکتور !</div>
 <div class="bg-light-danger"><span>row ({{ forloop.counter }}) {{ form_s.errors }}</span></div>
@@ -448,6 +448,7 @@
 </div>
         </div>
     </div>
+{% include 'micmod-base/quotation/partial/supply_schedule_placeholder.html' with supply_line=form_s.instance %}
 {% if not forloop.last %}
 <i class="ki-duotone ki-arrow-up-down handel-drop cursor-move fs-2x position-absolute text-info hover-drop-down-icon" style="top: 0; left: 0; height: 30px">
      <span class="path1"></span>
