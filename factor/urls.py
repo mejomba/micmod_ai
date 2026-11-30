@@ -2,6 +2,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 
 from . import views
+from .supply_schedule_views import invoice_supply_schedule
 from .select2 import select2_search, select2_create_factor_from_quotation
 from .views import CustomerRequestFactorViewSet, supply_fragment_view
 
@@ -14,6 +15,7 @@ urlpatterns = [
     path('', include(router.urls)),
     path('view/cancel/<int:pk>/', views.cancel_factor, name='factor.cancel'),
     path('view/', views.FactorView.as_view(), name='factor.view'),
+    path('<int:pk>/supply-schedule/', invoice_supply_schedule, name='invoice_supply_schedule'),
     path('view/<int:pk>/', views.FactorView.as_view(), name='factor.view'),
 
     path('view/safe/', views.SafeFactorView.as_view(), name='safe.factor.view'),

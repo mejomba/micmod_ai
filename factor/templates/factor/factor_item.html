@@ -591,6 +591,8 @@
             </div>
         </div>
 
+         {% include 'factor/partial/supply_schedule_placeholder.html' with supply_line=factor_item.instance %}
+
          <!-- create factor item for first time -->
         {% else %}
             {% if update and first_empty %}

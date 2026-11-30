@@ -1,0 +1,50 @@
+<div class="small border-top py-1 px-2 text-start" dir="{% if fa %}rtl{% else %}ltr{% endif %}">
+{% if reason %}
+  <span class="text-muted fw-semibold">{% if fa %}زمان‌بندی تأمین{% else %}Supply schedule{% endif %}:</span> {{ reason }}
+{% elif summary %}
+<details>
+  <summary class="cursor-pointer">
+    <span class="fw-semibold">{% if fa %}تأمین{% else %}Supply{% endif %}:</span>
+    <span class="{% if summary.conflict %}text-danger{% elif summary.ready_now %}text-success{% else %}text-muted{% endif %} fw-semibold">{{ summary.status }}</span>
+    <span class="mx-2">{% if fa %}تأمین‌شده{% else %}Supplied{% endif %}: <b dir="ltr">{{ summary.confirmed }}</b></span>
+    <span class="mx-2">{% if fa %}باقی‌مانده{% else %}Remaining{% endif %}: <b dir="ltr">{{ summary.remaining }}</b></span>
+    <span class="mx-2">{% if fa %}تکمیل تأمین{% else %}Supply completion{% endif %}{% if summary.conditional %} ({% if fa %}مشروط{% else %}conditional{% endif %}){% endif %}: <b dir="ltr">{{ summary.complete }}</b></span>
+    <span class="text-primary ms-2">{% if fa %}جزئیات{% else %}Details{% endif %}</span>
+  </summary>
+  <div class="mt-2">
+    <div class="d-flex flex-wrap gap-3">
+      <span>{% if fa %}تعداد ردیف{% else %}Line quantity{% endif %}: <b dir="ltr">{{ summary.required }}</b></span>
+      <span>{% if fa %}تخصیص‌یافته{% else %}Allocated{% endif %}: <b dir="ltr">{{ summary.allocated }}</b></span>
+      <span>{% if fa %}بدون تخصیص{% else %}Unallocated{% endif %}: <b dir="ltr">{{ summary.unallocated }}</b></span>
+      <span>{% if fa %}تاریخ نامشخص{% else %}Undated quantity{% endif %}: <b dir="ltr">{{ summary.unknown }}</b></span>
+      <span>{% if fa %}اولین آمادگی قابل استناد / مشروط{% else %}First evidenced availability / conditional bound{% endif %}: <b dir="ltr">{{ summary.first }}</b></span>
+      <span>{% if fa %}بخش بعدی (مشروط){% else %}Next portion (conditional){% endif %}: <b dir="ltr">{{ summary.next_quantity }} · {{ summary.next_date }}</b></span>
+    </div>
+    <div class="d-flex flex-wrap gap-3 mt-2">
+      {% for source in sources %}<span>{{ source.title }}: <b dir="ltr">{{ source.allocated }}</b> / <span dir="ltr">{{ source.confirmed }}</span> {% if fa %}تأمین‌شده{% else %}supplied{% endif %}</span>{% endfor %}
+    </div>
+    <div class="table-responsive mt-2">
+      <table class="table table-sm table-bordered align-middle text-center mb-1">
+        <thead><tr>
+          <th>{% if fa %}منبع{% else %}Source{% endif %}</th>
+          <th>{% if fa %}تعداد تخصیص{% else %}Allocated{% endif %}</th>
+          <th>{% if fa %}تأمین‌شده{% else %}Supplied{% endif %}</th>
+          <th>{% if fa %}پیش‌بینی مشروط{% else %}Conditional forecast{% endif %}</th>
+          <th>{% if fa %}کیفیت / دلیل{% else %}Evidence / reason{% endif %}</th>
+        </tr></thead>
+        <tbody>
+        {% for d in details %}<tr>
+          <td>{{ d.source }}{% if d.url %}<div><a href="{{ d.url }}" target="_blank" rel="noopener">{{ d.ref }}</a></div>{% endif %}</td>
+          <td dir="ltr">{{ d.allocated }}</td><td dir="ltr">{{ d.confirmed }}</td>
+          <td>{% for p in d.expected %}<div dir="ltr">{{ p.quantity }} · {{ p.day }}</div><div>{{ p.basis }}</div>{% empty %}—{% endfor %}</td>
+          <td>{{ d.issue }}{% if d.stock_at %}<div class="text-muted">{% if fa %}زمان ثبت موجودی محلی{% else %}Local stock recorded{% endif %}: <span dir="ltr">{{ d.stock_at }}</span></div>{% endif %}</td>
+        </tr>{% empty %}<tr><td colspan="5">{% if fa %}تخصیص ثبت‌شده‌ای وجود ندارد.{% else %}No recorded allocations.{% endif %}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% for note in notes %}<span class="text-muted me-2">{{ note }}</span>{% endfor %}
+    <div class="text-muted mt-1">{% if fa %}بر اساس مقادیر ذخیره‌شده ردیف و آخرین شواهد محلی؛ استعلام لحظه‌ای سپیدار نیست. رسید انبار و آمادگی تأمین، تاریخ تحویل مشتری نیستند.{% else %}Based on saved line values and the latest local evidence, not live Sepidar stock. Warehouse arrival and supply availability are not customer delivery dates.{% endif %}</div>
+  </div>
+</details>
+{% endif %}
+</div>

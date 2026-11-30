@@ -169,6 +169,8 @@
                     </div>
                 </div>
 
+            {% include 'factor/partial/supply_schedule_placeholder.html' with supply_line=form_s_item.instance %}
+
 {#            نمایش خطاهای ردیف فاکتور #}
             {% if form_s_item.errors %}
                 <div class="d-flex gap-10 bg-light-danger align-items-baseline py-1 px-3 text-left mb-5" style="direction: ltr">
