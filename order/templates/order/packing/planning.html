@@ -1,0 +1,105 @@
+{% load i18n %}
+<section dir="{% if packing_planning_fa %}rtl{% else %}ltr{% endif %}" class="pk-card mt-4" style="grid-column:1 / -1; min-width:0" id="packing-planning" data-url="{% url 'order:quick_packing.planning' %}">
+  <div class="pk-card-header">
+    <h3>{% if packing_planning_fa %}برنامه‌ریزی آمادگی Packing{% else %}Packing readiness planning{% endif %}</h3>
+    <p>{% if packing_planning_fa %}فقط برای برنامه‌ریزی؛ مقدار آماده را از انتخابگر عملیاتی ثبت کنید. مقدار آینده قابل ثبت نیست.{% else %}Planning only. Use the operational picker for ready quantities; future quantities cannot be added.{% endif %}</p>
+  </div>
+  <div class="pk-card-body">
+    <form id="packing-planning-filters" class="d-flex flex-wrap gap-2 align-items-end">
+      <label>{% if packing_planning_fa %}بازه آمادگی{% else %}Readiness window{% endif %}
+      <select name="period" class="form-select form-select-sm">
+        <option value="">{% if packing_planning_fa %}همه، شامل نامشخص{% else %}All, including unknown{% endif %}</option>
+        <option value="today">{% if packing_planning_fa %}امروز{% else %}Today{% endif %}</option>
+        <option value="tomorrow">{% if packing_planning_fa %}فردا{% else %}Tomorrow{% endif %}</option>
+        <option value="3">3 {% if packing_planning_fa %}روز آینده{% else %}days ahead{% endif %}</option>
+        <option value="7">7 {% if packing_planning_fa %}روز آینده{% else %}days ahead{% endif %}</option>
+        <option value="14">14 {% if packing_planning_fa %}روز آینده{% else %}days ahead{% endif %}</option>
+        <option value="custom">{% if packing_planning_fa %}دلخواه{% else %}Custom{% endif %}</option>
+      </select></label>
+      <label>{% if packing_planning_fa %}از (میلادی){% else %}From{% endif %}<input class="form-control form-control-sm" name="date_from" type="date"></label>
+      <label>{% if packing_planning_fa %}تا (میلادی){% else %}To{% endif %}<input class="form-control form-control-sm" name="date_to" type="date"></label>
+      <label>{% if packing_planning_fa %}سفارش / SKU / پارت نامبر{% else %}Order / SKU / part number{% endif %}<input class="form-control form-control-sm" name="search" type="search" maxlength="350"></label>
+      <label>{% if packing_planning_fa %}تأمین‌کننده{% else %}Supplier{% endif %}<input class="form-control form-control-sm" name="supplier" maxlength="100"></label>
+      <label>{% if packing_planning_fa %}برند{% else %}Brand{% endif %}<input class="form-control form-control-sm" name="brand" maxlength="100"></label>
+      <label>{% if packing_planning_fa %}مرحله{% else %}Stage{% endif %}<input class="form-control form-control-sm" name="stage" maxlength="100"></label>
+      <label>{% if packing_planning_fa %}کارشناس بازرگانی (نام کاربری){% else %}Trade username{% endif %}<input class="form-control form-control-sm" name="trade_user" maxlength="150"></label>
+      <label>{% if packing_planning_fa %}مسئول (نام کاربری){% else %}Assignee username{% endif %}<input class="form-control form-control-sm" name="assignee" maxlength="150"></label>
+      <label>{% if packing_planning_fa %}حمل{% else %}Transport{% endif %}<select name="transport" class="form-select form-select-sm">
+        <option value="">—</option><option value="air">Air</option><option value="express">Express</option><option value="sea">Sea</option><option value="road">Road</option><option value="rail">Rail</option>
+      </select></label>
+      <label>{% if packing_planning_fa %}ترتیب{% else %}Sort{% endif %}<select name="sort" class="form-select form-select-sm">
+        <option value="date">{% if packing_planning_fa %}نزدیک‌ترین آمادگی{% else %}Earliest readiness{% endif %}</option>
+        <option value="date_desc">{% if packing_planning_fa %}دورترین آمادگی{% else %}Latest readiness{% endif %}</option>
+        <option value="order">{% if packing_planning_fa %}شماره سفارش{% else %}Order number{% endif %}</option>
+        <option value="quantity">{% if packing_planning_fa %}تعداد باقی‌مانده{% else %}Remaining quantity{% endif %}</option>
+        <option value="stage">{% if packing_planning_fa %}مرحله{% else %}Stage{% endif %}</option>
+        <option value="supplier">{% if packing_planning_fa %}تأمین‌کننده{% else %}Supplier{% endif %}</option>
+      </select></label>
+      <label>{% if packing_planning_fa %}وضعیت{% else %}Status{% endif %}<select name="status" class="form-select form-select-sm">
+        <option value="">—</option><option value="ready">{% if packing_planning_fa %}آماده{% else %}Ready{% endif %}</option>
+        <option value="partial">{% if packing_planning_fa %}آمادگی جزئی{% else %}Partial{% endif %}</option>
+        <option value="wait">{% if packing_planning_fa %}منتظر ثبت GIO{% else %}Awaiting GIO{% endif %}</option>
+        <option value="future">{% if packing_planning_fa %}آینده{% else %}Upcoming{% endif %}</option>
+        <option value="delayed">{% if packing_planning_fa %}تأخیر{% else %}Delayed{% endif %}</option>
+        <option value="incomplete">{% if packing_planning_fa %}ناقص{% else %}Incomplete{% endif %}</option>
+      </select></label>
+      <label class="p-2"><input type="checkbox" name="delayed" value="1"> {% if packing_planning_fa %}دارای تأخیر{% else %}Delayed{% endif %}</label>
+      <label class="p-2"><input type="checkbox" name="incomplete" value="1"> {% if packing_planning_fa %}اطلاعات ناقص{% else %}Incomplete{% endif %}</label>
+      <button class="btn btn-sm btn-primary" type="submit">{% if packing_planning_fa %}اعمال فیلتر{% else %}Apply filters{% endif %}</button>
+      <button class="btn btn-sm btn-light" type="reset">{% if packing_planning_fa %}پاک کردن{% else %}Reset{% endif %}</button>
+    </form>
+    <div id="packing-planning-status" class="small text-muted my-2" role="status" aria-live="polite"></div>
+    <div id="packing-planning-results" aria-busy="false"></div>
+  </div>
+</section>
+<script>
+(function () {
+  const panel = document.getElementById('packing-planning');
+  if (!panel) return;
+  const form = panel.querySelector('form'), results = panel.querySelector('#packing-planning-results');
+  const status = panel.querySelector('#packing-planning-status');
+  let controller;
+  let applied = new URLSearchParams(new FormData(form));
+  const loading = '{% if packing_planning_fa %}در حال دریافت اطلاعات…{% else %}Loading…{% endif %}';
+  const error = '{% if packing_planning_fa %}دریافت اطلاعات ناموفق بود؛ دوباره تلاش کنید.{% else %}Unable to load planning data. Please retry.{% endif %}';
+  async function load(page) {
+    if (controller) controller.abort();
+    const current = new AbortController(); controller = current;
+    const params = new URLSearchParams(applied);
+    params.set('page', page || '1');
+    status.textContent = loading;
+    results.setAttribute('aria-busy', 'true');
+    try {
+      const response = await fetch(panel.dataset.url + '?' + params.toString(), {
+        credentials:'same-origin', signal:current.signal, headers:{'X-Requested-With':'XMLHttpRequest'}
+      });
+      if (response.redirected || (response.status !== 400 && !response.ok)) throw new Error();
+      const html = await response.text();
+      if (current !== controller) return;
+      results.innerHTML = html;
+      status.textContent = '';
+    } catch (e) {
+      if (e.name !== 'AbortError' && current === controller) {
+        status.textContent = error;
+        results.innerHTML = '';
+      }
+    } finally {
+      if (current === controller) results.setAttribute('aria-busy', 'false');
+    }
+  }
+  form.addEventListener('submit', function(e) {
+    e.preventDefault(); applied = new URLSearchParams(new FormData(form)); load(1);
+  });
+  form.addEventListener('reset', function() {
+    setTimeout(function(){ applied = new URLSearchParams(new FormData(form)); load(1); },0);
+  });
+  form.elements.period.addEventListener('change', function() {
+    if (this.value !== 'custom') { form.elements.date_from.value=''; form.elements.date_to.value=''; }
+  });
+  results.addEventListener('click', function(e) {
+    const button = e.target.closest('[data-planning-page]');
+    if (button) { e.preventDefault(); load(button.dataset.planningPage); }
+  });
+  load(1);
+})();
+</script>

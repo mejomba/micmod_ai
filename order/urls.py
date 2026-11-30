@@ -53,6 +53,7 @@ urlpatterns = [
     path('quick_packing/', QuickPackingView.as_view(), name='quick_packing'),
     path('quick_packing/<int:pk>/', QuickPackingView.as_view(), name='quick_packing'),
     path('quick_packing_datatable/', QuickPackingDataTableListView.as_view(), name='quick_packing.datatable'),
+    path('quick_packing/planning/', views.packing_planning, name='quick_packing.planning'),
 
     path('quick_packing/<int:pk>/sepidar/preview/', packing_sepidar_preview, name='packing_sepidar_preview'),
     path('quick_packing/<int:pk>/sepidar/send/', packing_sepidar_send, name='packing_sepidar_send'),

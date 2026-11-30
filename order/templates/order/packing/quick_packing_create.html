@@ -3971,6 +3971,7 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
     </div>
 </div>
 {% endif %}
+{% if show_packing_planning %}{% include 'order/packing/planning.html' %}{% endif %}
 {% endblock content %}
 
 {% block extra_js %}

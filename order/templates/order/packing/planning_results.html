@@ -1,0 +1,49 @@
+{% if invalid %}
+<div class="alert alert-warning my-2">{% if fa %}فیلتر یا بازه تاریخ معتبر نیست.{% else %}Invalid filter or date range.{% endif %}</div>
+{% else %}
+<div class="d-flex flex-wrap gap-2 my-3">
+{% if fa %}
+  <span class="border rounded px-3 py-2">آماده کامل: <strong>{{ stats.ready }}</strong></span>
+  <span class="border rounded px-3 py-2">آمادگی جزئی: <strong>{{ stats.partial }}</strong></span>
+  <span class="border rounded px-3 py-2">منتظر GIO: <strong>{{ stats.waiting }}</strong></span>
+  <span class="border rounded px-3 py-2">۳ روز: <strong>{{ stats.within3 }}</strong></span>
+  <span class="border rounded px-3 py-2">۷ روز: <strong>{{ stats.within7 }}</strong></span>
+  <span class="border rounded px-3 py-2">نیازمند پیگیری: <strong>{{ stats.attention }}</strong></span>
+{% else %}
+  <span class="border rounded px-3 py-2">Fully ready: <strong>{{ stats.ready }}</strong></span>
+  <span class="border rounded px-3 py-2">Partial: <strong>{{ stats.partial }}</strong></span>
+  <span class="border rounded px-3 py-2">Awaiting GIO: <strong>{{ stats.waiting }}</strong></span>
+  <span class="border rounded px-3 py-2">3 days: <strong>{{ stats.within3 }}</strong></span>
+  <span class="border rounded px-3 py-2">7 days: <strong>{{ stats.within7 }}</strong></span>
+  <span class="border rounded px-3 py-2">Attention: <strong>{{ stats.attention }}</strong></span>
+{% endif %}
+</div>
+<p class="small text-muted">{% if fa %}شمارش روی همه نتایج فیلترشده؛ بازه‌ها هم‌پوشانی دارند. برای آمادگی جزئی فاصله زمانی تا آمادگی کاملِ مقدار باقی‌مانده است. وزن محاسباتی مربوط به مقدار بسته‌بندی‌نشده است (کیلوگرم).{% else %}Counts cover all filtered results; windows overlap. For partial readiness, distance refers to the remaining full readiness date. Calculated weight covers unpacked quantity (kg).{% endif %}</p>
+<div class="table-responsive"><table class="table table-sm align-middle table-row-bordered mb-2">
+<thead><tr class="text-nowrap">
+{% if fa %}
+<th>سفارش / SKU / پارت نامبر</th><th>برند / تأمین‌کننده / حمل</th><th>کل</th><th>GIO</th><th>Packing</th><th>آماده</th><th>آینده</th><th>وزن واحد / محاسباتی (kg)</th><th>مرحله / مسئول</th><th>GIO</th><th>اولین آمادگی</th><th>آمادگی کامل</th><th>فاصله (روز)</th><th>وضعیت</th>
+{% else %}
+<th>Order / SKU / part</th><th>Brand / supplier / transport</th><th>Total</th><th>GIO</th><th>Packed</th><th>Ready</th><th>Future</th><th>Unit / calculated weight (kg)</th><th>Stage / assignee</th><th>GIO</th><th>First readiness</th><th>Full readiness</th><th>Days</th><th>Status</th>
+{% endif %}
+</tr></thead><tbody>
+{% for r in rows %}<tr>
+<td><strong>{{ r.order.order_number }}</strong><div class="small text-muted" dir="ltr">{{ r.order.final_sku|default_if_none:"—" }} / {{ r.order.final_part|default_if_none:"—" }}</div></td>
+<td>{{ r.order.brand.title|default:"—" }}<div class="small">{{ r.order.supplier_name|default:"—" }} · {{ r.order.get_transportation_method_display|default:"—" }}</div></td>
+<td>{{ r.order.effective_quantity|floatformat:"-4" }}</td><td>{{ r.order.active_gio|floatformat:"-4" }}</td><td>{{ r.order.active_packing|floatformat:"-4" }}</td>
+<td class="fw-bold text-success">{{ r.order.packing_ready_quantity|floatformat:"-4" }}</td><td class="fw-bold">{{ r.order.future_quantity|floatformat:"-4" }}</td>
+<td>{% if r.order.unit_weight is not None %}{{ r.order.unit_weight|floatformat:"-6" }} / {{ r.order.computed_weight|floatformat:"-4" }}{% else %}—{% endif %}</td>
+<td>{{ r.stage }}<div class="small text-muted">{{ r.assignee }}</div></td>
+<td class="text-nowrap">{{ r.gio_date }}</td><td class="text-nowrap">{{ r.first_date }}</td><td class="text-nowrap">{{ r.full_date }}</td><td>{{ r.distance|default_if_none:"—" }}</td>
+<td><span class="fw-semibold">{{ r.status }}</span>
+{% if r.delayed %}<div class="small text-danger">{% if fa %}دارای تأخیر{% else %}Delayed{% endif %}</div>{% endif %}
+{% if r.incomplete %}<div class="small text-warning">{% if r.order.packing_problem %}{% if fa %}مغایرت تخصیص{% else %}Allocation discrepancy{% endif %}{% else %}{% if fa %}تاریخ نامشخص{% else %}Unknown date{% endif %}{% endif %}</div>{% endif %}</td>
+</tr>{% empty %}<tr><td colspan="14" class="text-center text-muted py-4">{% if fa %}سفارشی یافت نشد.{% else %}No orders found.{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+<span class="small text-muted">{{ page.number }} / {{ page.paginator.num_pages }} · {{ page.paginator.count }}</span>
+<div class="d-flex gap-2">
+{% if page.has_previous %}<button type="button" class="btn btn-sm btn-light" data-page="{{ page.previous_page_number }}">{% if fa %}قبلی{% else %}Previous{% endif %}</button>{% endif %}
+{% if page.has_next %}<button type="button" class="btn btn-sm btn-light" data-page="{{ page.next_page_number }}">{% if fa %}بعدی{% else %}Next{% endif %}</button>{% endif %}
+</div></div>
+{% endif %}

@@ -60,6 +60,9 @@ from .packing_excel import build_packing_workbook, XLSX_CONTENT_TYPE
 from .packing_inline_labels import normalize_packing_label, packing_label_suggestions
 from .packing_carton_size import reconcile_carton_sizes
 from .gio_planning_views import gio_planning
+from .packing_planning_views import packing_planning
+from .packing_planning import packing_capacity_queryset, validate_new_packing_allocation
+from .gio_planning import scoped_orders
 from .gio_planning import can_plan, ready_orders, validate_new_allocation
 from .forecast_presentation import is_farsi
 from .gio_sepidar import (
@@ -4891,6 +4894,7 @@ class QuickPackingView(LoginRequiredMixin, View):
                         # select_for_update() across their OUTER JOIN is invalid in PostgreSQL.
                         order = Order.objects.select_for_update().get(pk=row['order_id'])
 
+                        validate_new_packing_allocation(order, request.user, row['quantity'])
                         is_valid, validation_error = order.validate_for_packing(
                             row['quantity'],
                             packing_obj,
@@ -5204,6 +5208,8 @@ class QuickPackingView(LoginRequiredMixin, View):
                 and 'currency_exchange_rates' in form.fields
             ),
             'can_add_items': can_add_items,
+            'show_packing_planning': can_add_items and can_plan(request.user),
+            'packing_planning_fa': is_farsi(request),
             'can_edit_items': can_edit_items,
             'is_superuser': getattr(request.user, 'is_superuser', False) is True,
             'is_warehouse_stage': self._is_warehouse_stage(packing_obj),
@@ -5437,7 +5443,7 @@ class QuickPackingDataTableListView(AjaxDatatableView):
         )
 
         qs = (
-            self.model.objects
+            packing_capacity_queryset(scoped_orders((request or self.request).user))
             .annotate(
                 effective_quantity=effective_quantity,
                 effective_sku=Case(
@@ -5528,10 +5534,7 @@ class QuickPackingDataTableListView(AjaxDatatableView):
                 ),
             )
             .annotate(
-                available_for_packing=ExpressionWrapper(
-                    F('packable_gio') - F('quantity_in_packing'),
-                    output_field=FloatField(),
-                ),
+                available_for_packing=F('packing_ready_quantity'),
             )
             .filter(
                 is_deleted=False,
