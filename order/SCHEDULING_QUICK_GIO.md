@@ -6,7 +6,9 @@ scope as milestone history (including the MAC restriction). No operational
 action is offered in the planning table. The existing picker uses live scoped
 capacity; the Quick POST independently locks orders and validates live
 eligibility, quantity and duplicate rows. A rejected row rolls back the entire
-Quick POST. The standalone GIOItem endpoint also validates new/moved orders.
+Quick POST. The standalone GIOItem endpoint also validates new/moved orders. The legacy
+GIOItem form rejects newly linked out-of-stage, cancelled, or non-foreign
+orders and applies document scope when a request is available.
 
 The report includes active foreign orders with remaining active GIO quantity,
 excluding terminal stage. Unknown forecasts are visible in the default view.

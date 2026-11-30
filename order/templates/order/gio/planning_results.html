@@ -33,7 +33,7 @@
 <div class="small">{% if fa %}آمادگی Packing (پیش‌بینی ذخیره‌شده){% else %}Packing readiness (stored){% endif %}: {{ row.packing_date }}</div>
 <div class="small">{% if fa %}رسید کامل (پیش‌بینی ذخیره‌شده){% else %}Complete receipt (stored){% endif %}: {{ row.receipt_date }}</div>
 {% if row.delayed %}<div>{% if fa %}تاریخ گذشته یا عقب‌تر از پیش‌بینی اولیه است.{% else %}Date is overdue or later than the initial forecast.{% endif %}</div>{% endif %}
-{% if not row.order.planning_at %}<div>{% if fa %}پیش‌بینی معتبر آینده موجود نیست؛ احتمال اطلاعات ناقص یا بازگشت گردش کار وجود دارد.{% else %}No valid future estimate; missing data or a workflow return may require review.{% endif %}</div>{% endif %}
+{% if not row.order.planning_at %}<div>{{ row.reason }}</div>{% endif %}
 <a href="{% url 'scheduling:history' 'order' row.order.pk %}?milestone=gio_stage_entry" target="_blank" rel="noopener">{% if fa %}تاریخچه و علت محاسبه{% else %}Forecast history and rationale{% endif %}</a>
 </details></td>
 </tr>

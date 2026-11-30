@@ -693,6 +693,26 @@ class GIOItemForm(CustomBaseModelForm):
             self.fields['gio'].queryset = self.fields['gio'].queryset.filter(id=getattr(gio, 'pk', gio))
             self.make_hidden(['gio'])
 
+    def clean(self):
+        cleaned = super().clean()
+        order = cleaned.get('order')
+        gio = cleaned.get('gio')
+        if order is None or (self.instance.pk and self.instance.order_id == order.pk
+                             and self.instance.gio_id == getattr(gio, 'pk', None)):
+            return cleaned
+        # Legacy form/formset routes must not introduce a new future allocation.
+        # Editing an existing unchanged allocation is intentionally unaffected.
+        from .gio_planning import GIO_STAGE, scoped_orders
+        if (order.is_deleted or order.cancel or order.sales_admin_cancel
+                or order.is_wh or order.is_bazar or not order.last_work_flow_id
+                or order.last_work_flow.current_state_name != GIO_STAGE):
+            raise ValidationError('Order is not available for GIO.')
+        request = (self.initial.get('constraint') or {}).get('request')
+        if request is not None and not scoped_orders(request.user).filter(pk=order.pk).exists():
+            raise ValidationError('Order is not available for GIO.')
+        return cleaned
+
+
 GIOItemFormSet = formset_factory(GIOItemForm, extra=1)
 
 

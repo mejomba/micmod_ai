@@ -209,12 +209,21 @@ def page_rows(page, today, fa):
         day = o.planning_day
         distance = (day-today).days if day else None
         delayed = bool(day and (day < today or (o.initial_day and day > o.initial_day)))
+        reasons = {
+            None: ('پیش‌بینی هنوز ذخیره نشده است.', 'No stored forecast yet.'),
+            'actual': ('تاریخ واقعی ورود قبلی، مجوز ورود فعلی نیست.',
+                       'Previous actual entry does not establish current readiness.'),
+            'incomplete': ('اطلاعات لازم برای پیش‌بینی کامل نیست.', 'Forecast inputs are incomplete.'),
+            'cancelled': ('نسخه ذخیره‌شده لغوشده است.', 'The stored revision is cancelled.'),
+        }
+        reason = reasons.get(o.gio_status, ('تاریخ معتبر در نسخه ذخیره‌شده موجود نیست.',
+                                            'No valid date in the stored revision.'))
         yield dict(order=o, stage=o.last_work_flow.current_state_name if o.last_work_flow else '—',
                    assignee=o.last_work_flow.to_user.username if o.last_work_flow else '—',
                    stage_days=(today-timezone.localdate(state.entered_at)).days if state.entered_at else None,
                    gio_date=display_date(o.planning_at,fa),
                    packing_date=display_date(o.packing_at,fa),
                    receipt_date=display_date(o.receipt_at,fa),
-                   distance=distance, delayed=delayed,
+                   distance=distance, delayed=delayed, reason=reason[0 if fa else 1],
                    status=label(STATUSES,o.gio_status or 'missing',fa) if day else
                           ('نامشخص' if fa else 'Unknown'))

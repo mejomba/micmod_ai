@@ -5,13 +5,17 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase, override_settings
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.core.paginator import Paginator
 from django.urls import reverse
 from django.utils import timezone
 from workflow.models import WorkFlow
 from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
 from .models import Order, GIO, GIOItem
 from .gio_planning import (planning_queryset, ready_orders, validate_new_allocation,
-                           summary, GIO_STAGE)
+                           page_rows, GIO_STAGE)
+from .forms import GIOItemForm
 from .scheduling_seed import seed_policy
 from .forecast_service import recalculate
 from .scheduling_milestones import GIO_ENTRY
@@ -109,3 +113,69 @@ class GIOPlanningTests(TestCase):
         response=self.client.get(self.url,{'search':'A00','transport':'sea','incomplete':'1'})
         self.assertEqual(response.context['page'].paginator.count,1)
         self.assertEqual(self.client.get(self.url,{'date_from':'2026-12-01','date_to':'2026-11-01'}).status_code,400)
+
+    def test_stored_forecast_and_inclusive_date_filter(self):
+        seed_policy('order', user=self.admin, publish=True)
+        order = self.order(production_lead_time=0, transportation_method='air')
+        recalculate('order',order.pk)
+        stored = WorkflowForecast.objects.get(content_type=self.ct,object_id=order.pk,
+            target_stage=GIO_ENTRY,target_event='entry',is_current=True)
+        self.assertIsNotNone(stored.effective_estimated_at)
+        row = planning_queryset(self.admin).get(pk=order.pk)
+        self.assertEqual(row.planning_at,stored.effective_estimated_at)
+        day = timezone.localdate(stored.effective_estimated_at)
+        response = self.client.get(self.url,{'date_from':day.isoformat(),'date_to':day.isoformat()})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual([r['order'].pk for r in response.context['rows']],[order.pk])
+        self.assertFalse(ready_orders(self.admin).filter(pk=order.pk).exists())
+
+    def test_old_actual_entry_after_return_is_not_future_forecast(self):
+        seed_policy('order', user=self.admin, publish=True)
+        order = self.order(GIO_STAGE, production_lead_time=0)
+        recalculate('order', order.pk)
+        stored = WorkflowForecast.objects.get(content_type=self.ct,object_id=order.pk,
+            target_stage=GIO_ENTRY,target_event='entry',is_current=True)
+        self.assertEqual(stored.forecast_status,'actual')
+        event = WorkFlow.objects.create(content_type=self.ct,object_id=order.pk,
+            state=GIO_STAGE,current_state_name='تایید نهایی بازرگانی',wf_status=2,to_user=self.admin)
+        Order.objects.filter(pk=order.pk).update(last_work_flow=event)
+        obj = planning_queryset(self.admin).get(pk=order.pk)
+        self.assertFalse(obj.ready)
+        self.assertIsNone(obj.planning_at)
+
+    def test_valid_row_followed_by_future_row_rolls_back_entire_request(self):
+        ready, future = self.order(GIO_STAGE), self.order()
+        payload = {'gio_date':date.today().isoformat(),'form-TOTAL_FORMS':3,
+                   'form-1-order':ready.pk,'form-1-quantity':20,
+                   'form-2-order':future.pk,'form-2-quantity':1}
+        before = GIO.objects.count()
+        response = self.client.post(reverse('order:quick_gio'),payload,content_type='application/json')
+        self.assertEqual(response.status_code,400)
+        self.assertEqual(GIO.objects.count(),before)
+        self.assertFalse(GIOItem.objects.filter(order__in=[ready,future]).exists())
+        payload['form-TOTAL_FORMS']=2
+        response = self.client.post(reverse('order:quick_gio'),payload,content_type='application/json')
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(GIOItem.objects.get(order=ready).quantity,20)
+
+    def test_legacy_form_rejects_new_future_order(self):
+        order = self.order()
+        gio = GIO.objects.create(gio_date=date.today())
+        form = GIOItemForm(data={'order':order.pk,'gio':gio.pk,'quantity':1})
+        self.assertFalse(form.is_valid())
+        self.assertIn('Order is not available for GIO.',form.non_field_errors())
+
+    def test_page_rows_batch_queries(self):
+        for _ in range(26):
+            self.order()
+        def fetch(page_size):
+            qs = planning_queryset(self.admin).filter(ready=False).select_related(
+                'last_work_flow__to_user','brand').order_by('pk')
+            page = Paginator(qs,page_size).page(1)
+            with CaptureQueriesContext(connection) as queries:
+                rows = list(page_rows(page,timezone.localdate(),False))
+            self.assertEqual(len(rows),page_size)
+            return len(queries)
+        small = fetch(1)
+        large = fetch(25)
+        self.assertLessEqual(large,small+1)
