@@ -179,3 +179,34 @@ class GIOPlanningTests(TestCase):
         small = fetch(1)
         large = fetch(25)
         self.assertLessEqual(large,small+1)
+
+    def test_original_picker_datatable_post_renders_live_capacity(self):
+        ready = self.order(GIO_STAGE, order_number='GIO-READY')
+        future = self.order(order_number='GIO-FUTURE')
+        gio = GIO.objects.create(gio_date=date.today())
+        GIOItem.objects.create(order=ready, gio=gio, quantity=30)
+        columns = ('order_number', 'item__part_number', 'quantity',
+                   'remaining_quantity', 'currency', 'buy_factor')
+        params = {'draw': '1', 'start': '0', 'length': '10',
+                  'search[value]': '', 'search[regex]': 'false',
+                  'order[0][column]': '0', 'order[0][dir]': 'desc'}
+        for index, name in enumerate(columns):
+            prefix = f'columns[{index}]'
+            enabled = 'true' if index < 2 else 'false'
+            params.update({f'{prefix}[data]': name, f'{prefix}[name]': name,
+                           f'{prefix}[searchable]': enabled,
+                           f'{prefix}[orderable]': enabled,
+                           f'{prefix}[search][value]': '',
+                           f'{prefix}[search][regex]': 'false'})
+        response = self.client.post(reverse('order:quick_gio.datatable'), params,
+                                    HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload['recordsFiltered'], 1)
+        self.assertEqual(len(payload['data']), 1)
+        row = payload['data'][0]
+        self.assertIn('GIO-READY', str(row['order_number']))
+        self.assertIn(f'data-order-id="{ready.pk}"', row['buy_factor'])
+        self.assertRegex(row['buy_factor'], r'data-max-qty="70(?:\.0+)?"')
+        self.assertNotIn('GIO-FUTURE', str(payload['data']))
+        self.assertFalse(GIOItem.objects.filter(order=future).exists())

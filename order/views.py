@@ -3848,6 +3848,10 @@ class QuickGIOView(LoginRequiredMixin, View):
 class QuickGIODataTableListView(AjaxDatatableView):
     """Order picker. Record metadata lives on the add button, not hidden cells."""
     model = Order
+    # customize_row reads final_item, currency and all quantity variants, not
+    # just column_defs. The library's inferred only() defers FK connectors
+    # required by our select_related(), which raises FieldError on pagination.
+    disable_queryset_optimization_only = True
     title = 'order_list'
     initial_order = [['order_number', 'desc']]
     length_menu = [[10, 25, 50], [10, 25, 50]]
