@@ -46,7 +46,7 @@ def scenario_inputs(line, methods, as_of):
     inquiry = _inquiry(line)
     if (not inquiry or inquiry.is_deleted or not inquiry.active
             or inquiry.sku_id != line.goods_code_fk_id
-            or inquiry.inquiry_type.base_group != 'trade'):
+            or inquiry.inquiry_type.is_deleted or inquiry.inquiry_type.base_group != 'trade'):
         return None, 'missing_inquiry'
     if inquiry.price_expire_date is not None:
         if (inquiry.price_expire_date < 0 or not inquiry.price_update_date
@@ -150,9 +150,12 @@ def load_quotation_supply(quotation, user, row_ids, *, as_of=None):
     eligible = []
     by_id = {line.pk: line for line in lines}
     for fi in FactorItem.objects.filter(qi_id__in=entries, is_deleted=False,
-            factor__is_deleted=False, factor__cancel=False).select_related('factor').order_by('pk'):
+            factor__is_deleted=False, factor__cancel=False).select_related('factor__q').order_by('pk'):
+        customer_id = fi.factor.customer_party_id_id
+        if customer_id is None and fi.factor.q_id:
+            customer_id = fi.factor.q.customer_party_id_id
         if (fi.goods_code_id != by_id[fi.qi_id].goods_code_fk_id
-                or fi.factor.customer_party_id_id != quotation.customer_party_id_id):
+                or customer_id != quotation.customer_party_id_id):
             mismatched.add(fi.qi_id)
             continue
         eligible.append(fi)
