@@ -108,10 +108,15 @@ class GIOPlanningTests(TestCase):
         self.assertEqual(row['assignee'],self.viewer.username)
 
     def test_combined_filters_and_invalid_range(self):
-        self.order(order_number='A001',transportation_method='sea')
-        self.order(order_number='A002',transportation_method='air')
-        response=self.client.get(self.url,{'search':'A00','transport':'sea','incomplete':'1'})
+        sea = self.order(transportation_method='sea')
+        self.order(transportation_method='air')
+        # Both generated order numbers share the year prefix; transport
+        # filtering must distinguish them without relying on fake numbers.
+        prefix = sea.order_number.rsplit('-', 1)[0] + '-'
+        response=self.client.get(self.url,{'search':prefix,'transport':'sea','incomplete':'1'})
+        self.assertEqual(response.status_code,200)
         self.assertEqual(response.context['page'].paginator.count,1)
+        self.assertEqual([r['order'].pk for r in response.context['rows']], [sea.pk])
         self.assertEqual(self.client.get(self.url,{'date_from':'2026-12-01','date_to':'2026-11-01'}).status_code,400)
 
     def test_stored_forecast_and_inclusive_date_filter(self):
@@ -181,8 +186,9 @@ class GIOPlanningTests(TestCase):
         self.assertLessEqual(large,small+1)
 
     def test_original_picker_datatable_post_renders_live_capacity(self):
-        ready = self.order(GIO_STAGE, order_number='GIO-READY')
-        future = self.order(order_number='GIO-FUTURE')
+        # Order.save() assigns the real order number on creation.
+        ready = self.order(GIO_STAGE)
+        future = self.order()
         gio = GIO.objects.create(gio_date=date.today())
         GIOItem.objects.create(order=ready, gio=gio, quantity=30)
         columns = ('order_number', 'item__part_number', 'quantity',
@@ -205,8 +211,9 @@ class GIOPlanningTests(TestCase):
         self.assertEqual(payload['recordsFiltered'], 1)
         self.assertEqual(len(payload['data']), 1)
         row = payload['data'][0]
-        self.assertIn('GIO-READY', str(row['order_number']))
+        self.assertEqual(str(row['order_number']), ready.order_number)
         self.assertIn(f'data-order-id="{ready.pk}"', row['buy_factor'])
         self.assertRegex(row['buy_factor'], r'data-max-qty="70(?:\.0+)?"')
-        self.assertNotIn('GIO-FUTURE', str(payload['data']))
+        self.assertNotEqual(str(row['order_number']), future.order_number)
+        self.assertNotIn(f'data-order-id="{future.pk}"', row['buy_factor'])
         self.assertFalse(GIOItem.objects.filter(order=future).exists())
