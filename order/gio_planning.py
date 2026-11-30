@@ -74,9 +74,9 @@ def allocation_queryset(qs):
         ready=Case(
             When(Q(**{STAGE_FIELD:GIO_STAGE}) &
                  Q(remaining_gio__gt=0, selection_capacity__gt=0) &
-                 Q(active_packing__lte=F('active_gio'),
-                   active_gio__lte=F('effective_quantity'),
-                   active_packing__lte=F('effective_quantity')), then=Value(True)),
+                 Q(active_packing__lte=F('active_gio')) &
+                 Q(active_gio__lte=F('effective_quantity')) &
+                 Q(active_packing__lte=F('effective_quantity')), then=Value(True)),
             default=Value(False), output_field=BooleanField()),
     )
     return qs
