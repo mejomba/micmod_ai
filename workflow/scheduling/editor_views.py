@@ -244,11 +244,9 @@ def preview(request,pk):
 def history(request,kind,document_id):
     _require(request,'workflow.view_workflowforecast')
     from order.models import Order,Packing
-    from order.forecast_presentation import revision_summary
-    from .models import WorkflowForecast
-    from django.contrib.contenttypes.models import ContentType
+    from order.milestone_history import (choices, DEFAULT_KEY, history_queryset,
+        history_row, revision_diagnostics, queue_summary)
     from django.core.paginator import Paginator
-    from order.scheduling_rules import TARGET
     if kind == 'order':
         _require(request,'order.view_order')
         instance = get_object_or_404(Order.objects.get_access_object(request.user,lst=False),pk=document_id)
@@ -261,10 +259,13 @@ def history(request,kind,document_id):
             raise PermissionDenied
     else:
         raise Http404
-    qs = WorkflowForecast.objects.filter(content_type=ContentType.objects.get_for_model(instance),
-        object_id=document_id,target_stage=TARGET,target_event='exit').order_by('-revision')
-    page = Paginator(qs,25).get_page(request.GET.get('page'))
     fa = _fa(request)
+    options = choices(kind, fa)
+    milestone = request.GET.get('milestone', DEFAULT_KEY)
+    if milestone not in options:
+        raise Http404
+    qs = history_queryset(instance, options[milestone]['target'])
+    page = Paginator(qs,25).get_page(request.GET.get('page'))
     selected = None
     if request.GET.get('revision'):
         revision = forms.IntegerField(min_value=1)
@@ -275,8 +276,15 @@ def history(request,kind,document_id):
         selected = get_object_or_404(qs,revision=number)
     from order.forecast_presentation import panel_context
     selected_panel = panel_context(instance,kind,request.user,fa,revision=selected) if selected else None
+    diagnostics = None
+    if selected and selected_panel['show']:
+        previous = qs.filter(revision__lt=selected.revision).first()
+        diagnostics = revision_diagnostics(selected, previous, fa)
     return _render_portal(request,'order/scheduling/history.html',dict(page=page,
-        rows=[revision_summary(r,fa) for r in page],fa=fa,kind=kind,document_id=document_id,selected_panel=selected_panel))
+        rows=[history_row(r,fa) for r in page],fa=fa,kind=kind,document_id=document_id,
+        selected_panel=selected_panel, diagnostics=diagnostics,
+        milestone=milestone, milestone_title=options[milestone]['title'],
+        milestone_options=list(options.values()), queue=queue_summary(kind,document_id,fa)))
 
 
 @login_required

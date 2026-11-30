@@ -40,6 +40,7 @@
     {% if overview.discrepancy %}<div class="alert alert-warning py-2 px-3 mt-2 mb-0">{% if fa %}مغایرت تخصیص یا ظرفیت انتخاب؛ مقادیر و ردیف‌های حذف‌شده را بررسی کنید.{% else %}Allocation or selection discrepancy; check quantities and deleted rows.{% endif %}</div>{% endif %}
     {% if overview.no_forecasts %}<div class="text-muted small mt-2">{% if fa %}هنوز پیش‌بینی ثبت نشده است؛ مقادیر زنده سفارش نمایش داده می‌شوند.{% else %}No stored forecasts yet; live order quantities are shown.{% endif %}</div>{% endif %}
     <div class="text-muted small mt-2">{% if fa %}آخرین نسخه ثبت‌شده{% else %}Latest stored revision{% endif %}: <span dir="ltr">{{ overview.latest_updated }}</span> · {% if fa %}آخرین محاسبه رسید{% else %}Arrival calculation{% endif %}: <span dir="ltr">{{ overview.arrival_updated }}</span></div>
+    {% if can_history %}{% include 'order/scheduling/queue_status.html' with queue=overview.queue fa=fa only %}{% endif %}
     <details class="border-top mt-3 pt-2" data-order-schedule-timeline>
       <summary class="fw-semibold" style="cursor:pointer">{% if fa %}مسیر زمانی مراحل سفارش{% else %}Order stage timeline{% endif %}</summary>
       <div class="text-muted small my-2">{% if fa %}روز تقویمی واقعی از مقادیر ذخیره‌شده تقویم سیاست جداست. بازه‌ها اختلاف سناریوها یا محموله‌ها را نشان می‌دهند.{% else %}Actual calendar days differ from stored policy-calendar durations. Ranges represent different scenarios or shipments.{% endif %}</div>
@@ -59,7 +60,7 @@
       <div class="table-responsive mt-2"><table class="table table-sm table-row-bordered align-middle mb-0">
         <thead><tr><th>{% if fa %}نقطه عطف{% else %}Milestone{% endif %}</th><th>{% if fa %}تاریخ مؤثر{% else %}Effective date{% endif %}</th><th>{% if fa %}وضعیت{% else %}Status{% endif %}</th><th>{% if fa %}پیش‌بینی اولیه{% else %}Initial forecast{% endif %}</th><th>{% if fa %}تاریخ واقعی{% else %}Actual date{% endif %}</th><th>{% if fa %}انحراف (روز){% else %}Variance (days){% endif %}</th></tr></thead>
         <tbody>{% for m in overview.milestones %}<tr data-milestone="{{ m.key }}">
-          <td>{{ m.title }}</td><td dir="ltr">{{ m.date }}</td><td class="text-{{ m.tone }}">{{ m.status }}{% if m.distance != '—' %}<div class="small">{{ m.distance }}</div>{% endif %}</td>
+          <td>{{ m.title }}{% if can_history %} <a class="small ms-1" target="_blank" rel="noopener noreferrer" href="{% url 'scheduling:history' 'order' object_id %}?milestone={{ m.key|urlencode }}">{% if fa %}تاریخچه{% else %}History{% endif %}</a>{% endif %}</td><td dir="ltr">{{ m.date }}</td><td class="text-{{ m.tone }}">{{ m.status }}{% if m.distance != '—' %}<div class="small">{{ m.distance }}</div>{% endif %}</td>
           <td dir="ltr">{{ m.initial }}{% if m.backfill %}<div class="text-muted small">Backfill</div>{% endif %}</td><td dir="ltr">{{ m.actual }}</td><td dir="ltr">{{ m.delta|default_if_none:"—" }}</td>
         </tr>{% endfor %}</tbody>
       </table></div>

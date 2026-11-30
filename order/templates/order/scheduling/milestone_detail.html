@@ -1,0 +1,43 @@
+{% if selected_panel.show and diagnostics %}
+<section class="border rounded p-3 mb-3" data-milestone-revision>
+  <h4>{{ milestone_title }} · {% if fa %}نسخه{% else %}Revision{% endif %} {{ selected_panel.summary.revision }}</h4>
+  <div class="row row-cols-2 row-cols-md-4 g-2 mb-2">
+    <div class="col">{% if fa %}تاریخ اولیه{% else %}Initial{% endif %}: <b dir="ltr">{{ selected_panel.initial }}</b>{% if selected_panel.backfill %} <small>Backfill</small>{% endif %}</div>
+    <div class="col">{% if fa %}محاسباتی{% else %}Calculated{% endif %}: <b dir="ltr">{{ selected_panel.calculated }}</b></div>
+    <div class="col">{% if fa %}اعلامی{% else %}Declared{% endif %}: <b dir="ltr">{{ selected_panel.declared }}</b></div>
+    <div class="col">{% if fa %}واقعی{% else %}Actual{% endif %}: <b dir="ltr">{{ selected_panel.actual }}</b></div>
+  </div>
+  <p class="small text-muted">{% if fa %}زمان مبنای محاسبه{% else %}Calculation as of{% endif %}: <span dir="ltr">{{ diagnostics.as_of }}</span> · v{{ selected_panel.summary.version }}</p>
+  {% if diagnostics.notes %}<h5>{% if fa %}نشانه‌های تأخیر و اطلاعات ناقص{% else %}Delay and incomplete-data indicators{% endif %}</h5><ul>{% for note in diagnostics.notes %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
+  {% if diagnostics.previous_revision %}
+  <details class="mb-3" open data-revision-comparison>
+    <summary class="fw-semibold">{% if fa %}مقایسه با نسخه قبلی{% else %}Compare with preceding revision{% endif %} · <a href="?milestone={{ milestone|urlencode }}&amp;revision={{ diagnostics.previous_revision }}">{{ diagnostics.previous_revision }}</a> (v{{ diagnostics.previous_version }})</summary>
+    <div class="table-responsive"><table class="table table-sm table-row-bordered">
+      <thead><tr><th>{% if fa %}فیلد{% else %}Field{% endif %}</th><th>{% if fa %}قبلی{% else %}Before{% endif %}</th><th>{% if fa %}جدید{% else %}After{% endif %}</th><th>{% if fa %}اختلاف روز{% else %}Days changed{% endif %}</th></tr></thead>
+      <tbody>{% for change in diagnostics.changes %}<tr><td>{{ change.title }}</td><td dir="ltr">{{ change.before }}</td><td dir="ltr">{{ change.after }}</td><td dir="ltr">{{ change.days|default_if_none:"—" }}</td></tr>{% empty %}<tr><td colspan="4">{% if fa %}تاریخ‌های اصلی تغییر نکرده‌اند.{% else %}Main dates unchanged.{% endif %}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% if diagnostics.shipment_changes %}<h6>{% if fa %}تغییر تاریخ اعلامی بخش‌ها{% else %}Changed portion declarations{% endif %}</h6>
+      <div class="table-responsive"><table class="table table-sm"><tbody>{% for change in diagnostics.shipment_changes %}<tr><td>{{ change.key }}</td><td dir="ltr">{{ change.before }}</td><td dir="ltr">{{ change.after }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  </details>{% endif %}
+  {% if diagnostics.facts or diagnostics.candidate_quantity != None %}
+  <details class="mb-3"><summary class="fw-semibold">{% if fa %}مقادیر و شواهد ذخیره‌شده{% else %}Stored quantity and evidence facts{% endif %}</summary>
+    {% if diagnostics.candidate_quantity != None %}<p>{% if fa %}تعداد بخش منتخب{% else %}Selected portion quantity{% endif %}: {{ diagnostics.candidate_quantity }}</p>{% endif %}
+    <dl class="row mb-0">{% for fact in diagnostics.facts %}<dt class="col-sm-6">{{ fact.key }}</dt><dd class="col-sm-6">{{ fact.value }}</dd>{% endfor %}</dl>
+  </details>{% endif %}
+  {% if diagnostics.anchors %}<details class="mb-3"><summary class="fw-semibold">{% if fa %}مبناهای تاریخی محاسبه{% else %}Stored forecast anchors{% endif %}</summary>
+    <div class="table-responsive"><table class="table table-sm"><tbody>{% for anchor in diagnostics.anchors %}<tr><td>{{ anchor.stage }} / {{ anchor.event }}</td><td>{{ anchor.type }}</td><td dir="ltr">{{ anchor.date }}</td><td>{{ anchor.description }}</td></tr>{% endfor %}</tbody></table></div>
+  </details>{% endif %}
+  {% if diagnostics.unit == 'event' %}<p class="text-muted small">{% if fa %}ردیف‌های این نقطه عطف بیانگر رخداد هستند؛ مقدار ۱ به معنی یک کالا نیست.{% else %}These portions represent events; quantity 1 does not mean one product unit.{% endif %}</p>{% endif %}
+  {% if selected_panel.assumptions %}<details class="mb-3"><summary class="fw-semibold">{% if fa %}فرضیات{% else %}Assumptions{% endif %}</summary><ul>{% for assumption in selected_panel.assumptions %}<li>{{ assumption }}</li>{% endfor %}</ul></details>{% endif %}
+  {% if selected_panel.steps %}<details class="mb-3"><summary class="fw-semibold">{% if fa %}مراحل و قواعد مؤثر{% else %}Stored stages and applied rules{% endif %}</summary>
+    <div class="table-responsive"><table class="table table-sm table-row-bordered">
+      <thead><tr><th>{% if fa %}بخش / سناریو / مسیر{% else %}Portion / scenario / route{% endif %}</th><th>{% if fa %}مرحله{% else %}Stage{% endif %}</th><th>{% if fa %}ورود / خروج{% else %}Entry / exit{% endif %}</th><th>{% if fa %}استاندارد / سپری‌شده / باقی‌مانده{% else %}Standard / elapsed / remaining{% endif %}</th><th>{% if fa %}قواعد و تقویم{% else %}Rules and calendar{% endif %}</th></tr></thead>
+      <tbody>{% for s in selected_panel.steps %}<tr{% if s.overdue %} class="text-warning"{% endif %}><td>{{ s.shipment }} / {{ s.scenario }} / {{ s.route }}</td><td>{{ s.stage }}</td><td dir="ltr">{{ s.start }} / {{ s.end }}</td><td dir="ltr">{{ s.duration }} / {{ s.elapsed }} / {{ s.remaining }}</td><td>{{ s.rules|default:"—" }}{% for component in s.components %}{% for c in component.standard %}<div>{{ c.duration }} · {{ c.calendar }}</div>{% endfor %}{% endfor %}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </details>{% endif %}
+  {% if selected_panel.shipments %}<details class="mb-3"><summary class="fw-semibold">{% if fa %}تفکیک بخش‌ها و رخدادها{% else %}Portion and event breakdown{% endif %}</summary>
+    <div class="table-responsive"><table class="table table-sm table-row-bordered"><thead><tr><th>{% if fa %}بخش{% else %}Portion{% endif %}</th>{% if diagnostics.unit != 'event' %}<th>{% if fa %}تعداد{% else %}Quantity{% endif %}</th>{% endif %}<th>{% if fa %}محاسباتی{% else %}Calculated{% endif %}</th><th>{% if fa %}اعلامی{% else %}Declared{% endif %}</th><th>{% if fa %}واقعی{% else %}Actual{% endif %}</th><th>{% if fa %}مؤثر{% else %}Effective{% endif %}</th></tr></thead><tbody>{% for s in selected_panel.shipments %}<tr><td>{{ s.key }}</td>{% if diagnostics.unit != 'event' %}<td>{{ s.quantity }}</td>{% endif %}<td>{{ s.calculated }}</td><td>{{ s.declared }}</td><td>{{ s.actual }}</td><td>{{ s.effective }}</td></tr>{% endfor %}</tbody></table></div>
+  </details>{% endif %}
+  {% if selected_panel.calendars %}<details><summary class="fw-semibold">{% if fa %}تقویم‌های ذخیره‌شده و استثناها{% else %}Stored calendars and exceptions{% endif %}</summary>{% for calendar in selected_panel.calendars %}<div class="border rounded p-2 my-1">{{ calendar.code }} · {{ calendar.timezone }} · {{ calendar.weekdays }}{% for exception in calendar.exceptions %}<div>{{ exception.date }} · {% if exception.working %}{% if fa %}کاری{% else %}Working{% endif %}{% else %}{% if fa %}تعطیل{% else %}Holiday{% endif %}{% endif %} · {{ exception.description }}</div>{% endfor %}</div>{% endfor %}</details>{% endif %}
+</section>
+{% endif %}

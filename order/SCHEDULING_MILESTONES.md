@@ -118,3 +118,23 @@ history navigation and detailed per-target diagnostics are the next UI increment
 Phase 9 residual limitation: unexpected per-target DB errors still roll back
 the refresh as a whole. Registration forecasts remain evidence-only; no new
 business rule for future registration dates has been assumed.
+
+
+## Phase 10B — per-milestone history and diagnostics
+
+- Existing history URL defaults to central arrival, with a whitelisted
+  milestone parameter for each of the 12 order targets and 3 packing targets.
+  Revision lookup and pagination stay within the document/target/event family.
+  Existing document access and forecast-history permission checks remain.
+- Each order milestone has a history link; a selector permits switching
+  milestones without changing the document. Detail uses only stored snapshots,
+  stages, rules, anchors and calendars, comparing the immediate predecessor
+  in the same family. Main and per-portion declaration changes are shown.
+- Delay indicators are evidence-based, not inferred root causes. Historical
+  overdue checks use the selected revision's as_of date; current queue status
+  is explicitly live and separate. Raw last_error is not exposed in UI.
+- Synthetic event rows are not presented as product counts. No operational
+  dates, forecasts, queue entries or policy versions are changed by GET.
+- Appearance/translation refinements deferred per user request. No new
+  migration or seed. Unexpected per-target failure isolation remains a
+  known phase 9 limitation, not addressed by this UI increment.

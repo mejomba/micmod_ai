@@ -159,17 +159,22 @@ def panel_context(instance, kind, user, fa, *, revision=None):
         return result
     result['show']=True
     if revision is not None:
-        if not user.has_perm('workflow.view_workflowforecast') or revision.object_id != instance.pk or revision.content_type_id != ContentType.objects.get_for_model(model).pk or revision.target_stage != TARGET or revision.target_event != 'exit':
+        from .milestone_history import choices
+        allowed = {entry['target'] for entry in choices(kind, fa).values()}
+        if not user.has_perm('workflow.view_workflowforecast') or revision.object_id != instance.pk or revision.content_type_id != ContentType.objects.get_for_model(model).pk or (revision.target_stage, revision.target_event) not in allowed:
             return {'show':False,'fa':fa,'kind':kind}
         current,job = revision,None
     else:
         current = current_queryset(model).filter(object_id=instance.pk).select_related('policy').first()
-        job = WorkflowForecastRefresh.objects.filter(workflow_key=kind,object_id=instance.pk).only('attempts','requested_at').first()
+        job = WorkflowForecastRefresh.objects.filter(workflow_key=kind,object_id=instance.pk).first()
     result.update(current=current,pending=bool(job),retrying=bool(job and job.attempts),
                   can_history=user.has_perm('workflow.view_workflowforecast'),object_id=instance.pk,historical=revision is not None)
     if kind == 'order' and revision is None:
         from .order_schedule_overview import build_order_overview
         result['order_overview'] = build_order_overview(instance, current, job, fa)
+        if result['can_history']:
+            from .milestone_history import queue_summary
+            result['order_overview']['queue'] = queue_summary(kind, instance.pk, fa, job=job, fetch=False)
     if not current:
         return result
     snapshot = current.context_snapshot.get('result',{}) or {}
