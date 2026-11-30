@@ -14,7 +14,7 @@ from workflow.scheduling.models import WorkflowForecast
 from .models import Order, GIOItem, PackingItem
 from .scheduling_milestones import GIO_ENTRY, allocation_quantities, ORDER_HISTORY_STAGES
 from .scheduling_rules import ORDER_STAGES, TARGET, stage_state
-from .forecast_presentation import display_date, label, STATUSES
+from .forecast_presentation import display_date, label, STATUSES, stage_label
 
 GIO_STAGE = ORDER_STAGES[-1][1]
 STAGE_FIELD = 'last_work_flow__current_state_name'
@@ -218,12 +218,12 @@ def page_rows(page, today, fa):
         }
         reason = reasons.get(o.gio_status, ('تاریخ معتبر در نسخه ذخیره‌شده موجود نیست.',
                                             'No valid date in the stored revision.'))
-        yield dict(order=o, stage=o.last_work_flow.current_state_name if o.last_work_flow else '—',
-                   assignee=o.last_work_flow.to_user.username if o.last_work_flow else '—',
+        yield dict(order=o, stage=stage_label(o.last_work_flow.current_state_name if o.last_work_flow else None,fa),
+                   assignee=o.last_work_flow.to_user.username if o.last_work_flow and o.last_work_flow.to_user else '—',
                    stage_days=(today-timezone.localdate(state.entered_at)).days if state.entered_at else None,
-                   gio_date=display_date(o.planning_at,fa),
+                   gio_date=('اکنون' if fa else 'Now') if o.ready else display_date(o.planning_at,fa),
                    packing_date=display_date(o.packing_at,fa),
                    receipt_date=display_date(o.receipt_at,fa),
                    distance=distance, delayed=delayed, reason=reason[0 if fa else 1],
-                   status=label(STATUSES,o.gio_status or 'missing',fa) if day else
+                   status=('آماده ثبت' if fa else 'Ready now') if o.ready else label(STATUSES,o.gio_status or 'missing',fa) if day else
                           ('نامشخص' if fa else 'Unknown'))

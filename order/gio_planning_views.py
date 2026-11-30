@@ -3,17 +3,18 @@ from django import forms
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import F
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
-from .gio_planning import (can_plan, planning_queryset, filter_planning, summary,
-                           page_rows, SORTS)
+from .gio_planning import can_plan, page_rows, SORTS
+from .planning_read import load
 from .forecast_presentation import is_farsi
 
 
 class PlanningFilters(forms.Form):
+    facet = forms.ChoiceField(required=False, choices=[(x,x) for x in
+        ('all','ready','within3','within7','attention','unknown')])
     period = forms.ChoiceField(required=False, choices=[(x,x) for x in
         ('today','tomorrow','3','7','14','custom')])
     date_from = forms.DateField(required=False, input_formats=['%Y-%m-%d'])
@@ -49,15 +50,8 @@ def gio_planning(request):
                       {'invalid':True, 'fa':is_farsi(request)}, status=400)
     today = timezone.localdate()
     fa = is_farsi(request)
-    qs = filter_planning(planning_queryset(request.user), filters.cleaned_data, today)
-    stats = summary(qs, today)
-    future = qs.filter(ready=False).select_related('last_work_flow__to_user','brand')
-    sort = filters.cleaned_data.get('sort') or 'date'
-    if sort in ('date','date_desc'):
-        expression = F('planning_at').asc(nulls_last=True) if sort=='date' else F('planning_at').desc(nulls_last=True)
-        future = future.order_by(expression,'pk')
-    else:
-        future = future.order_by(*SORTS[sort])
-    page = Paginator(future,25).get_page(request.GET.get('page'))
+    items, stats = load(request.user,'gio',today,filters.cleaned_data)
+    page = Paginator(items,25).get_page(request.GET.get('page'))
     return render(request, 'order/gio/planning_results.html', dict(
-        page=page, rows=list(page_rows(page,today,fa)), stats=stats, fa=fa))
+        page=page, rows=list(page_rows(page,today,fa)), stats=stats, fa=fa,
+        facet=filters.cleaned_data.get('facet') or ''))

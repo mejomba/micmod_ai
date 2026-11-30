@@ -9,7 +9,7 @@ from django.db.models.functions import Coalesce, Greatest, Least, TruncDate
 from extra_data.models import ItemWeight
 from workflow.scheduling.models import WorkflowForecast
 
-from .forecast_presentation import display_date, label, STATUSES
+from .forecast_presentation import display_date, label, STATUSES, stage_label, METHODS
 from .gio_planning import (GIO_STAGE, STAGE_FIELD, _sum, allocation_queryset,
                            can_plan, scoped_orders)
 from .models import Order, GIOItem, PackingItem
@@ -195,4 +195,5 @@ def page_rows(page,today,fa):
                    full_status=label(STATUSES,o.full_status,fa) if future and o.full_at and not o.packing_problem else '',
                    distance=(day-today).days if day else None,delayed=delayed,incomplete=incomplete,
                    assignee=o.last_work_flow.to_user.username if o.last_work_flow and o.last_work_flow.to_user else '—',
-                   stage=o.last_work_flow.current_state_name if o.last_work_flow else '—')
+                   stage=stage_label(o.last_work_flow.current_state_name if o.last_work_flow else None,fa),
+                   transport=label(METHODS,o.transportation_method,fa))
