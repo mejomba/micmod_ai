@@ -146,9 +146,10 @@ def excel_response(qs, columns, kind, fa, today, milestone):
     for i,key in enumerate(columns,1):
         ws.column_dimensions[get_column_letter(i)].width = 28 if key in ('sku','stage','supplier','updated') else 22
     info = wb.create_sheet('Info')
-    info.append(['Milestone',choices(kind,fa)[milestone]['title']])
-    info.append(['Date',today.isoformat()])
-    info.append(['Note','Stored forecasts only. * = backfill. Queued or invalid dates withheld. Not a delivery promise.'])
+    info.sheet_view.rightToLeft = fa
+    info.append(['نقطه عطف' if fa else 'Milestone',choices(kind,fa)[milestone]['title']])
+    info.append(['تاریخ' if fa else 'Date',display_date(today,fa)])
+    info.append(['توضیح' if fa else 'Note','پیش‌بینی ذخیره‌شده؛ * = بازسازی اولیه. تاریخ نامعتبر یا در صف پنهان است. موعد تحویل مشتری نیست.' if fa else 'Stored forecasts only. * = backfill. Queued or invalid dates withheld. Not a delivery promise.'])
     stream = BytesIO()
     wb.save(stream)
     response = HttpResponse(stream.getvalue(),content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -172,16 +173,17 @@ def scheduling_center(request):
     data.setdefault('milestone','complete_receipt')
     data.setdefault('sort','date')
     data.setdefault('facet','all')
-    if 'columns' not in data:
+    if 'columns' not in data and 'columns_selected' not in data:
         data.setlist('columns',[k for k in DEFAULTS if kind=='order' or k not in ORDER_ONLY])
+    data['columns_selected'] = '1'
     form = CenterFilters(data,kind,fa)
     tabs = [{'key':k,'title':label(KINDS,k,fa),'active':k==kind} for k in kinds]
-    ctx = dict(fa=fa,kind=kind,tabs=tabs,form=form)
+    ctx = dict(fa=fa,kind=kind,tabs=tabs,form=form,filter_fields=[f for f in form if f.name not in ('columns','facet')])
     if not form.is_valid():
         return render(request,'order/scheduling/center.html',KTLayout.init(ctx),status=400)
     filters = form.cleaned_data
     milestone = filters['milestone']
-    columns = ['document']+[k for k in filters['columns'] if k!='document']
+    columns = ['document']+[k for k in COLUMNS if k!='document' and k in filters['columns']]
     qs = annotated_queryset(request.user,kind,milestone,filters)
     selected = selected_queryset(qs,filters,today)
     if request.GET.get('export')=='xlsx':

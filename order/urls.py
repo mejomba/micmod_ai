@@ -12,6 +12,7 @@ from .select2 import order_select2_search
 from .packing_sepidar_views import packing_sepidar_preview, packing_sepidar_send
 from .packing_transport_schedule import PackingTransportScheduleView
 from .gio_weight_views import update_gio_weight
+from .scheduling_center_views import scheduling_center
 
 
 router = DefaultRouter()
@@ -20,6 +21,7 @@ router.register(r'customer-request-order', CustomerRequestOrderViewSet, basename
 
 app_name = 'order'
 urlpatterns = [
+    path('scheduling-center/', scheduling_center, name='scheduling.center'),
     path('', include(router.urls)),
     #  order
     path('view/', views.OrderView.as_view(), name='order.view'),

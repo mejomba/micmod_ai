@@ -204,6 +204,15 @@
           ]
         },
         {
+          "title": "مرکز زمان‌بندی / Scheduling",
+          "icon": "calendar",
+          "path_key": "order/scheduling-center/",
+          "link": "order:scheduling.center",
+          "permission": {
+            "permissions": ["workflow.view_workflowforecast"]
+          }
+        },
+        {
           "title": "t-bazar-order",
           "icon": "cheque",
           "path_key": "order",

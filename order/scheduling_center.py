@@ -2,11 +2,11 @@
 from datetime import timedelta
 
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import (Case, Count, Exists, F, OuterRef, Q, Subquery, When)
+from django.db.models import (Case, Count, DateField, Exists, F, OuterRef, Q, Subquery, Value, When)
 from django.db.models.functions import Coalesce, TruncDate
 
 from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
-from .gio_planning import scoped_orders, allocation_queryset
+from .gio_planning import scoped_orders
 from .milestone_history import choices
 from .models import Order, Packing
 from .packing_transport_schedule import has_global_schedule_access, visible_schedule_packings
@@ -73,10 +73,14 @@ def annotated_queryset(user, kind, milestone, filters):
     qs = qs.annotate(**{'sc_'+key: Subquery(forecast.values(field)[:1]) for key,field in fields.items()},
                      sc_queued=Exists(job)).annotate(sc_day=TruncDate('sc_effective_at'),
                         sc_initial_day=TruncDate('sc_initial_at'), sc_actual_day=TruncDate('sc_actual_at'))
+    qs = qs.annotate(sc_valid_day=Case(
+        When(sc_status='actual', sc_actual_at__isnull=False, then=F('sc_day')),
+        When(sc_status__in=VALID, sc_actual_at__isnull=True, sc_queued=False, then=F('sc_day')),
+        default=Value(None), output_field=DateField()))
     if filters.get('date_from'):
-        qs = qs.filter(sc_day__gte=filters['date_from'])
+        qs = qs.filter(sc_valid_day__gte=filters['date_from'])
     if filters.get('date_to'):
-        qs = qs.filter(sc_day__lte=filters['date_to'])
+        qs = qs.filter(sc_valid_day__lte=filters['date_to'])
     if filters.get('status') == 'missing':
         qs = qs.filter(sc_status__isnull=True)
     elif filters.get('status'):
@@ -87,7 +91,7 @@ def annotated_queryset(user, kind, milestone, filters):
 
 
 def facet_conditions(today):
-    actual = Q(sc_status='actual', sc_actual_at__isnull=False)
+    actual = Q(sc_status='actual', sc_actual_at__isnull=False, sc_day__isnull=False)
     planned = Q(sc_status__in=VALID, sc_actual_at__isnull=True, sc_day__isnull=False)
     fresh = planned & Q(sc_queued=False)
     return {
@@ -97,7 +101,7 @@ def facet_conditions(today):
         'within7': fresh & Q(sc_day__range=(today,today+timedelta(days=7))),
         'overdue': fresh & Q(sc_day__lt=today),
         'slipped': (actual | fresh) & Q(sc_initial_day__isnull=False, sc_day__gt=F('sc_initial_day')),
-        'unknown': ~(actual | fresh),
+        'unknown': Q(sc_valid_day__isnull=True),
         'queued': Q(sc_queued=True),
     }
 
@@ -111,11 +115,11 @@ def selected_queryset(qs, filters, today):
     qs = qs.filter(facet_conditions(today)[filters.get('facet') or 'all'])
     sort = filters.get('sort') or 'date'
     if sort == 'date':
-        ordering = F('sc_day').asc(nulls_last=True)
+        ordering = F('sc_valid_day').asc(nulls_last=True)
     elif sort == 'date_desc':
-        ordering = F('sc_day').desc(nulls_last=True)
+        ordering = F('sc_valid_day').desc(nulls_last=True)
     elif sort == 'variance':
-        qs = qs.annotate(sc_variance=F('sc_day')-F('sc_initial_day'))
+        qs = qs.annotate(sc_variance=F('sc_valid_day')-F('sc_initial_day'))
         ordering = F('sc_variance').desc(nulls_last=True)
     elif sort == 'updated':
         ordering = F('sc_recorded_at').desc(nulls_last=True)
@@ -125,7 +129,7 @@ def selected_queryset(qs, filters, today):
 
 
 def dates_and_flags(obj, today):
-    actual = obj.sc_status == 'actual' and obj.sc_actual_at is not None
+    actual = obj.sc_status == 'actual' and obj.sc_actual_at is not None and obj.sc_day is not None
     valid = obj.sc_status in VALID and obj.sc_actual_at is None and obj.sc_day is not None and not obj.sc_queued
     comparable = actual or valid
     day = obj.sc_day if comparable else None
