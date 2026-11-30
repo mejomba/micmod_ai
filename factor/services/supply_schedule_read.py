@@ -295,11 +295,23 @@ def load_invoice_supply(factor, user, line_ids, *, today=None):
             packing_item__packing__is_deleted=False, transfer__packing_id=F('packing_item__packing_id'),
             transfer__status='success', transfer__transfer_type='normal',
             transfer__destination_stock_ref=central, transfer__receipt_id__gt=0,
-            transfer__sent_at__lte=timezone.now()).values_list('packing_item__order_id', 'quantity')
-        for oid, amount in transfer_rows:
+            transfer__sent_at__lte=timezone.now()).values_list('packing_item__order_id', 'packing_item_id',
+                'packing_item__quantity', 'item_ref', 'quantity',
+                'packing_item__order__item__sepidar_id_0',
+                'packing_item__order__item_trade__sepidar_id_0')
+        packing_received = defaultdict(lambda: ZERO)
+        for oid, packing_row, planned, item_ref, amount, item_code, trade_code in transfer_rows:
             try:
-                receipts[oid] += quantity(amount)
-            except ValueError:
+                order = orders[oid]
+                expected_item = trade_code if order.item_trade_id else item_code
+                if not expected_item or item_ref != expected_item:
+                    raise ValueError('Receipt item does not match the final order item')
+                received = quantity(amount)
+                packing_received[packing_row] += received
+                if packing_received[packing_row] > quantity(planned):
+                    raise ValueError('Receipt exceeds the packing allocation')
+                receipts[oid] += received
+            except (ValueError, KeyError):
                 invalid_receipts.add(oid)
 
     legacy = set()
@@ -367,7 +379,7 @@ def load_invoice_supply(factor, user, line_ids, *, today=None):
                             else:
                                 actual = attributed
                         if not conflict and qty > actual and coverage_issue is None:
-                            if source=='foreign' and not order.receipt_in_wh and not order.is_over:
+                            if source=='foreign' and central and not order.receipt_in_wh and not order.is_over:
                                 day, issue = stored_completion(forecasts.get(oid),required_order,receipts[oid],
                                                                today,queued=oid in queued)
                                 expected = order_completion_portion(qty-actual,allocated,required_order,day,

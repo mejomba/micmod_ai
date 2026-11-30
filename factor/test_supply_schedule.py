@@ -6,6 +6,7 @@ from unittest.mock import patch
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test import TestCase, SimpleTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -19,6 +20,9 @@ from micmod_base.models import Month, SaleType
 from micmod_base.base import Currency
 from order.models import Order, OrderBazar, WhReserve, Packing, PackingItem, PackingSepidarTransfer, PackingSepidarTransferItem
 from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
+from order.scheduling_seed import seed_policy
+from order.scheduling_rules import Shipment, summarize_shipments, TARGET
+from workflow.scheduling.history import record_forecast
 
 
 class EvidenceTests(SimpleTestCase):
@@ -164,3 +168,51 @@ class InvoiceSupplyTests(TestCase):
         self.assertTrue(all(entry['result'].confirmed==10 for entry in result.values()))
         self.assertLessEqual(len(multiple),len(single)+1)
         self.assertFalse(any(q['sql'].lstrip().upper().startswith(('INSERT','UPDATE','DELETE')) for q in multiple.captured_queries))
+
+    def save_forecast(self, order, days):
+        policy, _ = seed_policy('order',user=self.admin,publish=True)
+        now = timezone.now()
+        shipments = [Shipment('remaining',Decimal(str(order.final_quantity)),
+                              calculated=now+timedelta(days=days),status='estimated')]
+        result = dict(summarize_shipments(order.final_quantity,shipments),shipments=shipments)
+        forecast, _ = record_forecast(order,policy=policy,target=TARGET,
+            source='order.trade_approval',entered_at=now,result=result,context={},
+            as_of=now,reason='test-invoice-supply')
+        return forecast
+
+    def test_multi_source_current_revision_and_queue(self):
+        line = self.line(1000)
+        self.stock(400)
+        self.warehouse(line,400)
+        orders = [Order.objects.create(item=self.item,quantity=300,creator_user=self.admin)
+                  for _ in range(2)]
+        for order in orders:
+            FactorItemSupplyLocation.objects.create(fi=line,order=order,quantity=300)
+        old = self.save_forecast(orders[0],1)
+        current = self.save_forecast(orders[0],3)
+        latest = self.save_forecast(orders[1],7)
+        old.refresh_from_db()
+        self.assertFalse(old.is_current)
+        self.assertNotEqual(old.pk,current.pk)
+        r = self.result(line)
+        self.assertEqual((r.confirmed,r.remaining,r.unknown),(400,600,0))
+        self.assertEqual((r.next_quantity,r.next_date,r.complete_date),
+                         (300,timezone.localdate(current.effective_estimated_at),
+                          timezone.localdate(latest.effective_estimated_at)))
+        WorkflowForecastRefresh.objects.create(workflow_key='order',object_id=orders[1].pk,reason='test')
+        r = self.result(line)
+        self.assertEqual(r.unknown,300)
+        self.assertIsNone(r.complete_date)
+
+    def test_market_order_without_forecast_and_posted_invoice(self):
+        line = self.line(100)
+        code = settings.SEPIDAR_CONST_DATA['central_wh_id']
+        bazar = OrderBazar.objects.create(item=self.item,quantity=100,creator_user=self.admin)
+        FactorItemSupplyLocation.objects.create(fi=line,order_bazar=bazar,quantity=100,wh_code=code)
+        self.assertEqual(self.result(line).confirmed,0)
+        self.assertIsNone(self.result(line).complete_date)
+        Factor.objects.filter(pk=self.factor.pk).update(sepidar_id=1234)
+        self.factor.refresh_from_db()
+        entry = load_invoice_supply(self.factor,self.admin,[line.pk])[line.pk]
+        self.assertEqual(entry['reason'],'posted_invoice')
+        self.assertIsNone(entry['result'])
