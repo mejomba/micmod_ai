@@ -754,6 +754,11 @@
         if(next)gioLang=next==='fa'?'fa':'en';
         gioLangRoot.querySelectorAll('[data-gio-text][data-plan-fa][data-plan-en]').forEach(el=>el.textContent=gioLang==='fa'?el.dataset.planFa:el.dataset.planEn);
         gioLangRoot.querySelectorAll('#quick-gio-list [data-plan-fa][data-plan-en]').forEach(el=>el.textContent=gioLang==='fa'?el.dataset.planFa:el.dataset.planEn);
+        document.cookie='portal_scheduling_language='+gioLang+'; path=/; SameSite=Lax';
+        const source=gioLangRoot.querySelector('[data-weight-source]');
+        if(source){source.dataset.manual=gioLang==='fa'?'اعلامی کاربر':'Manual';source.dataset.auto=gioLang==='fa'?'محاسباتی':'Calculated';source.textContent=source.dataset.overridden==='true'?source.dataset.manual:source.dataset.auto;}
+        const weightInput=gioLangRoot.querySelector('#gio-manual-weight');if(weightInput)weightInput.placeholder=gioLang==='fa'?'وزن دستی (kg)':'Manual weight (kg)';
+        const weightStatus=gioLangRoot.querySelector('#gio-weight-status');if(weightStatus){weightStatus.dataset.ok=gioLang==='fa'?'وزن ذخیره شد.':'Weight saved.';weightStatus.dataset.error=gioLang==='fa'?'ثبت وزن ناموفق بود؛ ورودی و دسترسی را بررسی کنید.':'Unable to save weight. Check input and access.';}
     }
     try{const stored=localStorage.getItem('Dason-language');if(stored)translateGio(stored);}catch(e){}
     document.addEventListener('dason:language-changed',e=>{if(e.detail&&e.detail.language)translateGio(e.detail.language);});

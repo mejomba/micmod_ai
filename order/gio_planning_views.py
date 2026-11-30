@@ -1,4 +1,5 @@
 """Read-only AJAX fragment for the Quick GIO planning section."""
+from time import perf_counter
 from django import forms
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -48,10 +49,14 @@ def gio_planning(request):
     if not filters.is_valid():
         return render(request, 'order/gio/planning_results.html',
                       {'invalid':True, 'fa':is_farsi(request)}, status=400)
+    started=perf_counter()
     today = timezone.localdate()
     fa = is_farsi(request)
     items, stats = load(request.user,'gio',today,filters.cleaned_data)
     page = Paginator(items,25).get_page(request.GET.get('page'))
-    return render(request, 'order/gio/planning_results.html', dict(
+    response=render(request, 'order/gio/planning_results.html', dict(
         page=page, rows=list(page_rows(page,today,fa)), stats=stats, fa=fa,
         facet=filters.cleaned_data.get('facet') or ''))
+    response['Server-Timing']='planning;dur=%.2f' % ((perf_counter()-started)*1000)
+    response['Cache-Control']='private, no-store'
+    return response

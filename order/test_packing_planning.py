@@ -219,3 +219,49 @@ class PackingPlanningTests(TestCase):
         self.assertRegex(source,r'</aside>\s*</div>\s*{% if show_packing_planning %}')
         self.assertIn("include 'order/packing/planning.html'",source)
         self.assertIn('.pk-details-content[hidden]',source)
+
+    def test_interactive_facets_and_exact_counts(self):
+        ready=self.order()
+        self.allocate(ready,gio=100,packed=20)
+        partial=self.order()
+        self.allocate(partial,gio=60,packed=40)
+        self.forecast(partial,'order.full_packing_readiness',3)
+        waiting=self.order()
+        future=self.order('تایید بازرگانی')
+        self.forecast(future,'order.first_packing_readiness',7)
+        self.forecast(future,'order.full_packing_readiness',7)
+        expected={'ready':{ready.pk},'partial':{partial.pk},'wait':{waiting.pk},
+                  'within3':{partial.pk},'within7':{partial.pk,future.pk},
+                  'attention':{waiting.pk},'all':{ready.pk,partial.pk,waiting.pk,future.pk}}
+        for facet,ids in expected.items():
+            response=self.client.get(self.url,{'facet':facet})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual({r['order'].pk for r in response.context['rows']},ids)
+            self.assertEqual(response.context['stats']['ready'],1)
+            self.assertEqual(response.context['stats']['partial'],1)
+            self.assertContains(response,'data-planning-facet="'+facet+'" aria-pressed="true"')
+        self.assertIn('planning;dur=',response['Server-Timing'])
+        self.assertEqual(self.client.get(self.url,{'facet':'invalid'}).status_code,400)
+        self.assertEqual(self.client.get(self.url,{'facet':'ready','lang':'fa'}).context['rows'][0]['stage'],GIO_STAGE)
+        self.assertEqual(self.client.get(self.url,{'facet':'ready','lang':'en'}).context['rows'][0]['stage'],'Payment / Packing / GIO')
+
+    def test_batch_projection_matches_original_sql(self):
+        from .planning_read import load
+        from .packing_planning import summary,filter_planning
+        partial=self.order()
+        self.allocate(partial,gio=60,packed=40)
+        self.forecast(partial,'order.first_packing_readiness',-1,'estimated',True)
+        self.forecast(partial,'order.full_packing_readiness',3)
+        ready=self.order()
+        self.allocate(ready,gio=100)
+        waiting=self.order()
+        self.order(cancel=True)
+        for filters in ({},{'status':'partial'},{'incomplete':True},{'search':ready.order_number}):
+            original=filter_planning(planning_queryset(self.admin,self.today),filters,self.today)
+            rows,stats=load(self.admin,'packing',self.today,{**filters,'facet':'all'})
+            self.assertEqual(stats,summary(original,self.today))
+            self.assertEqual({r.pk for r in rows},set(original.values_list('pk',flat=True)))
+            for row in rows:
+                old=original.get(pk=row.pk)
+                for field in ('packing_ready_quantity','future_quantity','packing_problem','planning_day','initial_day'):
+                    self.assertEqual(getattr(row,field),getattr(old,field),field)

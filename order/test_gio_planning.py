@@ -217,3 +217,47 @@ class GIOPlanningTests(TestCase):
         self.assertNotEqual(str(row['order_number']), future.order_number)
         self.assertNotIn(f'data-order-id="{future.pk}"', row['buy_factor'])
         self.assertFalse(GIOItem.objects.filter(order=future).exists())
+
+    def test_summary_facets_match_live_and_future_rows(self):
+        ready=self.order(GIO_STAGE)
+        unknown=self.order()
+        future=self.order()
+        policy,_=seed_policy('order',user=self.admin,publish=True)
+        when=timezone.now()+timedelta(days=3)
+        WorkflowForecast.objects.create(content_type=self.ct,object_id=future.pk,
+            policy=policy,policy_version=policy.version,target_stage=GIO_ENTRY,target_event='entry',
+            source_stage='order.trade_approval',as_of=timezone.now(),
+            forecast_status='estimated',forecast_source='calculated',
+            initial_estimated_at=when,calculated_estimated_at=when,effective_estimated_at=when)
+        expected={'ready':{ready.pk},'within3':{future.pk},'within7':{future.pk},
+                  'unknown':{unknown.pk},'attention':{unknown.pk},'all':{ready.pk,unknown.pk,future.pk}}
+        for facet,ids in expected.items():
+            response=self.client.get(self.url,{'facet':facet})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual({r['order'].pk for r in response.context['rows']},ids)
+            self.assertEqual(response.context['stats']['ready_count'],1)
+            self.assertContains(response,'data-planning-facet="'+facet+'" aria-pressed="true"')
+        self.assertEqual(self.client.get(self.url,{'facet':'invalid'}).status_code,400)
+        self.assertIn('planning;dur=',response['Server-Timing'])
+        self.assertEqual(self.client.get(self.url,{'facet':'ready','lang':'en'}).context['rows'][0]['stage'],'Payment / Packing / GIO')
+        self.assertEqual(self.client.get(self.url,{'facet':'ready','lang':'fa'}).context['rows'][0]['stage'],GIO_STAGE)
+
+    def test_batch_projection_matches_original_sql(self):
+        from .planning_read import load
+        from .gio_planning import summary,filter_planning
+        today=timezone.localdate()
+        ready=self.order(GIO_STAGE)
+        gio=GIO.objects.create(gio_date=date.today())
+        GIOItem.objects.create(order=ready,gio=gio,quantity=35)
+        self.order()
+        self.order(cancel=True)
+        for filters in ({},{'incomplete':True},{'search':ready.order_number}):
+            original=filter_planning(planning_queryset(self.admin),filters,today)
+            expected=summary(original,today)
+            rows,stats=load(self.admin,'gio',today,{**filters,'facet':'all'})
+            self.assertEqual(stats,expected)
+            self.assertEqual({r.pk for r in rows},set(original.values_list('pk',flat=True)))
+            for row in rows:
+                old=original.get(pk=row.pk)
+                for field in ('ready','remaining_gio','selection_capacity','allocation_problem','planning_day'):
+                    self.assertEqual(getattr(row,field),getattr(old,field),field)

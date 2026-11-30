@@ -1,4 +1,5 @@
 """Independent, read-only planning fragment for Quick Packing."""
+from time import perf_counter
 from django import forms
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -32,9 +33,13 @@ def packing_planning(request):
     template = 'order/packing/planning_results.html'
     if not filters.is_valid():
         return render(request,template,{'invalid':True,'fa':fa},status=400)
+    started=perf_counter()
     today = timezone.localdate()
     items,stats=load(request.user,'packing',today,filters.cleaned_data)
     page=Paginator(items,25).get_page(request.GET.get('page'))
     add_page_weights(page)
-    return render(request,template,dict(page=page,rows=list(page_rows(page,today,fa)),stats=stats,fa=fa,
+    response=render(request,template,dict(page=page,rows=list(page_rows(page,today,fa)),stats=stats,fa=fa,
         facet=filters.cleaned_data.get('facet') or ''))
+    response['Server-Timing']='planning;dur=%.2f' % ((perf_counter()-started)*1000)
+    response['Cache-Control']='private, no-store'
+    return response

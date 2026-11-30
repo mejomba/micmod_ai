@@ -2,7 +2,7 @@
 <section class="border rounded p-3 mb-3" data-milestone-revision>
   <h4>{{ milestone_title }} · {% if fa %}نسخه{% else %}Revision{% endif %} {{ selected_panel.summary.revision }}</h4>
   <div class="row row-cols-2 row-cols-md-4 g-2 mb-2">
-    <div class="col">{% if fa %}تاریخ اولیه{% else %}Initial{% endif %}: <b dir="ltr">{{ selected_panel.initial }}</b>{% if selected_panel.backfill %} <small>Backfill</small>{% endif %}</div>
+    <div class="col">{% if fa %}تاریخ اولیه{% else %}Initial{% endif %}: <b dir="ltr">{{ selected_panel.initial }}</b>{% if selected_panel.backfill %} <small>{% if fa %}بازسازی اولیه{% else %}Backfill{% endif %}</small>{% endif %}</div>
     <div class="col">{% if fa %}محاسباتی{% else %}Calculated{% endif %}: <b dir="ltr">{{ selected_panel.calculated }}</b></div>
     <div class="col">{% if fa %}اعلامی{% else %}Declared{% endif %}: <b dir="ltr">{{ selected_panel.declared }}</b></div>
     <div class="col">{% if fa %}واقعی{% else %}Actual{% endif %}: <b dir="ltr">{{ selected_panel.actual }}</b></div>
@@ -22,7 +22,7 @@
   {% if diagnostics.facts or diagnostics.candidate_quantity != None %}
   <details class="mb-3"><summary class="fw-semibold">{% if fa %}مقادیر و شواهد ذخیره‌شده{% else %}Stored quantity and evidence facts{% endif %}</summary>
     {% if diagnostics.candidate_quantity != None %}<p>{% if fa %}تعداد بخش منتخب{% else %}Selected portion quantity{% endif %}: {{ diagnostics.candidate_quantity }}</p>{% endif %}
-    <dl class="row mb-0">{% for fact in diagnostics.facts %}<dt class="col-sm-6">{{ fact.key }}</dt><dd class="col-sm-6">{{ fact.value }}</dd>{% endfor %}</dl>
+    <dl class="row mb-0">{% for fact in diagnostics.facts %}<dt class="col-sm-6">{{ fact.title|default:fact.key }}</dt><dd class="col-sm-6">{% if fact.value == True %}{% if fa %}بله{% else %}Yes{% endif %}{% elif fact.value == False %}{% if fa %}خیر{% else %}No{% endif %}{% else %}{{ fact.value }}{% endif %}</dd>{% endfor %}</dl>
   </details>{% endif %}
   {% if diagnostics.anchors %}<details class="mb-3"><summary class="fw-semibold">{% if fa %}مبناهای تاریخی محاسبه{% else %}Stored forecast anchors{% endif %}</summary>
     <div class="table-responsive"><table class="table table-sm"><tbody>{% for anchor in diagnostics.anchors %}<tr><td>{{ anchor.stage }} / {{ anchor.event }}</td><td>{{ anchor.type }}</td><td dir="ltr">{{ anchor.date }}</td><td>{{ anchor.description }}</td></tr>{% endfor %}</tbody></table></div>

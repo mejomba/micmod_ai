@@ -46,6 +46,7 @@
             panel.querySelector('[data-weight-calculated]').textContent = value(weight.calculated);
             panel.querySelector('[data-weight-effective]').textContent = value(weight.effective);
             const source = panel.querySelector('[data-weight-source]');
+            source.dataset.overridden = weight.overridden ? 'true' : 'false';
             source.textContent = weight.overridden ? source.dataset.manual : source.dataset.auto;
             panel.querySelector('[data-weight-warning]').hidden = !weight.missing_count;
             panel.querySelector('[data-weight-missing]').textContent = weight.missing_count;

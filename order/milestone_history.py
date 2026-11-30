@@ -87,6 +87,23 @@ def _shipment_changes(row, previous, fa):
             for key in sorted(old.keys() | new.keys()) if old.get(key) != new.get(key)]
 
 
+FACT_LABELS = {
+    'required_quantity': ('تعداد موردنیاز','Required quantity'),
+    'registered_quantity': ('تعداد ثبت‌شده','Registered quantity'),
+    'remaining_packing_quantity': ('تعداد باقی‌مانده پکینگ','Remaining packing quantity'),
+    'ready_now_quantity': ('تعداد آماده اکنون','Ready quantity'),
+    'pending_gio_quantity': ('تعداد منتظر GIO','Pending GIO quantity'),
+    'received_quantity': ('تعداد دریافت‌شده','Received quantity'),
+    'remaining_quantity': ('تعداد باقی‌مانده','Remaining quantity'),
+    'in_transit_quantity': ('تعداد در حمل','In-transit quantity'),
+    'evidence_reconciled': ('تطبیق شواهد','Evidence reconciled'),
+    'origin_known': ('ابتدای تاریخچه مشخص','History origin known'),
+    'ready_now': ('آماده اکنون','Ready now'),
+}
+def fact_title(key,fa):
+    return _label(FACT_LABELS,key,fa)
+
+
 def revision_diagnostics(row, previous, fa):
     """Evidence only: distinguish delay indicators from causal explanations."""
     snapshot = row.context_snapshot.get('result', {}) or {}
@@ -129,7 +146,7 @@ def revision_diagnostics(row, previous, fa):
                  for a in row.anchors.order_by('pk')],
         unit=snapshot.get('unit', 'quantity'),
         candidate_quantity=snapshot.get('candidate_quantity'),
-        facts=[dict(key=key, value=snapshot[key]) for key in (
+        facts=[dict(key=key, title=fact_title(key,fa), value=snapshot[key]) for key in (
             'required_quantity', 'registered_quantity', 'remaining_packing_quantity',
             'ready_now_quantity', 'pending_gio_quantity', 'received_quantity',
             'remaining_quantity', 'in_transit_quantity', 'evidence_reconciled',

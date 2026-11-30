@@ -87,6 +87,7 @@ def _detail(request, policy, **extra):
     binding = registry.by_key(policy.workflow_key)
     sections = []
     fa = _fa(request)
+    from order.forecast_presentation import stage_label
     for kind, (model, _, _) in RESOURCES.items():
         qs = _resources(policy,kind)
         if kind == 'stage':
@@ -97,6 +98,13 @@ def _detail(request, policy, **extra):
             qs = qs.select_related('calendar')
         rows = list(qs)
         for item in rows:
+            if kind=='stage':
+                item.display_stage=stage_label(item.workflow_key+'.'+item.stage_key,fa)
+            elif kind=='rule':
+                item.display_stage=stage_label(item.stage_timing.workflow_key+'.'+item.stage_timing.stage_key,fa)
+            elif kind=='transition':
+                item.display_source=stage_label(item.source_workflow+'.'+item.source_stage,fa)
+                item.display_target=stage_label(item.target_workflow+'.'+item.target_stage,fa)
             if kind in ('rule','transition'):
                 item.display_condition = condition_summary(item.condition_json,binding,fa)
             if kind == 'rule':

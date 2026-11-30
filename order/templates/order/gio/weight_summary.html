@@ -10,10 +10,10 @@
     </div>
     <div>
         <div class="text-muted fs-8"><span data-gio-text data-plan-fa="منبع وزن" data-plan-en="Source">{% if gio_planning_fa %}منبع وزن{% else %}Source{% endif %}</span></div>
-        <strong data-weight-source data-manual="{% if not gio_planning_fa %}Manual{% else %}اعلامی کاربر{% endif %}" data-auto="{% if not gio_planning_fa %}Calculated{% else %}محاسباتی{% endif %}">{% if gio_weight_summary.is_overridden %}{% if not gio_planning_fa %}Manual{% else %}اعلامی کاربر{% endif %}{% else %}{% if not gio_planning_fa %}Calculated{% else %}محاسباتی{% endif %}{% endif %}</strong>
+        <strong data-weight-source data-overridden="{{ gio_weight_summary.is_overridden|yesno:'true,false' }}" data-manual="{% if not gio_planning_fa %}Manual{% else %}اعلامی کاربر{% endif %}" data-auto="{% if not gio_planning_fa %}Calculated{% else %}محاسباتی{% endif %}">{% if gio_weight_summary.is_overridden %}{% if not gio_planning_fa %}Manual{% else %}اعلامی کاربر{% endif %}{% else %}{% if not gio_planning_fa %}Calculated{% else %}محاسباتی{% endif %}{% endif %}</strong>
     </div>
     <div class="text-warning fs-8" data-weight-warning {% if not gio_weight_summary.missing_row_ids %}hidden{% endif %}>
-        {% if not gio_planning_fa %}Incomplete weight: rows missing a valid quantity or unit weight{% else %}وزن ناقص: تعداد یا وزن واحد برخی ردیف‌ها نامعتبر یا نامشخص است{% endif %}
+        <span data-gio-text data-plan-fa="وزن ناقص: تعداد یا وزن واحد برخی ردیف‌ها نامعتبر یا نامشخص است" data-plan-en="Incomplete weight: rows missing a valid quantity or unit weight">{% if gio_planning_fa %}وزن ناقص: تعداد یا وزن واحد برخی ردیف‌ها نامعتبر یا نامشخص است{% else %}Incomplete weight: rows missing a valid quantity or unit weight{% endif %}</span>
         (<span data-weight-missing>{{ gio_weight_summary.missing_row_ids|length }}</span>)
     </div>
 </div>
