@@ -178,6 +178,15 @@ class CustomerExpertForm(CustomBaseModelForm):
 
 
 class CustomerContractForm(CustomBaseModelForm):
+    ADJUSTMENT_CHOICES = (('', 'بررسی نشده'), ('True', 'دارد'), ('False', 'ندارد'))
+    has_currency_adjustment = forms.TypedChoiceField(
+        label='بند تعدیل نرخ ارز', choices=ADJUSTMENT_CHOICES,
+        coerce=lambda value: value == 'True', empty_value=None, required=False,
+    )
+    has_delay_adjustment = forms.TypedChoiceField(
+        label='بند تعدیل دیرکرد', choices=ADJUSTMENT_CHOICES,
+        coerce=lambda value: value == 'True', empty_value=None, required=False,
+    )
     file_groups = 1
     file_model = File
     class Meta:
@@ -193,6 +202,23 @@ class CustomerContractForm(CustomBaseModelForm):
         self.fields['contract_date'] = JalaliDateField(widget=AdminJalaliDateWidget(attrs={'class': 'jalali_date-date form-control', 'size': '10'}), required=True)
         self.fields['contract_due_date'] = JalaliDateField(widget=AdminJalaliDateWidget(attrs={'class': 'jalali_date-date form-control', 'size': '10'}), required=True)
         self.fields['description'].widget.attrs.update({'rows': 2})
+        self.fields['contract_type'].label = 'نوع سند قرارداد'
+        for name in ('currency_change_percent', 'delay_change_percent', 'delay_days'):
+            self.fields[name].error_messages.update({
+                'invalid': 'عدد معتبر وارد کنید.',
+                'min_value': 'مقدار باید بزرگ‌تر از صفر باشد.',
+            })
+
+    def clean(self):
+        cleaned = super().clean()
+        for flag, fields in (
+            ('has_currency_adjustment', ('currency_change_percent',)),
+            ('has_delay_adjustment', ('delay_change_percent', 'delay_days')),
+        ):
+            if flag in cleaned and cleaned[flag] is not True:
+                for field in fields:
+                    cleaned[field] = None
+        return cleaned
 
 
 class ItemPackageForm(CustomBaseModelForm):
