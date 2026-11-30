@@ -1,6 +1,6 @@
 <div class="small py-1 px-2 text-start" dir="{% if fa %}rtl{% else %}ltr{% endif %}">
 {% if reason %}
-  <span class="text-muted fw-semibold">{% if fa %}زمان‌بندی تأمین{% else %}Supply schedule{% endif %}:</span> {{ reason }}
+  <span class="text-muted fw-semibold" tabindex="0">{% if fa %}زمان‌بندی تأمین{% else %}Supply schedule{% endif %}:</span> {{ reason }}
 {% elif summary %}
 <details>
   <summary class="cursor-pointer">

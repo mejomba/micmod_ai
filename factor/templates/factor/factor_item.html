@@ -433,7 +433,7 @@
                     {{ hidden_field }}
                 {% endfor %}
                 </div>
-        	<div class="row mb-1 text-center bg-white border rounded shadow-sm factor_item" id="id_factor_item" style="height: fit-content">
+        	<div class="row invoice-supply-row mb-1 text-center bg-white border rounded shadow-sm factor_item" id="id_factor_item" style="height: fit-content">
 
             <!--quotation item information (update)-->
             <div class="col-3 border-left d-flex flex-column justify-content-center {% if qi.is_over %} bg-over {% else %} hover_light_info {% endif %}" style="height: fit-content; min-height: 70px;">
@@ -589,9 +589,8 @@
                     </div>
                 </div>
             </div>
+            {% include 'factor/partial/supply_schedule_placeholder.html' with supply_line=factor_item.instance %}
         </div>
-
-         {% include 'factor/partial/supply_schedule_placeholder.html' with supply_line=factor_item.instance %}
 
          <!-- create factor item for first time -->
         {% else %}

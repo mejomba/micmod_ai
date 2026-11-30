@@ -44,6 +44,18 @@ class EvidenceTests(SimpleTestCase):
                 self.assertIn('<summary class="cursor-pointer">', fragment)
                 self.assertIn("</details>", fragment)
 
+    def test_hover_summary_keeps_open_and_keyboard_states_accessible(self):
+        fragment = render_to_string("factor/partial/supply_schedule_script.html")
+        self.assertIn("@media (hover: hover) and (pointer: fine)", fragment)
+        self.assertIn(".invoice-supply-row:not(:hover) > [data-invoice-supply]", fragment)
+        self.assertIn(":not(:has(details[open], :focus-visible))", fragment)
+        self.assertIn("position: absolute;", fragment)
+        self.assertIn("clip-path: inset(50%);", fragment)
+        reason = render_to_string("factor/partial/supply_schedule_result.html", {
+            "fa": True, "reason": "Not available",
+        })
+        self.assertIn('tabindex="0"', reason)
+
     def test_stored_forecast_requires_full_current_coverage(self):
         today = timezone.localdate()
         end = today + timedelta(days=7)

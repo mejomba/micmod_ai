@@ -1,3 +1,19 @@
+<style>
+/* Remove the collapsed summary from layout, but keep keyboard focus reachable.
+   Native details[open] stays visible after the pointer leaves the row.
+   Touch and browsers without :has keep the compact summary accessible. */
+@media (hover: hover) and (pointer: fine) {
+  .invoice-supply-row:not(:hover) > [data-invoice-supply]:not(:has(details[open], :focus-visible)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0 !important;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+</style>
 <script>
 (function(){
   'use strict';
