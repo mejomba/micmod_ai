@@ -1,62 +1,98 @@
 {% load static %}
 {% load more_tags %}
-
-    <link href="{% static 'libs/select2/dist/css/select2.min.css' %}" rel="stylesheet" type="text/css"/>
-    <link href="{% static 'css/modal.css'%}" rel="stylesheet" type="text/css" />
-
-    <!-- Include Jalali Datepicker CSS and JS -->
-{#    <link rel="stylesheet" href="{% static 'admin/jquery.ui.datepicker.jalali/themes/base/jquery-ui.min.css' %}">#}
-{#    <script src="{% static 'admin/js/django_jalali.min.js' %}"></script>#}
-{#    <script src="{% static 'admin/jquery.ui.datepicker.jalali/scripts/jquery.ui.datepicker-cc.js' %}"></script>#}
-{#    <script src="{% static 'admin/jquery.ui.datepicker.jalali/scripts/jquery.ui.datepicker-cc-fa.js' %}"></script>#}
-
-<form action="{% if form.instance.pk %}{% url 'extra_data:customer_contract.update' form.instance.pk %}{% else %}{% url 'extra_data:customer_contract.create' %}{% endif %}" method="POST" id="customer-contract-form" enctype="multipart/form-data">
+<link href="{% static 'libs/select2/dist/css/select2.min.css' %}" rel="stylesheet" type="text/css"/>
+<link href="{% static 'css/modal.css' %}" rel="stylesheet" type="text/css"/>
+<form action="{% if form.instance.pk %}{% url 'extra_data:customer_contract.update' form.instance.pk %}{% else %}{% url 'extra_data:customer_contract.create' %}{% endif %}" method="POST" id="customer-contract-form" enctype="multipart/form-data" dir="rtl">
     {% csrf_token %}
-    <div>
-    <div class="row bg-white rounded border my-10 mx-xl-10 pt-10 position-relative shadow-sm">
-        <div class="col-12">
-            <div class="row row-cols-5">
-                <h4 class="position-absolute" style="top: -10px">قرارداد مشتری</h4>
-                {% render_field_by_order form form.customer form.contract_type form.contract_date form.contract_due_date form.file_1 label='on-border' margin_b=4 %}
-            </div>
-        </div>
-        <div class="col-12">
-            <div>
-                {% render_field_by_order form form.description label="on-border" %}
-            </div>
+    <div class="border rounded p-4 mb-3">
+        <h5>اطلاعات عمومی قرارداد</h5>
+        <div class="row row-cols-1 row-cols-md-3">
+            {% render_field_by_order form form.customer form.contract_type form.financial_contract_type form.contract_date form.contract_due_date form.file_1 label='on-border' margin_b=4 %}
         </div>
     </div>
+    <div class="border rounded p-4 mb-3">
+        <h5>شرایط مالی قرارداد</h5>
+        <div class="row g-3">
+            <div class="col-md-6"><div class="border rounded p-3 h-100">
+                <h6>تعدیل قیمت بر اساس نرخ ارز</h6>
+                <label for="{{ form.has_currency_adjustment.id_for_label }}">وضعیت بند</label>
+                {{ form.has_currency_adjustment }}
+                <div data-dependent="currency" class="mt-2">
+                    <label for="{{ form.currency_change_percent.id_for_label }}">{{ form.currency_change_percent.label }}</label>
+                    {{ form.currency_change_percent }}
+                    <div class="text-muted fs-7 mt-2" id="currency-hint"></div>
+                </div>
+            </div></div>
+            <div class="col-md-6"><div class="border rounded p-3 h-100">
+                <h6>تعدیل مانده حساب بر اساس دیرکرد</h6>
+                <label for="{{ form.has_delay_adjustment.id_for_label }}">وضعیت بند</label>
+                {{ form.has_delay_adjustment }}
+                <div data-dependent="delay" class="mt-2">
+                    <div class="row g-2">
+                        <div class="col-6"><label for="{{ form.delay_change_percent.id_for_label }}">{{ form.delay_change_percent.label }}</label>{{ form.delay_change_percent }}</div>
+                        <div class="col-6"><label for="{{ form.delay_days.id_for_label }}">{{ form.delay_days.label }}</label>{{ form.delay_days }}</div>
+                    </div>
+                    <div class="text-muted fs-7 mt-2" id="delay-hint"></div>
+                </div>
+            </div></div>
         </div>
-    <input type="submit" value="ثبت" id="submit-customer-contract" class="btn btn-primary ms-10" >
+    </div>
+    <div class="mb-3">{% render_field_by_order form form.description label="on-border" %}</div>
+    <div class="alert alert-danger d-none" role="alert" id="contract-errors"></div>
+    <button type="submit" id="submit-customer-contract" class="btn btn-primary">ثبت قرارداد</button>
 </form>
 <script>
-
-    $('#customer-contract-form').on('submit', function (e){
-        e.preventDefault()
-        ajax_submit_with_file(this, true, true)
-        setInterval(function (){
-            $("#id_kt_empty_modal_lg").hide()
-        }, 500)
-    })
-
+(function () {
+    const form = document.getElementById('customer-contract-form');
+    if (!form || form.dataset.initialized) return;
+    form.dataset.initialized = 'true';
+    const field = name => form.elements.namedItem(name);
+    function sync() {
+        [['currency', 'has_currency_adjustment', ['currency_change_percent']],
+         ['delay', 'has_delay_adjustment', ['delay_change_percent', 'delay_days']]].forEach(([group, flag, names]) => {
+            const active = field(flag).value === 'True';
+            form.querySelector('[data-dependent="' + group + '"]').classList.toggle('d-none', !active);
+            names.forEach(name => {
+                field(name).disabled = !active;
+                field(name).required = active;
+            });
+        });
+        form.querySelector('#currency-hint').textContent = 'امکان تعدیل قیمت در صورت تغییر بیش از ' + (field('currency_change_percent').value || '—') + ' درصدی نرخ ارز بین روز صدور فاکتور و روز وصول چک.';
+        form.querySelector('#delay-hint').textContent = 'به ازای هر ' + (field('delay_days').value || '—') + ' روز دیرکرد، ' + (field('delay_change_percent').value || '—') + ' درصد تغییر مانده حساب.';
+    }
+    form.addEventListener('change', sync);
+    form.addEventListener('input', sync);
+    sync();
+    const errors = form.querySelector('#contract-errors');
+    const submit = form.querySelector('[type="submit"]');
+    function showErrors(data) {
+        errors.replaceChildren();
+        if (data && data.errors) {
+            Object.entries(data.errors).forEach(([name, entries]) => {
+                entries.forEach(entry => {
+                    const item = document.createElement('div');
+                    item.textContent = entry.message;
+                    errors.appendChild(item);
+                });
+            });
+        } else errors.textContent = 'ثبت قرارداد انجام نشد. لطفاً دوباره تلاش کنید.';
+        errors.classList.remove('d-none');
+    }
+    form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        if (submit.disabled || !form.reportValidity()) return;
+        submit.disabled = true;
+        errors.classList.add('d-none');
+        $.ajax({
+            url: form.action, type: 'POST', data: new FormData(form),
+            processData: false, contentType: false, dataType: 'json',
+            success: function (data) {
+                if (data.res === true) window.location.reload();
+                else showErrors(data);
+            },
+            error: function (xhr) { showErrors(xhr.responseJSON); },
+            complete: function () { submit.disabled = false; }
+        });
+    });
+})();
 </script>
-<script>
-        function initializeDatepickers() {
-            {#if (!$('#id_contract_date').data("datepicker")){#}
-            {#    $('#id_contract_date').datepicker({#}
-            {#        dateFormat: 'yy-mm-dd',#}
-            {#        changeMonth: true,#}
-            {#        changeYear: true,#}
-            {#    });#}
-            //}
-            {#if (!$('#id_contract_due_date').data("datepicker")){#}
-            {#    $('#id_contract_due_date').datepicker({#}
-            {#        dateFormat: 'yy-mm-dd',#}
-            {#        changeMonth: true,#}
-            {#        changeYear: true,#}
-            {#    });#}
-            //}
-        }
-
-
-    </script>

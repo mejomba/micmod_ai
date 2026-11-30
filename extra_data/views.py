@@ -710,6 +710,9 @@ class CustomerContractView(LoginRequiredMixin, BaseView):
         x = super().post(request,*args, **kwargs)
         return x
 
+    def form_invalid(self, form):
+        return JsonResponse({'res': False, 'errors': form.errors.get_json_data()}, status=400)
+
     def form_valid(self, form):
         x = super().form_valid(form)
         return JsonResponse({'res': True})
