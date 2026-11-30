@@ -61,6 +61,7 @@ from .packing_inline_labels import normalize_packing_label, packing_label_sugges
 from .packing_carton_size import reconcile_carton_sizes
 from .gio_planning_views import gio_planning
 from .packing_planning_views import packing_planning
+from .consolidation_views import consolidation
 from .packing_planning import packing_capacity_queryset, validate_new_packing_allocation
 from .gio_planning import scoped_orders
 from .gio_planning import can_plan, ready_orders, validate_new_allocation

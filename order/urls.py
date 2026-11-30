@@ -70,6 +70,8 @@ urlpatterns = [
 
     #  quick gio
     path('quick_gio/planning/', views.gio_planning, name='quick_gio.planning'),
+    path('quick_gio/consolidation/', views.consolidation, {'mode':'gio'}, name='quick_gio.consolidation'),
+    path('quick_packing/consolidation/', views.consolidation, {'mode':'packing'}, name='quick_packing.consolidation'),
     path('quick_gio/', QuickGIOView.as_view(), name='quick_gio'),
     path('quick_gio/<int:pk>/', QuickGIOView.as_view(), name='quick_gio'),
     path('quick_gio/<int:pk>/weight/', update_gio_weight, name='gio.weight'),

@@ -1,0 +1,64 @@
+{% load i18n %}
+<section class="{% if mode == 'gio' %}gio-panel{% else %}pk-card{% endif %} mt-4" id="{{ mode }}-consolidation"
+  dir="{% if fa %}rtl{% else %}ltr{% endif %}" style="width:100%;min-width:0"
+  data-url="{% if mode == 'gio' %}{% url 'order:quick_gio.consolidation' %}{% else %}{% url 'order:quick_packing.consolidation' %}{% endif %}">
+  <div class="{% if mode == 'gio' %}gio-panel-header{% else %}pk-card-header{% endif %}">
+    <div>
+      <h3 class="fs-5 fw-bold mb-1">{% if fa %}برنامه‌ریزی تجمیع محموله‌ها{% else %}Shipment consolidation planner{% endif %}</h3>
+      <p class="small text-muted mb-0">{% if fa %}اگر برای سفارش‌های آینده منتظر بمانیم، چه تعداد کالا و چه مقدار وزن به محموله احتمالی اضافه می‌شود؟{% else %}Compare the currently available load with what could be added by waiting.{% endif %}</p>
+    </div>
+  </div>
+  <div class="{% if mode == 'gio' %}gio-panel-body{% else %}pk-card-body{% endif %}">
+    <form class="d-flex flex-wrap gap-3 align-items-end" data-consolidation-form>
+      <label class="small fw-semibold">{% if fa %}تعداد روز انتظار (۰ تا ۹۰){% else %}Days to wait (0–90){% endif %}
+        <input name="days" type="number" min="0" max="90" step="1" value="3" required class="form-control form-control-sm mt-1" style="width:135px">
+      </label>
+      <label class="small fw-semibold">{% if fa %}گروه‌بندی{% else %}Group by{% endif %}
+        <select name="group" class="form-select form-select-sm mt-1"><option value="supplier">{% if fa %}تأمین‌کننده{% else %}Supplier{% endif %}</option><option value="transport">{% if fa %}روش حمل{% else %}Transport{% endif %}</option><option value="brand">{% if fa %}برند{% else %}Brand{% endif %}</option></select>
+      </label>
+      <label class="small fw-semibold">{% if fa %}تأمین‌کننده{% else %}Supplier{% endif %}<input name="supplier" maxlength="100" class="form-control form-control-sm mt-1"></label>
+      <label class="small fw-semibold">{% if fa %}برند{% else %}Brand{% endif %}<input name="brand" maxlength="100" class="form-control form-control-sm mt-1"></label>
+      <label class="small fw-semibold">{% if fa %}روش حمل{% else %}Transport{% endif %}<select name="transport" class="form-select form-select-sm mt-1"><option value="">—</option><option value="air">Air</option><option value="express">Express</option><option value="sea">Sea</option><option value="road">Road</option><option value="rail">Rail</option></select></label>
+      <label class="small fw-semibold">{% if fa %}سفارش / SKU / پارت نامبر{% else %}Order / SKU / part{% endif %}<input type="search" name="search" maxlength="350" class="form-control form-control-sm mt-1"></label>
+      <div class="d-flex gap-2"><button type="submit" class="btn btn-primary btn-sm">{% if fa %}مقایسه{% else %}Compare{% endif %}</button><button type="reset" class="btn btn-light btn-sm">{% if fa %}پاک کردن{% else %}Reset{% endif %}</button></div>
+      <div class="d-flex gap-1 align-items-center flex-wrap w-100">
+        {% if fa %}<span class="small text-muted">بازه سریع:</span>{% else %}<span class="small text-muted">Quick horizon:</span>{% endif %}
+        <button type="button" class="btn btn-light btn-sm" data-days="0">{% if fa %}امروز{% else %}Today{% endif %}</button>
+        <button type="button" class="btn btn-light btn-sm" data-days="1">1</button><button type="button" class="btn btn-light btn-sm" data-days="3">3</button><button type="button" class="btn btn-light btn-sm" data-days="7">7</button><button type="button" class="btn btn-light btn-sm" data-days="14">14</button>
+      </div>
+    </form>
+    <div class="small text-muted mt-2" role="status" aria-live="polite" data-consolidation-status></div>
+    <div data-consolidation-results aria-busy="false" style="min-width:0;max-width:100%"></div>
+    {% if mode == 'gio' %}
+    <p class="small text-muted mt-2 mb-0">{% if fa %}وزن مؤثر سند ذخیره‌شده در پنل وزن GIO بالای صفحه طبق وزن دستی یا محاسباتی نمایش داده می‌شود؛ اعداد این سناریو فقط برای مقدار تخصیص‌نیافته‌اند و به وزن سند اضافه نمی‌شوند.{% else %}The saved GIO effective weight is shown in the existing weight panel above. This scenario covers unallocated quantities only; it does not change or sum into the saved document weight.{% endif %}</p>
+    {% endif %}
+  </div>
+</section>
+<script>
+(function(){
+  const panel=document.getElementById('{{ mode }}-consolidation');
+  if(!panel)return;
+  const form=panel.querySelector('[data-consolidation-form]'), result=panel.querySelector('[data-consolidation-results]'), status=panel.querySelector('[data-consolidation-status]');
+  let active, applied=new URLSearchParams(new FormData(form));
+  async function load(page){
+    if(active)active.abort();
+    const current=new AbortController();active=current;
+    const params=new URLSearchParams(applied);params.set('page',page||'1');
+    status.textContent='{% if fa %}در حال محاسبه سناریو…{% else %}Loading scenario…{% endif %}';
+    result.setAttribute('aria-busy','true');
+    try{
+      const response=await fetch(panel.dataset.url+'?'+params.toString(),{credentials:'same-origin',signal:current.signal,headers:{'X-Requested-With':'XMLHttpRequest'}});
+      if(response.redirected||(!response.ok&&response.status!==400))throw new Error();
+      const html=await response.text();if(active!==current)return;
+      result.innerHTML=html;status.textContent='';
+    }catch(e){if(e.name!=='AbortError'&&active===current){result.innerHTML='';status.textContent='{% if fa %}دریافت سناریو ناموفق بود.{% else %}Unable to load scenario.{% endif %}';}}
+    finally{if(active===current)result.setAttribute('aria-busy','false');}
+  }
+  function apply(){applied=new URLSearchParams(new FormData(form));load(1);}
+  form.addEventListener('submit',e=>{e.preventDefault();apply();});
+  form.addEventListener('reset',()=>setTimeout(apply,0));
+  form.addEventListener('click',e=>{const b=e.target.closest('[data-days]');if(b){form.elements.days.value=b.dataset.days;apply();}});
+  result.addEventListener('click',e=>{const b=e.target.closest('[data-consolidation-page]');if(b)load(b.dataset.consolidationPage);});
+  load(1);
+})();
+</script>

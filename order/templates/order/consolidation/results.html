@@ -1,0 +1,34 @@
+{% if invalid %}
+<div class="alert alert-warning mt-3">{% if fa %}بازه یا فیلتر معتبر نیست (۰ تا ۹۰ روز).{% else %}Invalid horizon or filter (0–90 days).{% endif %}</div>
+{% else %}
+<div class="small text-muted mt-3">{% if fa %}بازه شامل امروز تا{% else %}Inclusive horizon: {{ today }} to{% endif %} <strong dir="ltr">{{ deadline }}</strong> · {% if fa %}{{ days }} روز انتظار{% else %}{{ days }} days of waiting{% endif %}</div>
+<div class="table-responsive mt-2">
+<table class="table table-sm align-middle table-row-bordered mb-2">
+<thead><tr><th>{% if fa %}شاخص{% else %}Metric{% endif %}</th><th>{% if fa %}آماده اکنون{% else %}Ready now{% endif %}</th><th>{% if fa %}اضافه‌شونده (مشروط){% else %}Additional (conditional){% endif %}</th><th>{% if fa %}مجموع سناریو{% else %}Scenario total{% endif %}</th></tr></thead>
+<tbody>
+<tr><th>{% if fa %}سفارش‌ها{% else %}Orders{% endif %}</th><td>{{ total.ready_orders }}</td><td>{{ total.added_orders }}</td><td>{{ total.distinct_orders }}</td></tr>
+<tr><th>{% if fa %}تعداد کالا{% else %}Units{% endif %}</th><td>{{ total.ready_qty|floatformat:"-4" }}</td><td>{{ total.added_qty|floatformat:"-4" }}</td><td>{{ total.combined_qty|floatformat:"-4" }}</td></tr>
+<tr><th>{% if fa %}وزن شناخته‌شده محاسباتی (kg){% else %}Known calculated weight (kg){% endif %}</th><td>{{ total.ready_known_weight|floatformat:"-6"|default:"—" }}</td><td>{{ total.added_known_weight|floatformat:"-6"|default:"—" }}</td><td>{{ total.combined_known_weight|floatformat:"-6"|default:"—" }}</td></tr>
+<tr><th>{% if fa %}ردیف با وزن نامشخص{% else %}Rows with unknown weight{% endif %}</th><td>{{ total.ready_missing }}</td><td>{{ total.added_missing }}</td><td>{{ total.missing_rows }}</td></tr>
+</tbody></table></div>
+{% if total.overlap_orders %}
+<p class="small text-muted mb-2">{% if fa %}{{ total.overlap_orders }} سفارش هم مقدار آماده و هم مقدار آینده دارد؛ در مجموع سفارش‌ها فقط یک بار شمرده شده است.{% else %}{{ total.overlap_orders }} orders appear in both columns; each is counted once in the scenario total.{% endif %}</p>{% endif %}
+{% if total.missing_rows %}
+<p class="small text-warning mb-2">{% if fa %}وزن ناقص است؛ اعداد فقط مجموع وزن‌های شناخته‌شده هستند. خط تیره یعنی هیچ وزنی برای آن بخش شناخته نشده است.{% else %}Weight is incomplete: totals include known weights only. A dash means no known weight for that portion.{% endif %}</p>{% endif %}
+<div class="d-flex gap-2 flex-wrap my-2">
+{% if fa %}
+<span class="border rounded px-2 py-1">نامشخص: {{ total.unknown_orders }}</span><span class="border rounded px-2 py-1">تاریخ گذشته: {{ total.overdue_orders }}</span><span class="border rounded px-2 py-1">مغایرت: {{ total.problem_orders }}</span><span class="border rounded px-2 py-1">خارج از بازه: {{ total.later_orders }}</span><span class="border rounded px-2 py-1">مقدار خارج از سناریو: {{ total.excluded_qty|floatformat:"-4" }}</span>
+{% else %}
+<span class="border rounded px-2 py-1">Unknown date: {{ total.unknown_orders }}</span><span class="border rounded px-2 py-1">Overdue: {{ total.overdue_orders }}</span><span class="border rounded px-2 py-1">Discrepancy: {{ total.problem_orders }}</span><span class="border rounded px-2 py-1">Beyond horizon: {{ total.later_orders }}</span><span class="border rounded px-2 py-1">Excluded units: {{ total.excluded_qty|floatformat:"-4" }}</span>
+{% endif %}
+</div>
+<p class="small text-muted">{% if fa %}شمارش موارد خارج از سناریو مربوط به مقدار باقی‌مانده هر سفارش است. گروه‌بندی بر اساس اطلاعات سفارش است، نه تضمین امکان حمل مشترک. وزن تخمینی از کالای نهایی است؛ وزن دستی یا مؤثر کل سند GIO بین سفارش‌ها تقسیم نمی‌شود. مبدأ حمل روی سفارش آینده تأیید نشده است.{% else %}Excluded counts concern the remaining quantity of each order. Groups are planning categories, not guaranteed compatible shipments. Estimated weights use the final item; manual/effective whole-GIO weights are not apportioned. Future order origin is not verified.{% endif %}
+{% if mode == 'packing' %}{% if fa %} تاریخ اولین آمادگی فقط برای مقدار GIO موجود قابل استفاده است؛ برای سایر مقدارها تاریخ آمادگی کامل لازم است.{% else %} First readiness can only contribute existing GIO quantity; other units require a full-readiness date.{% endif %}{% endif %}</p>
+<div class="table-responsive"><table class="table table-sm align-middle table-row-bordered text-nowrap">
+<thead><tr>{% if fa %}<th>گروه</th><th>سفارش آماده</th><th>سفارش آینده</th><th>تعداد آماده</th><th>تعداد اضافه</th><th>وزن آماده (kg)</th><th>وزن اضافه (kg)</th><th>وزن نامشخص (ردیف)</th><th>مقدار خارج از سناریو</th>{% else %}<th>Group</th><th>Ready orders</th><th>Added orders</th><th>Ready units</th><th>Added units</th><th>Ready kg</th><th>Added kg</th><th>Unknown weight rows</th><th>Excluded units</th>{% endif %}</tr></thead>
+<tbody>{% for g in page %}<tr><td>{{ g.name }}</td><td>{{ g.totals.ready_orders }}</td><td>{{ g.totals.added_orders }}</td><td>{{ g.totals.ready_qty|floatformat:"-4" }}</td><td>{{ g.totals.added_qty|floatformat:"-4" }}</td><td>{{ g.totals.ready_known_weight|floatformat:"-6"|default:"—" }}</td><td>{{ g.totals.added_known_weight|floatformat:"-6"|default:"—" }}</td><td>{{ g.totals.missing_rows }}</td><td>{{ g.totals.excluded_qty|floatformat:"-4" }}</td></tr>
+{% empty %}<tr><td colspan="9" class="text-muted text-center">{% if fa %}سفارشی یافت نشد.{% else %}No matching orders.{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+<div class="d-flex justify-content-between align-items-center"><span class="small text-muted">{{ page.number }} / {{ page.paginator.num_pages }} · {{ page.paginator.count }}</span><div class="d-flex gap-2">
+{% if page.has_previous %}<button type="button" class="btn btn-light btn-sm" data-consolidation-page="{{ page.previous_page_number }}">{% if fa %}قبلی{% else %}Previous{% endif %}</button>{% endif %}
+{% if page.has_next %}<button type="button" class="btn btn-light btn-sm" data-consolidation-page="{{ page.next_page_number }}">{% if fa %}بعدی{% else %}Next{% endif %}</button>{% endif %}</div></div>
+{% endif %}

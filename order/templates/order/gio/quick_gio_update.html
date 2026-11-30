@@ -268,7 +268,8 @@
               </div>
             </section>
           </div>
-        {% if gio_can_plan %}{% include 'order/gio/planning.html' %}{% endif %}
+        {% if gio_can_plan %}{% include 'order/gio/planning.html' %}
+        {% include 'order/consolidation/panel.html' with mode='gio' fa=gio_planning_fa only %}{% endif %}
         </section>
 
         <section id="gio-stage-preview" class="gio-tab-pane" role="tabpanel" data-gio-panel="preview" hidden>
