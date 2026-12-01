@@ -59,3 +59,24 @@ Invoice portal IDs are displayed, not assumed Sepidar numbers. The creator
 filter is explicitly not a salesperson attribution metric. No new policy,
 migration or writes. Live selectors, unrestricted high-volume reporting and
 saved views remain separate work.
+
+## Phase 13B-2 — trade views
+The trade-view filter is independent of the selected milestone, except the
+review views which use selected-milestone diagnostics. Shortcuts choose a
+sensible default milestone and reset only the summary facet. Other filters
+are retained. The existing summary, pagination and Excel use the same scoped
+queryset. Order quantity columns are optional; shortcuts include them.
+Phase 11B balances include Phase 11A capacity and legacy validator caps.
+The centre withholds disputed capacity (packing_problem) and does not advertise
+capacity on closed orders. Live capacity ignores forecast queues; upcoming
+views exclude queues, actual/observed readiness, overdue dates and allocation
+conflicts. The interval is today through today + 7 inclusive. Upcoming
+Packing uses full remaining readiness when partly ready, otherwise first
+future readiness with full as fallback; a first milestone is not completion.
+Packing stage views recognize current/legacy stage labels, not guessed
+historical actual events. Carrier handover is a stage, not approval to ship;
+warehouse stage is not proof of central receipt. Expected complete receipt
+uses the stored complete-receipt family only. No change to operational gates.
+No new migration, queue, forecast, write or cross-kind permissions.
+Upcoming views expose their own planning date as a separate optional column,
+so the selected milestone date is never substituted for the filter date.

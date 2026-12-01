@@ -49,6 +49,11 @@
     </form>
   </div>
   {% if has_results %}
+  {% if trade_shortcuts %}<div class="card p-3 mb-3">
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-2"><h3 class="fs-6 mb-0">{% if fa %}نماهای بازرگانی{% else %}Trade views{% endif %}</h3>{% if trade_active %}<a class="small" href="?{{ clear_trade_query }}">{% if fa %}حذف نمای بازرگانی{% else %}Clear trade view{% endif %}</a>{% endif %}</div>
+    <div class="d-flex flex-wrap gap-2" data-trade-views>{% for shortcut in trade_shortcuts %}<a href="?{{ shortcut.query }}" class="btn btn-sm {% if shortcut.active %}btn-primary{% else %}btn-light-primary{% endif %}" {% if shortcut.active %}aria-current="true"{% endif %}>{{ shortcut.title }}</a>{% endfor %}</div>
+    <p class="small text-muted mt-2 mb-0">{% if fa %}ظرفیت واقعی از مقادیر ثبت‌شده و مرحله جاری؛ تاریخ احتمالی تا ۷ روز از پیش‌بینی معتبر ذخیره‌شده. ظرفیت نشان‌داده‌شده مجوز ثبت نیست. کارت‌های آماری بر اساس نقطه عطف انتخابی و نمای فعلی هستند. فیلترهای دیگر همچنان اعمال می‌شوند.{% else %}Live capacity uses registered quantities and current stage; upcoming views use valid stored forecasts within 7 days. Capacity is not registration authorization. Summary cards refer to the selected milestone and current view. Other filters still apply.{% endif %}</p>
+  </div>{% endif %}
   {% if sales_shortcuts %}<div class="d-flex flex-wrap gap-2 mb-3">{% for shortcut in sales_shortcuts %}<a class="btn btn-sm btn-light-primary" href="?{{ shortcut.query }}">{{ shortcut.title }}</a>{% endfor %}</div>{% endif %}
   <div class="sc-kpis mb-3" data-scheduling-center-cards>
     {% for card in cards %}<a href="?{{ card.query }}" class="sc-kpi {% if card.active %}active{% endif %}" {% if card.active %}aria-current="true"{% endif %}><span class="text-muted">{{ card.title }}</span><strong dir="ltr">{{ card.count }}</strong></a>{% endfor %}

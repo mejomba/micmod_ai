@@ -4,10 +4,12 @@ from datetime import timedelta
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import (Case, Count, DateField, Exists, F, OuterRef, Q, Subquery, Value, When)
 from django.db.models.functions import Coalesce, TruncDate
+from django.utils import timezone
 
 from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
 from .gio_planning import scoped_orders
 from .scheduling_center_sales import filter_sales_orders
+from .scheduling_center_trade import filter_trade, attention_filter
 from .milestone_history import choices
 from .models import Order, Packing
 from .packing_transport_schedule import has_global_schedule_access, visible_schedule_packings
@@ -66,8 +68,9 @@ def document_queryset(user, kind, filters):
     return qs
 
 
-def annotated_queryset(user, kind, milestone, filters):
-    qs = document_queryset(user, kind, filters)
+def annotated_queryset(user, kind, milestone, filters, *, today=None):
+    today = today or timezone.localdate()
+    qs = filter_trade(document_queryset(user, kind, filters), kind, filters, today)
     target, event = choices(kind, False)[milestone]['target']
     forecast = WorkflowForecast.objects.filter(content_type=ContentType.objects.get_for_model(qs.model),
         object_id=OuterRef('pk'), target_stage=target, target_event=event, is_current=True)
@@ -94,7 +97,7 @@ def annotated_queryset(user, kind, milestone, filters):
         qs = qs.filter(sc_status=filters['status'])
     if filters.get('source'):
         qs = qs.filter(sc_source=filters['source'])
-    return qs
+    return attention_filter(qs, kind, filters.get('trade_view'), today)
 
 
 def facet_conditions(today):

@@ -23,6 +23,7 @@ from .scheduling_center import (permitted_kinds, annotated_queryset, selected_qu
     summary, dates_and_flags, FACETS, SORTS)
 
 from .scheduling_center_invoice import can_view_invoice_centre, invoice_centre
+from .scheduling_center_trade import TRADE_VIEWS, CAPACITY_COLUMNS, capacity_values
 
 MAX_EXPORT = 10000
 COLUMNS = {
@@ -35,8 +36,16 @@ COLUMNS = {
     'variance': ('انحراف (روز)','Variance (days)'), 'distance': ('فاصله تا موعد (روز)','Days until due'),
     'updated': ('آخرین محاسبه','Last calculated'), 'revision': ('نسخه پیش‌بینی / سیاست','Forecast / policy revision'),
     'queue': ('به‌روزرسانی','Refresh'),
+    'order_qty': ('تعداد نهایی سفارش','Final order quantity'),
+    'gio_qty': ('تعداد ثبت‌شده GIO','Active GIO quantity'),
+    'packed_qty': ('تعداد ثبت‌شده پکینگ','Active Packing quantity'),
+    'gio_capacity': ('ظرفیت GIO اکنون','GIO capacity now'),
+    'packing_capacity': ('ظرفیت پکینگ اکنون','Packing capacity now'),
+    'packing_remaining': ('باقی‌مانده پکینگ','Remaining Packing quantity'),
+    'allocation_check': ('کنترل تخصیص','Allocation check'),
+    'trade_date': ('تاریخ مبنای نمای آتی','Upcoming view date'),
 }
-ORDER_ONLY = {'sku','supplier'}
+ORDER_ONLY = {'sku','supplier',*CAPACITY_COLUMNS}
 DEFAULTS = ('document','sku','stage','assignee','transport','initial','effective','actual','status','variance','distance','queue')
 FACET_LABELS = {
     'all': ('همه','All'), 'actual': ('واقعی','Actual'), 'within3': ('تا ۳ روز آینده','Within 3 days'),
@@ -61,6 +70,7 @@ TITLES = {
     'quotation_id':('شناسه پرتال پیش‌فاکتور','Quotation portal ID'),
     'sales_creator':('نام کاربری ایجادکننده سند فروش','Sales document creator username'),
     'sku':('SKU دقیق','Exact SKU'), 'category':('گروه خرید کالا','Item purchase group'),
+    'trade_view':('نمای بازرگانی','Trade view'),
 }
 KINDS = {'order':('سفارش‌ها','Orders'),'packing':('پکینگ‌ها','Packings'),'invoice':('تأمین فاکتورها','Invoice supply')}
 
@@ -97,6 +107,8 @@ class CenterFilters(forms.Form):
             if key == 'source':
                 options = {k:v for k,v in options.items() if k != 'none'}
             self.fields[key] = forms.ChoiceField(required=False,choices=[('', '—')]+pairs(options,fa))
+        self.fields['trade_view'] = forms.ChoiceField(required=False,
+            choices=[('', '—')]+[(key,titles[0 if fa else 1]) for key,titles in TRADE_VIEWS[kind].items()])
         self.fields['milestone'] = forms.ChoiceField(required=True,
             choices=[(v['key'],v['title']) for v in choices(kind,fa).values()])
         self.fields['columns'] = forms.MultipleChoiceField(required=False,widget=forms.CheckboxSelectMultiple,
@@ -131,11 +143,14 @@ def cell_values(obj, kind, fa, today):
         'updated': display_datetime(obj.sc_recorded_at,fa),
         'revision': ('%s / v%s' % (obj.sc_revision,obj.sc_policy_version)) if obj.sc_revision else '—',
         'queue': label(FACET_LABELS,'queued',fa) if flags['queued'] else '—',
+        'trade_date': display_date(getattr(obj,'trade_day',None),fa),
     }
+    if kind == 'order':
+        values.update(capacity_values(obj,fa))
     return values,flags
 
 
-def excel_response(qs, columns, kind, fa, today, milestone):
+def excel_response(qs, columns, kind, fa, today, milestone, trade_view=None):
     if qs.count() > MAX_EXPORT:
         return HttpResponse('Export limit: 10,000 rows. Narrow the filters. / فیلترها را محدود کنید.',status=400)
     wb = Workbook()
@@ -161,6 +176,8 @@ def excel_response(qs, columns, kind, fa, today, milestone):
     info = wb.create_sheet('Info')
     info.sheet_view.rightToLeft = fa
     info.append(['نقطه عطف' if fa else 'Milestone',choices(kind,fa)[milestone]['title']])
+    if trade_view:
+        info.append(['نمای بازرگانی' if fa else 'Trade view',TRADE_VIEWS[kind][trade_view][0 if fa else 1]])
     info.append(['تاریخ' if fa else 'Date',display_date(today,fa)])
     info.append(['توضیح' if fa else 'Note','پیش‌بینی ذخیره‌شده؛ * = بازسازی اولیه. تاریخ نامعتبر یا در صف پنهان است. موعد تحویل مشتری نیست.' if fa else 'Stored forecasts only. * = backfill. Queued or invalid dates withheld. Not a delivery promise.'])
     stream = BytesIO()
@@ -188,11 +205,15 @@ def scheduling_center(request):
         return invoice_centre(request, fa, tabs)
     today = timezone.localdate()
     data = request.GET.copy()
-    data.setdefault('milestone','complete_receipt')
+    preset = TRADE_VIEWS[kind].get(data.get('trade_view'))
+    data.setdefault('milestone',preset[2] if preset else 'complete_receipt')
     data.setdefault('sort','date')
     data.setdefault('facet','all')
     if 'columns' not in data and 'columns_selected' not in data:
-        data.setlist('columns',[k for k in DEFAULTS if kind=='order' or k not in ORDER_ONLY])
+        defaults = DEFAULTS + CAPACITY_COLUMNS if preset and kind=='order' else DEFAULTS
+        if data.get('trade_view') in ('gio_near','packing_near','receipt_near'):
+            defaults += ('trade_date',)
+        data.setlist('columns',[k for k in defaults if kind=='order' or k not in ORDER_ONLY])
     data['columns_selected'] = '1'
     form = CenterFilters(data,kind,fa)
     tabs = [{'key':k,'title':label(KINDS,k,fa),'active':k==kind} for k in kinds]
@@ -202,10 +223,10 @@ def scheduling_center(request):
     filters = form.cleaned_data
     milestone = filters['milestone']
     columns = ['document']+[k for k in COLUMNS if k!='document' and k in filters['columns']]
-    qs = annotated_queryset(request.user,kind,milestone,filters)
+    qs = annotated_queryset(request.user,kind,milestone,filters,today=today)
     selected = selected_queryset(qs,filters,today)
     if request.GET.get('export')=='xlsx':
-        return excel_response(selected,columns,kind,fa,today,milestone)
+        return excel_response(selected,columns,kind,fa,today,milestone,filters.get('trade_view'))
     counts = summary(qs,today)
     page = Paginator(selected.select_related('last_work_flow__to_user'),50).get_page(request.GET.get('page'))
     params = data.copy()
@@ -238,9 +259,25 @@ def scheduling_center(request):
             shortcut['milestone'] = target
             shortcut['facet'] = facet
             sales_shortcuts.append(dict(title=title[0 if fa else 1],query=shortcut.urlencode()))
+    trade_shortcuts = []
+    for key,titles in TRADE_VIEWS[kind].items():
+        shortcut = params.copy()
+        shortcut['trade_view'] = key
+        shortcut['milestone'] = titles[2]
+        shortcut['facet'] = 'all'
+        shortcut_columns = columns + (list(CAPACITY_COLUMNS) if kind=='order' else [])
+        if key in ('gio_near','packing_near','receipt_near'):
+            shortcut_columns += ['trade_date']
+        shortcut.setlist('columns',list(dict.fromkeys(shortcut_columns)))
+        trade_shortcuts.append(dict(title=titles[0 if fa else 1],query=shortcut.urlencode(),
+                                    active=key==filters.get('trade_view')))
+    clear_trade = params.copy()
+    clear_trade.pop('trade_view',None)
     export_params = params.copy()
     export_params['export'] = 'xlsx'
     ctx.update(has_results=True,page=page,rows=rows,headers=[label(COLUMNS,k,fa) for k in columns],cards=cards,
                query=params.urlencode(),export_query=export_params.urlencode(),
-               milestone_title=choices(kind,fa)[milestone]['title'],sales_shortcuts=sales_shortcuts)
+               milestone_title=choices(kind,fa)[milestone]['title'],sales_shortcuts=sales_shortcuts,
+               trade_shortcuts=trade_shortcuts,clear_trade_query=clear_trade.urlencode(),
+               trade_active=filters.get('trade_view'))
     return render(request,'order/scheduling/center.html',KTLayout.init(ctx))
