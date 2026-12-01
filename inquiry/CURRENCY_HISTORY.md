@@ -71,3 +71,13 @@ Browser acceptance:
 - Inspect Network: filtering, clearing, ordering and paging must not request
   the portal or TGJU; graph and summary counts must remain unchanged.
 - Verify the Persian/English labels, calendar popup layering and no console errors.
+
+
+## Interactive chart and calendar fix
+
+The page no longer reloads the django-jalali JS media after the master layout's jQuery replacement. Its local Jalali popup reuses the same bundled jalaali-js conversion routines as Quick Packing and attaches to body to avoid table clipping. Manual input and Gregorian column flatpickr remain supported.
+
+The chart toolbar uses the current range form to select a currency / IRR pair through GET (no TGJU sync). Presets are trailing days within the loaded range, not a new server fetch. Wheel zoom, drag pan, buttons, source toggles and crosshair operate on saved rows in memory. Null samples remain gaps; chart scaling uses the visible series/window. This is a line chart, not OHLC candlesticks.
+
+Additional test: node inquiry/tests_js/test_currency_history_interaction.cjs
+Browser: open each Jalali field repeatedly, navigate years/months including Esfand leap day, select/clear with scrolled table, verify filters do not reorder. Test zoom wheel and buttons, pan at both edges, one-day and empty windows, toggles, all/reset and pair selection. Check that selecting a pair changes the whole page with GET only and keeps the selected range/basis. No migration or external dependencies.

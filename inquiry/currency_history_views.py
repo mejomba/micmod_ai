@@ -27,7 +27,7 @@ class HistoryDateField(forms.CharField):
 
 
 def history_jalali_widget(placeholder):
-    # The calendar is initialized only for this page, after the portal's jQuery.
+    # The page-local calendar uses Quick Packing's Jalali conversion routines.
     widget = AdminJalaliDateWidget(attrs={
         'class': 'form-control history-jalali-picker',
         'dir': 'ltr', 'placeholder': placeholder, 'autocomplete': 'off',
@@ -87,6 +87,7 @@ def currency_history_view(request):
         currency, start, end = data['currency'], data['start'], data['end']
         symbol = symbol_for(currency)
         context.update(currency=currency, symbol=symbol,
+                       chart_periods=[(7, '7D'), (30, '1M'), (90, '3M'), (180, '6M'), (365, '1Y')],
                        source_url=HISTORY_URL.format(symbol) if symbol else None)
         if request.method == 'POST':
             mode = request.POST.get('mode')

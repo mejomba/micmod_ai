@@ -2,9 +2,8 @@
 {% load static humanize l10n %}
 {% block title %}مقایسه تاریخچه نرخ ارز{% endblock %}
 {% block custom_css %}
-{{ form.media.css }}
 <link rel="stylesheet" href="{% static 'libs/flatpickr/dist/flatpickr.min.css' %}">
-<link rel="stylesheet" href="{% static 'css/currency_history.css' %}">
+<link rel="stylesheet" href="{% static 'css/currency_history.css' %}?v=2">
 {% endblock %}
 {% block content_ %}
 <div id="currency-history-page">
@@ -59,9 +58,35 @@
   </div>
 </div></div>
 <div class="card mb-5"><div class="card-body">
-  <h3><span data-key="currency_history_daily_rate_trend">روند روزانه نرخ ارز</span></h3>
-  <div class="d-flex gap-4 mb-2"><span class="text-primary fw-bold">● <span data-key="currency_history_portal">پرتال</span></span><span class="text-success fw-bold">● TGJU</span></div>
-  <div id="history-chart" style="min-height:320px" data-empty="در بازه انتخابی نرخی برای نمایش موجود نیست." data-portal="پرتال" data-carried="انتقال نرخ آخرین ثبت"></div>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h3 class="mb-0"><span data-key="currency_history_daily_rate_trend">روند روزانه نرخ ارز</span></h3>
+    <div class="d-flex align-items-center gap-2">
+      <label for="history-chart-pair" data-key="currency_history_pair">جفت ارز</label>
+      <select id="history-chart-pair" class="form-select form-select-sm w-auto">
+        {% for option in form.fields.currency.queryset %}<option value="{{ option.pk }}"{% if option.pk == currency.pk %} selected{% endif %}>{{ option.title_en|default:option.title }} / IRR</option>{% endfor %}
+      </select>
+    </div>
+  </div>
+  <div class="history-chart-toolbar d-flex flex-wrap gap-2 align-items-center mb-2">
+    <div class="btn-group btn-group-sm" role="group" aria-label="بازه نمودار" data-history-label="currency_history_chart_periods">
+      {% for days,label in chart_periods %}<button type="button" class="btn btn-light" data-history-period="{{ days }}" aria-pressed="false">{{ label }}</button>{% endfor %}
+      <button type="button" class="btn btn-light" data-history-period="all" aria-pressed="true"><span data-key="currency_history_chart_all">همه</span></button>
+    </div>
+    <div class="btn-group btn-group-sm" role="group">
+      <button type="button" class="btn btn-light" id="history-zoom-in" data-history-label="currency_history_zoom_in" aria-label="بزرگ‌نمایی">+</button>
+      <button type="button" class="btn btn-light" id="history-zoom-out" data-history-label="currency_history_zoom_out" aria-label="کوچک‌نمایی">−</button>
+      <button type="button" class="btn btn-light" id="history-pan-back" data-history-label="currency_history_pan_back" aria-label="بازه قبلی">←</button>
+      <button type="button" class="btn btn-light" id="history-pan-forward" data-history-label="currency_history_pan_forward" aria-label="بازه بعدی">→</button>
+      <button type="button" class="btn btn-light" id="history-chart-reset"><span data-key="currency_history_reset_zoom">بازنشانی</span></button>
+    </div>
+    <div class="d-flex flex-wrap gap-3 align-items-center">
+      <label class="text-primary fw-bold"><input type="checkbox" class="form-check-input history-series-toggle" data-series="portal" checked> <span data-key="currency_history_portal">پرتال</span></label>
+      <label class="text-success fw-bold"><input type="checkbox" class="form-check-input history-series-toggle" data-series="market" checked> TGJU</label>
+    </div>
+  </div>
+  <div class="small text-muted mb-1" data-key="currency_history_chart_help">با چرخ ماوس زوم کنید و برای جابه‌جایی نمودار را بکشید. بازه نمودار فقط از داده‌های ذخیره‌شده صفحه استفاده می‌کند.</div>
+  <div id="history-chart-range" class="small text-muted text-center" aria-live="polite"></div>
+  <div id="history-chart" data-empty="در بازه انتخابی نرخی برای نمایش موجود نیست." data-portal="پرتال" data-carried="انتقال نرخ آخرین ثبت"></div>
   <div id="history-hover" aria-live="polite" class="text-muted text-center small" style="min-height:24px"></div>
   <p class="text-muted small"><span data-key="currency_history_missing_market_dates_remain_empty_carried_forward_portal_rates_are_marked_in_the_table_difference_portal_tgju_tgju">روزهای بدون نرخ بازار خالی می‌مانند. نرخ‌های منتقل‌شده پرتال مشخص شده‌اند. اختلاف درصدی برابر اختلاف نرخ پرتال و بازار تقسیم بر نرخ بازار است.</span></p>
 </div></div>
@@ -153,6 +178,25 @@
 {% endif %}
 <p id="history-calendar-warning" class="text-warning small" hidden data-key="currency_history_datepicker_unavailable">تقویم بارگذاری نشد؛ تاریخ را دستی وارد کنید.</p>
 <div id="history-ui-strings" hidden>
+  <span data-key="currency_history_portal">پرتال</span>
+  <span data-key="currency_history_prev_year">سال قبل</span>
+  <span data-key="currency_history_next_year">سال بعد</span>
+  <span data-key="currency_history_prev_month">ماه قبل</span>
+  <span data-key="currency_history_next_month">ماه بعد</span>
+  <span data-key="currency_history_today">امروز</span>
+  <span data-key="currency_history_pair">جفت ارز</span>
+  <span data-key="currency_history_chart_all">همه</span>
+  <span data-key="currency_history_zoom_in">بزرگ‌نمایی</span>
+  <span data-key="currency_history_zoom_out">کوچک‌نمایی</span>
+  <span data-key="currency_history_pan_back">بازه قبلی</span>
+  <span data-key="currency_history_pan_forward">بازه بعدی</span>
+  <span data-key="currency_history_reset_zoom">بازنشانی</span>
+  <span data-key="currency_history_chart_help">با چرخ ماوس زوم کنید و برای جابه‌جایی نمودار را بکشید. بازه نمودار فقط از داده‌های ذخیره‌شده صفحه استفاده می‌کند.</span>
+  <span data-key="currency_history_chart_no_values">در این بازه برای سری‌های انتخاب‌شده داده‌ای وجود ندارد.</span>
+  <span data-key="currency_history_chart_range_label">بازه قابل مشاهده</span>
+  <span data-key="currency_history_chart_carried">انتقال نرخ آخرین ثبت</span>
+  <span data-key="currency_history_chart_periods">بازه نمودار</span>
+  <span data-key="currency_history_chart_select_one">حداقل یک سری را انتخاب کنید.</span>
   <span data-key="currency_history_recorded_dates_only">فقط روزهای دارای ثبت نرخ</span>
   <span data-key="currency_history_last_recorded_rate_carried_forward">آخرین نرخ ثبت‌شده تا ثبت بعدی</span>
   <span data-key="currency_history_filter_jalali">فیلتر تاریخ شمسی</span>
@@ -181,18 +225,8 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script>
-  // Keep the portal's DataTables jQuery reference if the Jalali bundle uses another instance.
-  window.currencyHistoryTableJQuery = window.jQuery;
-  window.currencyHistoryOriginalDollar = window.$;
-</script>
-{{ form.media.js }}
-<script>
-  window.currencyHistoryJalaliJQuery = window.jQuery;
-  window.jQuery = window.currencyHistoryTableJQuery;
-  window.$ = window.currencyHistoryOriginalDollar;
-</script>
+<script src="{% static 'js/custom/currency_history_calendar.js' %}?v=2"></script>
 <script src="{% static 'libs/flatpickr/dist/flatpickr.min.js' %}"></script>
-<script src="{% static 'js/custom/currency_history_table.js' %}"></script>
-<script src="{% static 'js/custom/currency_history.js' %}"></script>
+<script src="{% static 'js/custom/currency_history_table.js' %}?v=2"></script>
+<script src="{% static 'js/custom/currency_history.js' %}?v=2"></script>
 {% endblock %}

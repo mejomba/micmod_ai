@@ -80,7 +80,6 @@ function initHistoryPage() {
     const page=document.getElementById('currency-history-page');
     if (!page) return;
     const $table=window.currencyHistoryTableJQuery || window.jQuery;
-    const $jalali=window.currencyHistoryJalaliJQuery || window.jQuery;
     const strings=document.getElementById('history-ui-strings');
     const t=key=>strings.querySelector('[data-key="'+key+'"]').textContent.trim();
     const byId=id=>document.getElementById(id);
@@ -108,31 +107,19 @@ function initHistoryPage() {
     function changed(input) {
         input.dispatchEvent(new Event('change',{bubbles:true}));
     }
-    // Both calendars are existing project assets; never apply Jalali defaults
-    // to the Gregorian picker. Calendar popups are attached outside the scroll box.
+    // The portal reloads jQuery after django-jalali. Reuse Quick Packing's
+    // calendar conversion routines in an isolated, dependency-free popup.
+    const jalali=window.CurrencyHistoryCalendar && window.CurrencyHistoryCalendar.createPicker(page,t);
     page.querySelectorAll('.history-jalali-picker').forEach(input=>{
-        try {
-            if (!$jalali || !$jalali.fn || !$jalali.fn.datepicker || !$jalali.datepicker) throw Error('Jalali picker unavailable');
-            const regional=$jalali.datepicker.regional && $jalali.datepicker.regional.fa;
-            if (!regional || !regional.calendar) throw Error('Jalali calendar unavailable');
-            const $input=$jalali(input);
-            const options=Object.assign({},regional,{
-                dateFormat:'yy/mm/dd',changeMonth:true,changeYear:true,showOn:'focus',
-                onSelect:function(value){input.value=value;changed(input);}
-            });
-            // Avoid adding a second trigger if a package auto initializer ran.
-            if ($input.hasClass('hasDatepicker')) $input.datepicker('option',options);
-            else $input.datepicker(options);
-            pickerClear.set(input,()=>{$input.datepicker('setDate',null);});
-            pickerOpen.set(input,()=>{$input.datepicker('show');});
-        } catch (error) {
-            calendarWarning.hidden=false;
-            console.warn('Currency history Jalali picker:',error);
-        }
+        if(!jalali){calendarWarning.hidden=false;return;}
+        const picker=jalali.attach(input);
+        pickerClear.set(input,picker.clear);
+        pickerOpen.set(input,picker.open);
     });
     page.querySelectorAll('.history-gregorian-picker').forEach(input=>{
         try {
             if (typeof window.flatpickr!=='function') throw Error('Gregorian picker unavailable');
+            input.addEventListener('focus',()=>{if(jalali)jalali.close();});
             const fp=window.flatpickr(input,{dateFormat:'Y-m-d',allowInput:true,disableMobile:true,
                 onChange:()=>changed(input)});
             pickerClear.set(input,()=>fp.clear(false));
