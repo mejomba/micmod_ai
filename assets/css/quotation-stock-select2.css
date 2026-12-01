@@ -3,11 +3,11 @@
    results update. Override only the wrapper of the active quotation selector. */
 .select2-container.qgs-viewport-dropdown {
     position: fixed !important;
-    top: 50% !important;
+    top: var(--qgs-anchor-top, 0px) !important;
     left: 50% !important;
     right: auto !important;
     bottom: auto !important;
-    transform: translate(-50%, -50%);
+    transform: translateX(-50%);
     width: min(85vw, calc(100% - 16px));
     z-index: 1051;
 }
@@ -22,8 +22,7 @@
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
-    max-height: min(78vh, calc(100vh - 16px));
-    max-height: min(78dvh, calc(100dvh - 16px));
+    max-height: var(--qgs-available-height, 78vh);
     box-sizing: border-box;
     border: 1px solid #aaa;
     border-radius: 4px;
@@ -138,3 +137,8 @@
 .qgs-reserve-modal .qgs-reserve-table th,
 .qgs-reserve-modal .qgs-reserve-table td {text-align: center; vertical-align: middle; overflow-wrap: anywhere;}
 .qgs-reserve-modal .qgs-reserve-results {overflow-x: auto;}
+
+/* Only present while the active selector needs extra bottom scroll room. */
+.qgs-scroll-room {display: block; flex: none; width: 1px; pointer-events: none;}
+.qgs-reserve-open-error {display: block; padding: 4px; color: #b42318; background: #fff3f3;}
+.qgs-reserve-modal {z-index: 1060;}

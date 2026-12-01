@@ -31,7 +31,10 @@ class QuotationStockUITests(SimpleTestCase):
     def test_compact_scoped_style(self):
         self.assertIn('max-height: 150px', self.css)
         self.assertIn('width: min(85vw, calc(100% - 16px))', self.css)
-        self.assertIn('max-height: min(78vh, calc(100vh - 16px))', self.css)
+        self.assertIn('max-height: var(--qgs-available-height, 78vh)', self.css)
+        self.assertIn('top: var(--qgs-anchor-top, 0px) !important', self.css)
+        self.assertIn('transform: translateX(-50%)', self.css)
+        self.assertNotIn('translate(-50%, -50%)', self.css)
         self.assertIn('position: fixed !important', self.css)
         self.assertIn('max-height: none !important', self.css)
         self.assertIn('overscroll-behavior-y: auto', self.css)
@@ -41,6 +44,10 @@ class QuotationStockUITests(SimpleTestCase):
 
     def test_scoped_positioning_and_nested_scroll(self):
         self.assertIn("instance?.dropdown?.$dropdownContainer?.[0]", self.ui)
+        self.assertIn("state.selection.getBoundingClientRect()", self.ui)
+        self.assertIn("instance.dropdown._attachPositioningHandler = function () {}", self.ui)
+        self.assertIn("state.spacer?.remove()", self.ui)
+        self.assertIn("window.removeEventListener('scroll', state.schedule, true)", self.ui)
         self.assertIn("wrapper.classList.add('qgs-viewport-dropdown')", self.ui)
         self.assertIn("protectWarehouseScroll(scroll)", self.ui)
         self.assertIn("scroll.addEventListener('wheel'", self.ui)
@@ -48,7 +55,7 @@ class QuotationStockUITests(SimpleTestCase):
         self.assertIn("event.deltaY > 0 && remaining > 1", self.ui)
         self.assertIn("{passive: true}", self.ui)
         self.assertIn("scroll.addEventListener('mouseup', event => event.stopPropagation())", self.ui)
-        self.assertNotIn("window.addEventListener('resize'", self.ui)
+        self.assertIn("window.removeEventListener('resize', state.resize)", self.ui)
         self.assertIn("window.QuotationStockSelect2.bind($(item).find('.goods_code, .goods_code_alt'))", self.js)
 
     def test_translation_keys(self):
@@ -59,7 +66,19 @@ class QuotationStockUITests(SimpleTestCase):
     def test_details_are_lazy_and_do_not_select(self):
         self.assertIn("button.addEventListener('mouseup', event => event.stopPropagation())", self.ui)
         self.assertIn("event.stopImmediatePropagation()", self.ui)
-        self.assertIn("$(selected).select2('close')", self.ui)
+        self.assertIn("$(state.select).select2('close')", self.ui)
         self.assertIn("data: {format: 'json'}", self.ui)
-        self.assertIn("pendingReserve.abort()", self.ui)
+        self.assertIn("request.abort()", self.ui)
         self.assertIn("can_view_documents", self.ui)
+
+    def test_modal_uses_loaded_bootstrap_and_restores_context(self):
+        self.assertIn("js/bootstrap.bundle.min.js", self.view)
+        self.assertIn("$dialog.modal('show')", self.ui)
+        self.assertIn("plugin.Constructor?.VERSION", self.ui)
+        self.assertIn("modalController.on('hidden.bs.modal'", self.ui)
+        self.assertIn("state.instance.trigger('query', {term: state.term})", self.ui)
+        self.assertIn("state.select.value !== state.value", self.ui)
+        self.assertIn("results.scrollTop = state.scrollTop", self.ui)
+        self.assertIn("state.warehouseScroll.get(card.dataset.qgsItemId)", self.ui)
+        self.assertIn("instance.results.loadMore()", self.ui)
+        self.assertIn("reportReserveFailure()", self.ui)
