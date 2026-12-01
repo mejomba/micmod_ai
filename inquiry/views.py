@@ -1332,6 +1332,9 @@ def get_item(request):
 
 
 def get_items(request):
+    include_stock_details = request.GET.get('include_stock_details') == '1'
+    if include_stock_details and not request.user.is_authenticated:
+        return JsonResponse({'error': 'Authentication required'}, status=403)
     q = request.GET.get('q', None)
     party_id = request.GET.get('party_id', 0)
     id_currency_ref = request.GET.get('id_currency_ref', None)
@@ -1345,6 +1348,7 @@ def get_items(request):
     reps = [["ي", "ی"], ["ك", "ک"]]
     obj = {}
     count = 0
+    stock_targets = []
     if q:
         for rep in reps:
             q = q.replace(rep[1], rep[0])
@@ -1371,6 +1375,8 @@ def get_items(request):
                 item['price_list'] = []
                 try:
                     sku_item = old_sku_item = Item.objects.filter(sku=item_.code).first()
+                    if include_stock_details:
+                        stock_targets.append((item, old_sku_item, False))
                     if sku_item:
                         item['moq'] = sku_item.batch_count
                         item['moq_box'] = sku_item.count_in_box
@@ -1529,6 +1535,8 @@ def get_items(request):
             try:
                 item['id'] = item_.pk
                 item['itemid'] = item_.sepidar_id_0
+                if include_stock_details:
+                    stock_targets.append((item, item_, True))
                 item['text'] = item_.part_number
                 item['moq'] = item_.batch_count
                 item['moq_box'] = item_.count_in_box
@@ -1671,6 +1679,9 @@ def get_items(request):
             except Exception as e:
                 print(show_error(e, __file__))
 
+    if include_stock_details:
+        from inquiry.quotation_stock import attach_stock_details
+        attach_stock_details(stock_targets)
     obj['total_count'] = count
 
     return JsonResponse(obj, safe=False)

@@ -599,7 +599,7 @@ where EntityTypeName = 'SG.General.PartyManagement.Common.DsParty' and p.IsCusto
 
     @staticmethod
     def get_items(text, party_id=''):
-        text = text.replace('%', '%%')
+        party_id = int(party_id) if str(party_id).lstrip('-').isdigit() else -1
         qry =f"""
  item.Code AS code,item.ItemID as itemid, item.Title AS title, invoice_1.Date AS f_date_cust, invoice_1.Fee AS f_fee_cust, invoice_1.qty AS f_qty_cust, 
     						 invoice_2.avg_fee AS avg_price, invoice_2.min_fee AS min_price,invoice_2.max_fee AS max_price,
@@ -611,7 +611,7 @@ where EntityTypeName = 'SG.General.PartyManagement.Common.DsParty' and p.IsCusto
                                                              SLS.Invoice AS invoice ON i_invoice.InvoiceRef = invoice.InvoiceId INNER JOIN
                                                                  (SELECT        InvI.ItemRef, MAX(Inv.InvoiceId) AS max_id
                                                                    FROM            SLS.Invoice AS Inv INNER JOIN
-                                                                                             SLS.InvoiceItem AS InvI ON Inv.InvoiceId = InvI.InvoiceRef AND Inv.CustomerPartyRef = {party_id}
+                                                                                             SLS.InvoiceItem AS InvI ON Inv.InvoiceId = InvI.InvoiceRef AND Inv.CustomerPartyRef = %s
                                                                    GROUP BY InvI.ItemRef) AS mx ON i_invoice.ItemRef = mx.ItemRef AND invoice.InvoiceId = mx.max_id) AS invoice_1 ON item.ItemID = invoice_1.ItemRef LEFT OUTER JOIN
                                  (SELECT        invi.ItemRef, AVG(invi.Fee) as avg_fee, sum(invi.Quantity) as qty,min(invi.Fee) as min_Fee, max(invi.Fee) as max_Fee
                                    FROM            SLS.Invoice AS inv INNER JOIN
@@ -629,7 +629,7 @@ where EntityTypeName = 'SG.General.PartyManagement.Common.DsParty' and p.IsCusto
                                  (SELECT        InvI.ItemRef, SUM(InvI.Quantity) AS total_quantity
                                    FROM            SLS.Invoice AS Inv INNER JOIN
                                                              SLS.InvoiceItem AS InvI ON Inv.InvoiceId = InvI.InvoiceRef
-                                   WHERE        (Inv.CustomerPartyRef = {party_id})
+                                   WHERE        (Inv.CustomerPartyRef = %s)
                                    GROUP BY InvI.ItemRef) AS sell_1 ON sell_1.ItemRef = item.ItemID LEFT OUTER JOIN
                                  (SELECT        InvI.ItemRef, SUM(InvI.Quantity) AS total_quantity
                                    FROM            SLS.Invoice AS Inv INNER JOIN
@@ -640,19 +640,21 @@ where EntityTypeName = 'SG.General.PartyManagement.Common.DsParty' and p.IsCusto
                                                              SLS.Quotation AS quotation ON i_quotation.QuotationRef = quotation.QuotationId INNER JOIN
                                                                  (SELECT        quI.ItemRef, MAX(qu.QuotationId) AS max_id
                                                                    FROM            SLS.Quotation AS qu INNER JOIN
-                                                                                             SLS.QuotationItem AS quI ON qu.QuotationId = quI.QuotationRef AND qu.CustomerPartyRef = {party_id}
+                                                                                             SLS.QuotationItem AS quI ON qu.QuotationId = quI.QuotationRef AND qu.CustomerPartyRef = %s
                                                                    GROUP BY quI.ItemRef) AS mx ON i_quotation.ItemRef = mx.ItemRef AND quotation.QuotationId = mx.max_id) AS quotation_1 ON item.ItemID = quotation_1.ItemRef
 
         """
-        final_qry = f"""select * from ( (select top 1 {qry} WHERE (item.Code = '{text}')) union (""" if text.isnumeric() else ""
+        exact = text.isnumeric()
+        final_qry = f"""select * from ( (select top 1 {qry} WHERE (item.Code = %s)) union (""" if exact else ""
         final_qry += f"""
         select top 10 {qry}
-        WHERE ((item.Title LIKE '%%{text}%%') OR (item.Code LIKE '%%{text}%%'))  
+        WHERE ((item.Title LIKE %s) OR (item.Code LIKE %s))  
         ORDER BY f_date_cust desc,quotation_date desc,stock_qty DESC, f_qty_cust DESC, f_qty_all DESC    
         """
         if text.isnumeric():
             final_qry += ")) as qry ORDER BY f_date_cust desc,quotation_date desc,stock_qty DESC, f_qty_cust DESC, f_qty_all DESC "
-        res = Item.objects.raw(final_qry, using='sepidar')
+        params = ([party_id] * 3 + [text] if exact else []) + [party_id] * 3 + [f'%{text}%', f'%{text}%']
+        res = Item.objects.raw(final_qry, params=params, using='sepidar')
         return res
 
     @staticmethod

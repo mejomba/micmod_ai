@@ -449,21 +449,41 @@ class Item(BaseModel):
         res = Item.objects.filter(pk=text)
         return res
 
-    # @property
-    def reserved_count_in_portal(self, wh_code):
-        if wh_code == 2:
-            pass
+    @classmethod
+    def reserved_counts_in_portal(cls, item_ids, wh_code=None):
+        """Aggregate the same receipt and linked-order rules for a set of items."""
+        from django.db.models import Exists, OuterRef
         from order.models import Order, OrderOrder
-        from factor.models import FactorItem
-        exclude_order_rel_ids = Order.objects.filter(item=self, is_wh=True, receipt_in_wh=True, sepidar_wh_code=wh_code, is_deleted=False, factor_items__factor__sepidar_id__isnull=True, cancel=False, is_kasri=False).values_list('id', flat=True)
-        order_receipt_in_wh = Order.objects.filter(item=self, is_wh=True, receipt_in_wh=True, sepidar_wh_code=wh_code, is_deleted=False, factor_items__factor__sepidar_id__isnull=True, cancel=False, is_kasri=False).aggregate(reserved_quantity=Sum("quantity")).get("reserved_quantity", 0) or 0
-        r = OrderOrder.objects.filter(sepidar_wh_code__isnull=False, sepidar_wh_code=wh_code, item=self, fi__factor__sepidar_id__isnull=True).exclude(order_rel_id__in=exclude_order_rel_ids).aggregate(reserved_quantity=Sum("quantity")).get("reserved_quantity", 0) or 0
 
-        r += order_receipt_in_wh
-        if not r or r < 0:
-            return 0
-        else:
-            return r
+        receipts = Order.objects.filter(
+            item_id__in=item_ids, is_wh=True, receipt_in_wh=True,
+            sepidar_wh_code__isnull=False, is_deleted=False,
+            factor_items__factor__sepidar_id__isnull=True, cancel=False, is_kasri=False,
+        )
+        links = OrderOrder.objects.filter(
+            item_id__in=item_ids, sepidar_wh_code__isnull=False,
+            fi__factor__sepidar_id__isnull=True,
+        )
+        if wh_code is not None:
+            receipts = receipts.filter(sepidar_wh_code=wh_code)
+            links = links.filter(sepidar_wh_code=wh_code)
+        # Match the original exclusion within the SAME item and warehouse.
+        matching_receipts = receipts.filter(
+            pk=OuterRef('order_rel_id'), item_id=OuterRef('item_id'),
+            sepidar_wh_code=OuterRef('sepidar_wh_code'),
+        )
+        links = links.annotate(already_counted=Exists(matching_receipts)).filter(already_counted=False)
+        out = {}
+        for source in (receipts, links):
+            for row in source.order_by().values('item_id', 'sepidar_wh_code').annotate(total=Sum('quantity')):
+                quantities = out.setdefault(row['item_id'], {})
+                code = str(row['sepidar_wh_code'])
+                quantities[code] = quantities.get(code, 0) + (row['total'] or 0)
+        return {pk: {code: max(0, qty) for code, qty in quantities.items()}
+                for pk, quantities in out.items()}
+
+    def reserved_count_in_portal(self, wh_code):
+        return self.reserved_counts_in_portal([self.pk], wh_code).get(self.pk, {}).get(str(int(wh_code)), 0)
 
     @property
     def order_inway(self):
@@ -768,7 +788,8 @@ where I.Code = {self.sku} and inv.Date >= DATEADD(DAY,-60,GETDATE())) as inv_ite
             cls.objects.update_or_create(sku=item.sku,part_number=item.title,brand=item.goods_group,quality=1,group_sell=item.sales_group,
                                          group_buy=item.purchase_group,group_customs="",package=item.package)
 
-    def free_qty_dict(self):
+    @staticmethod
+    def stock_quantity_snapshot():
         all_stock_quantity = cache.get('all_stock_quantity')
         if not all_stock_quantity:
             print('not in cache...')
@@ -792,23 +813,32 @@ where I.Code = {self.sku} and inv.Date >= DATEADD(DAY,-60,GETDATE())) as inv_ite
             cache.set('all_stock_quantity', all_stock_quantity, 120)
             print('set in cache...')
 
-        stocks = all_stock_quantity.get(str(self.sku))
-        if not stocks:
+        return all_stock_quantity
+
+    def free_qty_dict(self, *, stock_snapshot=None, reservations=None, include_zero_reserved=False):
+        if stock_snapshot is None:
+            stock_snapshot = self.stock_quantity_snapshot()
+        stocks = stock_snapshot.get(str(self.sku))
+        if stocks is None or (not stocks and not include_zero_reserved):
             return 0, 0
 
-        out = dict()
+        out = {}
+        if reservations is None and include_zero_reserved:
+            reservations = self.reserved_counts_in_portal([self.pk]).get(self.pk, {})
         for code_name, sepidar_quantity in stocks.items():
-            if sepidar_quantity == 0:
+            code, name = code_name.split('__', 1)
+            if sepidar_quantity == 0 and not include_zero_reserved:
                 continue
-            code, name = code_name.split('__')
+            portal_reserve = (self.reserved_count_in_portal(code) if reservations is None
+                              else reservations.get(code, 0))
+            if sepidar_quantity == 0 and not portal_reserve:
+                continue
+            out[code] = {"sepidar": sepidar_quantity, "free": sepidar_quantity - portal_reserve}
 
-            portal_reserve = self.reserved_count_in_portal(code)
-            free = sepidar_quantity - portal_reserve
-            out[code] = {
-                    "sepidar": sepidar_quantity,
-                    "free": free
-                }
-
+        if include_zero_reserved:
+            for code, quantity in reservations.items():
+                if quantity and code not in out:
+                    out[code] = {"sepidar": 0, "free": -quantity}
         return out
 
 
