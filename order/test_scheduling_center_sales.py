@@ -86,7 +86,18 @@ class SchedulingCentreSalesTests(TestCase):
         self.assertEqual(self.ids(customer='880001',sku=self.other_item.sku),set())
 
     def test_relationships_are_unique_and_order_export_scoped(self):
-        FactorItemSupplyLocation.objects.create(fi=self.line,order=self.shared,quantity=10)
+        # The schema permits one claim per (invoice line, order), not
+        # duplicate claims for the same line. Use a second valid invoice
+        # line to exercise multiple matching relationships to one order.
+        second_line = FactorItem.objects.create(
+            factor=self.invoice, goods_code=self.item, quantity=10,
+            creator_user=self.viewer)
+        FactorItemSupplyLocation.objects.bulk_create([
+            FactorItemSupplyLocation(fi=second_line, order=self.shared,
+                                     quantity=10, creator_user=self.viewer)
+        ])
+        self.assertEqual(FactorItemSupplyLocation.objects.filter(
+            fi__factor=self.invoice, order=self.shared, is_deleted=False).count(), 2)
         response = self.client.get(self.url,{'factor_id':self.invoice.pk,'lang':'en'})
         self.assertEqual(response.status_code,200)
         self.assertEqual([o.pk for o in response.context['page'].object_list],[self.shared.pk])
