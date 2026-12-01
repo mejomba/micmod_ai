@@ -3839,7 +3839,7 @@ def portal_reserve_(request, sku, *args, **kwargs):
                     quantity = sl.quantity
                     factor_id = sl.fi.factor.pk
                     row = sl.fi.index or '-'
-                    out.append({'creator_user': creator_user, 'quantity': parse_number(quantity), 'factor': factor_id, 'row_index': row})
+                    out.append({'creator_user': creator_user, 'quantity': parse_number(quantity), 'factor': factor_id, 'row_index': row, 'is_reserve': sl.fi.factor.is_reserve})
 
         context = {'data': out, 'sku': sku}
         html = render_to_string('order/partial/portal_reserve.html', context=context)

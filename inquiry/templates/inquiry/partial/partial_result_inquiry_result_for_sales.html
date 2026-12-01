@@ -54,7 +54,36 @@
                             {% for title, val in trade_price.rmb_final_price.items %}
                                 {% if val|typename == 'dict' %}
                                 <tr>
-                                    <td class="text-primary">{{ title }}</td>
+                                    <td class="text-primary d-flex gap-2">
+                                        {% with x=trade_price.rmb_final_price|merge_dict_common_key:trade_price.extra_data.rmb_final_price_before_ondemand %}
+                                            {% for item in x %}
+                                                {% if item.key == title %}
+                                                    {% with item.dict1|get_item:'price' as rma_value %}
+                                                    {% with item.dict2|get_item:'price' as rma_second_value %}
+
+
+                                                    {% with subtract_value=rma_value|v_subtract:rma_second_value %}
+                                                        <div class="text-hover-primary d-flex justify-content-center align-items-center">
+                                                            <div class="d-flex py-1 gap-2">
+                                                                <div class="">
+                                                                    {% if subtract_value < 0 %}
+                                                                        <div class="persian-digit text-center bg-gray-300 text-danger">({{ subtract_value|v_divide:rma_second_value|percentage_format }})</div>
+                                                                    {% else %}
+                                                                        <div class="persian-digit text-center bg-gray-300 text-primary">({{ subtract_value|v_divide:rma_second_value|percentage_format }})</div>
+                                                                    {% endif %}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    {% endwith %}
+
+                                                    {% endwith %}
+                                                    {% endwith %}
+
+                                                {% endif %}
+                                            {% endfor %}
+                                        {% endwith %}
+                                        {{ title }}
+                                    </td>
                                     <td class="text-danger persian-digit">{{ val|get_item:'price'|intcomma|floatformat:4 }}</td>
                                     <td class="text-danger persian-digit">{{ trade_price.rial_final_price|get_item:title|get_item:'price'|intcomma }}</td>
                                 </tr>
