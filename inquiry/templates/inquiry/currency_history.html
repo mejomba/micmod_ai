@@ -1,0 +1,72 @@
+{% extends 'layout/default.html' %}
+{% load i18n static %}
+{% block title %}{% translate "Currency history comparison" %}{% endblock %}
+{% block content_ %}
+<div class="card mb-5">
+  <div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+      <h2 class="mb-0">{% translate "Currency history comparison" %}</h2>
+      <a class="btn btn-sm btn-light" href="{% url 'inquiry:currency_amount.view' %}">{% translate "Portal currency rates" %}</a>
+    </div>
+    <p class="text-muted">{% translate "Daily closing rates from TGJU and portal rates, in IRR. Dates use Tehran time." %}</p>
+    <form method="get" class="row g-3 align-items-end">
+      {% for field in form %}
+      <div class="col-md-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+        {% for error in field.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}
+      </div>
+      {% endfor %}
+      {% for error in form.non_field_errors %}<div class="text-danger">{{ error }}</div>{% endfor %}
+      <div class="col-12"><button class="btn btn-primary btn-sm" type="submit">{% translate "Compare saved rates" %}</button></div>
+    </form>
+  </div>
+</div>
+{% if currency %}
+<div class="card mb-5"><div class="card-body">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+    <div>
+      <h3 class="mb-1">{{ currency }} — TGJU</h3>
+      {% if source_url %}<a href="{{ source_url }}" target="_blank" rel="noopener noreferrer">{% translate "Source archive" %}</a>{% else %}<span class="text-warning">{% translate "No TGJU mapping for this currency." %}</span>{% endif %}
+      <div class="text-muted">{% translate "Last market synchronization in selected range" %}: {{ last_sync|date:"Y/m/d H:i"|default:"—" }}</div>
+    </div>
+    {% if can_sync and symbol %}
+    <form method="post" class="d-flex flex-wrap gap-2" id="history-sync">
+      {% csrf_token %}
+      {% for key,value in sync_fields.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+      <button type="submit" class="btn btn-sm btn-light-primary" name="mode" value="missing">{% translate "Fetch missing dates only" %}</button>
+      <button type="submit" class="btn btn-sm btn-light-warning" name="mode" value="refresh">{% translate "Refresh all selected market dates" %}</button>
+    </form>
+    {% endif %}
+  </div>
+  <div class="row g-3 mt-2">
+    <div class="col-6 col-lg-3"><div class="border rounded p-3"><small>{% translate "Market dates" %}</small><div class="fs-2 fw-bold">{{ market_count }}</div></div></div>
+    <div class="col-6 col-lg-3"><div class="border rounded p-3"><small>{% translate "Recorded portal dates" %}</small><div class="fs-2 fw-bold">{{ portal_count }}</div></div></div>
+    <div class="col-6 col-lg-3"><div class="border rounded p-3"><small>{% translate "Comparable dates" %}</small><div class="fs-2 fw-bold">{{ matched_count }}</div></div></div>
+    <div class="col-6 col-lg-3"><div class="border rounded p-3"><small>{% translate "Mean difference" %}</small><div class="fs-2 fw-bold">{{ mean_percent|default_if_none:"—" }}{% if mean_percent != None %}%{% endif %}</div></div></div>
+  </div>
+</div></div>
+<div class="card mb-5"><div class="card-body">
+  <h3>{% translate "Daily rate trend" %}</h3>
+  <div class="d-flex gap-4 mb-2"><span class="text-primary fw-bold">● {% translate "Portal" %}</span><span class="text-success fw-bold">● TGJU</span></div>
+  <div id="history-chart" style="min-height:320px" data-empty="{% translate 'No rates available for this range.' %}" data-portal="{% translate 'Portal' %}" data-carried="{% translate 'Carried forward' %}"></div>
+  <div id="history-hover" aria-live="polite" class="text-muted text-center small" style="min-height:24px"></div>
+  <p class="text-muted small">{% translate "Missing market dates remain empty. Carried-forward portal rates are marked in the table. Difference = (portal − TGJU) / TGJU." %}</p>
+</div></div>
+<div class="card"><div class="card-body">
+  <h3>{% translate "Daily comparison details" %}</h3>
+  <div class="table-responsive" style="max-height:520px;overflow:auto">
+    <table class="table table-row-bordered table-sm text-center align-middle">
+      <thead class="sticky-top bg-body"><tr><th>{% translate "Jalali date" %}</th><th>{% translate "Gregorian date" %}</th><th>{% translate "Portal (IRR)" %}</th><th>TGJU (IRR)</th><th>{% translate "Difference (IRR)" %}</th><th>{% translate "Difference (%)" %}</th></tr></thead>
+      <tbody>{% for row in rows reversed %}<tr>
+        <td>{{ row.jalali }}</td><td>{{ row.day }}</td>
+        <td>{{ row.portal|default_if_none:"—" }}{% if row.carried %} <span class="badge badge-light-warning" title="{{ row.portal_day }}">{% translate "Carried forward" %}</span>{% endif %}</td>
+        <td>{{ row.market|default_if_none:"—" }}</td><td>{{ row.delta|default_if_none:"—" }}</td><td>{{ row.percent|default_if_none:"—" }}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</div></div>
+{{ rows|json_script:"history-data" }}
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script src="{% static 'js/custom/currency_history.js' %}"></script>
+{% endblock %}

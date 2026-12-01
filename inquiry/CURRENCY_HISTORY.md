@@ -1,0 +1,40 @@
+# Currency history comparison
+
+Open the existing currency amount page and follow Currency history comparison.
+Read access follows the existing authenticated currency list; synchronization requires
+the accounting_user group or superuser. All rates are IRR per unit. Market history
+is isolated from CurrencyAmount and never changes operational rates.
+
+Dates accept Jalali or Gregorian YYYY/MM/DD, up to five years, and compare the latest
+positive non-deleted portal rate of each Tehran day against market close.
+Optionally carry the last portal rate forward (including before range start).
+Market missing days are never filled. The first day and last day are inclusive.
+
+Fetch missing dates only preserves all stored rows; refresh all dates overwrites
+returned market observations only. No deletion occurs for absent days. The source
+is the public TGJU history page and its website DataTables transport; no paid API
+key or login. The transport is undocumented and may fail if its contract changes.
+The request validates row schema, Gregorian/Jalali agreement, price range, row count,
+pagination and date boundaries before a transaction. The HTML archive is used when
+its observed bounds cover the request. HTTP blocks are not bypassed.
+
+Default aliases: RMB/CNY/yuan, Dollar/USD, ero/EUR/euro, Emirates Dirham/AED.
+Extend via deployment settings, e.g. TGJU_CURRENCY_SYMBOLS = {'pound': 'price_gbp'}
+after verifying the symbol is free-market IRR per one unit. Changing a mapping
+does not mix prior symbol data into the new series.
+
+TGJU public pages state restrictions on copying: confirm permission for automated
+collection/storage before deploying. Network access, date filters, returned
+recordsFiltered, and actual browser HTML must be tested from the portal server.
+The public transport could not be live-verified in the authoring environment.
+No new Python/JS dependencies. Chart uses native SVG.
+
+Run from the existing project environment:
+    python manage.py migrate inquiry
+    python manage.py test inquiry.test_currency_history
+    python manage.py makemigrations --check --dry-run inquiry
+
+Manual acceptance: open the existing currency page; pick RMB, compare 30 days,
+fetch missing, repeat and verify unchanged rows, refresh, compare a historical
+range, switch currency, check permissions, verify close against TGJU, and simulate
+an outage. Confirm that currency_amount stays unchanged.

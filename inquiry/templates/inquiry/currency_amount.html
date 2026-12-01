@@ -1,5 +1,5 @@
 {% extends 'partials/base_level2.html' %}
-{% load static %}
+{% load static i18n %}
 {% load quotation_tag %}
 {% load jalali_tags %}
 {% load more_tags %}
@@ -78,6 +78,9 @@
     </div>
     {% endif %}
 
+    <div class="d-flex justify-content-end mb-3">
+        <a class="btn btn-sm btn-light-primary" href="{% url 'inquiry:currency_history' %}">{% translate "Currency history comparison" %}</a>
+    </div>
     <div class="table-responsive p-2 mb-15">
         <table id="currency_amount_list" width="100%" class="m-table table-bordered w-100">
 
