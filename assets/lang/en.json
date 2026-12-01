@@ -581,5 +581,13 @@
   "quotation_stock_search_hint": "Enter item code or name",
   "quotation_stock_detail_note": "Documents may include WhReserve; their total can differ from the calculated reservation.",
   "quotation_stock_detail_error": "Could not load reservation details.",
-  "quotation_stock_close": "Close"
+  "quotation_stock_close": "Close",
+  "quotation_stock_no_documents": "No accessible reservation documents",
+  "quotation_stock_expert": "Expert",
+  "quotation_stock_factor": "Invoice",
+  "quotation_stock_row": "Row",
+  "quotation_stock_source": "Source",
+  "quotation_stock_order_link": "Linked order",
+  "quotation_stock_received_order": "Received order",
+  "quotation_stock_wh_reserve": "Warehouse reserve (WhReserve)"
 }

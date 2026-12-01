@@ -152,7 +152,45 @@
     "Close"
   ]
 };
+    Object.assign(labels, {
+  "no_documents": [
+    "سند رزرو قابل مشاهده‌ای وجود ندارد",
+    "No accessible reservation documents"
+  ],
+  "expert": [
+    "کارشناس",
+    "Expert"
+  ],
+  "factor": [
+    "فاکتور",
+    "Invoice"
+  ],
+  "row": [
+    "ردیف",
+    "Row"
+  ],
+  "source": [
+    "منبع",
+    "Source"
+  ],
+  "order_link": [
+    "ارتباط سفارش",
+    "Linked order"
+  ],
+  "received_order": [
+    "سفارش رسیدشده",
+    "Received order"
+  ],
+  "wh_reserve": [
+    "رزرو انبار (WhReserve)",
+    "Warehouse reserve (WhReserve)"
+  ]
+});
     const initialized = new WeakSet();
+    let activeSelect = null;
+    let pendingReserve = null;
+    let modal = null;
+    let modalFocus = null;
     let translations = {};
     let language = localStorage.getItem('Dason-language') === 'en' ? 'en' : 'fa';
     const langIndex = () => language === 'fa' ? 0 : 1;
@@ -253,6 +291,24 @@
         field(legacy, 'legacy_main', repo.stock_qty, true);
         field(legacy, 'legacy_other', repo.stock_qty_res, true);
         stock.append(legacy);
+        if (details?.can_view_documents && /^\d+$/.test(String(details.portal_item_pk))) {
+            const button = node('button', 'qgs-details-button');
+            button.type = 'button';
+            button.tabIndex = -1;
+            button.dataset.reservePk = String(details.portal_item_pk);
+            button.append(label('details'));
+            button.setAttribute('aria-keyshortcuts', 'Alt+R');
+            button.title = tr('detail_hint');
+            // Select2 selects on mouseup on its delegated result handler.
+            button.addEventListener('mousedown', event => { event.preventDefault(); event.stopPropagation(); });
+            button.addEventListener('mouseup', event => event.stopPropagation());
+            button.addEventListener('click', event => {
+                event.preventDefault(); event.stopPropagation();
+                openReserve(button.dataset.reservePk);
+            });
+            stock.append(button);
+            stock.append(label('detail_hint', 'small', 'qgs-detail-hint'));
+        }
         const sale = group(grid, 'last_sale');
         field(sale, 'date', repo.f_date_cust);
         field(sale, 'qty', repo.f_qty_cust, true);
@@ -291,14 +347,112 @@
         }
     }
     function bind(selects) {
-        selects.off('.quotationStock').on('select2:open.quotationStock', function () {
-            window.requestAnimationFrame(fitDropdown);
-        });
+        selects.off('.quotationStock')
+            .on('select2:open.quotationStock', function () {
+                activeSelect = this;
+                window.requestAnimationFrame(fitDropdown);
+            })
+            .on('select2:close.quotationStock', function () {
+                if (activeSelect === this) activeSelect = null;
+            });
     }
+    function reserveModal() {
+        if (modal) return modal;
+        modal = node('div', 'modal fade qgs-reserve-modal');
+        modal.id = 'qgs-reserve-modal';
+        modal.tabIndex = -1;
+        modal.setAttribute('aria-labelledby', 'qgs-reserve-title');
+        const dialog = node('div', 'modal-dialog modal-lg modal-dialog-scrollable');
+        const content = node('div', 'modal-content');
+        const header = node('div', 'modal-header');
+        const title = label('details', 'h5', 'modal-title');
+        title.id = 'qgs-reserve-title';
+        const close = node('button', 'btn btn-sm btn-secondary');
+        close.type = 'button';
+        close.dataset.bsDismiss = 'modal';
+        close.append(label('close'));
+        header.append(title, close);
+        const body = node('div', 'modal-body');
+        body.append(label('detail_note', 'p', 'text-muted'));
+        const results = node('div', 'qgs-reserve-results');
+        results.setAttribute('aria-live', 'polite');
+        body.append(results);
+        content.append(header, body); dialog.append(content); modal.append(dialog);
+        document.body.append(modal);
+        modal.addEventListener('hide.bs.modal', () => {
+            if (pendingReserve) {
+                pendingReserve.abort();
+                pendingReserve = null;
+            }
+        });
+        modal.addEventListener('hidden.bs.modal', () => {
+            results.replaceChildren();
+            if (modalFocus?.isConnected) modalFocus.focus();
+            modalFocus = null;
+        });
+        return modal;
+    }
+    function openReserve(pk) {
+        if (!/^\d+$/.test(String(pk)) || !window.bootstrap?.Modal) return;
+        const selected = activeSelect;
+        const instance = selected && $(selected).data('select2');
+        modalFocus = instance?.$selection?.[0] || selected;
+        if (selected) $(selected).select2('close');
+        const dialog = reserveModal();
+        dialog.dir = language === 'fa' ? 'rtl' : 'ltr';
+        const result = dialog.querySelector('.qgs-reserve-results');
+        if (pendingReserve) pendingReserve.abort();
+        result.replaceChildren(label('loading', 'div', 'text-muted'));
+        window.bootstrap.Modal.getOrCreateInstance(dialog).show();
+        const xhr = $.ajax({
+            type: 'GET', url: '/order/portal_reserve/' + encodeURIComponent(pk) + '/',
+            data: {format: 'json'}, dataType: 'json', cache: false
+        });
+        pendingReserve = xhr;
+        xhr.done(data => {
+            if (pendingReserve !== xhr) return;
+            result.replaceChildren();
+            const rows = Array.isArray(data.rows) ? data.rows : [];
+            if (!rows.length) {
+                result.append(label('no_documents', 'div', 'text-muted'));
+                return;
+            }
+            const table = node('table', 'table table-sm table-bordered qgs-reserve-table');
+            const head = node('thead'), tr = node('tr');
+            ['expert','warehouse','qty','factor','row','source'].forEach(key => {
+                const th = label(key, 'th'); th.scope = 'col'; tr.append(th);
+            });
+            head.append(tr);
+            const body = node('tbody');
+            rows.forEach(row => {
+                const line = node('tr');
+                line.append(node('td', '', valueText(row.creator_user)),
+                    node('td', '', valueText(row.warehouse)), node('td', '', amount(row.quantity)),
+                    node('td', '', valueText(row.factor)), node('td', '', valueText(row.row_index)),
+                    ['order_link','received_order','wh_reserve'].includes(row.source)
+                        ? label(row.source, 'td') : node('td', '', '—'));
+                body.append(line);
+            });
+            table.append(head, body); result.append(table);
+        });
+        xhr.fail((_, status) => {
+            if (pendingReserve === xhr && status !== 'abort') {
+                result.replaceChildren(label('detail_error', 'div', 'text-danger'));
+            }
+        });
+        xhr.always(() => { if (pendingReserve === xhr) pendingReserve = null; });
+    }
+    document.addEventListener('keydown', function (event) {
+        if (!event.altKey || event.key.toLowerCase() !== 'r' || !activeSelect) return;
+        const button = document.querySelector('.quotation-goods-select2 .select2-results__option--highlighted [data-reserve-pk]');
+        if (!button) return;
+        event.preventDefault(); event.stopImmediatePropagation();
+        openReserve(button.dataset.reservePk);
+    }, true);
     document.addEventListener('dason:language-changed', function (event) {
         language = event.detail.language === 'fa' ? 'fa' : 'en';
         translations = event.detail.translations || {};
-        document.querySelectorAll('.qgs-card').forEach(card => { card.dir = language === 'fa' ? 'rtl' : 'ltr'; });
+        document.querySelectorAll('.qgs-card, .qgs-reserve-modal').forEach(card => { card.dir = language === 'fa' ? 'rtl' : 'ltr'; });
     });
     window.addEventListener('resize', () => window.requestAnimationFrame(fitDropdown));
     window.QuotationStockSelect2 = {

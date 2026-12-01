@@ -1186,5 +1186,13 @@
   "quotation_stock_search_hint": "کد یا نام کالا را وارد کنید",
   "quotation_stock_detail_note": "جزئیات اسناد شامل WhReserve نیز هست؛ مجموع آن لزوماً با رزرو محاسباتی برابر نیست.",
   "quotation_stock_detail_error": "دریافت جزئیات رزرو ناموفق بود.",
-  "quotation_stock_close": "بستن"
+  "quotation_stock_close": "بستن",
+  "quotation_stock_no_documents": "سند رزرو قابل مشاهده‌ای وجود ندارد",
+  "quotation_stock_expert": "کارشناس",
+  "quotation_stock_factor": "فاکتور",
+  "quotation_stock_row": "ردیف",
+  "quotation_stock_source": "منبع",
+  "quotation_stock_order_link": "ارتباط سفارش",
+  "quotation_stock_received_order": "سفارش رسیدشده",
+  "quotation_stock_wh_reserve": "رزرو انبار (WhReserve)"
 }

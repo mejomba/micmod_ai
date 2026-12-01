@@ -3774,55 +3774,61 @@ def wh_packing_view2(request, sepidar_buy_factor_id=-1, *args, **kwargs):
 
 
 def portal_reserve_(request, sku, *args, **kwargs):
-    if sku:
-        oos = OrderOrder.objects.filter(item_id=sku,
-                                        fi__factor__sepidar_id__isnull=True,
-                                        is_deleted=False,
-                                        order_base__sepidar_wh_code__isnull=False) #.select_related('fi__creator_user', 'fi__index', 'fi__factor')
-        order_receipt_in_wh = Order.objects.filter(item_id=sku, is_wh=True, receipt_in_wh=True,
-                                                   is_deleted=False, factor_items__factor__sepidar_id__isnull=True,
-                                                   cancel=False, is_kasri=False)
-        out = list()
-        for oo in oos:
-            creator_user = oo.fi.creator_user
-            quantity = oo.quantity
-            factor_id = oo.fi.factor.pk
-            row = oo.fi.index
-            if row:
-                row += 1
-            else:
-                row = '-'
+    """Show only reserve documents belonging to factors the user may access."""
+    from inquiry.quotation_stock import can_view_reserve_documents
+    if not can_view_reserve_documents(request.user):
+        return JsonResponse({'error': 'Permission denied'}, status=403)
+    if request.method != 'GET':
+        return HttpResponseNotAllowed(['GET'])
+    if not sku:
+        return JsonResponse({'res': 'خطا در دریافت کد کالا'}, status=400)
 
-            out.append({'creator_user': creator_user, 'quantity': parse_number(quantity), 'factor': factor_id, 'row_index': row})
+    visible_factors = Factor.get_qs(request, lst=False).filter(is_deleted=False).order_by().values('pk')
+    oos = OrderOrder.objects.filter(
+        item_id=sku, fi__factor__sepidar_id__isnull=True,
+        fi__factor_id__in=visible_factors, is_deleted=False,
+        order_base__sepidar_wh_code__isnull=False,
+    ).select_related('fi__creator_user', 'fi__factor', 'order_base')
+    receipts = Order.objects.filter(
+        item_id=sku, is_wh=True, receipt_in_wh=True, is_deleted=False,
+        factor_items__factor__sepidar_id__isnull=True,
+        factor_items__factor_id__in=visible_factors, cancel=False, is_kasri=False,
+    ).select_related('creator_user').distinct()
+    out = []
 
-        for o in order_receipt_in_wh:
-            creator_user = o.creator_user
-            quantity = o.quantity
-            factor_id = o.factor_items.all().values_list('factor_id', flat=True)
-            row = 0  # 'o.fi.index'
-            if row:
-                row += 1
-            else:
-                row = '-'
+    def append(creator, quantity, factor, row, wh_code, source):
+        out.append({'creator_user': str(creator) if creator else '',
+                    'quantity': quantity, 'factor': factor, 'row_index': row,
+                    'warehouse': Order.sepidar_wh_map.get(wh_code, str(wh_code or '')),
+                    'source': source})
 
-            out.append({'creator_user': creator_user, 'quantity': parse_number(quantity), 'factor': factor_id, 'row_index': row})
+    for oo in oos:
+        fi = oo.fi
+        append(fi.creator_user, oo.quantity, fi.factor_id,
+               fi.index + 1 if fi.index is not None else '-', oo.sepidar_wh_code,
+               'order_link')
 
-        whs = WhReserve.objects.filter(item_id=sku, is_deleted=False)
-        for wh in whs:
-            for sl in wh.wh_reserve_fis.all():
-                if not sl.fi.factor.sepidar_id:
-                    creator_user = sl.fi.factor.creator_user
-                    quantity = sl.quantity
-                    factor_id = sl.fi.factor.pk
-                    row = sl.fi.index or '-'
-                    out.append({'creator_user': creator_user, 'quantity': parse_number(quantity), 'factor': factor_id, 'row_index': row})
+    for receipt in receipts:
+        factor_ids = receipt.factor_items.filter(
+            factor__sepidar_id__isnull=True, factor_id__in=visible_factors,
+        ).order_by().values_list('factor_id', flat=True).distinct()
+        append(receipt.creator_user, receipt.quantity, ', '.join(map(str, factor_ids)),
+               '-', receipt.sepidar_wh_code, 'received_order')
 
-        context = {'data': out, 'sku': sku}
-        html = render_to_string('order/partial/portal_reserve.html', context=context)
-        return JsonResponse({'res': html})
+    supplies = FactorItemSupplyLocation.objects.filter(
+        wh_reserve__item_id=sku, wh_reserve__is_deleted=False,
+        fi__factor__sepidar_id__isnull=True, fi__factor_id__in=visible_factors,
+    ).select_related('fi__factor__creator_user', 'wh_reserve')
+    for sl in supplies:
+        append(sl.fi.factor.creator_user, sl.quantity, sl.fi.factor_id,
+               sl.fi.index + 1 if sl.fi.index is not None else '-',
+               sl.wh_reserve.sepidar_wh_code, 'wh_reserve')
 
-    else:
-        return JsonResponse({'res': ' خطا در دریافت کد کالا'})
+    if request.GET.get('format') == 'json':
+        return JsonResponse({'rows': out, 'sku': sku})
+    # Preserve the HTML response contract for existing callers.
+    html = render_to_string('order/partial/portal_reserve.html', {'data': out, 'sku': sku}, request=request)
+    return JsonResponse({'res': html})
 
 
 class QuickGIOView(LoginRequiredMixin, View):

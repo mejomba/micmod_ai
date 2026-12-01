@@ -37,3 +37,11 @@ class QuotationStockUITests(SimpleTestCase):
         for key in ('stock', 'reserved', 'free', 'warehouse', 'unavailable', 'error', 'last_sale', 'last_quote', 'details'):
             for locale in self.locales:
                 self.assertIn('quotation_stock_' + key, locale)
+
+    def test_details_are_lazy_and_do_not_select(self):
+        self.assertIn("button.addEventListener('mouseup', event => event.stopPropagation())", self.ui)
+        self.assertIn("event.stopImmediatePropagation()", self.ui)
+        self.assertIn("$(selected).select2('close')", self.ui)
+        self.assertIn("data: {format: 'json'}", self.ui)
+        self.assertIn("pendingReserve.abort()", self.ui)
+        self.assertIn("can_view_documents", self.ui)

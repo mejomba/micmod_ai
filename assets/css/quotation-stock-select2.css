@@ -86,3 +86,19 @@
     .quotation-goods-select2 .qgs-stock-group {grid-column: 1 / -1;}
     .quotation-goods-select2 .qgs-value {white-space: normal; overflow-wrap: anywhere;}
 }
+
+.quotation-goods-select2 .qgs-details-button {
+    border: 1px solid #91b9db;
+    border-radius: 3px;
+    background: #f0f7ff;
+    color: #155e9b;
+    font-size: 10px;
+    padding: 1px 5px;
+    margin-top: 3px;
+    cursor: pointer;
+}
+.quotation-goods-select2 .qgs-details-button:hover {background: #dceeff;}
+.quotation-goods-select2 .qgs-detail-hint {margin-inline-start: 4px; font-size: 9px; color: #475569;}
+.qgs-reserve-modal .qgs-reserve-table th,
+.qgs-reserve-modal .qgs-reserve-table td {text-align: center; vertical-align: middle; overflow-wrap: anywhere;}
+.qgs-reserve-modal .qgs-reserve-results {overflow-x: auto;}

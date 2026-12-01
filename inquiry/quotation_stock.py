@@ -7,6 +7,22 @@ from extra_data.models import Item
 logger = logging.getLogger(__name__)
 
 
+def can_view_quotation_stock(user):
+    # Same model permission strategy as QuotationsView / BaseView.test_func.
+    return user.is_authenticated and any(
+        user.has_perm('micmod_base.' + action + '_quotation')
+        for action in ('view', 'add', 'change', 'delete')
+    )
+
+
+def can_view_reserve_documents(user):
+    # Match the model permissions used by FactorView.
+    return user.is_authenticated and any(
+        user.has_perm('factor.' + action + '_factor')
+        for action in ('view', 'add', 'change', 'delete', 'factor_send_or_delivery')
+    )
+
+
 def empty_details(status, item=None):
     return {'status': status, 'total_stock': None, 'total_portal_reserved': None,
             'total_free': None, 'warehouses': [], 'portal_item_pk': item.pk if item else None}

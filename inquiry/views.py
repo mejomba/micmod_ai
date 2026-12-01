@@ -1333,8 +1333,10 @@ def get_item(request):
 
 def get_items(request):
     include_stock_details = request.GET.get('include_stock_details') == '1'
-    if include_stock_details and not request.user.is_authenticated:
-        return JsonResponse({'error': 'Authentication required'}, status=403)
+    if include_stock_details:
+        from inquiry.quotation_stock import can_view_quotation_stock, can_view_reserve_documents
+        if not can_view_quotation_stock(request.user):
+            return JsonResponse({'error': 'Permission denied'}, status=403)
     q = request.GET.get('q', None)
     party_id = request.GET.get('party_id', 0)
     id_currency_ref = request.GET.get('id_currency_ref', None)
@@ -1682,6 +1684,11 @@ def get_items(request):
     if include_stock_details:
         from inquiry.quotation_stock import attach_stock_details
         attach_stock_details(stock_targets)
+        can_view_documents = can_view_reserve_documents(request.user)
+        for result, _, _ in stock_targets:
+            details = result.get('stock_details')
+            if details is not None:
+                details['can_view_documents'] = bool(can_view_documents and details.get('portal_item_pk'))
     obj['total_count'] = count
 
     return JsonResponse(obj, safe=False)
