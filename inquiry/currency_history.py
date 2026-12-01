@@ -19,7 +19,18 @@ def market_today():
 def sync_history(currency, symbol, start, end, mode):
     if mode not in ('missing', 'refresh'):
         raise ValueError('Invalid sync mode')
-    rows = fetch_history(symbol, start, end)
+    fetch_start, fetch_end = start, end
+    if mode == 'missing':
+        saved = set(MarketCurrencyDailyRate.objects.filter(currency=currency, symbol=symbol,
+                    day__range=(start, end)).values_list('day', flat=True))
+        missing = [start + timedelta(days=i) for i in range((end - start).days + 1)
+                   if start + timedelta(days=i) not in saved]
+        if not missing:
+            return {'created': 0, 'updated': 0, 'unchanged': len(saved)}
+        # Request only the envelope of uncovered calendar days. Weekends may
+        # still require a lookup; previously stored observations remain immutable.
+        fetch_start, fetch_end = missing[0], missing[-1]
+    rows = fetch_history(symbol, fetch_start, fetch_end)
     if not rows:
         return {'created': 0, 'updated': 0, 'unchanged': 0}
     # Serialize writers for the same currency; network IO happens before the lock.

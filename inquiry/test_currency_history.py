@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
@@ -8,7 +8,7 @@ from django.utils import timezone
 from micmod_base.base import Currency
 from .models import CurrencyAmount, MarketCurrencyDailyRate
 from .currency_history import compare_history, sync_history
-from .tgju_history import DailyRate, HistoryError, parse_html, parse_row, parse_date, symbol_for
+from .tgju_history import DailyRate, HistoryError, parse_html, parse_row, parse_date, symbol_for, fetch_history
 
 DAY = date(2026, 11, 30)
 ROW = ['450,900', '448,300', '450,900', '448,400', '6700', '1.49%', '2026/11/30', '1405/09/09']
@@ -51,6 +51,7 @@ class CurrencyHistoryTests(TestCase):
         fetch.return_value = [self.rate('130')]
         self.assertEqual(sync_history(self.currency, self.symbol, DAY, DAY, 'missing')['unchanged'], 1)
         self.assertEqual(MarketCurrencyDailyRate.objects.get().closing, Decimal('120'))
+        self.assertEqual(fetch.call_count, 1)
         self.assertEqual(sync_history(self.currency, self.symbol, DAY, DAY, 'refresh')['updated'], 1)
         self.assertEqual(MarketCurrencyDailyRate.objects.get().closing, Decimal('130'))
         self.assertFalse(CurrencyAmount.objects.filter(currency=self.currency).exists())
@@ -77,3 +78,43 @@ class CurrencyHistoryTests(TestCase):
         self.assertTrue(row['carried'])
         self.assertEqual(row['portal'], Decimal('120'))
         self.assertEqual(row['percent'], Decimal('20.00'))
+
+
+class TGJUFetchTests(SimpleTestCase):
+    def response(self, *, payload=None, html='', status=200):
+        response = MagicMock(status_code=status, text=html)
+        response.json.return_value = payload
+        return response
+
+    @patch('inquiry.tgju_history.time.sleep')
+    @patch('inquiry.tgju_history.requests.Session')
+    def test_paginated_history_and_filter_parameters(self, session, sleep):
+        client = session.return_value.__enter__.return_value
+        older = ['100', '90', '120', '110', '10', '10%', '2026/11/29', '1405/09/08']
+        client.get.side_effect = [
+            self.response(html='<html></html>'),
+            self.response(payload={'data': [ROW], 'recordsFiltered': 2}),
+            self.response(payload={'data': [older], 'recordsFiltered': 2}),
+        ]
+        rows = fetch_history('price_cny', date(2026, 11, 29), DAY)
+        self.assertEqual([r.day for r in rows], [date(2026, 11, 29), DAY])
+        params = client.get.call_args_list[2].kwargs['params']
+        self.assertEqual(params['start'], 1)
+        self.assertEqual(params['from'], '1405/09/08')
+        self.assertEqual(params['to'], '1405/09/09')
+
+    @patch('inquiry.tgju_history.requests.Session')
+    def test_refuses_http_block(self, session):
+        client = session.return_value.__enter__.return_value
+        client.get.return_value = self.response(status=403)
+        with self.assertRaises(HistoryError):
+            fetch_history('price_cny', DAY, DAY)
+        self.assertEqual(client.get.call_count, 1)
+
+    @patch('inquiry.tgju_history.requests.Session')
+    def test_html_short_range_no_ajax(self, session):
+        client = session.return_value.__enter__.return_value
+        client.get.return_value = self.response(html='<table class="history-table"><tr>' +
+            ''.join('<td>%s</td>' % cell for cell in ROW) + '</tr></table>')
+        self.assertEqual(fetch_history('price_cny', DAY, DAY)[0].closing, Decimal('448400'))
+        self.assertEqual(client.get.call_count, 1)

@@ -10,13 +10,17 @@ positive non-deleted portal rate of each Tehran day against market close.
 Optionally carry the last portal rate forward (including before range start).
 Market missing days are never filled. The first day and last day are inclusive.
 
-Fetch missing dates only preserves all stored rows; refresh all dates overwrites
+Fetch missing dates only preserves all stored rows and skips network calls if every
+calendar day in the range is already cached. Otherwise it fetches the envelope of
+uncovered calendar days (including possible holidays); refresh all dates overwrites
 returned market observations only. No deletion occurs for absent days. The source
 is the public TGJU history page and its website DataTables transport; no paid API
 key or login. The transport is undocumented and may fail if its contract changes.
 The request validates row schema, Gregorian/Jalali agreement, price range, row count,
 pagination and date boundaries before a transaction. The HTML archive is used when
-its observed bounds cover the request. HTTP blocks are not bypassed.
+its observed bounds cover the request, or the latest observation is within three
+calendar days of today and the start is covered (trailing dates remain empty).
+The default range ends yesterday. The portal uses its existing fa/en translation assets. HTTP blocks are not bypassed.
 
 Default aliases: RMB/CNY/yuan, Dollar/USD, ero/EUR/euro, Emirates Dirham/AED.
 Extend via deployment settings, e.g. TGJU_CURRENCY_SYMBOLS = {'pound': 'price_gbp'}

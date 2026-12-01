@@ -1,6 +1,7 @@
 """Read the public TGJU history table; no credentials or private API access."""
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
 import re
@@ -171,12 +172,18 @@ def fetch_history(symbol, start, end):
             recent = collect_unique(parse_html(response.text))
         except HistoryError:
             recent = {}
-        if recent and min(recent) <= start and max(recent) >= end:
+        today = datetime.now(ZoneInfo('Asia/Tehran')).date()
+        # The public archive normally ends on the most recent completed session.
+        # A trailing holiday/today is left blank, not interpreted as a zero rate.
+        recent_end = max(recent) if recent else None
+        tail_is_recent = recent_end is not None and today - timedelta(days=3) <= recent_end <= today and end <= today
+        if recent and min(recent) <= start <= recent_end and (recent_end >= end or tail_is_recent):
             return [recent[d] for d in sorted(recent) if start <= d <= end]
         # Request all rows in the selected window, respecting pagination.
         page_size = 250
         offset = 0
         all_rows = {}
+        expected_count = None
         for page in range(10):
             params = {'lang': 'fa', 'draw': page + 1, 'start': offset,
                       'length': page_size, 'search': '', 'order_col': '',
@@ -200,6 +207,9 @@ def fetch_history(symbol, start, end):
                     raise ValueError
             except (ValueError, KeyError, TypeError) as exc:
                 raise HistoryError('Unexpected TGJU history response') from exc
+            if expected_count is not None and count != expected_count:
+                raise HistoryError('TGJU row count changed during pagination')
+            expected_count = count
             parsed = collect_unique(parse_row(row) for row in raw_rows)
             if len(parsed) != len(raw_rows) or set(parsed) & set(all_rows):
                 raise HistoryError('TGJU returned duplicate pages')
@@ -210,6 +220,8 @@ def fetch_history(symbol, start, end):
             if offset > count:
                 raise HistoryError('Inconsistent TGJU row count')
             if offset == count:
+                if any(start <= d <= end and d not in all_rows for d in recent):
+                    raise HistoryError('TGJU history omitted dates visible in its archive')
                 return [all_rows[d] for d in sorted(all_rows)]
             if not raw_rows:
                 raise HistoryError('Incomplete TGJU history')
