@@ -40,3 +40,22 @@ schedule; restricted packing users may incur per-document permission checks.
 Check both languages, card filters, date filters, column choices, 50-row paging,
 Excel, a restricted MAC user, a restricted packing workflow user and a global
 packing viewer. Confirm no writes or Sepidar calls on GET. Phase 14 is separate.
+
+## Phase 13B-1 — sales relationships and invoice supply
+Order filters add exact SKU, final item purchase group, customer name/Sepidar
+party ID, invoice/quotation portal PK and sales document creator username.
+Sales document scope is intersected with existing Order scope. Explicit
+modern claims and matching direct quotation links identify relationships,
+not attributed quantities. Legacy allocations are not guessed. Combined
+invoice/quotation filters must match the same claim. No customer list or
+other customers' allocation amounts are exposed on order rows.
+The invoice supply tab requires forecast and invoice view/change permission.
+It uses Phase 12A's existing batched line evidence, with active unposted
+invoices only, scoped before projection. Counts and Excel share the selected
+coverage filter; review includes unknown/unreconciled results, and incomplete
+includes every result not verified ready. Report returns 400 for more than
+500 candidate lines instead of silently truncating. Narrow the base filters.
+Invoice portal IDs are displayed, not assumed Sepidar numbers. The creator
+filter is explicitly not a salesperson attribution metric. No new policy,
+migration or writes. Live selectors, unrestricted high-volume reporting and
+saved views remain separate work.

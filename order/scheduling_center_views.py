@@ -22,6 +22,8 @@ from .order_schedule_overview import STATUS, SOURCE
 from .scheduling_center import (permitted_kinds, annotated_queryset, selected_queryset,
     summary, dates_and_flags, FACETS, SORTS)
 
+from .scheduling_center_invoice import can_view_invoice_centre, invoice_centre
+
 MAX_EXPORT = 10000
 COLUMNS = {
     'document': ('سند','Document'), 'sku': ('کد کالا / پارت نامبر','SKU / part number'),
@@ -54,8 +56,13 @@ TITLES = {
     'source':('منبع تاریخ','Date source'), 'date_from':('از تاریخ مؤثر (میلادی)','Effective date from'),
     'date_to':('تا تاریخ مؤثر (میلادی)','Effective date to'), 'sort':('ترتیب','Sort'),
     'columns':('ستون‌ها','Columns'), 'facet':('گروه آماری','Summary filter'),
+    'customer':('نام یا شناسه سپیداری مشتری','Customer name or Sepidar party ID'),
+    'factor_id':('شناسه پرتال فاکتور','Invoice portal ID'),
+    'quotation_id':('شناسه پرتال پیش‌فاکتور','Quotation portal ID'),
+    'sales_creator':('نام کاربری ایجادکننده سند فروش','Sales document creator username'),
+    'sku':('SKU دقیق','Exact SKU'), 'category':('گروه خرید کالا','Item purchase group'),
 }
-KINDS = {'order':('سفارش‌ها','Orders'),'packing':('پکینگ‌ها','Packings')}
+KINDS = {'order':('سفارش‌ها','Orders'),'packing':('پکینگ‌ها','Packings'),'invoice':('تأمین فاکتورها','Invoice supply')}
 
 
 def pairs(mapping, fa):
@@ -69,13 +76,19 @@ class CenterFilters(forms.Form):
     supplier = forms.CharField(required=False,max_length=100)
     brand = forms.CharField(required=False,max_length=100)
     trade_user = forms.CharField(required=False,max_length=150)
+    customer = forms.CharField(required=False,max_length=150)
+    factor_id = forms.IntegerField(required=False,min_value=1,max_value=9223372036854775807)
+    quotation_id = forms.IntegerField(required=False,min_value=1,max_value=9223372036854775807)
+    sales_creator = forms.CharField(required=False,max_length=150)
+    sku = forms.CharField(required=False,max_length=100)
+    category = forms.CharField(required=False,max_length=100)
     date_from = forms.DateField(required=False,input_formats=['%Y-%m-%d'],widget=forms.DateInput(attrs={'type':'date'}))
     date_to = forms.DateField(required=False,input_formats=['%Y-%m-%d'],widget=forms.DateInput(attrs={'type':'date'}))
 
     def __init__(self, data, kind, fa):
         super().__init__(data)
         if kind != 'order':
-            for key in ('supplier','brand','trade_user'):
+            for key in ('supplier','brand','trade_user','customer','factor_id','quotation_id','sales_creator','sku','category'):
                 del self.fields[key]
         for key, options in (('transport',METHODS),('status',STATUS),('source',SOURCE),
                               ('sort',SORT_LABELS),('facet',FACET_LABELS)):
@@ -162,12 +175,17 @@ def excel_response(qs, columns, kind, fa, today, milestone):
 @never_cache
 def scheduling_center(request):
     kinds = permitted_kinds(request.user)
+    if can_view_invoice_centre(request.user):
+        kinds += ('invoice',)
     if not kinds:
         raise PermissionDenied
     kind = request.GET.get('kind') or kinds[0]
     if kind not in kinds:
         raise PermissionDenied
     fa = is_farsi(request)
+    if kind == 'invoice':
+        tabs = [{'key':k,'title':label(KINDS,k,fa),'active':k==kind} for k in kinds]
+        return invoice_centre(request, fa, tabs)
     today = timezone.localdate()
     data = request.GET.copy()
     data.setdefault('milestone','complete_receipt')
@@ -207,9 +225,22 @@ def scheduling_center(request):
         rows.append(dict(cells=[dict(key=k,value=values[k]) for k in columns], flags=flags,
             document_url=reverse('order:order.view.safe' if kind=='order' else 'order:packing.update',args=[obj.pk]),
             history_url=reverse('scheduling:history',args=[kind,obj.pk])+'?milestone='+milestone))
+    sales_shortcuts = []
+    if kind == 'order':
+        for key, target, facet, title in (
+            ('arrival','first_receipt','within7',('اولین رسید تا ۷ روز','First receipt within 7 days')),
+            ('late',milestone,'overdue',('گذشته از موعد نقطه عطف','Selected milestone overdue')),
+            ('unknown',milestone,'unknown',('تاریخ نامشخص نقطه عطف','Selected milestone unknown')),
+        ):
+            shortcut = params.copy()
+            shortcut.update({'milestone':target,'facet':facet})
+            # QueryDict.update appends, so overwrite explicitly.
+            shortcut['milestone'] = target
+            shortcut['facet'] = facet
+            sales_shortcuts.append(dict(title=title[0 if fa else 1],query=shortcut.urlencode()))
     export_params = params.copy()
     export_params['export'] = 'xlsx'
     ctx.update(has_results=True,page=page,rows=rows,headers=[label(COLUMNS,k,fa) for k in columns],cards=cards,
                query=params.urlencode(),export_query=export_params.urlencode(),
-               milestone_title=choices(kind,fa)[milestone]['title'])
+               milestone_title=choices(kind,fa)[milestone]['title'],sales_shortcuts=sales_shortcuts)
     return render(request,'order/scheduling/center.html',KTLayout.init(ctx))

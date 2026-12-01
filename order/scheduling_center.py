@@ -7,6 +7,7 @@ from django.db.models.functions import Coalesce, TruncDate
 
 from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
 from .gio_planning import scoped_orders
+from .scheduling_center_sales import filter_sales_orders
 from .milestone_history import choices
 from .models import Order, Packing
 from .packing_transport_schedule import has_global_schedule_access, visible_schedule_packings
@@ -35,6 +36,12 @@ def document_queryset(user, kind, filters):
         for key, field in (('supplier','supplier_name'), ('brand','brand__title'), ('trade_user','trade_user__username')):
             if filters.get(key):
                 qs = qs.filter(**{field+'__icontains': filters[key]})
+        if filters.get('sku'):
+            qs = qs.filter(final_sku__iexact=filters['sku'])
+        if filters.get('category'):
+            qs = qs.filter(Q(item_trade__isnull=False, item_trade__purchase_group__title__icontains=filters['category']) |
+                           Q(item_trade__isnull=True, item__purchase_group__title__icontains=filters['category']))
+        qs = filter_sales_orders(qs, user, filters)
         search = Q(document_number__icontains=filters['search']) | Q(final_sku__icontains=filters['search']) | Q(final_part__icontains=filters['search']) if filters.get('search') else Q()
     else:
         qs = Packing.objects.filter(is_deleted=False).annotate(
