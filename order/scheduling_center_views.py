@@ -24,6 +24,9 @@ from .scheduling_center import (permitted_kinds, annotated_queryset, selected_qu
 
 from .scheduling_center_invoice import can_view_invoice_centre, invoice_centre
 from .scheduling_center_trade import TRADE_VIEWS, CAPACITY_COLUMNS, capacity_values
+from .scheduling_center_management import (VIEWS as MANAGEMENT_VIEWS, MANAGEMENT_COLUMNS, STAGE_COLUMNS,
+    STAGE_VIEWS, StageLimit, milestone_columns, stage_diagnostics, management_values,
+    STAGE_SUMMARY_HEADERS, stage_summary)
 
 MAX_EXPORT = 10000
 COLUMNS = {
@@ -44,6 +47,14 @@ COLUMNS = {
     'packing_remaining': ('باقی‌مانده پکینگ','Remaining Packing quantity'),
     'allocation_check': ('کنترل تخصیص','Allocation check'),
     'trade_date': ('تاریخ مبنای نمای آتی','Upcoming view date'),
+    'declaration_gap': ('اختلاف اعلامی − محاسباتی (روز)','Declared − calculated (days)'),
+    'diagnostic_reason': ('دلیل نیاز به بررسی','Review reason'),
+    'stage_entered': ('ورود واقعی به مرحله','Actual stage entry'),
+    'stage_days': ('حضور در مرحله (روز تقویمی)','Stage age (calendar days)'),
+    'stage_standard': ('مدت استاندارد سیاست','Policy standard duration'),
+    'stage_due': ('موعد استاندارد مرحله','Standard stage due date'),
+    'stage_excess': ('فاصله از موعد استاندارد (روز)','Days past standard due'),
+    'stage_review': ('وضعیت استاندارد مرحله','Stage standard review'),
 }
 ORDER_ONLY = {'sku','supplier',*CAPACITY_COLUMNS}
 DEFAULTS = ('document','sku','stage','assignee','transport','initial','effective','actual','status','variance','distance','queue')
@@ -55,7 +66,7 @@ FACET_LABELS = {
 }
 SORT_LABELS = {'date':('نزدیک‌ترین تاریخ','Earliest date'),'date_desc':('دورترین تاریخ','Latest date'),
     'variance':('بیشترین انحراف','Largest variance'),'document':('شماره سند','Document'),
-    'updated':('آخرین محاسبه','Last calculated')}
+    'updated':('آخرین محاسبه','Last calculated'),'stage_age':('بیشترین مدت حضور در مرحله','Longest stage age')}
 TITLES = {
     'kind':('نوع سند','Document type'), 'milestone':('نقطه عطف','Milestone'),
     'search':('شماره سند / کالا','Document / item'), 'stage':('مرحله (نام ثبت‌شده)','Stage (stored name)'),
@@ -71,8 +82,15 @@ TITLES = {
     'sales_creator':('نام کاربری ایجادکننده سند فروش','Sales document creator username'),
     'sku':('SKU دقیق','Exact SKU'), 'category':('گروه خرید کالا','Item purchase group'),
     'trade_view':('نمای بازرگانی','Trade view'),
+    'management_view':('نمای مدیریتی','Management view'),
 }
 KINDS = {'order':('سفارش‌ها','Orders'),'packing':('پکینگ‌ها','Packings'),'invoice':('تأمین فاکتورها','Invoice supply')}
+
+
+def column_labels(kind,fa):
+    result = {key:label(COLUMNS,key,fa) for key in COLUMNS if kind=='order' or key not in ORDER_ONLY}
+    result.update(milestone_columns(kind,fa))
+    return result
 
 
 def pairs(mapping, fa):
@@ -109,10 +127,12 @@ class CenterFilters(forms.Form):
             self.fields[key] = forms.ChoiceField(required=False,choices=[('', '—')]+pairs(options,fa))
         self.fields['trade_view'] = forms.ChoiceField(required=False,
             choices=[('', '—')]+[(key,titles[0 if fa else 1]) for key,titles in TRADE_VIEWS[kind].items()])
+        self.fields['management_view'] = forms.ChoiceField(required=False,
+            choices=[('', '—')]+pairs(MANAGEMENT_VIEWS,fa))
         self.fields['milestone'] = forms.ChoiceField(required=True,
             choices=[(v['key'],v['title']) for v in choices(kind,fa).values()])
         self.fields['columns'] = forms.MultipleChoiceField(required=False,widget=forms.CheckboxSelectMultiple,
-            choices=[(key,label(COLUMNS,key,fa)) for key in COLUMNS if kind=='order' or key not in ORDER_ONLY])
+            choices=list(column_labels(kind,fa).items()))
         for key, field in self.fields.items():
             field.label = label(TITLES,key,fa)
             if key != 'columns':
@@ -125,7 +145,7 @@ class CenterFilters(forms.Form):
         return data
 
 
-def cell_values(obj, kind, fa, today):
+def cell_values(obj, kind, fa, today, stage_data=None, columns=()):
     flags = dates_and_flags(obj,today)
     values = {
         'document': obj.document_number or str(obj.pk),
@@ -147,23 +167,28 @@ def cell_values(obj, kind, fa, today):
     }
     if kind == 'order':
         values.update(capacity_values(obj,fa))
+    values.update(management_values(obj,kind,fa,today,stage_data or {},columns))
     return values,flags
 
 
-def excel_response(qs, columns, kind, fa, today, milestone, trade_view=None):
+def excel_response(qs, columns, kind, fa, today, milestone, trade_view=None, management_view=None, stage_data=None):
     if qs.count() > MAX_EXPORT:
         return HttpResponse('Export limit: 10,000 rows. Narrow the filters. / فیلترها را محدود کنید.',status=400)
     wb = Workbook()
     ws = wb.active
     ws.title = 'Scheduling'
     ws.sheet_view.rightToLeft = fa
-    ws.append([label(COLUMNS,key,fa) for key in columns])
+    labels = column_labels(kind,fa)
+    ws.append([labels[key] for key in columns])
     for cell in ws[1]:
         cell.font = Font(bold=True,color='FFFFFF')
         cell.fill = PatternFill('solid',fgColor='334155')
         cell.alignment = Alignment(horizontal='center')
+    selected_ids = []
     for obj in qs.select_related('last_work_flow__to_user').iterator(chunk_size=300):
-        values,_ = cell_values(obj,kind,fa,today)
+        if stage_data:
+            selected_ids.append(obj.pk)
+        values,_ = cell_values(obj,kind,fa,today,stage_data,columns)
         ws.append([values[key] for key in columns])
         for cell in ws[ws.max_row]:
             if isinstance(cell.value,str):
@@ -178,8 +203,24 @@ def excel_response(qs, columns, kind, fa, today, milestone, trade_view=None):
     info.append(['نقطه عطف' if fa else 'Milestone',choices(kind,fa)[milestone]['title']])
     if trade_view:
         info.append(['نمای بازرگانی' if fa else 'Trade view',TRADE_VIEWS[kind][trade_view][0 if fa else 1]])
+    if management_view:
+        info.append(['نمای مدیریتی' if fa else 'Management view',label(MANAGEMENT_VIEWS,management_view,fa)])
+    if set(columns)&set(STAGE_COLUMNS):
+        info.append(['استاندارد مرحله' if fa else 'Stage standard','سیاست نسخه پیش‌بینی و تقویم آن؛ مدت حضور و فاصله از موعد به روز تقویمی. نامشخص یعنی شواهد کافی نیست.' if fa else 'Pinned forecast policy and its calendars; stage age and due-date excess are calendar days. Unknown means insufficient evidence.'])
     info.append(['تاریخ' if fa else 'Date',display_date(today,fa)])
     info.append(['توضیح' if fa else 'Note','پیش‌بینی ذخیره‌شده؛ * = بازسازی اولیه. تاریخ نامعتبر یا در صف پنهان است. موعد تحویل مشتری نیست.' if fa else 'Stored forecasts only. * = backfill. Queued or invalid dates withheld. Not a delivery promise.'])
+    if stage_data:
+        stages = wb.create_sheet('Stage summary')
+        stages.sheet_view.rightToLeft = fa
+        stages.append([header[0 if fa else 1] for header in STAGE_SUMMARY_HEADERS])
+        for row in stage_summary(stage_data,selected_ids,kind,fa):
+            stages.append(row)
+        stages.freeze_panes = 'A2'
+        stages.auto_filter.ref = stages.dimensions
+        for cell in stages[1]:
+            cell.font = Font(bold=True,color='FFFFFF')
+            cell.fill = PatternFill('solid',fgColor='334155')
+            stages.column_dimensions[cell.column_letter].width = 28
     stream = BytesIO()
     wb.save(stream)
     response = HttpResponse(stream.getvalue(),content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -211,6 +252,10 @@ def scheduling_center(request):
     data.setdefault('facet','all')
     if 'columns' not in data and 'columns_selected' not in data:
         defaults = DEFAULTS + CAPACITY_COLUMNS if preset and kind=='order' else DEFAULTS
+        if data.get('management_view') in MANAGEMENT_VIEWS:
+            defaults += ('declaration_gap','diagnostic_reason')
+            if data.get('management_view') in STAGE_VIEWS:
+                defaults += STAGE_COLUMNS
         if data.get('trade_view') in ('gio_near','packing_near','receipt_near'):
             defaults += ('trade_date',)
         data.setlist('columns',[k for k in defaults if kind=='order' or k not in ORDER_ONLY])
@@ -222,12 +267,25 @@ def scheduling_center(request):
         return render(request,'order/scheduling/center.html',KTLayout.init(ctx),status=400)
     filters = form.cleaned_data
     milestone = filters['milestone']
-    columns = ['document']+[k for k in COLUMNS if k!='document' and k in filters['columns']]
+    labels = column_labels(kind,fa)
+    columns = ['document']+[k for k in labels if k!='document' and k in filters['columns']]
     qs = annotated_queryset(request.user,kind,milestone,filters,today=today)
+    try:
+        qs,stage_data = stage_diagnostics(qs,kind,filters,timezone.now())
+    except StageLimit:
+        message = ('برای بررسی مرحله، فیلترها را به حداکثر ۵۰۰ سند محدود کنید.' if fa else 'Narrow filters to at most 500 documents for stage diagnostics.')
+        if request.GET.get('export')=='xlsx':
+            return HttpResponse(message,status=400)
+        ctx['stage_limit'] = message
+        return render(request,'order/scheduling/center.html',KTLayout.init(ctx),status=400)
     selected = selected_queryset(qs,filters,today)
     if request.GET.get('export')=='xlsx':
-        return excel_response(selected,columns,kind,fa,today,milestone,filters.get('trade_view'))
+        return excel_response(selected,columns,kind,fa,today,milestone,filters.get('trade_view'),
+                              filters.get('management_view'),stage_data)
     counts = summary(qs,today)
+    if stage_data:
+        ctx['stage_summary_headers'] = [header[0 if fa else 1] for header in STAGE_SUMMARY_HEADERS]
+        ctx['stage_summary_rows'] = stage_summary(stage_data,selected.order_by().values_list('pk',flat=True),kind,fa)
     page = Paginator(selected.select_related('last_work_flow__to_user'),50).get_page(request.GET.get('page'))
     params = data.copy()
     params['kind'] = kind
@@ -242,7 +300,7 @@ def scheduling_center(request):
                           active=key==(filters.get('facet') or 'all'),query=card_params.urlencode()))
     rows = []
     for obj in page:
-        values,flags = cell_values(obj,kind,fa,today)
+        values,flags = cell_values(obj,kind,fa,today,stage_data,columns)
         rows.append(dict(cells=[dict(key=k,value=values[k]) for k in columns], flags=flags,
             document_url=reverse('order:order.view.safe' if kind=='order' else 'order:packing.update',args=[obj.pk]),
             history_url=reverse('scheduling:history',args=[kind,obj.pk])+'?milestone='+milestone))
@@ -273,11 +331,30 @@ def scheduling_center(request):
                                     active=key==filters.get('trade_view')))
     clear_trade = params.copy()
     clear_trade.pop('trade_view',None)
+    management_shortcuts = []
+    for key in MANAGEMENT_VIEWS:
+        shortcut = params.copy()
+        shortcut['management_view'] = key
+        shortcut['facet'] = 'all'
+        extra = ['diagnostic_reason','declaration_gap']
+        if key in STAGE_VIEWS:
+            extra += list(STAGE_COLUMNS)
+            shortcut['sort'] = 'stage_age'
+        shortcut.setlist('columns',list(dict.fromkeys(columns+extra)))
+        management_shortcuts.append(dict(title=label(MANAGEMENT_VIEWS,key,fa),query=shortcut.urlencode(),
+                                    active=key==filters.get('management_view')))
+    clear_management = params.copy()
+    clear_management.pop('management_view',None)
+    if filters.get('management_view') in STAGE_VIEWS:
+        clear_management.setlist('columns',[key for key in columns if key not in STAGE_COLUMNS])
+        if filters.get('sort')=='stage_age':
+            clear_management['sort']='date'
     export_params = params.copy()
     export_params['export'] = 'xlsx'
-    ctx.update(has_results=True,page=page,rows=rows,headers=[label(COLUMNS,k,fa) for k in columns],cards=cards,
+    ctx.update(has_results=True,page=page,rows=rows,headers=[labels[k] for k in columns],cards=cards,
                query=params.urlencode(),export_query=export_params.urlencode(),
                milestone_title=choices(kind,fa)[milestone]['title'],sales_shortcuts=sales_shortcuts,
                trade_shortcuts=trade_shortcuts,clear_trade_query=clear_trade.urlencode(),
-               trade_active=filters.get('trade_view'))
+               trade_active=filters.get('trade_view'),management_shortcuts=management_shortcuts,
+               management_active=filters.get('management_view'),clear_management_query=clear_management.urlencode())
     return render(request,'order/scheduling/center.html',KTLayout.init(ctx))

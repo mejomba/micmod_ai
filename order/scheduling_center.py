@@ -10,13 +10,14 @@ from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
 from .gio_planning import scoped_orders
 from .scheduling_center_sales import filter_sales_orders
 from .scheduling_center_trade import filter_trade, attention_filter
+from .scheduling_center_management import annotate_management
 from .milestone_history import choices
 from .models import Order, Packing
 from .packing_transport_schedule import has_global_schedule_access, visible_schedule_packings
 
 VALID = ('estimated', 'provisional', 'declared')
 FACETS = ('all', 'actual', 'within3', 'within7', 'overdue', 'slipped', 'unknown', 'queued')
-SORTS = ('date', 'date_desc', 'variance', 'document', 'updated')
+SORTS = ('date', 'date_desc', 'variance', 'document', 'updated', 'stage_age')
 
 
 def permitted_kinds(user):
@@ -97,7 +98,8 @@ def annotated_queryset(user, kind, milestone, filters, *, today=None):
         qs = qs.filter(sc_status=filters['status'])
     if filters.get('source'):
         qs = qs.filter(sc_source=filters['source'])
-    return attention_filter(qs, kind, filters.get('trade_view'), today)
+    qs = attention_filter(qs, kind, filters.get('trade_view'), today)
+    return annotate_management(qs,kind,filters,today)
 
 
 def facet_conditions(today):
@@ -131,6 +133,8 @@ def selected_queryset(qs, filters, today):
     elif sort == 'variance':
         qs = qs.annotate(sc_variance=F('sc_valid_day')-F('sc_initial_day'))
         ordering = F('sc_variance').desc(nulls_last=True)
+    elif sort == 'stage_age':
+        ordering = F('mg_stage_age').desc(nulls_last=True)
     elif sort == 'updated':
         ordering = F('sc_recorded_at').desc(nulls_last=True)
     else:

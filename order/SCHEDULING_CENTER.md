@@ -80,3 +80,28 @@ uses the stored complete-receipt family only. No change to operational gates.
 No new migration, queue, forecast, write or cross-kind permissions.
 Upcoming views expose their own planning date as a separate optional column,
 so the selected milestone date is never substituted for the filter date.
+
+## Phase 13B-3 — management views
+Selected milestone diagnostics include overdue, slipped, signed declared minus
+calculated local-date variance (fresh estimates only), and incomplete forecasts.
+Multi-milestone columns are kind-allowlisted and each shows its own valid
+date and status; queued predictions are withheld. The primary milestone
+still controls existing date/status filters, cards and history link.
+Stage diagnostics explicitly require a filtered candidate set of at most 500
+documents (HTML and XLSX reject broader requests, no partial counts).
+Read workflow history in one batch using the existing stage-state interpreter;
+ignore reassignment and require observed state to match the current document.
+No synthetic entry date. Terminal/closed stages do not accrue active stage age.
+A comparable standard requires a fresh complete-receipt forecast from the
+same workflow pass and pinned policy, elapsed strategy, and known applicable
+rule inputs. Compile each policy once, apply only the current stage's rules
+and calendar components from the actual entry, no forecast recalculation.
+Unknown remains unknown, including ambiguous scenarios or absent inputs.
+Stage age and signed due-date excess are calendar days, standard duration
+is the sum of policy components (which may use different calendars).
+Stalled means the local date is strictly beyond the computed standard due date.
+No causal attribution to assignee, supplier or transport. No schema changes.
+
+The stage summary groups the final filtered selection by current observed stage;
+counts known/unknown stage age, mean/max calendar days, and standard breaches.
+It excludes terminal documents and appears in HTML and an Excel Stage summary sheet.
