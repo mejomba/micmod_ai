@@ -147,3 +147,48 @@ class CurrencyHistoryFormTests(TestCase):
         self.assertFalse(self.make_form('1405/09/09', '1405/09/10').is_valid())
         self.assertFalse(self.make_form('1395/01/01', '1405/09/09').is_valid())
         self.assertFalse(self.make_form('1405/07/31', '1405/09/09').is_valid())
+
+
+class CurrencyHistoryViewTests(TestCase):
+    def setUp(self):
+        from types import SimpleNamespace
+        from django.test import RequestFactory
+        self.factory = RequestFactory()
+        self.user = SimpleNamespace(is_authenticated=True, is_superuser=True)
+        self.currency = Currency.objects.create(title='Yuan', title_en='RMB')
+        self.values = {'currency': self.currency.pk, 'start': '1405/09/08',
+                       'end': '1405/09/09', 'basis': 'effective'}
+
+    @patch('inquiry.currency_history_views.market_today', return_value=DAY)
+    @patch('inquiry.currency_history_views.sync_history')
+    @patch('inquiry.currency_history_views.render')
+    def test_comparison_preserves_range_without_sync(self, render, sync, today):
+        from .currency_history_views import currency_history_view
+        request = self.factory.get('/currency_amount/history/', self.values)
+        request.user = self.user
+        currency_history_view(request)
+        sync.assert_not_called()
+        context = render.call_args.args[2]
+        self.assertEqual(context['form']['start'].value(), self.values['start'])
+        self.assertEqual(context['form']['end'].value(), self.values['end'])
+        self.assertEqual(context['sync_fields']['start'], self.values['start'])
+        self.assertEqual(context['sync_fields']['end'], self.values['end'])
+        self.assertEqual(context['sync_fields']['basis'], 'effective')
+        self.assertEqual(len(context['rows']), 2)
+
+    @patch('inquiry.currency_history_views.market_today', return_value=DAY)
+    @patch('inquiry.currency_history_views.cache.add', return_value=True)
+    @patch('inquiry.currency_history_views.messages.success')
+    @patch('inquiry.currency_history_views.sync_history',
+           return_value={'created': 0, 'updated': 0, 'unchanged': 0})
+    def test_sync_redirect_preserves_range_and_basis(self, sync, success, cache_add, today):
+        from urllib.parse import parse_qs, urlsplit
+        from .currency_history_views import currency_history_view
+        request = self.factory.post('/currency_amount/history/', {**self.values, 'mode': 'refresh'})
+        request.user = self.user
+        response = currency_history_view(request)
+        self.assertEqual(response.status_code, 302)
+        query = parse_qs(urlsplit(response.url).query)
+        self.assertEqual(query, {key: [str(value)] for key, value in self.values.items()})
+        sync.assert_called_once_with(self.currency, 'price_cny', date(2026, 11, 29), DAY, 'refresh')
+        self.assertFalse(CurrencyAmount.objects.filter(currency=self.currency).exists())
