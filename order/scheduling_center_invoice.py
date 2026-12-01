@@ -6,17 +6,16 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import HttpResponse
-from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import Workbook
 
-from _keenthemes import KTLayout
 from factor.models import FactorItem
 from factor.services.supply_schedule_read import load_supply_lines
 from factor.supply_schedule_views import STATUS, REASONS
 from .forecast_presentation import display_date, label
 from .scheduling_center_sales import visible_invoices, customer_condition
+from .scheduling_center_render import render_centre
 
 MAX_CANDIDATES = 500
 FACETS = {
@@ -64,6 +63,8 @@ class InvoiceFilters(forms.Form):
         self.fields['facet'] = forms.ChoiceField(required=False,choices=[
             (key,label(FACETS,key,fa)) for key in FACETS])
         for key,field in self.fields.items():
+            if key in ('customer','sku','factor_id'):
+                field.widget.attrs.update({'data-sc-lookup':key,'autocomplete':'off'})
             field.label = label(labels,key,fa)
             field.widget.attrs['class'] = 'form-control form-control-sm'
 
@@ -145,13 +146,14 @@ def invoice_centre(request, fa, tabs):
     if not can_view_invoice_centre(request.user):
         raise PermissionDenied
     data = request.GET.copy()
+    data.pop('_fragment',None)
     data.setdefault('facet','all')
     form = InvoiceFilters(data,fa)
     ctx = dict(fa=fa,kind='invoice',tabs=tabs,form=form,filter_fields=[
         field for field in form if field.name!='facet'],limit=MAX_CANDIDATES)
 
     def render_page(status=200):
-        return render(request,'order/scheduling/invoice_center.html',KTLayout.init(ctx),status=status)
+        return render_centre(request,'invoice_center',ctx,status=status)
 
     if not form.is_valid():
         return render_page(400)

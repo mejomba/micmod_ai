@@ -6,7 +6,6 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.http import HttpResponse
-from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -15,7 +14,6 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
-from _keenthemes import KTLayout
 from .forecast_presentation import is_farsi, display_date, display_datetime, stage_label, label, METHODS
 from .milestone_history import choices
 from .order_schedule_overview import STATUS, SOURCE
@@ -23,6 +21,8 @@ from .scheduling_center import (permitted_kinds, annotated_queryset, selected_qu
     summary, dates_and_flags, FACETS, SORTS)
 
 from .scheduling_center_invoice import can_view_invoice_centre, invoice_centre
+from .scheduling_center_lookup import lookup_response, LOOKUPS
+from .scheduling_center_render import render_centre
 from .scheduling_center_trade import TRADE_VIEWS, CAPACITY_COLUMNS, capacity_values
 from .scheduling_center_management import (VIEWS as MANAGEMENT_VIEWS, MANAGEMENT_COLUMNS, STAGE_COLUMNS,
     STAGE_VIEWS, StageLimit, milestone_columns, stage_diagnostics, management_values,
@@ -134,6 +134,8 @@ class CenterFilters(forms.Form):
         self.fields['columns'] = forms.MultipleChoiceField(required=False,widget=forms.CheckboxSelectMultiple,
             choices=list(column_labels(kind,fa).items()))
         for key, field in self.fields.items():
+            if key in LOOKUPS[kind]:
+                field.widget.attrs.update({'data-sc-lookup':key,'autocomplete':'off'})
             field.label = label(TITLES,key,fa)
             if key != 'columns':
                 field.widget.attrs['class'] = 'form-select form-select-sm' if isinstance(field.widget,forms.Select) else 'form-control form-control-sm'
@@ -241,11 +243,14 @@ def scheduling_center(request):
     if kind not in kinds:
         raise PermissionDenied
     fa = is_farsi(request)
+    if 'lookup' in request.GET:
+        return lookup_response(request,kind)
     if kind == 'invoice':
         tabs = [{'key':k,'title':label(KINDS,k,fa),'active':k==kind} for k in kinds]
         return invoice_centre(request, fa, tabs)
     today = timezone.localdate()
     data = request.GET.copy()
+    data.pop('_fragment',None)
     preset = TRADE_VIEWS[kind].get(data.get('trade_view'))
     data.setdefault('milestone',preset[2] if preset else 'complete_receipt')
     data.setdefault('sort','date')
@@ -264,7 +269,7 @@ def scheduling_center(request):
     tabs = [{'key':k,'title':label(KINDS,k,fa),'active':k==kind} for k in kinds]
     ctx = dict(fa=fa,kind=kind,tabs=tabs,form=form,filter_fields=[f for f in form if f.name not in ('columns','facet')])
     if not form.is_valid():
-        return render(request,'order/scheduling/center.html',KTLayout.init(ctx),status=400)
+        return render_centre(request,'center',ctx,status=400)
     filters = form.cleaned_data
     milestone = filters['milestone']
     labels = column_labels(kind,fa)
@@ -277,7 +282,7 @@ def scheduling_center(request):
         if request.GET.get('export')=='xlsx':
             return HttpResponse(message,status=400)
         ctx['stage_limit'] = message
-        return render(request,'order/scheduling/center.html',KTLayout.init(ctx),status=400)
+        return render_centre(request,'center',ctx,status=400)
     selected = selected_queryset(qs,filters,today)
     if request.GET.get('export')=='xlsx':
         return excel_response(selected,columns,kind,fa,today,milestone,filters.get('trade_view'),
@@ -357,4 +362,4 @@ def scheduling_center(request):
                trade_shortcuts=trade_shortcuts,clear_trade_query=clear_trade.urlencode(),
                trade_active=filters.get('trade_view'),management_shortcuts=management_shortcuts,
                management_active=filters.get('management_view'),clear_management_query=clear_management.urlencode())
-    return render(request,'order/scheduling/center.html',KTLayout.init(ctx))
+    return render_centre(request,'center',ctx)

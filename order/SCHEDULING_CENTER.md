@@ -105,3 +105,25 @@ No causal attribution to assignee, supplier or transport. No schema changes.
 The stage summary groups the final filtered selection by current observed stage;
 counts known/unknown stage age, mean/max calendar days, and standard breaches.
 It excludes terminal documents and appears in HTML and an Excel Stage summary sheet.
+
+## Phase 13C-1 — live centre
+The existing GET URL serves a full document or a template fragment (_fragment=1).
+The same validated form, queryset, cards, pagination, management diagnostics
+and invoice loader are used; fragment parameters are removed from all links.
+Excel remains a normal download. Without JS, normal forms and links work.
+Debounced text fields (400 ms), separate autocomplete (250 ms), AbortController
+and monotonically increasing request generations prevent stale responses.
+History, scroll, focused input and open column settings are preserved.
+Lookup returns at most 20 results (minimum 2 text characters or one ID digit); SKU choices are
+from visible orders or eligible invoice lines, customers/invoice/quote IDs from
+independently authorized sales documents, not global master data. A sales
+choice may yield no matching orders; suggestions do not promise a relationship
+or allocation. Remote fields accept manual entry and apply on choice, blur or submit.
+No forecast recalculation, migrations, or writes.
+
+Browser acceptance: type in search quickly, switch facets before a response,
+choose a customer/SKU with mouse and keyboard, switch tabs/language, open
+column settings, scroll horizontally, use back/forward, test a 400 limit and
+a failed request, download Excel after settling, and disable JS to test fallback.
+Search results are textContent, not injected markup. Edited filters are combined
+with an immediately clicked shortcut; page resets when filters change.

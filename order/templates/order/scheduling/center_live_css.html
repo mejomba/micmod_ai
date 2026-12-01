@@ -1,0 +1,27 @@
+<style>
+
+.sc-centre .sc-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.75rem}
+.sc-centre .sc-kpi{display:block;border:1px solid var(--bs-border-color,#dee2e6);border-radius:.65rem;padding:1rem;color:inherit;text-decoration:none}
+.sc-centre .sc-kpi:hover,.sc-centre .sc-kpi.active{border-color:var(--bs-primary,#3699ff)}
+.sc-centre .sc-kpi strong{display:block;font-size:1.75rem;font-variant-numeric:tabular-nums}
+.sc-centre .sc-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:.7rem;align-items:end}
+.sc-centre .sc-columns>div{display:flex;flex-wrap:wrap;gap:.5rem 1rem}
+.sc-centre .sc-columns input{margin-inline-end:.25rem}
+.sc-centre .sc-table th{white-space:nowrap;vertical-align:middle}
+.sc-centre .sc-table td{min-width:85px}
+.sc-centre .sc-table .sc-actions{white-space:nowrap}
+
+.sc-invoice .sc-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.6rem;align-items:end}
+.sc-invoice .sc-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:.6rem}
+.sc-invoice .sc-cards a{padding:.75rem;border:1px solid var(--bs-border-color,#dee2e6);border-radius:.5rem;color:inherit;text-decoration:none}
+.sc-invoice .sc-cards a.active,.sc-invoice .sc-cards a:hover{border-color:var(--bs-primary,#3699ff)}
+.sc-invoice .sc-cards strong{display:block;font-size:1.5rem}
+.sc-invoice th{white-space:nowrap;vertical-align:middle}
+
+[data-sc-root][aria-busy="true"] [data-sc-export]{opacity:.5;pointer-events:none}
+.sc-lookup-wrap{position:relative}
+.sc-lookup-list{position:absolute;inset-inline:0;top:100%;z-index:1050;max-height:230px;overflow:auto;background:var(--bs-body-bg,#fff);border:1px solid var(--bs-border-color,#dee2e6);border-radius:.35rem;box-shadow:0 .2rem .7rem #0002}
+.sc-lookup-list button{display:block;width:100%;text-align:start;padding:.4rem .65rem;white-space:normal;overflow-wrap:anywhere}
+.sc-lookup-list button:focus{outline:2px solid var(--bs-primary,#3699ff);outline-offset:-2px}
+
+</style>

@@ -1,46 +1,9 @@
 {% extends 'partials/base.html' %}
 {% block title %}{% if fa %}مرکز زمان‌بندی — تأمین فاکتورها{% else %}Scheduling centre — Invoice supply{% endif %}{% endblock %}
 {% block extra_css %}
-<style>
-.sc-invoice .sc-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.6rem;align-items:end}
-.sc-invoice .sc-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:.6rem}
-.sc-invoice .sc-cards a{padding:.75rem;border:1px solid var(--bs-border-color,#dee2e6);border-radius:.5rem;color:inherit;text-decoration:none}
-.sc-invoice .sc-cards a.active,.sc-invoice .sc-cards a:hover{border-color:var(--bs-primary,#3699ff)}
-.sc-invoice .sc-cards strong{display:block;font-size:1.5rem}
-.sc-invoice th{white-space:nowrap;vertical-align:middle}
-</style>
+{% include 'order/scheduling/center_live_css.html' %}
 {% endblock %}
-{% block content %}
-<div class="sc-invoice" dir="{% if fa %}rtl{% else %}ltr{% endif %}">
-  <div class="card p-4 mb-3">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-      <h2 class="mb-0">{% if fa %}مرکز زمان‌بندی — تأمین فاکتورها{% else %}Scheduling centre — Invoice supply{% endif %}</h2>
-      {% if has_results %}<a class="btn btn-sm btn-light-success" href="?{{ export_query }}">{% if fa %}خروجی اکسل{% else %}Export Excel{% endif %}</a>{% endif %}
-    </div>
-    <div class="d-flex flex-wrap gap-2 mt-3">{% for tab in tabs %}<a href="?kind={{ tab.key }}&amp;lang={% if fa %}fa{% else %}en{% endif %}" class="btn btn-sm {% if tab.active %}btn-primary{% else %}btn-light{% endif %}">{{ tab.title }}</a>{% endfor %}</div>
-    <p class="small text-muted mt-3 mb-0">{% if fa %}فقط فاکتورهای فعال ثبت‌نشده در سپیدار؛ تأمین بر اساس رزرو و رسید معتبر همین ردیف است، نه کل سفارش یا موعد تحویل مشتری. برای گزارش بیش از {{ limit }} ردیف، فیلترها را محدود کنید.{% else %}Active, unposted invoices only. Supply is based on verified line reservations and receipts, not whole orders or customer delivery dates. Narrow the filters if more than {{ limit }} lines match.{% endif %}</p>
-  </div>
-  <div class="card p-4 mb-3">
-    <form method="get">
-      <input type="hidden" name="kind" value="invoice"><input type="hidden" name="lang" value="{% if fa %}fa{% else %}en{% endif %}">
-      {{ form.facet.as_hidden }}
-      {% if form.errors %}<div class="alert alert-danger" role="alert">{% if fa %}فیلتر نامعتبر است.{% else %}Invalid filters.{% endif %}</div>{% endif %}
-      <div class="sc-filters">{% for field in filter_fields %}<div><label class="form-label mb-1" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}</div>
-      <div class="d-flex gap-2 mt-3"><button class="btn btn-sm btn-primary" type="submit">{% if fa %}اعمال فیلتر{% else %}Apply filters{% endif %}</button><a class="btn btn-sm btn-light" href="?kind=invoice&amp;lang={% if fa %}fa{% else %}en{% endif %}">{% if fa %}پاک کردن فیلترها{% else %}Reset{% endif %}</a></div>
-    </form>
-  </div>
-  {% if too_many %}<div class="alert alert-warning" role="alert">{% if fa %}بیش از {{ limit }} ردیف منطبق است؛ مشتری، کالا یا فاکتور را محدود کنید. هیچ نتیجه ناقصی نمایش داده نشده است.{% else %}More than {{ limit }} lines match; narrow by customer, item or invoice. No partial results are shown.{% endif %}</div>{% endif %}
-  {% if has_results %}
-  <div class="sc-cards mb-3" data-invoice-supply-cards>{% for card in cards %}<a href="?{{ card.query }}" class="{% if card.active %}active{% endif %}" {% if card.active %}aria-current="true"{% endif %}>{{ card.title }}<strong dir="ltr">{{ card.count }}</strong></a>{% endfor %}</div>
-  <div class="card p-4">
-    <h3>{% if fa %}ردیف‌های فاکتور{% else %}Invoice lines{% endif %} · {{ page.paginator.count }}</h3>
-    <div class="table-responsive"><table class="table table-sm table-row-bordered text-center align-middle" data-invoice-supply-table>
-      <thead><tr>{% for header in headers %}<th>{{ header }}</th>{% endfor %}</tr></thead>
-      <tbody>{% for row in page %}<tr>{% for cell in row.cells %}<td>{% if forloop.first %}<a href="{{ row.url }}" target="_blank" rel="noopener">{{ cell }}</a>{% else %}{{ cell|default_if_none:'—' }}{% endif %}</td>{% endfor %}</tr>{% empty %}<tr><td colspan="{{ headers|length }}">{% if fa %}نتیجه‌ای وجود ندارد.{% else %}No matching lines.{% endif %}</td></tr>{% endfor %}</tbody>
-    </table></div>
-    <nav class="d-flex justify-content-center align-items-center gap-2">{% if page.has_previous %}<a class="btn btn-sm btn-light" href="?{{ query }}&amp;page={{ page.previous_page_number }}">{% if fa %}قبلی{% else %}Previous{% endif %}</a>{% endif %}<span dir="ltr">{{ page.number }} / {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a class="btn btn-sm btn-light" href="?{{ query }}&amp;page={{ page.next_page_number }}">{% if fa %}بعدی{% else %}Next{% endif %}</a>{% endif %}</nav>
-  </div>
-  {% endif %}
-</div>
+{% block content %}{% include 'order/scheduling/invoice_center_content.html' %}{% endblock %}
+{% block extra_js %}
+{% include 'order/scheduling/center_live.html' %}
 {% endblock %}
-{% block extra_js %}{% include 'order/scheduling/language_bridge.html' with reload_language=True %}{% endblock %}
