@@ -822,3 +822,22 @@ class CurrencyAmount(BaseModel):
 
     def __str__(self):
         return f'{self.currency.title}({self.currency.title_en})'
+
+
+class MarketCurrencyDailyRate(models.Model):
+    """TGJU daily free-market IRR data, separate from operational portal rates."""
+    currency = models.ForeignKey(Currency, on_delete=models.PROTECT, related_name='market_daily_rates')
+    symbol = models.CharField(max_length=66)
+    day = models.DateField()
+    opening = models.DecimalField(max_digits=18, decimal_places=4)
+    low = models.DecimalField(max_digits=18, decimal_places=4)
+    high = models.DecimalField(max_digits=18, decimal_places=4)
+    closing = models.DecimalField(max_digits=18, decimal_places=4)
+    fetched_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['day']
+        constraints = [
+            models.UniqueConstraint(fields=('currency', 'symbol', 'day'), name='unique_market_currency_symbol_day'),
+        ]
+

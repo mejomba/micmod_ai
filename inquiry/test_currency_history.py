@@ -1,0 +1,194 @@
+from datetime import date, datetime
+from decimal import Decimal
+from unittest.mock import MagicMock, patch
+
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+
+from micmod_base.base import Currency
+from .models import CurrencyAmount, MarketCurrencyDailyRate
+from .currency_history import compare_history, sync_history
+from .tgju_history import DailyRate, HistoryError, parse_html, parse_row, parse_date, symbol_for, fetch_history
+
+DAY = date(2026, 11, 30)
+ROW = ['450,900', '448,300', '450,900', '448,400', '6700', '1.49%', '2026/11/30', '1405/09/09']
+
+
+class TGJUParserTests(SimpleTestCase):
+    def test_daily_archive_and_dates(self):
+        html = '<table class="history-table"><tr>' + ''.join('<td>%s</td>' % x for x in ROW) + '</tr></table>'
+        row = parse_html(html)[0]
+        self.assertEqual(row.day, DAY)
+        self.assertEqual(row.closing, Decimal('448400'))
+        self.assertEqual(parse_date('۱۴۰۵/۰۹/۰۹'), DAY)
+
+    def test_reject_bad_date_and_ohlc(self):
+        for index, value in [(7, '1405/09/08'), (3, '0'), (3, '999999')]:
+            row = ROW.copy()
+            row[index] = value
+            with self.assertRaises(HistoryError):
+                parse_row(row)
+
+    @override_settings(TGJU_CURRENCY_SYMBOLS={'test': 'price_gbp', 'bad': 'https://example.com'})
+    def test_mapping(self):
+        self.assertEqual(symbol_for(Currency(title_en='RMB')), 'price_cny')
+        self.assertEqual(symbol_for(Currency(title_en='test')), 'price_gbp')
+        self.assertIsNone(symbol_for(Currency(title_en='bad')))
+
+
+class CurrencyHistoryTests(TestCase):
+    def setUp(self):
+        self.currency = Currency.objects.create(title='Yuan', title_en='RMB')
+        self.symbol = 'price_cny'
+
+    def rate(self, closing):
+        return DailyRate(DAY, Decimal('100'), Decimal('90'), Decimal('200'), Decimal(closing))
+
+    @patch('inquiry.currency_history.fetch_history')
+    def test_missing_refresh_and_source_isolation(self, fetch):
+        fetch.return_value = [self.rate('120')]
+        self.assertEqual(sync_history(self.currency, self.symbol, DAY, DAY, 'missing')['created'], 1)
+        fetch.return_value = [self.rate('130')]
+        self.assertEqual(sync_history(self.currency, self.symbol, DAY, DAY, 'missing')['unchanged'], 1)
+        self.assertEqual(MarketCurrencyDailyRate.objects.get().closing, Decimal('120'))
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(sync_history(self.currency, self.symbol, DAY, DAY, 'refresh')['updated'], 1)
+        self.assertEqual(MarketCurrencyDailyRate.objects.get().closing, Decimal('130'))
+        self.assertFalse(CurrencyAmount.objects.filter(currency=self.currency).exists())
+
+    @patch('inquiry.currency_history.fetch_history', side_effect=HistoryError('unavailable'))
+    def test_failure_does_not_change_storage(self, fetch):
+        with self.assertRaises(HistoryError):
+            sync_history(self.currency, self.symbol, DAY, DAY, 'refresh')
+        self.assertFalse(MarketCurrencyDailyRate.objects.exists())
+
+    def test_latest_portal_record_and_carried_dates(self):
+        from django.conf import settings
+        from .currency_history import TEHRAN
+        def at(hour):
+            value = datetime(2026, 11, 29, hour)
+            return timezone.make_aware(value, TEHRAN) if settings.USE_TZ else value
+        CurrencyAmount.objects.create(currency=self.currency, open_rate=100, created_date=at(10))
+        CurrencyAmount.objects.create(currency=self.currency, open_rate=120, created_date=at(11))
+        CurrencyAmount.objects.create(currency=self.currency, open_rate=200, created_date=at(12), is_deleted=True)
+        MarketCurrencyDailyRate.objects.create(currency=self.currency, symbol=self.symbol, day=DAY,
+                                                opening=100, low=90, high=130, closing=100)
+        self.assertIsNone(compare_history(self.currency, self.symbol, DAY, DAY)['rows'][0]['portal'])
+        row = compare_history(self.currency, self.symbol, DAY, DAY, effective=True)['rows'][0]
+        self.assertTrue(row['carried'])
+        self.assertEqual(row['portal'], Decimal('120'))
+        self.assertEqual(row['percent'], Decimal('20.00'))
+
+
+class TGJUFetchTests(SimpleTestCase):
+    def response(self, *, payload=None, html='', status=200):
+        response = MagicMock(status_code=status, text=html)
+        response.json.return_value = payload
+        return response
+
+    @patch('inquiry.tgju_history.time.sleep')
+    @patch('inquiry.tgju_history.requests.Session')
+    def test_paginated_history_and_filter_parameters(self, session, sleep):
+        client = session.return_value.__enter__.return_value
+        older = ['100', '90', '120', '110', '10', '10%', '2026/11/29', '1405/09/08']
+        client.get.side_effect = [
+            self.response(html='<html></html>'),
+            self.response(payload={'data': [ROW], 'recordsFiltered': 2}),
+            self.response(payload={'data': [older], 'recordsFiltered': 2}),
+        ]
+        rows = fetch_history('price_cny', date(2026, 11, 29), DAY)
+        self.assertEqual([r.day for r in rows], [date(2026, 11, 29), DAY])
+        params = client.get.call_args_list[2].kwargs['params']
+        self.assertEqual(params['start'], 1)
+        self.assertEqual(params['from'], '1405/09/08')
+        self.assertEqual(params['to'], '1405/09/09')
+
+    @patch('inquiry.tgju_history.requests.Session')
+    def test_refuses_http_block(self, session):
+        client = session.return_value.__enter__.return_value
+        client.get.return_value = self.response(status=403)
+        with self.assertRaises(HistoryError):
+            fetch_history('price_cny', DAY, DAY)
+        self.assertEqual(client.get.call_count, 1)
+
+    @patch('inquiry.tgju_history.requests.Session')
+    def test_html_short_range_no_ajax(self, session):
+        client = session.return_value.__enter__.return_value
+        client.get.return_value = self.response(html='<table class="history-table"><tr>' +
+            ''.join('<td>%s</td>' % cell for cell in ROW) + '</tr></table>')
+        self.assertEqual(fetch_history('price_cny', DAY, DAY)[0].closing, Decimal('448400'))
+        self.assertEqual(client.get.call_count, 1)
+
+
+class CurrencyHistoryFormTests(TestCase):
+    def setUp(self):
+        self.currency = Currency.objects.create(title='Yuan', title_en='RMB')
+
+    def make_form(self, start='1405/09/08', end='1405/09/09'):
+        from .currency_history_views import CurrencyHistoryForm
+        return CurrencyHistoryForm({'currency': self.currency.pk, 'start': start,
+                                    'end': end, 'basis': 'actual'})
+
+    @patch('inquiry.currency_history_views.market_today', return_value=DAY)
+    def test_calendar_widget_and_manual_dates(self, today):
+        from jalali_date.widgets import AdminJalaliDateWidget
+        form = self.make_form('۱۴۰۵/۰۹/۰۸', '1405-09-09')
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['end'], DAY)
+        self.assertIsInstance(form.fields['start'].widget, AdminJalaliDateWidget)
+        self.assertIsInstance(form.fields['end'].widget, AdminJalaliDateWidget)
+        self.assertIn('history-jalali-picker', str(form['start']))
+        self.assertEqual(form['end'].value(), '1405-09-09')
+        self.assertTrue(self.make_form('2026-11-29', '2026-11-30').is_valid())
+
+    @patch('inquiry.currency_history_views.market_today', return_value=DAY)
+    def test_range_validation_preserved(self, today):
+        self.assertFalse(self.make_form('1405/09/09', '1405/09/08').is_valid())
+        self.assertFalse(self.make_form('1405/09/09', '1405/09/10').is_valid())
+        self.assertFalse(self.make_form('1395/01/01', '1405/09/09').is_valid())
+        self.assertFalse(self.make_form('1405/07/31', '1405/09/09').is_valid())
+
+
+class CurrencyHistoryViewTests(TestCase):
+    def setUp(self):
+        from types import SimpleNamespace
+        from django.test import RequestFactory
+        self.factory = RequestFactory()
+        self.user = SimpleNamespace(is_authenticated=True, is_superuser=True)
+        self.currency = Currency.objects.create(title='Yuan', title_en='RMB')
+        self.values = {'currency': self.currency.pk, 'start': '1405/09/08',
+                       'end': '1405/09/09', 'basis': 'effective'}
+
+    @patch('inquiry.currency_history_views.market_today', return_value=DAY)
+    @patch('inquiry.currency_history_views.sync_history')
+    @patch('inquiry.currency_history_views.render')
+    def test_comparison_preserves_range_without_sync(self, render, sync, today):
+        from .currency_history_views import currency_history_view
+        request = self.factory.get('/currency_amount/history/', self.values)
+        request.user = self.user
+        currency_history_view(request)
+        sync.assert_not_called()
+        context = render.call_args.args[2]
+        self.assertEqual(context['form']['start'].value(), self.values['start'])
+        self.assertEqual(context['form']['end'].value(), self.values['end'])
+        self.assertEqual(context['sync_fields']['start'], self.values['start'])
+        self.assertEqual(context['sync_fields']['end'], self.values['end'])
+        self.assertEqual(context['sync_fields']['basis'], 'effective')
+        self.assertEqual(len(context['rows']), 2)
+
+    @patch('inquiry.currency_history_views.market_today', return_value=DAY)
+    @patch('inquiry.currency_history_views.cache.add', return_value=True)
+    @patch('inquiry.currency_history_views.messages.success')
+    @patch('inquiry.currency_history_views.sync_history',
+           return_value={'created': 0, 'updated': 0, 'unchanged': 0})
+    def test_sync_redirect_preserves_range_and_basis(self, sync, success, cache_add, today):
+        from urllib.parse import parse_qs, urlsplit
+        from .currency_history_views import currency_history_view
+        request = self.factory.post('/currency_amount/history/', {**self.values, 'mode': 'refresh'})
+        request.user = self.user
+        response = currency_history_view(request)
+        self.assertEqual(response.status_code, 302)
+        query = parse_qs(urlsplit(response.url).query)
+        self.assertEqual(query, {key: [str(value)] for key, value in self.values.items()})
+        sync.assert_called_once_with(self.currency, 'price_cny', date(2026, 11, 29), DAY, 'refresh')
+        self.assertFalse(CurrencyAmount.objects.filter(currency=self.currency).exists())
