@@ -1,0 +1,39 @@
+import json
+from pathlib import Path
+from django.conf import settings
+from django.test import SimpleTestCase
+
+
+class QuotationStockUITests(SimpleTestCase):
+    def setUp(self):
+        root = Path(settings.BASE_DIR)
+        self.js = (root / 'assets/js/extra/quotation1.js').read_text(encoding='utf-8')
+        self.ui = (root / 'assets/js/extra/quotation-stock-select2.js').read_text(encoding='utf-8')
+        self.css = (root / 'assets/css/quotation-stock-select2.css').read_text(encoding='utf-8')
+        self.view = (root / 'micmod_base/templates/micmod-base/quotation/view.html').read_text(encoding='utf-8')
+        self.factor = (root / 'factor/templates/factor/direct_factor.html').read_text(encoding='utf-8')
+        self.locales = [json.loads((root / ('assets/lang/' + lang + '.json')).read_text(encoding='utf-8')) for lang in ('fa','en')]
+
+    def test_assets_opt_in_only_on_quotation(self):
+        self.assertIn('quotation-stock-select2.js', self.view)
+        self.assertIn('quotation-stock-select2.css', self.view)
+        self.assertNotIn('quotation-stock-select2', self.factor)
+        self.assertEqual(self.js.count('{include_stock_details: 1}'), 2)
+        self.assertIn('data.items[item].f_fee_cust', self.js)
+
+    def test_safe_render_and_previous_data(self):
+        for field in ('id', 'text', 'moq', 'parent_sku', 'parent_part_number', 'stock_qty', 'stock_qty_res', 'f_date_cust', 'f_qty_cust', 'f_fee_cust', 'q_date_cust', 'q_qty_cust', 'q_fee_cust', 'max_price', 'avg_price', 'rial_final_price', 'rmb_final_price', 'goods_price_market', 'goods_market_date', 'price_update_date'):
+            self.assertIn('repo.' + field, self.ui)
+        self.assertNotIn('innerHTML', self.ui)
+        self.assertIn('textContent', self.ui)
+        self.assertIn('Number.isFinite', self.ui)
+
+    def test_compact_scoped_style(self):
+        self.assertIn('max-height: 96px', self.css)
+        self.assertIn('max-width: calc(100vw - 16px)', self.css)
+        self.assertIn('quotation-goods-select2', self.css)
+
+    def test_translation_keys(self):
+        for key in ('stock', 'reserved', 'free', 'warehouse', 'unavailable', 'error', 'last_sale', 'last_quote', 'details'):
+            for locale in self.locales:
+                self.assertIn('quotation_stock_' + key, locale)

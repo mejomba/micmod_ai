@@ -311,6 +311,7 @@ $(document).ready(function () {
 });
 
 function set_item_classes(item, idx=null) {
+    if (window.QuotationStockSelect2 && !window.QuotationStockSelect2.markRow(item)) return;
     if (idx === null) {idx = parseInt(item.dataset.formIndex)}
     if(item.getElementsByClassName('goods_code')) {
         $(item).find('.goods_code').on("select2:select", function (e) {
@@ -367,6 +368,7 @@ function set_item_classes(item, idx=null) {
                     }
                     return {
                         q: data.term, party_id: p_id, page: data.page,
+                        ...(window.QuotationStockSelect2 ? {include_stock_details: 1} : {}),
                         id_currency_ref: document.getElementById('id_currency_ref').value,
                         id_payment_method: document.getElementById('id_payment_method').value,
                         id_market_grade: document.getElementById('id_market_grade').value,
@@ -378,7 +380,7 @@ function set_item_classes(item, idx=null) {
                 processResults: function (data, params) {
                     params.page = params.page || 1;
                     return {
-                        results: data.items,
+                        results: data.items || [],
                         pagination: {
                             more: (params.page * 30) < data.total_count
                         }
@@ -387,7 +389,7 @@ function set_item_classes(item, idx=null) {
                 cache: true
             },
             dropdownAutoWidth: true,
-            dropdownCssClass: 'goods_select2',
+            dropdownCssClass: window.QuotationStockSelect2 ? 'goods_select2 quotation-goods-select2' : 'goods_select2',
             minimumInputLength: 1,
             //placeholder: $(document).find("#customer_code").text(),
             templateResult: newFormatRepoItem,
@@ -397,13 +399,14 @@ function set_item_classes(item, idx=null) {
             dir: 'ltr',
             ajax: {
                 // url: '/sepidar/items_list',
-                url: '/inquiry/items_list',
+                url: window.QuotationStockSelect2 ? '/inquiry/items_list/' : '/inquiry/items_list',
                 dataType: "json",
                 type: "GET",
                 data: function (data) {
                     const p_id = document.getElementById('customer_pid').textContent;
                     return {
                         q: data.term, party_id: p_id, page: data.page,
+                        ...(window.QuotationStockSelect2 ? {include_stock_details: 1} : {}),
                         id_currency_ref: document.getElementById('id_currency_ref').value,
                         id_payment_method: document.getElementById('id_payment_method').value,
                         id_market_grade: document.getElementById('id_market_grade').value,
@@ -415,7 +418,7 @@ function set_item_classes(item, idx=null) {
                 processResults: function (data, params){
                     params.page = params.page || 1;
                     const items = [];
-                    for (const item in data.items) {
+                    for (const item in (data.items || [])) {
                         if (data.items[item].f_fee_cust) {
                             items.push(data.items[item]);
                         }
@@ -430,12 +433,15 @@ function set_item_classes(item, idx=null) {
                 cache: true
             },
             dropdownAutoWidth: true,
-            dropdownCssClass: 'goods_select2',
+            dropdownCssClass: window.QuotationStockSelect2 ? 'goods_select2 quotation-goods-select2' : 'goods_select2',
             minimumInputLength: 1,
             //placeholder: $(document).find("#hiden_customer_code").text(),
             templateResult: newFormatRepoItem,
             templateSelection: formatRepoSelection
         });
+        if (window.QuotationStockSelect2) {
+            window.QuotationStockSelect2.bind($(item).find('.goods_code, .goods_code_alt'));
+        }
         $(item).find('.selected_price_code').select2({
             dir: 'ltr',
             ajax: {
@@ -1236,6 +1242,7 @@ function formatRepoItem(repo) {
 }
 
 function newFormatRepoItem(repo) {
+    if (window.QuotationStockSelect2) return window.QuotationStockSelect2.render(repo);
     if (repo.loading) {
         return repo.text;
     }
