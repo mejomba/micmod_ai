@@ -34,3 +34,11 @@ class QuotationStockAccessTests(SimpleTestCase):
         with patch('order.views.Factor.get_qs') as scope:
             self.assertEqual(portal_reserve_(request, 1).status_code, 403)
             scope.assert_not_called()
+
+    def test_old_search_does_not_enrich_stock(self):
+        request = RequestFactory().get('/inquiry/items_list/', {'q': '1'})
+        request.user = self.user()
+        with patch('inquiry.views.sepidar_item.get_items', return_value=[]), \
+                patch('inquiry.quotation_stock.attach_stock_details') as enrich:
+            self.assertEqual(get_items(request).status_code, 200)
+            enrich.assert_not_called()

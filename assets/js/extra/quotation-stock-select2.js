@@ -220,6 +220,7 @@
         const line = node('div', 'qgs-field ' + cls);
         line.append(label(key, 'span', 'qgs-label'), node('bdi', 'qgs-value', valueText(value, numeric)));
         parent.append(line);
+        return line;
     }
     function group(parent, key) {
         const el = node('section', 'qgs-group');
@@ -288,8 +289,8 @@
             stock.append(label(['not_registered', 'error'].includes(state) ? state : 'unavailable', 'div', 'qgs-status'));
         }
         const legacy = node('div', 'qgs-legacy');
-        field(legacy, 'legacy_main', repo.stock_qty, true);
-        field(legacy, 'legacy_other', repo.stock_qty_res, true);
+        field(legacy, 'legacy_main', repo.stock_qty, true).title = '2, 40';
+        field(legacy, 'legacy_other', repo.stock_qty_res, true).title = '50, 51, 53, 54, 60, 61, 28, 84, 73, 74, 75, 76, 77, 78, 85';
         stock.append(legacy);
         if (details?.can_view_documents && /^\d+$/.test(String(details.portal_item_pk))) {
             const button = node('button', 'qgs-details-button');
@@ -457,6 +458,12 @@
     window.addEventListener('resize', () => window.requestAnimationFrame(fitDropdown));
     window.QuotationStockSelect2 = {
         render, bind, fitDropdown, tr,
+        select2Language: {
+            noResults: () => tr('no_results'),
+            searching: () => tr('loading'),
+            errorLoading: () => tr('search_error'),
+            inputTooShort: () => tr('search_hint')
+        },
         markRow(row) {
             if (initialized.has(row)) return false;
             initialized.add(row);

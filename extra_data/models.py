@@ -394,7 +394,9 @@ class Item(BaseModel):
         has_portal_reserve = False
         if not all_stock_quantity:
             print('not in cache...')
-            all_stock_quantity = SepidarApiCall.get_stock_quantity_list()
+            all_stock_quantity = SepidarApiCall.get_stock_quantity_list(raise_on_error=True)
+            if not isinstance(all_stock_quantity, dict):
+                raise ValueError('Invalid Sepidar stock snapshot')
             l = []
             for item, stocks in all_stock_quantity.items():
                 for stock, quantity in stocks.items():
@@ -483,6 +485,15 @@ class Item(BaseModel):
                 for pk, quantities in out.items()}
 
     def reserved_count_in_portal(self, wh_code):
+        if wh_code is None:
+            # Preserve the old single-warehouse behavior for unassigned receipts.
+            from order.models import Order
+            quantity = Order.objects.filter(
+                item=self, is_wh=True, receipt_in_wh=True, sepidar_wh_code__isnull=True,
+                is_deleted=False, factor_items__factor__sepidar_id__isnull=True,
+                cancel=False, is_kasri=False,
+            ).aggregate(total=Sum('quantity'))['total'] or 0
+            return max(0, quantity)
         return self.reserved_counts_in_portal([self.pk], wh_code).get(self.pk, {}).get(str(int(wh_code)), 0)
 
     @property

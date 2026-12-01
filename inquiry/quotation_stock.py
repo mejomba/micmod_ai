@@ -57,7 +57,7 @@ def attach_stock_details(targets):
     """Enrich response dictionaries without modifying any existing fields."""
     eligible = {}
     for result, item, local in targets:
-        if local or (item is not None and not item.sepidar_id_0):
+        if local:
             result['stock_details'] = empty_details('not_registered', item)
         elif item is None:
             result['stock_details'] = empty_details('unavailable')

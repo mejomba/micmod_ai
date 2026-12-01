@@ -599,7 +599,10 @@ where EntityTypeName = 'SG.General.PartyManagement.Common.DsParty' and p.IsCusto
 
     @staticmethod
     def get_items(text, party_id=''):
-        party_id = int(party_id) if str(party_id).lstrip('-').isdigit() else -1
+        try:
+            party_id = int(party_id)
+        except (TypeError, ValueError):
+            party_id = -1
         qry =f"""
  item.Code AS code,item.ItemID as itemid, item.Title AS title, invoice_1.Date AS f_date_cust, invoice_1.Fee AS f_fee_cust, invoice_1.qty AS f_qty_cust, 
     						 invoice_2.avg_fee AS avg_price, invoice_2.min_fee AS min_price,invoice_2.max_fee AS max_price,

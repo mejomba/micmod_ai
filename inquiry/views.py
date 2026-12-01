@@ -942,6 +942,8 @@ def get_item(request):
                 item['max_price'] = round_price(item_.max_price)
                 item['stock_qty'] = item_.stock_qty
                 item['stock_qty_res'] = item_.stock_res_qty
+                if include_stock_details:
+                    item['stock_details'] = empty_details('error')
                 item['price_list'] = []
                 try:
                     item_obj = old_item_obj = Item.objects.filter(sku=q).first()
@@ -1334,7 +1336,7 @@ def get_item(request):
 def get_items(request):
     include_stock_details = request.GET.get('include_stock_details') == '1'
     if include_stock_details:
-        from inquiry.quotation_stock import can_view_quotation_stock, can_view_reserve_documents
+        from inquiry.quotation_stock import can_view_quotation_stock, can_view_reserve_documents, empty_details
         if not can_view_quotation_stock(request.user):
             return JsonResponse({'error': 'Permission denied'}, status=403)
     q = request.GET.get('q', None)

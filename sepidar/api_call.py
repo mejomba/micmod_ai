@@ -104,13 +104,16 @@ class SepidarApiCall:
             return {}
 
     @classmethod
-    def get_stock_quantity_list(cls, itemref_list=None, year=None):
+    def get_stock_quantity_list(cls, itemref_list=None, year=None, *, raise_on_error=False):
         cls.setup()
         endpoint = cls.endpoints.get(settings.SEPIDAR_CUSTOM_API_VERSION).get('stock_quantity_list')
         res = requests.get(endpoint, headers=cls.headers)
         if res.ok:
             return res.json()['data']
         else:
+            if raise_on_error:
+                res.raise_for_status()
+                raise ValueError('Sepidar stock request failed')
             return res.json()['errors']
 
     @classmethod

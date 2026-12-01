@@ -61,3 +61,11 @@ class QuotationStockTests(SimpleTestCase):
             attach_stock_details([(result, self.item, True)])
         stock.assert_not_called()
         self.assertEqual(result['stock_details']['status'], 'not_registered')
+
+    def test_remote_match_with_missing_local_sepidar_id(self):
+        self.item.sepidar_id_0 = None
+        result = {}
+        with patch.object(Item, 'stock_quantity_snapshot', return_value=self.snapshot), \
+                patch.object(Item, 'reserved_counts_in_portal', return_value={}):
+            attach_stock_details([(result, self.item, False)])
+        self.assertEqual(result['stock_details']['status'], 'available')
