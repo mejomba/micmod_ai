@@ -1213,5 +1213,20 @@
     "currency_history_chart_range_label": "بازه قابل مشاهده",
     "currency_history_chart_carried": "انتقال نرخ آخرین ثبت",
     "currency_history_chart_periods": "بازه نمودار",
-    "currency_history_chart_select_one": "حداقل یک سری را انتخاب کنید."
+    "currency_history_chart_select_one": "حداقل یک سری را انتخاب کنید.",
+  "scheduling_settings": "تنظیمات",
+  "workflow_scheduling_management": "مدیریت زمان‌بندی گردش کار",
+  "forecast_status_label": "وضعیت پیش‌بینی",
+  "forecast_all": "همه وضعیت‌ها",
+  "forecast_estimated": "پیش‌بینی‌شده",
+  "forecast_provisional": "مشروط",
+  "forecast_incomplete": "ناقص",
+  "forecast_declared": "اعلامی",
+  "forecast_actual": "رسیده",
+  "forecast_cancelled": "لغوشده",
+  "forecast_missing": "بدون پیش‌بینی",
+  "forecast_from": "از تاریخ میلادی",
+  "forecast_to": "تا تاریخ میلادی",
+  "forecast_filter": "فیلتر پیش‌بینی",
+  "forecast_clear": "پاک کردن"
 }

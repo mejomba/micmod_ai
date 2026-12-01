@@ -608,5 +608,20 @@
     "currency_history_chart_range_label": "Visible range",
     "currency_history_chart_carried": "Carried forward",
     "currency_history_chart_periods": "Chart range",
-    "currency_history_chart_select_one": "Select at least one series."
+    "currency_history_chart_select_one": "Select at least one series.",
+  "scheduling_settings": "Settings",
+  "workflow_scheduling_management": "Workflow scheduling",
+  "forecast_status_label": "Forecast status",
+  "forecast_all": "All statuses",
+  "forecast_estimated": "Estimated",
+  "forecast_provisional": "Provisional",
+  "forecast_incomplete": "Incomplete",
+  "forecast_declared": "Declared",
+  "forecast_actual": "Actual",
+  "forecast_cancelled": "Cancelled",
+  "forecast_missing": "No forecast",
+  "forecast_from": "From (Gregorian)",
+  "forecast_to": "To (Gregorian)",
+  "forecast_filter": "Filter forecast",
+  "forecast_clear": "Clear"
 }
