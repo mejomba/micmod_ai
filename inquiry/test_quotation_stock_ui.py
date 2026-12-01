@@ -29,9 +29,27 @@ class QuotationStockUITests(SimpleTestCase):
         self.assertIn('Number.isFinite', self.ui)
 
     def test_compact_scoped_style(self):
-        self.assertIn('max-height: 96px', self.css)
-        self.assertIn('max-width: calc(100vw - 16px)', self.css)
+        self.assertIn('max-height: 150px', self.css)
+        self.assertIn('width: min(85vw, calc(100% - 16px))', self.css)
+        self.assertIn('max-height: min(78vh, calc(100vh - 16px))', self.css)
+        self.assertIn('position: fixed !important', self.css)
+        self.assertIn('max-height: none !important', self.css)
+        self.assertIn('overscroll-behavior-y: auto', self.css)
+        self.assertNotIn('1120px', self.css)
+        self.assertNotIn('min(62vh, 500px)', self.css)
         self.assertIn('quotation-goods-select2', self.css)
+
+    def test_scoped_positioning_and_nested_scroll(self):
+        self.assertIn("instance?.dropdown?.$dropdownContainer?.[0]", self.ui)
+        self.assertIn("wrapper.classList.add('qgs-viewport-dropdown')", self.ui)
+        self.assertIn("protectWarehouseScroll(scroll)", self.ui)
+        self.assertIn("scroll.addEventListener('wheel'", self.ui)
+        self.assertIn("event.deltaY < 0 && scroll.scrollTop > 0", self.ui)
+        self.assertIn("event.deltaY > 0 && remaining > 1", self.ui)
+        self.assertIn("{passive: true}", self.ui)
+        self.assertIn("scroll.addEventListener('mouseup', event => event.stopPropagation())", self.ui)
+        self.assertNotIn("window.addEventListener('resize'", self.ui)
+        self.assertIn("window.QuotationStockSelect2.bind($(item).find('.goods_code, .goods_code_alt'))", self.js)
 
     def test_translation_keys(self):
         for key in ('stock', 'reserved', 'free', 'warehouse', 'unavailable', 'error', 'last_sale', 'last_quote', 'details'):

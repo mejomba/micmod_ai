@@ -1,15 +1,50 @@
 /* Scoped to the quotation item and alternative item results. */
-.select2-dropdown.quotation-goods-select2 {
-    width: min(1120px, calc(100vw - 16px)) !important;
+/* Select2 attaches this wrapper to body and writes inline left/top on every
+   results update. Override only the wrapper of the active quotation selector. */
+.select2-container.qgs-viewport-dropdown {
+    position: fixed !important;
+    top: 50% !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: translate(-50%, -50%);
+    width: min(85vw, calc(100% - 16px));
+    z-index: 1051;
+}
+.qgs-viewport-dropdown .select2-dropdown.quotation-goods-select2 {
+    position: relative !important;
+    left: auto !important;
+    right: auto !important;
+    top: auto !important;
+    bottom: auto !important;
+    display: flex;
+    flex-direction: column;
+    width: 100% !important;
     min-width: 0 !important;
-    max-width: calc(100vw - 16px) !important;
+    max-width: 100% !important;
+    max-height: min(78vh, calc(100vh - 16px));
+    max-height: min(78dvh, calc(100dvh - 16px));
     box-sizing: border-box;
+    border: 1px solid #aaa;
+    border-radius: 4px;
     font-size: 12px;
 }
-.quotation-goods-select2 .select2-results > .select2-results__options {
-    max-height: min(62vh, 500px);
+.quotation-goods-select2 .select2-search--dropdown {
+    flex: 0 0 auto;
+}
+.quotation-goods-select2 .select2-results {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+.qgs-viewport-dropdown .quotation-goods-select2 .select2-results > .select2-results__options {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
     overflow-y: auto;
     overflow-x: hidden;
+    overscroll-behavior-y: contain;
 }
 .quotation-goods-select2 .select2-results__option {
     padding: 3px 5px !important;
@@ -47,7 +82,7 @@
 .quotation-goods-select2 .qgs-parent {display: flex; flex-wrap: wrap; gap: 6px; color: #135c9f;}
 .quotation-goods-select2 .qgs-grid {
     display: grid;
-    grid-template-columns: minmax(260px, 2.4fr) minmax(95px, 1fr) minmax(95px, 1fr) minmax(90px, .85fr) minmax(125px, 1.3fr);
+    grid-template-columns: minmax(0, 2.5fr) repeat(3, minmax(0, 1.05fr)) minmax(0, 1.4fr);
     gap: 4px;
     align-items: start;
 }
@@ -60,7 +95,7 @@
 .quotation-goods-select2 .qgs-group-title {font-size: 11px; font-weight: 700; color: #34495e; margin-bottom: 2px;}
 .quotation-goods-select2 .qgs-field {display: flex; justify-content: space-between; gap: 4px; align-items: baseline;}
 .quotation-goods-select2 .qgs-label {color: #475569; font-size: 10px;}
-.quotation-goods-select2 .qgs-value {text-align: end; direction: ltr; font-variant-numeric: tabular-nums; white-space: nowrap;}
+.quotation-goods-select2 .qgs-value {min-width: 0; text-align: end; direction: ltr; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;}
 .quotation-goods-select2 .qgs-totals {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 3px;}
 .quotation-goods-select2 .qgs-totals .qgs-field {display: flex; flex-direction: column; align-items: center; gap: 0; background: #f1f5f9; border-radius: 3px; padding: 2px;}
 .quotation-goods-select2 .qgs-totals .qgs-value {font-weight: 700; white-space: normal; overflow-wrap: anywhere;}
@@ -68,7 +103,7 @@
 .quotation-goods-select2 .qgs-negative {color: #b42318; font-weight: 700;}
 .quotation-goods-select2 .qgs-zero {color: #536171;}
 .quotation-goods-select2 .qgs-reserved {color: #8a5700;}
-.quotation-goods-select2 .qgs-warehouses {max-height: 96px; overflow: auto; margin: 3px 0; overscroll-behavior: contain;}
+.quotation-goods-select2 .qgs-warehouses {max-height: 150px; overflow: auto; margin: 3px 0; overscroll-behavior-y: auto;}
 .quotation-goods-select2 .qgs-table {width: 100%; border-collapse: collapse; font-size: 10px; text-align: center; table-layout: auto;}
 .quotation-goods-select2 .qgs-table th,.quotation-goods-select2 .qgs-table td {padding: 1px 3px; border-bottom: 1px solid #e1e7ee; line-height: 1.35;}
 .quotation-goods-select2 .qgs-table thead th {position: sticky; top: 0; background: #e9eef4; z-index: 1;}
@@ -78,6 +113,7 @@
 .quotation-goods-select2 .qgs-status {font-size: 11px; color: #64748b; padding: 4px 0;}
 .quotation-goods-select2 .qgs-currency {font-size: 10px; color: #475569;}
 @media (max-width: 850px) {
+    .select2-container.qgs-viewport-dropdown {width: calc(100% - 16px);}
     .quotation-goods-select2 .qgs-grid {grid-template-columns: repeat(4,minmax(0,1fr));}
     .quotation-goods-select2 .qgs-stock-group {grid-column: 1 / -1;}
 }

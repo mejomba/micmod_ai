@@ -235,6 +235,24 @@
     function priceValue(price) {
         return price && typeof price === 'object' ? price.price : price;
     }
+    function protectWarehouseScroll(scroll) {
+        // Select2 4.0.13 handles mousewheel on the outer results list and
+        // cancels the native wheel at its own boundaries, even when the
+        // event originated in a nested scroller. Keep native scrolling
+        // while the warehouse list has room; let it chain at the boundary.
+        scroll.addEventListener('wheel', event => {
+            if (!event.deltaY || event.ctrlKey) return;
+            const remaining = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop;
+            if ((event.deltaY < 0 && scroll.scrollTop > 0) ||
+                (event.deltaY > 0 && remaining > 1)) {
+                event.stopPropagation();
+            }
+        }, {passive: true});
+        // The warehouse table is an inspection area. Select2 selects on
+        // delegated mouseup; never turn a scrollbar interaction into a selection.
+        scroll.addEventListener('mousedown', event => event.stopPropagation());
+        scroll.addEventListener('mouseup', event => event.stopPropagation());
+    }
     function render(repo) {
         if (repo.loading) return repo.text;
         const card = node('div', 'qgs-card');
@@ -265,6 +283,7 @@
             const warehouses = Array.isArray(details.warehouses) ? details.warehouses : [];
             if (warehouses.length) {
                 const scroll = node('div', 'qgs-warehouses');
+                protectWarehouseScroll(scroll);
                 const table = node('table', 'qgs-table');
                 const thead = node('thead');
                 const headRow = node('tr');
@@ -331,27 +350,22 @@
         field(inquiry, 'market', repo.goods_price_market, true);
         field(inquiry, 'date', repo.goods_market_date);
         card.append(grid);
-        window.requestAnimationFrame(fitDropdown);
         return $(card);
     }
     function fitDropdown() {
-        const dropdown = document.querySelector('.select2-container--open .quotation-goods-select2');
-        if (!dropdown) return;
-        const wrapper = dropdown.closest('.select2-container--open');
-        if (!wrapper) return;
-        const bounds = dropdown.getBoundingClientRect();
-        const width = document.documentElement.clientWidth;
-        const dx = bounds.right > width - 8 ? width - 8 - bounds.right : bounds.left < 8 ? 8 - bounds.left : 0;
-        if (dx) {
-            const left = parseFloat(wrapper.style.left);
-            if (Number.isFinite(left)) wrapper.style.left = (left + dx) + 'px';
+        // Use the owning Select2 instance, not a document-wide open dropdown.
+        // CSS handles sizing, centering, result growth and viewport resizing.
+        const instance = activeSelect && $(activeSelect).data('select2');
+        const wrapper = instance?.dropdown?.$dropdownContainer?.[0];
+        if (wrapper?.querySelector('.quotation-goods-select2')) {
+            wrapper.classList.add('qgs-viewport-dropdown');
         }
     }
     function bind(selects) {
         selects.off('.quotationStock')
             .on('select2:open.quotationStock', function () {
                 activeSelect = this;
-                window.requestAnimationFrame(fitDropdown);
+                fitDropdown();
             })
             .on('select2:close.quotationStock', function () {
                 if (activeSelect === this) activeSelect = null;
@@ -455,7 +469,6 @@
         translations = event.detail.translations || {};
         document.querySelectorAll('.qgs-card, .qgs-reserve-modal').forEach(card => { card.dir = language === 'fa' ? 'rtl' : 'ltr'; });
     });
-    window.addEventListener('resize', () => window.requestAnimationFrame(fitDropdown));
     window.QuotationStockSelect2 = {
         render, bind, fitDropdown, tr,
         select2Language: {
