@@ -45,15 +45,36 @@
                         <div href="{% url 'core:import_customer_from_sepidar' %}" data-url="{% url 'core:import_customer_from_sepidar' %}" class="btn btn-secondary cursor-pointer" onclick="import_customer_from_sepidar(event)">وارد کردن مشتری از سپیدار</div>
 {#                        <a href="{% url 'extra_data:customer_document.create' %}" class="btn btn-primary" target="_blank">داکیومنت ها</a>#}
                     </div>
-                            <div class="col-12">
-                                <div class="container-fluid">
-                                    <div class="table-responsive p-2">
-                                        <table id="customer_list" width="100%" class="m-table table-striped table-bordered w-100">
-
-                                        </table>
-                                    </div>
-                                </div>
-                            </div>
+<div class="col-12">
+    <div class="container-fluid">
+        <div class="p-2" id="customer-list-content">
+<details class="border rounded p-3 bg-white mt-3 mb-4" dir="rtl">
+    <summary class="fw-bold cursor-pointer">فیلتر شرایط مالی قرارداد</summary>
+    <form id="contract-filters" class="mt-3">
+        <div class="row g-3">
+        <div class="col-md-3 col-sm-6"><label class="form-label" for="contract-financial_type">نوع مالی قرارداد</label><select class="form-select form-select-sm" name="contract-financial_type" id="contract-financial_type"><option value="">همه</option><option value="rial">ریالی</option><option value="foreign">ارزی</option><option value="unknown">بررسی نشده</option></select></div>
+        <div class="col-md-3 col-sm-6"><label class="form-label" for="contract-currency">بند تعدیل نرخ ارز</label><select class="form-select form-select-sm" name="contract-currency" id="contract-currency"><option value="">همه</option><option value="yes">دارد</option><option value="no">ندارد</option><option value="unknown">بررسی نشده</option></select></div>
+        <div class="col-md-3 col-sm-6"><label class="form-label" for="contract-delay">بند تعدیل دیرکرد</label><select class="form-select form-select-sm" name="contract-delay" id="contract-delay"><option value="">همه</option><option value="yes">دارد</option><option value="no">ندارد</option><option value="unknown">بررسی نشده</option></select></div>
+        <div class="col-md-3 col-sm-6"><label class="form-label" for="contract-validity">اعتبار قرارداد</label><select class="form-select form-select-sm" name="contract-validity" id="contract-validity"><option value="">همه</option><option value="valid">معتبر</option><option value="expired">منقضی شده</option></select></div>
+        <div class="col-md-3 col-sm-6"><label class="form-label" for="contract-currency_min">حداقل درصد تغییر نرخ ارز</label><input class="form-control form-control-sm" type="number" name="contract-currency_min" id="contract-currency_min" min="0" step="0.01"></div>
+        <div class="col-md-3 col-sm-6"><label class="form-label" for="contract-currency_max">حداکثر درصد تغییر نرخ ارز</label><input class="form-control form-control-sm" type="number" name="contract-currency_max" id="contract-currency_max" min="0" step="0.01"></div>
+        <div class="col-md-3 col-sm-6"><label class="form-label" for="contract-delay_percent">درصد تغییر مانده حساب</label><input class="form-control form-control-sm" type="number" name="contract-delay_percent" id="contract-delay_percent" min="0" step="0.01"></div>
+        <div class="col-md-3 col-sm-6"><label class="form-label" for="contract-delay_days">تعداد روز دیرکرد</label><input class="form-control form-control-sm" type="number" name="contract-delay_days" id="contract-delay_days" min="1" step="1"></div>
+        </div>
+        <div class="d-flex align-items-center gap-2 mt-3">
+            <button type="submit" class="btn btn-sm btn-primary">اعمال فیلتر</button>
+            <button type="button" id="clear-contract-filters" class="btn btn-sm btn-light">پاک کردن فیلترها</button>
+            <span id="contract-filter-loading" class="text-muted d-none" role="status">در حال دریافت نتایج…</span>
+        </div>
+        <div id="contract-filter-error" class="text-danger mt-2" role="alert"></div>
+    </form>
+</details>
+            <div class="table-responsive">
+                <table id="customer_list" width="100%" class="m-table table-striped table-bordered w-100"></table>
+            </div>
+        </div>
+    </div>
+</div>
                 </div>
 
                 </div> <!-- container-fluid -->
@@ -70,6 +91,35 @@
     $(document).ready(function() {
         const url = new URL(window.location);
         const q = url.searchParams.get("q")
+        const table = $('#customer_list');
+        const filterForm = document.getElementById('contract-filters');
+        let applied = {};
+        table.on('preXhr.dt', function(event, settings, data) {
+            Object.assign(data, applied);
+        });
+        table.on('processing.dt', function(event, settings, processing) {
+            $('#contract-filter-loading').toggleClass('d-none', !processing);
+        });
+        filterForm.addEventListener('submit', function(event) {
+            event.preventDefault();
+            const low = filterForm.elements['contract-currency_min'].value;
+            const high = filterForm.elements['contract-currency_max'].value;
+            const error = document.getElementById('contract-filter-error');
+            if (low !== '' && high !== '' && Number(low) > Number(high)) {
+                error.textContent = 'حداکثر درصد نباید کمتر از حداقل باشد.';
+                return;
+            }
+            error.textContent = '';
+            if (!$.fn.dataTable.isDataTable(table)) return;
+            applied = Object.fromEntries(new FormData(filterForm));
+            table.DataTable().ajax.reload();
+        });
+        document.getElementById('clear-contract-filters').addEventListener('click', function() {
+            filterForm.reset();
+            document.getElementById('contract-filter-error').textContent = '';
+            applied = {};
+            if ($.fn.dataTable.isDataTable(table)) table.DataTable().ajax.reload();
+        });
         AjaxDatatableViewUtils.initialize_table(
             $('#customer_list'),
             "{% url 'extra_data:customer.datatable' %}",

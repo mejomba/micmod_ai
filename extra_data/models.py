@@ -22,7 +22,9 @@ from tools.utils import to_jalali_date, set_secret_id, parse_number
 from translator import get_text as _
 from sepidar.models import BaseData
 from tools.form_tools import select_cquery
-from django.core.validators import MaxValueValidator
+from decimal import Decimal
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from queryable_properties.properties import queryable_property
 
 from transportation.models import TradeTransportationMethod
@@ -1204,7 +1206,60 @@ class CustomerContract(AbsBaseModel):
     description = models.TextField(_('description'), max_length=3000)
     contract_type = models.CharField(_('contract_type'), max_length=1, choices=CONTRACT_TYPE)
     customer = models.ForeignKey(Customer, on_delete=models.DO_NOTHING, verbose_name=_('contract'), null=True, blank=True)
-    # file = ... generic
+    financial_contract_type = models.CharField('نوع مالی قرارداد', max_length=7, choices=[('rial', 'ریالی'), ('foreign', 'ارزی'), ('unknown', 'بررسی نشده')], default='unknown')
+    has_currency_adjustment = models.BooleanField('بند تعدیل نرخ ارز', null=True, blank=True, default=None)
+    currency_change_percent = models.DecimalField('حد مجاز تغییر نرخ ارز (درصد)', max_digits=12, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal('0.01'))])
+    has_delay_adjustment = models.BooleanField('بند تعدیل دیرکرد', null=True, blank=True, default=None)
+    delay_change_percent = models.DecimalField('درصد تغییر مانده حساب', max_digits=12, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal('0.01'))])
+    delay_days = models.PositiveIntegerField('تعداد روز دیرکرد', null=True, blank=True, validators=[MinValueValidator(1)])
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(name='cc_financial_type_valid', check=Q(financial_contract_type__in=['rial', 'foreign', 'unknown'])),
+            models.CheckConstraint(name='cc_currency_adjustment_valid', check=(Q(has_currency_adjustment=True, has_currency_adjustment__isnull=False, currency_change_percent__isnull=False, currency_change_percent__gt=0) | ((Q(has_currency_adjustment=False) | Q(has_currency_adjustment__isnull=True)) & Q(currency_change_percent__isnull=True)))),
+            models.CheckConstraint(name='cc_delay_adjustment_valid', check=(Q(has_delay_adjustment=True, has_delay_adjustment__isnull=False, delay_change_percent__isnull=False, delay_change_percent__gt=0, delay_days__isnull=False, delay_days__gt=0) | ((Q(has_delay_adjustment=False) | Q(has_delay_adjustment__isnull=True)) & Q(delay_change_percent__isnull=True, delay_days__isnull=True)))),
+        ]
+
+    def _normalize_financial_conditions(self, update_fields=None):
+        for flag, fields in (
+            ('has_currency_adjustment', ('currency_change_percent',)),
+            ('has_delay_adjustment', ('delay_change_percent', 'delay_days')),
+        ):
+            if getattr(self, flag) is not True and (update_fields is None or flag in update_fields):
+                for field in fields:
+                    setattr(self, field, None)
+                    if update_fields is not None:
+                        update_fields.add(field)
+
+    def clean_fields(self, exclude=None):
+        self._normalize_financial_conditions()
+        super().clean_fields(exclude=exclude)
+
+    def save(self, force_insert=False, force_update=False, using=None, update_fields=None):
+        fields = None if update_fields is None else set(update_fields)
+        self._normalize_financial_conditions(fields)
+        return super().save(force_insert, force_update, using, fields)
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.has_currency_adjustment is True:
+            if self.currency_change_percent is None:
+                errors['currency_change_percent'] = 'درصد تغییر نرخ ارز را وارد کنید.'
+        else:
+            self.currency_change_percent = None
+
+        if self.has_delay_adjustment is True:
+            if self.delay_change_percent is None:
+                errors['delay_change_percent'] = 'درصد تغییر مانده حساب را وارد کنید.'
+            if self.delay_days is None:
+                errors['delay_days'] = 'تعداد روز دیرکرد را وارد کنید.'
+        else:
+            self.delay_change_percent = None
+            self.delay_days = None
+
+        if errors:
+            raise ValidationError(errors)
 
 
 class CustomerFields(AbsBaseModel):
