@@ -1,7 +1,13 @@
 {% extends 'layout/default.html' %}
-{% load static %}
+{% load static humanize l10n %}
 {% block title %}مقایسه تاریخچه نرخ ارز{% endblock %}
+{% block custom_css %}
+{{ form.media.css }}
+<link rel="stylesheet" href="{% static 'libs/flatpickr/dist/flatpickr.min.css' %}">
+<link rel="stylesheet" href="{% static 'css/currency_history.css' %}">
+{% endblock %}
 {% block content_ %}
+<div id="currency-history-page">
 <div class="card mb-5">
   <div class="card-body">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
@@ -9,9 +15,16 @@
       <a class="btn btn-sm btn-light" href="{% url 'inquiry:currency_amount.view' %}"><span data-key="currency_history_portal_currency_rates">نرخ ارز پرتال</span></a>
     </div>
     <p class="text-muted"><span data-key="currency_history_daily_closing_rates_from_tgju_and_portal_rates_in_irr_dates_use_tehran_time">مقایسه نرخ پایانی روزانه بازار آزاد TGJU و نرخ پرتال، به ریال و بر اساس تاریخ تهران.</span></p>
-    <form method="get" class="row g-3 align-items-end">
+    <form method="get" id="history-range-form" class="row g-3 align-items-end">
       {% for field in form %}
-      <div class="col-md-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+      <div class="col-md-3">
+        <label class="form-label" for="{{ field.id_for_label }}"><span data-key="currency_history_{% if field.name == 'start' %}from_date{% elif field.name == 'end' %}to_date{% elif field.name == 'basis' %}portal_rate{% else %}currency{% endif %}">{{ field.label }}</span></label>
+        {% if field.name == 'start' or field.name == 'end' %}
+        <div class="input-group">
+          {{ field }}
+          <button type="button" class="btn btn-light history-calendar-open" data-for="{{ field.id_for_label }}" aria-label="باز کردن تقویم" data-history-label="currency_history_open_calendar"><i class="bi bi-calendar3" aria-hidden="true"></i></button>
+        </div>
+        {% else %}{{ field }}{% endif %}
         {% for error in field.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}
       </div>
       {% endfor %}
@@ -53,21 +66,133 @@
   <p class="text-muted small"><span data-key="currency_history_missing_market_dates_remain_empty_carried_forward_portal_rates_are_marked_in_the_table_difference_portal_tgju_tgju">روزهای بدون نرخ بازار خالی می‌مانند. نرخ‌های منتقل‌شده پرتال مشخص شده‌اند. اختلاف درصدی برابر اختلاف نرخ پرتال و بازار تقسیم بر نرخ بازار است.</span></p>
 </div></div>
 <div class="card"><div class="card-body">
-  <h3><span data-key="currency_history_daily_comparison_details">جزئیات مقایسه روزانه</span></h3>
-  <div class="table-responsive" style="max-height:520px;overflow:auto">
-    <table class="table table-row-bordered table-sm text-center align-middle">
-      <thead class="sticky-top bg-body"><tr><th><span data-key="currency_history_jalali_date">تاریخ شمسی</span></th><th><span data-key="currency_history_gregorian_date">تاریخ میلادی</span></th><th><span data-key="currency_history_portal_irr">پرتال (ریال)</span></th><th>TGJU (IRR)</th><th><span data-key="currency_history_difference_irr">اختلاف (ریال)</span></th><th><span data-key="currency_history_difference">اختلاف (%)</span></th></tr></thead>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h3 class="mb-0"><span data-key="currency_history_daily_comparison_details">جزئیات مقایسه روزانه</span></h3>
+    <button id="history-clear-all" type="button" class="btn btn-sm btn-light-primary"><span data-key="currency_history_clear_all_filters">پاک کردن همه فیلترها</span></button>
+  </div>
+  <div class="small text-muted mb-2" data-key="currency_history_filter_hint">فیلتر عددی: مقدار دقیق یا عملگرهای >، <، >= و <=؛ مانند 450000 یا >=5. فیلترها فقط بر جدول اثر دارند.</div>
+  <div id="history-table-shell" class="history-table-scroll">
+    <table id="history-details-table" class="table table-row-bordered table-sm text-center align-middle w-100">
+      <thead>
+        <tr class="history-title-row">
+          <th scope="col"><span data-key="currency_history_jalali_date">تاریخ شمسی</span></th>
+          <th scope="col"><span data-key="currency_history_gregorian_date">تاریخ میلادی</span></th>
+          <th scope="col"><span data-key="currency_history_portal_irr">پرتال (ریال)</span></th>
+          <th scope="col"><span data-key="currency_history_tgju_irr">TGJU (ریال)</span></th>
+          <th scope="col"><span data-key="currency_history_difference_irr">اختلاف (ریال)</span></th>
+          <th scope="col"><span data-key="currency_history_difference">اختلاف (%)</span></th>
+        </tr>
+        <tr class="history-filter-row">
+          <th scope="col">
+            <div class="input-group input-group-sm history-filter-group">
+              <input type="text" id="history-filter-jalali" class="form-control history-filter history-jalali-picker" data-column="0" data-kind="jalali" dir="ltr" autocomplete="off" placeholder="1405/01/01" aria-label="فیلتر تاریخ شمسی" data-history-label="currency_history_filter_jalali">
+              <button type="button" class="btn btn-light history-calendar-open" data-for="history-filter-jalali" aria-label="باز کردن تقویم" data-history-label="currency_history_open_calendar"><i class="bi bi-calendar3" aria-hidden="true"></i></button>
+              <button type="button" class="btn btn-light history-clear-one" data-for="history-filter-jalali" aria-label="پاک کردن فیلتر" data-history-label="currency_history_clear_filter">×</button>
+            </div>
+          </th>
+          <th scope="col">
+            <div class="input-group input-group-sm history-filter-group">
+              <input type="text" id="history-filter-gregorian" class="form-control history-filter history-gregorian-picker" data-column="1" data-kind="gregorian" dir="ltr" autocomplete="off" placeholder="2026-01-01" aria-label="فیلتر تاریخ میلادی" data-history-label="currency_history_filter_gregorian">
+              <button type="button" class="btn btn-light history-calendar-open" data-for="history-filter-gregorian" aria-label="باز کردن تقویم" data-history-label="currency_history_open_calendar"><i class="bi bi-calendar3" aria-hidden="true"></i></button>
+              <button type="button" class="btn btn-light history-clear-one" data-for="history-filter-gregorian" aria-label="پاک کردن فیلتر" data-history-label="currency_history_clear_filter">×</button>
+            </div>
+          </th>
+          <th scope="col">
+            <div class="input-group input-group-sm history-filter-group">
+              <input type="text" id="history-filter-portal" class="form-control history-filter" data-column="2" data-kind="number" dir="ltr" autocomplete="off" inputmode="text" placeholder="مثال: >=5" data-history-placeholder="currency_history_numeric_placeholder" aria-label="فیلتر نرخ پرتال" data-history-label="currency_history_filter_portal">
+              
+              <button type="button" class="btn btn-light history-clear-one" data-for="history-filter-portal" aria-label="پاک کردن فیلتر" data-history-label="currency_history_clear_filter">×</button>
+            </div>
+          </th>
+          <th scope="col">
+            <div class="input-group input-group-sm history-filter-group">
+              <input type="text" id="history-filter-market" class="form-control history-filter" data-column="3" data-kind="number" dir="ltr" autocomplete="off" inputmode="text" placeholder="مثال: >=5" data-history-placeholder="currency_history_numeric_placeholder" aria-label="فیلتر نرخ TGJU" data-history-label="currency_history_filter_market">
+              
+              <button type="button" class="btn btn-light history-clear-one" data-for="history-filter-market" aria-label="پاک کردن فیلتر" data-history-label="currency_history_clear_filter">×</button>
+            </div>
+          </th>
+          <th scope="col">
+            <div class="input-group input-group-sm history-filter-group">
+              <input type="text" id="history-filter-delta" class="form-control history-filter" data-column="4" data-kind="number" dir="ltr" autocomplete="off" inputmode="text" placeholder="مثال: >=5" data-history-placeholder="currency_history_numeric_placeholder" aria-label="فیلتر اختلاف نرخ" data-history-label="currency_history_filter_delta">
+              
+              <button type="button" class="btn btn-light history-clear-one" data-for="history-filter-delta" aria-label="پاک کردن فیلتر" data-history-label="currency_history_clear_filter">×</button>
+            </div>
+          </th>
+          <th scope="col">
+            <div class="input-group input-group-sm history-filter-group">
+              <input type="text" id="history-filter-percent" class="form-control history-filter" data-column="5" data-kind="number" dir="ltr" autocomplete="off" inputmode="text" placeholder="مثال: >=5" data-history-placeholder="currency_history_numeric_placeholder" aria-label="فیلتر اختلاف درصدی" data-history-label="currency_history_filter_percent">
+              
+              <button type="button" class="btn btn-light history-clear-one" data-for="history-filter-percent" aria-label="پاک کردن فیلتر" data-history-label="currency_history_clear_filter">×</button>
+            </div>
+          </th>
+        </tr>
+      </thead>
       <tbody>{% for row in rows reversed %}<tr>
-        <td>{{ row.jalali }}</td><td>{{ row.day }}</td>
-        <td>{{ row.portal|default_if_none:"—" }}{% if row.carried %} <span class="badge badge-light-warning" title="{{ row.portal_day }}"><span data-key="currency_history_carried_forward">انتقال نرخ آخرین ثبت</span></span>{% endif %}</td>
-        <td>{{ row.market|default_if_none:"—" }}</td><td>{{ row.delta|default_if_none:"—" }}</td><td>{{ row.percent|default_if_none:"—" }}</td>
+        <td data-order="{{ row.day }}" data-filter-value="{{ row.jalali }}">{{ row.jalali }}</td>
+        <td data-order="{{ row.day }}" data-filter-value="{{ row.day }}">{{ row.day }}</td>
+        <td data-order="{{ row.portal|default_if_none:''|unlocalize }}">{% if row.portal != None %}{{ row.portal|unlocalize|intcomma }}{% else %}—{% endif %}{% if row.carried %} <span class="badge badge-light-warning" title="{{ row.portal_day }}"><span data-key="currency_history_carried_forward">انتقال نرخ آخرین ثبت</span></span>{% endif %}</td>
+        <td data-order="{{ row.market|default_if_none:''|unlocalize }}">{% if row.market != None %}{{ row.market|unlocalize|intcomma }}{% else %}—{% endif %}</td>
+        <td data-order="{{ row.delta|default_if_none:''|unlocalize }}">{% if row.delta != None %}{{ row.delta|unlocalize|intcomma }}{% else %}—{% endif %}</td>
+        <td data-order="{{ row.percent|default_if_none:''|unlocalize }}">{% if row.percent != None %}{{ row.percent|unlocalize|intcomma }}{% else %}—{% endif %}</td>
       </tr>{% endfor %}</tbody>
     </table>
   </div>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3" id="history-table-controls">
+    <div aria-live="polite"><span data-key="currency_history_matched_rows">تعداد رکوردهای منطبق</span>: <strong id="history-match-count">{{ rows|length }}</strong> / <span id="history-total-count">{{ rows|length }}</span></div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <label for="history-page-size" data-key="currency_history_rows_per_page">ردیف در صفحه</label>
+      <select id="history-page-size" class="form-select form-select-sm w-auto"><option>25</option><option>50</option><option>100</option></select>
+      <button id="history-prev" type="button" class="btn btn-sm btn-light"><span data-key="currency_history_previous_page">قبلی</span></button>
+      <span><span data-key="currency_history_page">صفحه</span> <span id="history-page-number">1 / 1</span></span>
+      <button id="history-next" type="button" class="btn btn-sm btn-light"><span data-key="currency_history_next_page">بعدی</span></button>
+    </div>
+  </div>
+  <p id="history-table-warning" class="text-warning small mt-2" hidden data-key="currency_history_table_unavailable">امکانات تعاملی جدول بارگذاری نشد؛ داده‌ها همچنان قابل مشاهده‌اند.</p>
 </div></div>
 {{ rows|json_script:"history-data" }}
 {% endif %}
+<p id="history-calendar-warning" class="text-warning small" hidden data-key="currency_history_datepicker_unavailable">تقویم بارگذاری نشد؛ تاریخ را دستی وارد کنید.</p>
+<div id="history-ui-strings" hidden>
+  <span data-key="currency_history_recorded_dates_only">فقط روزهای دارای ثبت نرخ</span>
+  <span data-key="currency_history_last_recorded_rate_carried_forward">آخرین نرخ ثبت‌شده تا ثبت بعدی</span>
+  <span data-key="currency_history_filter_jalali">فیلتر تاریخ شمسی</span>
+  <span data-key="currency_history_filter_gregorian">فیلتر تاریخ میلادی</span>
+  <span data-key="currency_history_filter_portal">فیلتر نرخ پرتال</span>
+  <span data-key="currency_history_filter_market">فیلتر نرخ TGJU</span>
+  <span data-key="currency_history_filter_delta">فیلتر اختلاف نرخ</span>
+  <span data-key="currency_history_filter_percent">فیلتر اختلاف درصدی</span>
+  <span data-key="currency_history_clear_filter">پاک کردن فیلتر</span>
+  <span data-key="currency_history_clear_all_filters">پاک کردن همه فیلترها</span>
+  <span data-key="currency_history_open_calendar">باز کردن تقویم</span>
+  <span data-key="currency_history_filter_hint">فیلتر عددی: مقدار دقیق یا عملگرهای &gt;، &lt;، &gt;= و &lt;=؛ مانند 450000 یا &gt;=5. فیلترها فقط بر جدول اثر دارند.</span>
+  <span data-key="currency_history_matched_rows">تعداد رکوردهای منطبق</span>
+  <span data-key="currency_history_rows_per_page">ردیف در صفحه</span>
+  <span data-key="currency_history_previous_page">قبلی</span>
+  <span data-key="currency_history_next_page">بعدی</span>
+  <span data-key="currency_history_page">صفحه</span>
+  <span data-key="currency_history_no_matching_rows">هیچ ردیف منطبقی وجود ندارد.</span>
+  <span data-key="currency_history_empty_table">داده‌ای برای نمایش وجود ندارد.</span>
+  <span data-key="currency_history_invalid_filter">مقدار فیلتر معتبر نیست.</span>
+  <span data-key="currency_history_numeric_placeholder">مثال: &gt;=5</span>
+  <span data-key="currency_history_tgju_irr">TGJU (ریال)</span>
+  <span data-key="currency_history_table_unavailable">امکانات تعاملی جدول بارگذاری نشد؛ داده‌ها همچنان قابل مشاهده‌اند.</span>
+  <span data-key="currency_history_datepicker_unavailable">تقویم بارگذاری نشد؛ تاریخ را دستی وارد کنید.</span>
+</div>
+</div>
 {% endblock %}
 {% block extra_js %}
+<script>
+  // Keep the portal's DataTables jQuery reference if the Jalali bundle uses another instance.
+  window.currencyHistoryTableJQuery = window.jQuery;
+  window.currencyHistoryOriginalDollar = window.$;
+</script>
+{{ form.media.js }}
+<script>
+  window.currencyHistoryJalaliJQuery = window.jQuery;
+  window.jQuery = window.currencyHistoryTableJQuery;
+  window.$ = window.currencyHistoryOriginalDollar;
+</script>
+<script src="{% static 'libs/flatpickr/dist/flatpickr.min.js' %}"></script>
+<script src="{% static 'js/custom/currency_history_table.js' %}"></script>
 <script src="{% static 'js/custom/currency_history.js' %}"></script>
 {% endblock %}

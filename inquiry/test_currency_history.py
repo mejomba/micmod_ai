@@ -118,3 +118,32 @@ class TGJUFetchTests(SimpleTestCase):
             ''.join('<td>%s</td>' % cell for cell in ROW) + '</tr></table>')
         self.assertEqual(fetch_history('price_cny', DAY, DAY)[0].closing, Decimal('448400'))
         self.assertEqual(client.get.call_count, 1)
+
+
+class CurrencyHistoryFormTests(TestCase):
+    def setUp(self):
+        self.currency = Currency.objects.create(title='Yuan', title_en='RMB')
+
+    def make_form(self, start='1405/09/08', end='1405/09/09'):
+        from .currency_history_views import CurrencyHistoryForm
+        return CurrencyHistoryForm({'currency': self.currency.pk, 'start': start,
+                                    'end': end, 'basis': 'actual'})
+
+    @patch('inquiry.currency_history_views.market_today', return_value=DAY)
+    def test_calendar_widget_and_manual_dates(self, today):
+        from jalali_date.widgets import AdminJalaliDateWidget
+        form = self.make_form('۱۴۰۵/۰۹/۰۸', '1405-09-09')
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['end'], DAY)
+        self.assertIsInstance(form.fields['start'].widget, AdminJalaliDateWidget)
+        self.assertIsInstance(form.fields['end'].widget, AdminJalaliDateWidget)
+        self.assertIn('history-jalali-picker', str(form['start']))
+        self.assertEqual(form['end'].value(), '1405-09-09')
+        self.assertTrue(self.make_form('2026-11-29', '2026-11-30').is_valid())
+
+    @patch('inquiry.currency_history_views.market_today', return_value=DAY)
+    def test_range_validation_preserved(self, today):
+        self.assertFalse(self.make_form('1405/09/09', '1405/09/08').is_valid())
+        self.assertFalse(self.make_form('1405/09/09', '1405/09/10').is_valid())
+        self.assertFalse(self.make_form('1395/01/01', '1405/09/09').is_valid())
+        self.assertFalse(self.make_form('1405/07/31', '1405/09/09').is_valid())

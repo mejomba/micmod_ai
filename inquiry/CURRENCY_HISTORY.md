@@ -42,3 +42,32 @@ Manual acceptance: open the existing currency page; pick RMB, compare 30 days,
 fetch missing, repeat and verify unchanged rows, refresh, compare a historical
 range, switch currency, check permissions, verify close against TGJU, and simulate
 an outage. Confirm that currency_amount stays unchanged.
+
+
+## Table and calendar UI
+
+The range fields use the project's AdminJalaliDateWidget and preserve the
+existing server-side validation. The daily details table uses the existing
+DataTables 1.10.22; the Jalali calendar is independent from the Gregorian
+flatpickr. Filters combine with AND, apply only to the client-side table,
+and accept Persian/Arabic digits, grouped numbers, percent signs and
+=, >, <, >=, <=. Empty numeric values are excluded from numeric comparisons
+and sorted last in either direction. Dates sort by their Gregorian ISO key.
+Default page size is 25 (50 and 100 are optional).
+
+Run pure JavaScript tests without npm packages:
+    node inquiry/tests_js/test_currency_history_table.cjs
+
+Browser acceptance:
+- Open both range calendars and select dates; also type a Persian date manually.
+- Compare; verify chosen dates survive the GET and the sync POST redirect.
+- Open the Jalali and Gregorian column calendars while the table is scrolled;
+  choose corresponding days and verify the same row. Clear each independently.
+- Try >=450000, <=-2, ۰ and >=۵٪ on numeric columns, including combined
+  filters; check exact values, negatives, blanks, carried badge and row counts.
+- Sort all columns in both directions. Check newest first, numeric order,
+  ISO dates, blank values last, and no sorting when clicking filters.
+- Switch page size, paginate, clear all, test a narrow viewport and RTL/LTR.
+- Inspect Network: filtering, clearing, ordering and paging must not request
+  the portal or TGJU; graph and summary counts must remain unchanged.
+- Verify the Persian/English labels, calendar popup layering and no console errors.

@@ -1,0 +1,32 @@
+'use strict';
+const assert = require('node:assert/strict');
+const {normalizeDigits, decimal, compareDecimal, sortNumeric, dateKey, compileFilter, rowMatches} = require('../../assets/js/custom/currency_history_table.js');
+function runChecks(assert) {
+    assert.equal(normalizeDigits('۱۲٣'), '123');
+    assert.equal(dateKey('۱۴۰۵/۹/۰۹','jalali'),'1405-09-09');
+    assert.equal(dateKey('2024/2/29','gregorian'),'2024-02-29');
+    assert.equal(dateKey('2025/2/29','gregorian'),null);
+    assert.equal(dateKey('1405/07/31','jalali'),null);
+    assert.equal(dateKey('2026/11/30','jalali'),null);
+    assert.equal(compileFilter('۴۵۰٬۰۰۰','number').match('450000.0000'),true);
+    assert.equal(compileFilter('>=۵٪','number').match('5.00'),true);
+    assert.equal(compileFilter('>5','number').match('5'),false);
+    assert.equal(compileFilter('<=−۲','number').match('-2.1'),true);
+    assert.equal(compileFilter('<-2','number').match('-1'),false);
+    assert.equal(compileFilter('=0','number').match(''),false);
+    assert.equal(compileFilter('=0','number').match('0.0000'),true);
+    assert.equal(compileFilter('>=','number').valid,false);
+    assert.equal(compileFilter('abc','number').valid,false);
+    assert.equal(compileFilter('','number').match(null),true);
+    assert.equal(sortNumeric('100','9',1)>0,true);
+    assert.equal(sortNumeric('-10','-2',1)<0,true);
+    assert.equal(sortNumeric('','0',1)>0,true);
+    assert.equal(sortNumeric('','0',-1)>0,true);
+    assert.equal(sortNumeric('99999999999999.9998','99999999999999.9999',1)<0,true);
+    const f=[compileFilter('1405/9/9','jalali'),compileFilter('2026-11-30','gregorian'),compileFilter('>=450,000','number'),compileFilter('<=-2%','number')];
+    assert.equal(rowMatches(['1405/09/09','2026-11-30','450000','-3'],f),true);
+    assert.equal(rowMatches(['1405/09/09','2026-11-30','449999','-3'],f),false);
+    assert.equal(rowMatches(['1405/09/09','2026-11-29','450000','-3'],f),false);
+}
+runChecks(assert);
+console.log('Currency history table helper assertions passed');

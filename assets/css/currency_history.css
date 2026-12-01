@@ -1,0 +1,55 @@
+/* This stylesheet is intentionally scoped to the comparison page. */
+#currency-history-page .history-table-scroll {
+    max-height: 520px;
+    overflow: auto;
+    position: relative;
+}
+#history-details-table {
+    border-collapse: separate;
+    border-spacing: 0;
+    margin: 0 !important;
+    min-width: 760px;
+}
+#history-details-table thead {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    background: var(--bs-body-bg, #fff);
+}
+#history-details-table th,
+#history-details-table td {
+    text-align: center !important;
+    vertical-align: middle !important;
+    white-space: nowrap;
+    padding: .38rem .5rem;
+}
+#history-details-table .history-title-row th {
+    padding-inline: 1.65rem;
+}
+#history-details-table .history-filter-row th {
+    padding: .2rem .3rem .45rem;
+}
+#history-details-table .history-filter-group {
+    flex-wrap: nowrap;
+    min-width: 105px;
+}
+#history-details-table .history-filter {
+    min-width: 0;
+    text-align: center;
+    font-size: .85rem;
+    padding-inline: .3rem;
+}
+#history-details-table .history-filter-group .btn {
+    padding: .2rem .4rem;
+}
+#currency-history-page .history-calendar-open {
+    flex-shrink: 0;
+}
+#currency-history-page .history-jalali-picker,
+#currency-history-page .history-gregorian-picker {
+    font-variant-numeric: tabular-nums;
+}
+body:has(#currency-history-page) #ui-datepicker-div,
+body:has(#currency-history-page) .flatpickr-calendar {
+    z-index: 1100 !important;
+}

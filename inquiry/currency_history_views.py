@@ -9,6 +9,7 @@ from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from django.core.cache import cache
+from jalali_date.widgets import AdminJalaliDateWidget
 from translator import get_text as _
 
 from micmod_base.base import Currency
@@ -25,16 +26,34 @@ class HistoryDateField(forms.CharField):
             raise forms.ValidationError(_('currency_history_enter_a_valid_jalali_or_gregorian_date'))
 
 
+def history_jalali_widget(placeholder):
+    # The calendar is initialized only for this page, after the portal's jQuery.
+    widget = AdminJalaliDateWidget(attrs={
+        'class': 'form-control history-jalali-picker',
+        'dir': 'ltr', 'placeholder': placeholder, 'autocomplete': 'off',
+    })
+    widget.attrs['class'] = 'form-control history-jalali-picker'
+    return widget
+
+
 class CurrencyHistoryForm(forms.Form):
     currency = forms.ModelChoiceField(queryset=Currency.objects.all().order_by('title', 'pk'),
                                       label=_('currency_history_currency'), widget=forms.Select(attrs={'class': 'form-select'}))
     start = HistoryDateField(label=_('currency_history_from_date'), max_length=10,
-                             widget=forms.TextInput(attrs={'class': 'form-control', 'dir': 'ltr', 'placeholder': '1405/01/01'}))
+                             widget=history_jalali_widget('1405/01/01'))
     end = HistoryDateField(label=_('currency_history_to_date'), max_length=10,
-                           widget=forms.TextInput(attrs={'class': 'form-control', 'dir': 'ltr', 'placeholder': '1405/01/31'}))
+                           widget=history_jalali_widget('1405/01/31'))
     basis = forms.ChoiceField(label=_('currency_history_portal_rate'), choices=[('actual', _('currency_history_recorded_dates_only')),
                              ('effective', _('currency_history_last_recorded_rate_carried_forward'))],
                              widget=forms.Select(attrs={'class': 'form-select'}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name, key in [('currency', 'currency_history_currency'),
+                          ('start', 'currency_history_from_date'),
+                          ('end', 'currency_history_to_date'),
+                          ('basis', 'currency_history_portal_rate')]:
+            self.fields[name].widget.attrs['aria-label'] = _(key)
 
     def clean(self):
         data = super().clean()
