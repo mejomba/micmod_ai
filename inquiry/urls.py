@@ -1,5 +1,6 @@
 from django.urls import path, re_path
 from . import views
+from .currency_history_views import currency_history_view
 
 app_name = 'inquiry'
 
@@ -55,6 +56,7 @@ urlpatterns = [
     path('supplier/region/', views.get_supplier_region, name='supplier.region'),
     path('trade_transportation_method/json/', views.get_trade_transportation_method_json, name='get_trade_transportation_method_json'),
     path('pg_backup/', views.pg_backup, name='pg_backup'),
+    path('currency_amount/history/', currency_history_view, name='currency_history'),
     path('currency_amount/', views.CurrencyAmountList.as_view(), name='currency_amount.view'),
     path('currency_amount/<int:pk>/', views.CurrencyAmountList.as_view(), name='currency_amount.update'),
     path('currency_amount/datatable/', views.CurrencyAmountDatatableView.as_view(), name='currency_amount.datatable'),

@@ -1,0 +1,83 @@
+# Currency history comparison
+
+Open the existing currency amount page and follow Currency history comparison.
+Read access follows the existing authenticated currency list; synchronization requires
+the accounting_user group or superuser. All rates are IRR per unit. Market history
+is isolated from CurrencyAmount and never changes operational rates.
+
+Dates accept Jalali or Gregorian YYYY/MM/DD, up to five years, and compare the latest
+positive non-deleted portal rate of each Tehran day against market close.
+Optionally carry the last portal rate forward (including before range start).
+Market missing days are never filled. The first day and last day are inclusive.
+
+Fetch missing dates only preserves all stored rows and skips network calls if every
+calendar day in the range is already cached. Otherwise it fetches the envelope of
+uncovered calendar days (including possible holidays); refresh all dates overwrites
+returned market observations only. No deletion occurs for absent days. The source
+is the public TGJU history page and its website DataTables transport; no paid API
+key or login. The transport is undocumented and may fail if its contract changes.
+The request validates row schema, Gregorian/Jalali agreement, price range, row count,
+pagination and date boundaries before a transaction. The HTML archive is used when
+its observed bounds cover the request, or the latest observation is within three
+calendar days of today and the start is covered (trailing dates remain empty).
+The default range ends yesterday. The portal uses its existing fa/en translation assets. HTTP blocks are not bypassed.
+
+Default aliases: RMB/CNY/yuan, Dollar/USD, ero/EUR/euro, Emirates Dirham/AED.
+Extend via deployment settings, e.g. TGJU_CURRENCY_SYMBOLS = {'pound': 'price_gbp'}
+after verifying the symbol is free-market IRR per one unit. Changing a mapping
+does not mix prior symbol data into the new series.
+
+TGJU public pages state restrictions on copying: confirm permission for automated
+collection/storage before deploying. Network access, date filters, returned
+recordsFiltered, and actual browser HTML must be tested from the portal server.
+The public transport could not be live-verified in the authoring environment.
+No new Python/JS dependencies. Chart uses native SVG.
+
+Run from the existing project environment:
+    python manage.py migrate inquiry
+    python manage.py test inquiry.test_currency_history
+    python manage.py makemigrations --check --dry-run inquiry
+
+Manual acceptance: open the existing currency page; pick RMB, compare 30 days,
+fetch missing, repeat and verify unchanged rows, refresh, compare a historical
+range, switch currency, check permissions, verify close against TGJU, and simulate
+an outage. Confirm that currency_amount stays unchanged.
+
+
+## Table and calendar UI
+
+The range fields use the project's AdminJalaliDateWidget and preserve the
+existing server-side validation. The daily details table uses the existing
+DataTables 1.10.22; the Jalali calendar is independent from the Gregorian
+flatpickr. Filters combine with AND, apply only to the client-side table,
+and accept Persian/Arabic digits, grouped numbers, percent signs and
+=, >, <, >=, <=. Empty numeric values are excluded from numeric comparisons
+and sorted last in either direction. Dates sort by their Gregorian ISO key.
+Default page size is 25 (50 and 100 are optional).
+
+Run pure JavaScript tests without npm packages:
+    node inquiry/tests_js/test_currency_history_table.cjs
+
+Browser acceptance:
+- Open both range calendars and select dates; also type a Persian date manually.
+- Compare; verify chosen dates survive the GET and the sync POST redirect.
+- Open the Jalali and Gregorian column calendars while the table is scrolled;
+  choose corresponding days and verify the same row. Clear each independently.
+- Try >=450000, <=-2, ۰ and >=۵٪ on numeric columns, including combined
+  filters; check exact values, negatives, blanks, carried badge and row counts.
+- Sort all columns in both directions. Check newest first, numeric order,
+  ISO dates, blank values last, and no sorting when clicking filters.
+- Switch page size, paginate, clear all, test a narrow viewport and RTL/LTR.
+- Inspect Network: filtering, clearing, ordering and paging must not request
+  the portal or TGJU; graph and summary counts must remain unchanged.
+- Verify the Persian/English labels, calendar popup layering and no console errors.
+
+
+## Interactive chart and calendar fix
+
+The page no longer reloads the django-jalali JS media after the master layout's jQuery replacement. Its local Jalali popup reuses the same bundled jalaali-js conversion routines as Quick Packing and attaches to body to avoid table clipping. Manual input and Gregorian column flatpickr remain supported.
+
+The chart toolbar uses the current range form to select a currency / IRR pair through GET (no TGJU sync). Presets are trailing days within the loaded range, not a new server fetch. Wheel zoom, drag pan, buttons, source toggles and crosshair operate on saved rows in memory. Null samples remain gaps; chart scaling uses the visible series/window. This is a line chart, not OHLC candlesticks.
+
+Additional test: node inquiry/tests_js/test_currency_history_interaction.cjs
+Browser: open each Jalali field repeatedly, navigate years/months including Esfand leap day, select/clear with scrolled table, verify filters do not reorder. Test zoom wheel and buttons, pan at both edges, one-day and empty windows, toggles, all/reset and pair selection. Check that selecting a pair changes the whole page with GET only and keeps the selected range/basis. No migration or external dependencies.
