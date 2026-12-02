@@ -11,6 +11,7 @@ class QuotationStockUITests(SimpleTestCase):
         self.ui = (root / 'assets/js/extra/quotation-stock-select2.js').read_text(encoding='utf-8')
         self.css = (root / 'assets/css/quotation-stock-select2.css').read_text(encoding='utf-8')
         self.view = (root / 'micmod_base/templates/micmod-base/quotation/view.html').read_text(encoding='utf-8')
+        self.item = (root / 'micmod_base/templates/micmod-base/quotation/item3.html').read_text(encoding='utf-8')
         self.factor = (root / 'factor/templates/factor/direct_factor.html').read_text(encoding='utf-8')
         self.locales = [json.loads((root / ('assets/lang/' + lang + '.json')).read_text(encoding='utf-8')) for lang in ('fa','en')]
 
@@ -56,7 +57,7 @@ class QuotationStockUITests(SimpleTestCase):
         self.assertIn("{passive: true}", self.ui)
         self.assertIn("scroll.addEventListener('mouseup', event => event.stopPropagation())", self.ui)
         self.assertIn("window.removeEventListener('resize', state.resize)", self.ui)
-        self.assertIn("window.QuotationStockSelect2.bind($(item).find('.goods_code, .goods_code_alt'))", self.js)
+        self.assertIn("window.QuotationStockSelect2.bind(mainProducts.add(alternativeProducts))", self.js)
 
     def test_translation_keys(self):
         for key in ('stock', 'reserved', 'free', 'warehouse', 'unavailable', 'error', 'last_sale', 'last_quote', 'details'):
@@ -95,3 +96,15 @@ class QuotationStockUITests(SimpleTestCase):
         self.assertIn('summaryPanel.append(summary)', self.ui)
         self.assertIn('stock.append(scroll)', self.ui)
         self.assertIn('grid-row: 1 / 3', self.css)
+
+    def test_product_pickers_and_hidden_form_fields_are_separate(self):
+        self.assertIn('select.goods_code_alt', self.js)
+        self.assertIn('select.goods_code', self.js)
+        self.assertIn('input[name$="-goods_code_alt"]', self.js)
+        self.assertIn('input[name$="-goods_code"]', self.js)
+        self.assertIn("trigger('change.select2')", self.js)
+        self.assertIn('writeQuotationProductFields(row, true, data.id, data.text)', self.js)
+        self.assertIn('id="goods_code-{{ form_s.prefix }}"', self.item)
+        self.assertIn('id="goods_code_alt-{{ form_s.prefix }}"', self.item)
+        self.assertIn('form_s.goods_name_alt.value', self.item)
+        self.assertIn('for hidden in form_s.hidden_fields', self.item)

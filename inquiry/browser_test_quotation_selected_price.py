@@ -27,14 +27,15 @@ def fixture_row(index, sku, quantity, initial):
       <select class="goods_code" id="goods_code_{index}"><option>{sku}</option></select>
       <select class="goods_code_alt" id="goods_code_alt_{index}"><option></option></select>
       <select class="selected_price_code" id="selected_price_code_{index}"><option></option></select>
-      <input id="id_{prefix}-goods_code" name="{prefix}-goods_code" value="{sku}">
-      <input id="id_{prefix}-goods_code_alt" name="{prefix}-goods_code_alt">
-      <input id="id_{prefix}-goods_code_fk" name="{prefix}-goods_code_fk">
-      <input name="{prefix}-goods_name">
-      <input name="{prefix}-goods_name_alt">
+      <input type="hidden" name="{prefix}-customer_goods_code" value="CUSTOMER-{index}">
+      <input type="hidden" name="{prefix}-customer_goods_name" value="Customer name">
+      <input type="hidden" id="id_{prefix}-goods_code_alt" name="{prefix}-goods_code_alt">
+      <input type="hidden" id="id_{prefix}-goods_code" name="{prefix}-goods_code" value="{sku}">
+      <input type="hidden" id="id_{prefix}-goods_code_fk" name="{prefix}-goods_code_fk">
+      <input type="hidden" name="{prefix}-goods_name">
+      <textarea name="-goods_name_lbl" disabled></textarea>
+      <input type="hidden" name="{prefix}-goods_name_alt">
       <textarea name="-goods_name_alt_lbl" disabled></textarea>
-      <input name="{prefix}-customer_goods_code" value="CUSTOMER-{index}">
-      <input name="{prefix}-customer_goods_name" value="Customer name">
       <input name="{prefix}-selected_price_code">
       <div id="selected_price_code_data" data-selected_price_code_inquiry_type=""></div>
       <span id="moq"></span><span id="moq_box"></span><span id="moq_main_box"></span>
@@ -96,7 +97,14 @@ def run(page, url):
         value = {'101': 120, '102': 280}[code]
         if params['id_currency_ref'][0] == '2':
             value /= 100
-        route.fulfill(json={'total_count': 1, 'items': [price_row(sku, value)]})
+        item = price_row(sku, value)
+        # Repricing a main product without customer history must preserve its
+        # explicitly selected alternative and the alternative's saved history.
+        if sku == '123':
+            item['f_fee_cust'] = 0
+            item['price_list'] = [entry for entry in item['price_list']
+                                  if entry['unique_title'] == 'express']
+        route.fulfill(json={'total_count': 1, 'items': [item]})
 
     def product_search(route):
         params = parse_qs(urlparse(route.request.url).query)
@@ -215,6 +223,7 @@ def run(page, url):
         page.locator('.all_price_select2 .select2-results__option').filter(has_text=title).click()
         assert len(requests) == before + 1
         query = requests[-1]
+        assert query['q'] == [item.locator('input[name$="-goods_code"]').input_value()]
         assert query['trade_price_code'] == [code]
         assert query['quantity'] == [quantity]
         assert query['id_currency_ref'] == [currency]
@@ -232,6 +241,10 @@ def run(page, url):
     row.locator('input[name$="-quantity"]').fill('10')
     select_price(0, 'Condition B', '102', 280, '10', '1', '0,3')
     select_price(0, 'Condition A', '101', 120, '10', '1', '0,3')
+    assert row.locator('input[name$="-goods_code_alt"]').input_value() == '00987'
+    assert row.locator('#select2-goods_code_alt_0-container').inner_text() == '00987'
+    assert row.locator('#id_goods_last_price').count() == 1
+    assert row.locator('#id_goods_q_last_price').count() == 0
     # The legacy calculate_price listener runs on input. Keep this explicit:
     # selecting an inquiry alone has never guaranteed a new total in main.
     row.locator('input[name$="-quantity"]').dispatch_event('input')

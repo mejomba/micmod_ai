@@ -183,7 +183,7 @@
     .quotation-goods-select2 .qgs-grid {grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);}
     .quotation-goods-select2 .qgs-stock-group.qgs-has-warehouses {grid-template-columns: minmax(0, .9fr) minmax(0, 1.5fr);}
 }
-@media (min-width: 851px) and (max-width: 1150px) {
+@media (min-width: 851px) and (max-width: 980px) {
     .quotation-goods-select2 .qgs-grid {grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);}
     .quotation-goods-select2 .qgs-stock-group.qgs-has-warehouses {grid-template-columns: minmax(0, 1fr);}
     .quotation-goods-select2 .qgs-totals {grid-template-columns: repeat(3, minmax(0, 1fr));}

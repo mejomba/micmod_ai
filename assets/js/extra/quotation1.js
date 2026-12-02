@@ -313,8 +313,11 @@ $(document).ready(function () {
 function set_item_classes(item, idx=null) {
     if (window.QuotationStockSelect2 && !window.QuotationStockSelect2.markRow(item)) return;
     if (idx === null) {idx = parseInt(item.dataset.formIndex)}
+    const enhanced = Boolean(window.QuotationStockSelect2);
+    const mainProducts = $(item).find(enhanced ? 'select.goods_code' : '.goods_code');
+    const alternativeProducts = $(item).find(enhanced ? 'select.goods_code_alt' : '.goods_code_alt');
     if(item.getElementsByClassName('goods_code')) {
-        $(item).find('.goods_code').on("select2:select", function (e) {
+        mainProducts.on("select2:select", function (e) {
             const elem = findAncestor(e.target, "item")
             const data = e.params.data;
             item.querySelector('#moq').innerHTML = data.moq || '-'
@@ -348,12 +351,12 @@ function set_item_classes(item, idx=null) {
             });
             get_sepidar_stock_info(event, qi_row=elem)
     })
-        $(item).find('.goods_code_alt').on("select2:select", function (e) {
+        alternativeProducts.on("select2:select", function (e) {
             var elem = findAncestor(e.target, "item")
             var data = e.params.data;
             set_alt_price_data(data, elem)
         })
-        $(item).find('.goods_code').select2({
+        mainProducts.select2({
             dir: 'ltr',
             ajax: {
                 // url: '/sepidar/items_list',
@@ -396,7 +399,7 @@ function set_item_classes(item, idx=null) {
             templateResult: newFormatRepoItem,
             templateSelection: formatRepoSelection,
         });
-        $(item).find('.goods_code_alt').select2({
+        alternativeProducts.select2({
             dir: 'ltr',
             ajax: {
                 // url: '/sepidar/items_list',
@@ -442,7 +445,7 @@ function set_item_classes(item, idx=null) {
             templateSelection: formatRepoSelection
         });
         if (window.QuotationStockSelect2) {
-            window.QuotationStockSelect2.bind($(item).find('.goods_code, .goods_code_alt'));
+            window.QuotationStockSelect2.bind(mainProducts.add(alternativeProducts));
         }
         $(item).find('.selected_price_code').select2({
             dir: 'ltr',
@@ -545,7 +548,7 @@ function set_item_classes(item, idx=null) {
             set_price_data(d, elem, e.target, true, idx)
 
         })
-        $(item).find('.goods_code').on("select2:open", function (e){
+        mainProducts.on("select2:open", function (e){
             document.querySelector('.select2-search__field')?.focus();
         })
     }
@@ -993,7 +996,14 @@ function set_price_data(data, elem, target, single=null, idx=null) {
         // A price refresh for the same product must not discard the customer's
         // explicitly selected alternative or replace its historical prices.
         if (sameProduct && quotationProductCode(elem, true)) {
-            const previous = JSON.parse(priceField.value || 'null');
+            // A malformed old value must not prevent a fresh pricing response
+            // from being applied (the original path always replaced it).
+            let previous = null;
+            try {
+                previous = JSON.parse(priceField.value || 'null');
+            } catch (error) {
+                console.warn('Invalid previous quotation price list', error);
+            }
             if (Array.isArray(previous) && Array.isArray(priceList)) {
                 const historyKeys = ['goods_last_price', 'goods_q_last_price'];
                 priceList = priceList.filter(entry => !historyKeys.includes(entry.unique_title))

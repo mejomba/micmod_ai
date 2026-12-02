@@ -169,7 +169,7 @@
                 <div class="d-flex px-1 align-items-start">
                     <div class="w-25 mt-3 on-border">
                         {% if form_s.enable and not form_s.goods_code.field.disabled %}
-                            <select class="select2 goods_code w-100" id="goods_code-{{ form_s.prefix }}" aria-label="کد کالا"><option></option></select>
+                            <select class="select2 goods_code w-100" id="goods_code-{{ form_s.prefix }}" style="width: 100%" aria-label="کد کالا"><option></option></select>
                             <label>کد کالا</label>
                             {% if form_s.instance.old_goods_code %}
                                 <small style="font-size: 0.7rem;">{{ form_s.instance.old_goods_code }} ({{ form_s.instance.item_editor_user }})</small>
@@ -227,7 +227,7 @@
                     <div class="d-flex mt-3">
                         <div class="w-25 on-border">
                             {% if form_s.enable and not form_s.goods_code_alt.field.disabled %}
-                                <select class="select2 w-100 goods_code_alt" id="goods_code_alt-{{ form_s.prefix }}" aria-label="کد کالای مشابه"><option></option></select>
+                                <select class="select2 w-100 goods_code_alt" id="goods_code_alt-{{ form_s.prefix }}" style="width: 100%" aria-label="کد کالای مشابه"><option></option></select>
                                 <label>کد کالا</label>
                                 {% render_field_by_order form_s form_s.goods_code_fk %}
                             {% else %}

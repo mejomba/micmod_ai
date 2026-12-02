@@ -188,7 +188,7 @@ def run(page, url, mixed_bootstrap=False):
             geometry(width, height)
             sample = drop.locator('.qgs-card').first
             assert sample.evaluate('(el) => el.scrollWidth <= el.clientWidth + 2')
-            if width >= 1366:
+            if width >= 1024:
                 summary = sample.locator('.qgs-stock-summary').bounding_box()
                 wh = sample.locator('.qgs-warehouses').bounding_box()
                 assert abs(summary['y'] - wh['y']) < 2, (summary, wh)
