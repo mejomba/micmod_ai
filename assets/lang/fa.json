@@ -1240,5 +1240,20 @@
     "currency_history_irr_unit": "(ریال)",
     "currency_history_chart_series": "سری‌های نمودار",
     "currency_history_show_all_series": "نمایش همه",
-    "currency_history_series_basis_help": "تیک‌ها فقط نمایش خطوط نمودار را تغییر می‌دهند. مبنای نرخ TGJU تعیین‌کننده اختلاف و جدول است."
+    "currency_history_series_basis_help": "تیک‌ها فقط نمایش خطوط نمودار را تغییر می‌دهند. مبنای نرخ TGJU تعیین‌کننده اختلاف و جدول است.",
+  "scheduling_settings": "تنظیمات",
+  "workflow_scheduling_management": "مدیریت زمان‌بندی گردش کار",
+  "forecast_status_label": "وضعیت پیش‌بینی",
+  "forecast_all": "همه وضعیت‌ها",
+  "forecast_estimated": "پیش‌بینی‌شده",
+  "forecast_provisional": "مشروط",
+  "forecast_incomplete": "ناقص",
+  "forecast_declared": "اعلامی",
+  "forecast_actual": "رسیده",
+  "forecast_cancelled": "لغوشده",
+  "forecast_missing": "بدون پیش‌بینی",
+  "forecast_from": "از تاریخ میلادی",
+  "forecast_to": "تا تاریخ میلادی",
+  "forecast_filter": "فیلتر پیش‌بینی",
+  "forecast_clear": "پاک کردن"
 }

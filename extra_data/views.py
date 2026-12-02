@@ -497,7 +497,7 @@ class CustomerListView(LoginRequiredMixin, generic.ListView):
     context_object_name = 'items'
 
 
-class CustomerDataTableView(AjaxDatatableView):
+class CustomerDataTableView(LoginRequiredMixin, AjaxDatatableView):
     model = Customer
     title = 'customer_list'
     initial_order = [["created_date", "des"], ]
@@ -550,8 +550,10 @@ class CustomerDataTableView(AjaxDatatableView):
 
     ]
 
-    # def get_initial_queryset(self, request=None):
-    #     pass
+    def get_initial_queryset(self, request=None):
+        from .customer_contract_filters import filter_customers_by_contract
+        request = request or self.request
+        return filter_customers_by_contract(super().get_initial_queryset(request), request.POST if request.method == 'POST' else request.GET)
 
     def customize_row(self, row, obj):
         row['customer_group'] = obj.change_marketer_rel.latest('created_date').to_marketer.title if obj.change_marketer_rel.all() and obj.change_marketer_rel.latest('created_date').to_marketer else ''
@@ -702,13 +704,16 @@ class CustomerContractView(LoginRequiredMixin, BaseView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         customer = Customer.objects.filter(pk=self.request.GET.get('pk')).first()
-        context['form'] = CustomerContractForm(initial={'customer': customer or self.object.customer},
+        context['form'] = CustomerContractForm(initial={'customer': customer or getattr(self.object, 'customer', None)},
                                                instance=self.object)
         return context
     
     def post(self, request, *args, **kwargs):
         x = super().post(request,*args, **kwargs)
         return x
+
+    def form_invalid(self, form):
+        return JsonResponse({'res': False, 'errors': form.errors.get_json_data()}, status=400)
 
     def form_valid(self, form):
         x = super().form_valid(form)

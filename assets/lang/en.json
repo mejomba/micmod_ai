@@ -635,5 +635,20 @@
     "currency_history_irr_unit": "(IRR)",
     "currency_history_chart_series": "Chart series",
     "currency_history_show_all_series": "Show all",
-    "currency_history_series_basis_help": "Checkboxes only change visible chart lines. The TGJU rate basis determines the table and differences."
+    "currency_history_series_basis_help": "Checkboxes only change visible chart lines. The TGJU rate basis determines the table and differences.",
+  "scheduling_settings": "Settings",
+  "workflow_scheduling_management": "Workflow scheduling",
+  "forecast_status_label": "Forecast status",
+  "forecast_all": "All statuses",
+  "forecast_estimated": "Estimated",
+  "forecast_provisional": "Provisional",
+  "forecast_incomplete": "Incomplete",
+  "forecast_declared": "Declared",
+  "forecast_actual": "Actual",
+  "forecast_cancelled": "Cancelled",
+  "forecast_missing": "No forecast",
+  "forecast_from": "From (Gregorian)",
+  "forecast_to": "To (Gregorian)",
+  "forecast_filter": "Filter forecast",
+  "forecast_clear": "Clear"
 }
