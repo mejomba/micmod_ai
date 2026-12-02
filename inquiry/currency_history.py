@@ -67,7 +67,7 @@ def _local_day(value):
 
 
 def compare_history(currency, symbol, start, end, effective=False):
-    """Latest non-deleted positive portal rate per Tehran date; no fabricated market rates."""
+    """Latest positive non-deleted portal rate versus TGJU daily high, per Tehran date."""
     qs = CurrencyAmount.objects.filter(currency=currency, is_deleted=False,
                                        created_date__isnull=False, open_rate__gt=0)
     portal = {}
@@ -92,7 +92,8 @@ def compare_history(currency, symbol, start, end, effective=False):
             previous = (day, actual)
         internal = actual if actual is not None else (previous[1] if effective and previous else None)
         market_obj = market.get(day)
-        external = market_obj.closing if market_obj else None
+        # TGJU daily high is the comparison basis; keep the stored OHLC intact.
+        external = market_obj.high if market_obj else None
         delta = internal - external if internal is not None and external is not None else None
         percent = delta * 100 / external if delta is not None else None
         if percent is not None:

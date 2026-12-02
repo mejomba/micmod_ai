@@ -19,6 +19,7 @@ class TGJUParserTests(SimpleTestCase):
         html = '<table class="history-table"><tr>' + ''.join('<td>%s</td>' % x for x in ROW) + '</tr></table>'
         row = parse_html(html)[0]
         self.assertEqual(row.day, DAY)
+        self.assertEqual(row.high, Decimal('450900'))
         self.assertEqual(row.closing, Decimal('448400'))
         self.assertEqual(parse_date('۱۴۰۵/۰۹/۰۹'), DAY)
 
@@ -41,19 +42,23 @@ class CurrencyHistoryTests(TestCase):
         self.currency = Currency.objects.create(title='Yuan', title_en='RMB')
         self.symbol = 'price_cny'
 
-    def rate(self, closing):
-        return DailyRate(DAY, Decimal('100'), Decimal('90'), Decimal('200'), Decimal(closing))
+    def rate(self, closing, high='200'):
+        return DailyRate(DAY, Decimal('100'), Decimal('90'), Decimal(high), Decimal(closing))
 
     @patch('inquiry.currency_history.fetch_history')
     def test_missing_refresh_and_source_isolation(self, fetch):
         fetch.return_value = [self.rate('120')]
         self.assertEqual(sync_history(self.currency, self.symbol, DAY, DAY, 'missing')['created'], 1)
-        fetch.return_value = [self.rate('130')]
+        fetch.return_value = [self.rate('130', '210')]
         self.assertEqual(sync_history(self.currency, self.symbol, DAY, DAY, 'missing')['unchanged'], 1)
         self.assertEqual(MarketCurrencyDailyRate.objects.get().closing, Decimal('120'))
+        self.assertEqual(MarketCurrencyDailyRate.objects.get().high, Decimal('200'))
+        self.assertEqual(compare_history(self.currency, self.symbol, DAY, DAY)['rows'][0]['market'], Decimal('200'))
         self.assertEqual(fetch.call_count, 1)
         self.assertEqual(sync_history(self.currency, self.symbol, DAY, DAY, 'refresh')['updated'], 1)
         self.assertEqual(MarketCurrencyDailyRate.objects.get().closing, Decimal('130'))
+        self.assertEqual(MarketCurrencyDailyRate.objects.get().high, Decimal('210'))
+        self.assertEqual(compare_history(self.currency, self.symbol, DAY, DAY)['rows'][0]['market'], Decimal('210'))
         self.assertFalse(CurrencyAmount.objects.filter(currency=self.currency).exists())
 
     @patch('inquiry.currency_history.fetch_history', side_effect=HistoryError('unavailable'))
@@ -77,7 +82,34 @@ class CurrencyHistoryTests(TestCase):
         row = compare_history(self.currency, self.symbol, DAY, DAY, effective=True)['rows'][0]
         self.assertTrue(row['carried'])
         self.assertEqual(row['portal'], Decimal('120'))
-        self.assertEqual(row['percent'], Decimal('20.00'))
+        self.assertEqual(row['market'], Decimal('130'))
+        self.assertEqual(row['delta'], Decimal('-10'))
+        self.assertEqual(row['percent'], Decimal('-7.69'))
+        self.assertEqual(compare_history(self.currency, self.symbol, DAY, DAY, effective=True)['mean_percent'], Decimal('-7.69'))
+
+    @patch('inquiry.currency_history.fetch_history')
+    def test_existing_daily_high_drives_actual_comparison_without_fetch(self, fetch):
+        from django.conf import settings
+        from .currency_history import TEHRAN
+        ts = datetime(2026, 11, 30, 12)
+        if settings.USE_TZ:
+            ts = timezone.make_aware(ts, TEHRAN)
+        CurrencyAmount.objects.create(currency=self.currency, open_rate=150, created_date=ts)
+        MarketCurrencyDailyRate.objects.create(currency=self.currency, symbol=self.symbol, day=DAY,
+                                                opening=100, low=90, high=200, closing=120)
+        result = compare_history(self.currency, self.symbol, DAY, date(2026, 12, 1))
+        first, missing = result['rows']
+        self.assertEqual(first['portal'], Decimal('150'))
+        self.assertEqual(first['market'], Decimal('200'))
+        self.assertEqual(first['delta'], Decimal('-50'))
+        self.assertEqual(first['percent'], Decimal('-25.00'))
+        self.assertIsNone(missing['market'])
+        self.assertIsNone(missing['percent'])
+        self.assertEqual(result['mean_percent'], Decimal('-25.00'))
+        self.assertEqual(result['matched_count'], 1)
+        self.assertEqual(MarketCurrencyDailyRate.objects.get().closing, Decimal('120'))
+        self.assertEqual(CurrencyAmount.objects.get(currency=self.currency).open_rate, Decimal('150'))
+        fetch.assert_not_called()
 
 
 class TGJUFetchTests(SimpleTestCase):

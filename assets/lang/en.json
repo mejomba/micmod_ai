@@ -547,7 +547,7 @@
     "currency_history_portal": "Portal",
     "currency_history_no_rates_available_for_this_range": "No rates available for this range.",
     "currency_history_carried_forward": "Carried forward",
-    "currency_history_missing_market_dates_remain_empty_carried_forward_portal_rates_are_marked_in_the_table_difference_portal_tgju_tgju": "Missing market dates remain empty. Carried-forward portal rates are marked in the table. Difference = (portal − TGJU) / TGJU.",
+    "currency_history_missing_market_dates_remain_empty_carried_forward_portal_rates_are_marked_in_the_table_difference_portal_tgju_tgju": "Missing market dates remain empty. Carried-forward portal rates are marked in the table. Percentage difference = (portal − TGJU daily high) / TGJU daily high × 100.",
     "currency_history_daily_comparison_details": "Daily comparison details",
     "currency_history_jalali_date": "Jalali date",
     "currency_history_gregorian_date": "Gregorian date",
@@ -572,7 +572,7 @@
     "currency_history_filter_jalali": "Filter Jalali date",
     "currency_history_filter_gregorian": "Filter Gregorian date",
     "currency_history_filter_portal": "Filter portal rate",
-    "currency_history_filter_market": "Filter TGJU rate",
+    "currency_history_filter_market": "Filter TGJU daily high",
     "currency_history_filter_delta": "Filter rate difference",
     "currency_history_filter_percent": "Filter percentage difference",
     "currency_history_clear_filter": "Clear filter",
@@ -588,7 +588,7 @@
     "currency_history_empty_table": "No data available.",
     "currency_history_invalid_filter": "Invalid filter value.",
     "currency_history_numeric_placeholder": "e.g. >=5",
-    "currency_history_tgju_irr": "TGJU (IRR)",
+    "currency_history_tgju_irr": "TGJU daily high (IRR)",
     "currency_history_table_unavailable": "Interactive table could not load; data remain visible.",
     "currency_history_datepicker_unavailable": "Calendar could not load; enter the date manually.",
     "currency_history_prev_year": "Previous year",
@@ -623,5 +623,7 @@
     "currency_history_loaded_range": "Loaded range",
     "currency_history_chart_navigation_help": "Zoom and pan change the chart view only. Apply range to use the visible dates for the table and TGJU synchronization.",
     "currency_history_calendar_month": "Select month",
-    "currency_history_calendar_year": "Select year"
+    "currency_history_calendar_year": "Select year",
+    "currency_history_daily_high_rates_from_tgju_and_portal_rates_in_irr_dates_use_tehran_time": "Daily high rates from TGJU and portal rates, in IRR. Dates use Tehran time.",
+    "currency_history_tgju_high": "TGJU daily high"
 }

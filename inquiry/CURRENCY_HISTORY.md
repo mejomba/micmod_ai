@@ -6,7 +6,7 @@ superuser. The currency amount page link uses the same group restriction. All ra
 is isolated from CurrencyAmount and never changes operational rates.
 
 Dates accept Jalali or Gregorian YYYY/MM/DD, up to five years, and compare the latest
-positive non-deleted portal rate of each Tehran day against market close.
+positive non-deleted portal rate of each Tehran day against the TGJU daily high (maximum intraday rate).
 Optionally carry the last portal rate forward (including before range start).
 Market missing days are never filled. The first day and last day are inclusive.
 
@@ -40,7 +40,7 @@ Run from the existing project environment:
 
 Manual acceptance: open the existing currency page; pick RMB, compare 30 days,
 fetch missing, repeat and verify unchanged rows, refresh, compare a historical
-range, switch currency, check permissions, verify close against TGJU, and simulate
+range, switch currency, check permissions, verify daily high against TGJU, and simulate
 an outage. Confirm that currency_amount stays unchanged.
 
 
@@ -132,3 +132,12 @@ apply a range; change currency and basis; use zoom, pan, presets and Reset
 and confirm form dates follow the chart. Apply a zoomed range to the table
 and source card; choose 1Y from a shorter range and confirm GET only.
 Verify invalid form inputs still show the integrated form and errors.
+
+
+## Daily high comparison basis
+
+All four OHLC fields continue to be fetched and stored unchanged. Comparison reads
+MarketCurrencyDailyRate.high instead of closing for all existing and future rows.
+The chart, tooltip, table, filters and mean percentage consume the same market
+value. Percentage difference is (portal - high) / high * 100. No data migration,
+refresh or change to CurrencyAmount is needed for already cached OHLC rows.

@@ -1152,7 +1152,7 @@
     "currency_history_portal": "پرتال",
     "currency_history_no_rates_available_for_this_range": "در بازه انتخابی نرخی برای نمایش موجود نیست.",
     "currency_history_carried_forward": "انتقال نرخ آخرین ثبت",
-    "currency_history_missing_market_dates_remain_empty_carried_forward_portal_rates_are_marked_in_the_table_difference_portal_tgju_tgju": "روزهای بدون نرخ بازار خالی می‌مانند. نرخ‌های منتقل‌شده پرتال مشخص شده‌اند. اختلاف درصدی برابر اختلاف نرخ پرتال و بازار تقسیم بر نرخ بازار است.",
+    "currency_history_missing_market_dates_remain_empty_carried_forward_portal_rates_are_marked_in_the_table_difference_portal_tgju_tgju": "روزهای بدون نرخ بازار خالی می‌مانند. نرخ‌های منتقل‌شده پرتال مشخص شده‌اند. اختلاف درصدی برابر (نرخ پرتال − بیشترین نرخ روزانه TGJU) تقسیم بر بیشترین نرخ روزانه TGJU، ضربدر ۱۰۰ است.",
     "currency_history_daily_comparison_details": "جزئیات مقایسه روزانه",
     "currency_history_jalali_date": "تاریخ شمسی",
     "currency_history_gregorian_date": "تاریخ میلادی",
@@ -1177,7 +1177,7 @@
     "currency_history_filter_jalali": "فیلتر تاریخ شمسی",
     "currency_history_filter_gregorian": "فیلتر تاریخ میلادی",
     "currency_history_filter_portal": "فیلتر نرخ پرتال",
-    "currency_history_filter_market": "فیلتر نرخ TGJU",
+    "currency_history_filter_market": "فیلتر بیشترین نرخ TGJU",
     "currency_history_filter_delta": "فیلتر اختلاف نرخ",
     "currency_history_filter_percent": "فیلتر اختلاف درصدی",
     "currency_history_clear_filter": "پاک کردن فیلتر",
@@ -1193,7 +1193,7 @@
     "currency_history_empty_table": "داده‌ای برای نمایش وجود ندارد.",
     "currency_history_invalid_filter": "مقدار فیلتر معتبر نیست.",
     "currency_history_numeric_placeholder": "مثال: >=5",
-    "currency_history_tgju_irr": "TGJU (ریال)",
+    "currency_history_tgju_irr": "بیشترین نرخ TGJU (ریال)",
     "currency_history_table_unavailable": "امکانات تعاملی جدول بارگذاری نشد؛ داده‌ها همچنان قابل مشاهده‌اند.",
     "currency_history_datepicker_unavailable": "تقویم بارگذاری نشد؛ تاریخ را دستی وارد کنید.",
     "currency_history_prev_year": "سال قبل",
@@ -1228,5 +1228,7 @@
     "currency_history_loaded_range": "بازه بارگذاری‌شده",
     "currency_history_chart_navigation_help": "زوم و جابه‌جایی فقط نمایش نمودار را تغییر می‌دهد. برای اعمال بازه به جدول و دریافت TGJU، «اعمال بازه» را بزنید.",
     "currency_history_calendar_month": "انتخاب ماه",
-    "currency_history_calendar_year": "انتخاب سال"
+    "currency_history_calendar_year": "انتخاب سال",
+    "currency_history_daily_high_rates_from_tgju_and_portal_rates_in_irr_dates_use_tehran_time": "مقایسه بیشترین نرخ روزانه بازار آزاد TGJU و نرخ پرتال، به ریال و بر اساس تاریخ تهران.",
+    "currency_history_tgju_high": "بیشترین نرخ TGJU"
 }
