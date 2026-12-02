@@ -77,9 +77,11 @@ function init(){
     }
     pair.addEventListener('change',submitRange);
     basisInput.addEventListener('change',submitRange);
+    byId('id_market_rate').addEventListener('change',submitRange);
+    const marketLabel=()=> 'TGJU — '+t(host.dataset.marketLabelKey);
     const total=rows.length;
     let v=period(total,'all'),hover=null,hoverY=null,drag=null,frame=0,activePeriod='all';
-    const series=[{key:'portal',color:'#3699ff',label:()=>t('currency_history_portal')},{key:'market',color:'#0a996e',label:()=>t('currency_history_tgju_high')}];
+    const series=[{key:'portal',color:'#3699ff',label:()=>t('currency_history_portal')},{key:'market',color:'#0a996e',label:marketLabel}];
     const visible=new Set(series.map(s=>s.key));
     const fmt=n=>n===null?'—':new Intl.NumberFormat(undefined,{maximumFractionDigits:4}).format(n);
     const ns='http://www.w3.org/2000/svg';
@@ -130,7 +132,7 @@ function init(){
             tip.style.left=pos.left+'px';tip.style.top=pos.top+'px';
         }
         info.textContent=weekday+' '+row.jalali+' | '+t('currency_history_portal')+': '+tipFields.portal.textContent+
-            (row.carried?' ('+t('currency_history_chart_carried')+')':'')+' | '+t('currency_history_tgju_high')+': '+tipFields.market.textContent+' | '+t('currency_history_chart_difference')+': '+tipFields.percent.textContent;
+            (row.carried?' ('+t('currency_history_chart_carried')+')':'')+' | '+marketLabel()+': '+tipFields.market.textContent+' | '+t('currency_history_chart_difference')+': '+tipFields.percent.textContent;
     }
     function render(){
         frame=0;host.replaceChildren();geo=null;plot=null;svg=null;tip.hidden=true;

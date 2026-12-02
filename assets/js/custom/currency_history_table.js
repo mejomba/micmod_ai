@@ -157,6 +157,10 @@ function initHistoryPage() {
                 basis.querySelector('option[value="effective"]').textContent=effective.textContent;
             }
         }
+        const marketRate=byId('id_market_rate');
+        if(marketRate) Array.from(marketRate.options).forEach(option=>{
+            option.textContent=t('currency_history_market_rate_'+option.value);
+        });
         if (table) {
             const lang=table.settings()[0].oLanguage;
             lang.sZeroRecords=t('currency_history_no_matching_rows');

@@ -12,7 +12,8 @@ from django.core.cache import cache
 from translator import get_text as _
 
 from micmod_base.base import Currency
-from .currency_history import compare_history, market_today, sync_history
+from .currency_history import (DEFAULT_MARKET_RATE, MARKET_RATE_FIELDS, compare_history,
+                               market_today, sync_history)
 from .tgju_history import HISTORY_URL, HistoryError, jalali, parse_date, symbol_for
 
 
@@ -40,6 +41,9 @@ class CurrencyPairField(forms.ModelChoiceField):
         return '%s / IRR' % (obj.title_en or obj.title or str(obj))
 
 
+MARKET_RATE_LABELS = {field: 'currency_history_market_rate_' + field for field in MARKET_RATE_FIELDS}
+
+
 class CurrencyHistoryForm(forms.Form):
     currency = CurrencyPairField(queryset=Currency.objects.all().order_by('title', 'pk'),
                                       label=_('currency_history_pair'), widget=forms.Select(attrs={'class': 'form-select form-select-sm'}))
@@ -51,12 +55,24 @@ class CurrencyHistoryForm(forms.Form):
                              ('effective', _('currency_history_last_recorded_rate_carried_forward'))],
                              widget=forms.Select(attrs={'class': 'form-select form-select-sm'}))
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    market_rate = forms.ChoiceField(
+        label=_('currency_history_market_rate'),
+        choices=[(field, _(key)) for field, key in MARKET_RATE_LABELS.items()],
+        initial=DEFAULT_MARKET_RATE,
+        widget=forms.Select(attrs={'class': 'form-select form-select-sm'}))
+
+    def __init__(self, data=None, *args, **kwargs):
+        # Old links and clients without a market_rate retain the high default.
+        # Explicit invalid values must fail validation rather than silently fall back.
+        if data is not None and 'market_rate' not in data:
+            data = data.copy()
+            data['market_rate'] = DEFAULT_MARKET_RATE
+        super().__init__(data, *args, **kwargs)
         for name, key in [('currency', 'currency_history_pair'),
                           ('start', 'currency_history_from_date'),
                           ('end', 'currency_history_to_date'),
-                          ('basis', 'currency_history_portal_rate')]:
+                          ('basis', 'currency_history_portal_rate'),
+                          ('market_rate', 'currency_history_market_rate')]:
             self.fields[name].widget.attrs['aria-label'] = _(key)
 
     def clean(self):
@@ -84,14 +100,18 @@ def currency_history_view(request):
     if not default_currency:
         default_currency = next((c for c in Currency.objects.order_by('pk') if symbol_for(c)), None)
     defaults = {'currency': default_currency.pk if default_currency else '',
-                'start': jalali(default_end - timedelta(days=29)), 'end': jalali(default_end), 'basis': 'actual'}
+                'start': jalali(default_end - timedelta(days=29)), 'end': jalali(default_end), 'basis': 'actual',
+                'market_rate': DEFAULT_MARKET_RATE}
     form = CurrencyHistoryForm(request.POST if request.method == 'POST' else (request.GET or defaults))
     context = {'form': form, 'can_sync': allowed}
     if form.is_valid():
         data = form.cleaned_data
         currency, start, end = data['currency'], data['start'], data['end']
         symbol = symbol_for(currency)
+        market_rate = data['market_rate']
         context.update(currency=currency, symbol=symbol,
+                       market_rate_label_key=MARKET_RATE_LABELS[market_rate],
+                       market_rate_label=_(MARKET_RATE_LABELS[market_rate]),
                        chart_periods=[(7, '7D'), (30, '1M'), (90, '3M'), (180, '6M'), (365, '1Y')],
                        source_url=HISTORY_URL.format(symbol) if symbol else None)
         if request.method == 'POST':
@@ -110,10 +130,11 @@ def currency_history_view(request):
                     except HistoryError as exc:
                         messages.error(request, _('currency_history_unable_to_retrieve_tgju_history_saved_rates_were_not_changed') + ' ' + str(exc))
             query = urlencode({'currency': currency.pk, 'start': jalali(start),
-                               'end': jalali(end), 'basis': data['basis']})
+                               'end': jalali(end), 'basis': data['basis'], 'market_rate': market_rate})
             return redirect(reverse('inquiry:currency_history') + '?' + query)
-        context.update(compare_history(currency, symbol or '', start, end, data['basis'] == 'effective'))
+        context.update(compare_history(currency, symbol or '', start, end, data['basis'] == 'effective',
+                                       market_rate=market_rate))
         context['sync_fields'] = {'currency': currency.pk, 'start': jalali(start),
-                                  'end': jalali(end), 'basis': data['basis']}
+                                  'end': jalali(end), 'basis': data['basis'], 'market_rate': market_rate}
     return render(request, 'inquiry/currency_history.html', context,
                   status=400 if request.method == 'POST' else 200)

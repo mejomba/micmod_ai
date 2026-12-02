@@ -111,6 +111,34 @@ class CurrencyHistoryTests(TestCase):
         self.assertEqual(CurrencyAmount.objects.get(currency=self.currency).open_rate, Decimal('150'))
         fetch.assert_not_called()
 
+    @patch('inquiry.currency_history.fetch_history')
+    def test_all_market_rate_bases_use_existing_ohlc_without_fetch(self, fetch):
+        from django.conf import settings
+        from .currency_history import TEHRAN
+        ts = datetime(2026, 11, 30, 12)
+        if settings.USE_TZ:
+            ts = timezone.make_aware(ts, TEHRAN)
+        CurrencyAmount.objects.create(currency=self.currency, open_rate=150, created_date=ts)
+        MarketCurrencyDailyRate.objects.create(currency=self.currency, symbol=self.symbol, day=DAY,
+                                                opening=100, low=90, high=200, closing=120)
+        for basis, market, delta, pct in (
+            ('opening', '100', '50', '50.00'),
+            ('low', '90', '60', '66.67'),
+            ('high', '200', '-50', '-25.00'),
+            ('closing', '120', '30', '25.00'),
+        ):
+            with self.subTest(basis=basis):
+                result = compare_history(self.currency, self.symbol, DAY, DAY, market_rate=basis)
+                row = result['rows'][0]
+                self.assertEqual(row['market'], Decimal(market))
+                self.assertEqual(row['delta'], Decimal(delta))
+                self.assertEqual(row['percent'], Decimal(pct))
+                self.assertEqual(result['mean_percent'], Decimal(pct))
+                self.assertEqual(result['matched_count'], 1)
+        with self.assertRaises(ValueError):
+            compare_history(self.currency, self.symbol, DAY, DAY, market_rate='fetched_at')
+        fetch.assert_not_called()
+
 
 class TGJUFetchTests(SimpleTestCase):
     def response(self, *, payload=None, html='', status=200):
@@ -178,6 +206,22 @@ class CurrencyHistoryFormTests(TestCase):
         self.assertTrue(self.make_form('2026-11-29', '2026-11-30').is_valid())
 
     @patch('inquiry.currency_history_views.market_today', return_value=DAY)
+    def test_market_rate_form_defaults_and_validation(self, today):
+        from .currency_history_views import CurrencyHistoryForm
+        original = self.make_form()
+        self.assertTrue(original.is_valid(), original.errors)
+        self.assertEqual(original.cleaned_data['market_rate'], 'high')
+        self.assertEqual(original['market_rate'].value(), 'high')
+        for choice in ('opening', 'low', 'high', 'closing'):
+            form = CurrencyHistoryForm({**original.data, 'market_rate': choice})
+            self.assertTrue(form.is_valid(), form.errors)
+            self.assertEqual(form.cleaned_data['market_rate'], choice)
+        for choice in ('fetched_at', ''):
+            form = CurrencyHistoryForm({**original.data, 'market_rate': choice})
+            self.assertFalse(form.is_valid())
+            self.assertIn('market_rate', form.errors)
+
+    @patch('inquiry.currency_history_views.market_today', return_value=DAY)
     def test_range_validation_preserved(self, today):
         self.assertFalse(self.make_form('1405/09/09', '1405/09/08').is_valid())
         self.assertFalse(self.make_form('1405/09/09', '1405/09/10').is_valid())
@@ -193,13 +237,15 @@ class CurrencyHistoryViewTests(TestCase):
         self.user = SimpleNamespace(is_authenticated=True, is_superuser=True)
         self.currency = Currency.objects.create(title='Yuan', title_en='RMB')
         self.values = {'currency': self.currency.pk, 'start': '1405/09/08',
-                       'end': '1405/09/09', 'basis': 'effective'}
+                       'end': '1405/09/09', 'basis': 'effective', 'market_rate': 'closing'}
 
     @patch('inquiry.currency_history_views.market_today', return_value=DAY)
     @patch('inquiry.currency_history_views.sync_history')
     @patch('inquiry.currency_history_views.render')
     def test_comparison_preserves_range_without_sync(self, render, sync, today):
         from .currency_history_views import currency_history_view
+        MarketCurrencyDailyRate.objects.create(currency=self.currency, symbol='price_cny', day=DAY,
+                                                opening=100, low=90, high=200, closing=120)
         request = self.factory.get('/currency_amount/history/', self.values)
         request.user = self.user
         currency_history_view(request)
@@ -211,6 +257,9 @@ class CurrencyHistoryViewTests(TestCase):
         self.assertEqual(context['sync_fields']['end'], self.values['end'])
         self.assertEqual(context['sync_fields']['basis'], 'effective')
         self.assertEqual(len(context['rows']), 2)
+        self.assertEqual(context['rows'][-1]['market'], Decimal('120'))
+        self.assertEqual(context['sync_fields']['market_rate'], 'closing')
+        self.assertEqual(context['market_rate_label_key'], 'currency_history_market_rate_closing')
 
     @patch('inquiry.currency_history_views.market_today', return_value=DAY)
     @patch('inquiry.currency_history_views.cache.add', return_value=True)
