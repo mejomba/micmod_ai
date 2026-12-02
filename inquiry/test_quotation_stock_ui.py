@@ -73,8 +73,12 @@ class QuotationStockUITests(SimpleTestCase):
 
     def test_modal_uses_loaded_bootstrap_and_restores_context(self):
         self.assertIn("js/bootstrap.bundle.min.js", self.view)
-        self.assertIn("$dialog.modal('show')", self.ui)
-        self.assertIn("plugin.Constructor?.VERSION", self.ui)
+        self.assertIn("new LegacyModal(dialog", self.ui)
+        self.assertIn("plugin?.Constructor?.VERSION", self.ui)
+        self.assertIn("Modal?.VERSION", self.ui)
+        self.assertIn("$dialog.data('bs.modal', controller)", self.ui)
+        self.assertIn("show: () => controller.show(), hide: () => controller.hide()", self.ui)
+        self.assertIn("on: (event, handler) => $dialog.on(event + '.qgsReserve', handler)", self.ui)
         self.assertIn("modalController.on('hidden.bs.modal'", self.ui)
         self.assertIn("state.instance.trigger('query', {term: state.term})", self.ui)
         self.assertIn("state.select.value !== state.value", self.ui)

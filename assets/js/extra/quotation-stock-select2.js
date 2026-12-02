@@ -589,19 +589,23 @@
             });
     }
     function makeModalController(dialog) {
-        // The quotation template explicitly loads Bootstrap 4.6.2 after
-        // Metronic. Its modal has jQuery events and no getOrCreateInstance.
+        // Metronic and the quotation template can load different Bootstrap
+        // versions. The global constructor and jQuery plugin need not agree
+        // (Bootstrap 5 registers its jQuery plugin on DOMContentLoaded).
+        // Bootstrap 4 emits jQuery events even when constructed directly.
         const plugin = $.fn.modal;
-        if (typeof plugin === 'function' && /^4\./.test(plugin.Constructor?.VERSION || '')) {
-            const $dialog = $(dialog);
-            $dialog.modal({show: false});
-            return {
-                show: () => $dialog.modal('show'),
-                hide: () => $dialog.modal('hide'),
-                on: (event, handler) => $dialog.on(event + '.qgsReserve', handler)
-            };
-        }
         const Modal = window.bootstrap?.Modal;
+        const LegacyModal = /^4\./.test(plugin?.Constructor?.VERSION || '') ? plugin.Constructor :
+            (/^4\./.test(Modal?.VERSION || '') ? Modal : null);
+        if (typeof LegacyModal === 'function') {
+            const $dialog = $(dialog);
+            // Pin this instance for the entire reservation lifecycle. Calling
+            // $dialog.modal() later could invoke a different Bootstrap plugin.
+            const controller = new LegacyModal(dialog, {backdrop: true, keyboard: true, focus: true, show: false});
+            $dialog.data('bs.modal', controller);
+            return {show: () => controller.show(), hide: () => controller.hide(),
+                on: (event, handler) => $dialog.on(event + '.qgsReserve', handler)};
+        }
         if (typeof Modal === 'function') {
             const controller = Modal.getOrCreateInstance ? Modal.getOrCreateInstance(dialog) :
                 (Modal.getInstance?.(dialog) || new Modal(dialog));
@@ -610,8 +614,8 @@
         }
         if (typeof plugin === 'function') {
             const $dialog = $(dialog);
-            $dialog.modal({show: false});
-            return {show: () => $dialog.modal('show'), hide: () => $dialog.modal('hide'),
+            plugin.call($dialog, {show: false});
+            return {show: () => plugin.call($dialog, 'show'), hide: () => plugin.call($dialog, 'hide'),
                 on: (event, handler) => $dialog.on(event + '.qgsReserve', handler)};
         }
         throw new Error('No compatible Bootstrap Modal API');

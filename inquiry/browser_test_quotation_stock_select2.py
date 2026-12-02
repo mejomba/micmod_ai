@@ -20,17 +20,33 @@ from playwright.sync_api import Error as PlaywrightError, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run(page, url):
+def run(page, url, mixed_bootstrap=False):
     page.goto(url)
     page.evaluate("localStorage.setItem('Dason-language', 'en')")
     page.add_style_tag(path=ROOT / 'assets/libs/bootstrap/dist/css/bootstrap.min.css')
     page.add_style_tag(path=ROOT / 'assets/libs/select2/dist/css/select2.min.css')
+    page.add_style_tag(path=ROOT / 'assets/css/modal.css')
     page.add_style_tag(path=ROOT / 'assets/css/quotation-stock-select2.css')
     page.add_script_tag(path=ROOT / 'assets/js/jquery-3.6.0.js')
+    if mixed_bootstrap:
+        page.add_script_tag(path=ROOT / 'assets/libs/bootstrap/dist/js/bootstrap.bundle.min.js')
+        page.evaluate("() => { window.qgsBootstrap5Plugin = $.fn.modal; }")
     page.add_script_tag(path=ROOT / 'assets/js/bootstrap.bundle.min.js')
+    if mixed_bootstrap:
+        # Reproduce the possible DOMContentLoaded registration order: native
+        # constructor is Bootstrap 4, but the jQuery plugin belongs to 5.
+        page.evaluate("() => { $.fn.modal = window.qgsBootstrap5Plugin; }")
     page.add_script_tag(path=ROOT / 'assets/libs/select2/dist/js/select2.full.min.js')
     page.add_script_tag(path=ROOT / 'assets/js/extra/quotation-stock-select2.js')
-    assert page.evaluate('$.fn.modal.Constructor.VERSION') == '4.6.2'
+    assert page.evaluate('bootstrap.Modal.VERSION') == '4.6.2'
+    expected_plugin = '5.1.3' if mixed_bootstrap else '4.6.2'
+    assert page.evaluate('$.fn.modal.Constructor.VERSION') == expected_plugin
+    page.evaluate("""() => {
+        window.qgsShown = 0;
+        window.qgsHidden = 0;
+        $(document).on('shown.bs.modal.qgsProbe', '#qgs-reserve-modal', () => qgsShown++);
+        $(document).on('hidden.bs.modal.qgsProbe', '#qgs-reserve-modal', () => qgsHidden++);
+    }""")
     assert not page.evaluate('Boolean(bootstrap.Modal.getOrCreateInstance)')
     page.evaluate("""() => {
         window.selected = 0;
@@ -223,6 +239,36 @@ def run(page, url):
     assert scroll_top(card.locator('.qgs-warehouses')) == 90
     geometry(1366, 768)
 
+    # Real repeated clicks with both Bootstrap registration orders. An
+    # invisible backdrop, stale modalState or focus trap must fail this test.
+    for cycle in range(10):
+        old_shown, old_hidden = page.evaluate('[qgsShown, qgsHidden]')
+        old_requests = len(requests)
+        button = card.locator('.qgs-details-button')
+        button.scroll_into_view_if_needed()
+        assert button.evaluate("""el => {
+            const r = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }""")
+        button.click()
+        modal.wait_for(state='visible')
+        page.wait_for_function('n => qgsShown === n', arg=old_shown + 1)
+        modal.get_by_text('Test expert').wait_for()
+        assert len(requests) == old_requests + 1
+        assert modal.count() == 1
+        if cycle == 8:
+            page.keyboard.press('Escape')
+        elif cycle == 9:
+            page.mouse.click(5, 5)
+        else:
+            modal.locator('.modal-header button').click()
+        page.wait_for_function('n => qgsHidden === n', arg=old_hidden + 1)
+        modal.wait_for(state='hidden')
+        drop.wait_for(state='visible')
+        assert page.locator('.modal-backdrop').count() == 0
+        assert not page.locator('body').evaluate("el => el.classList.contains('modal-open')")
+        assert search.input_value() == 'Product'
+        assert page.evaluate('selected') == before
     # Empty and denied responses must be visible and allow restoration.
     for status in (200, 403, 500):
         scenario.update(status=status, rows=[])
@@ -380,8 +426,12 @@ if __name__ == '__main__':
                 executable_path=executable or None,
                 args=['--disable-features=OverlayScrollbar'])
             try:
-                page = browser.new_page(viewport={'width': 1366, 'height': 768})
-                run(page, f'http://127.0.0.1:{server.server_port}/fixture.html')
+                for mixed_bootstrap in (False, True):
+                    page = browser.new_page(viewport={'width': 1366, 'height': 768})
+                    try:
+                        run(page, f'http://127.0.0.1:{server.server_port}/fixture.html', mixed_bootstrap)
+                    finally:
+                        page.close()
             finally:
                 browser.close()
                 server.shutdown()
