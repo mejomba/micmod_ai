@@ -501,9 +501,18 @@ class Order(BaseModeWF):
     @property
     def payment_info(self):
         total_price = self.total_price
-        pay_in_percent = total_pay = is_complete = None
-        total_pay, pay_in_percent = self.order_payment_items.aggregate(total_pay=Sum("total_amount"), pay_in_percent=Sum("total_amount")/total_price*100).values()
-        return int(pay_in_percent or 0), total_pay, total_price, (is_complete or False)
+
+        total_pay = self.order_payment_items.aggregate(
+            total_pay=Sum("total_amount")
+        )["total_pay"]
+
+        pay_in_percent = (
+            (total_pay or 0) / total_price * 100
+            if total_price != 0
+            else 0
+        )
+
+        return int(pay_in_percent), total_pay, total_price, False
 
     @property
     def gio_info(self):
