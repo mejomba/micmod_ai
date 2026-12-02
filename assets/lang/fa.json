@@ -1222,5 +1222,11 @@
     "currency_history_chart_wednesday": "چهارشنبه",
     "currency_history_chart_thursday": "پنجشنبه",
     "currency_history_chart_friday": "جمعه",
-    "currency_history_chart_saturday": "شنبه"
+    "currency_history_chart_saturday": "شنبه",
+    "currency_history_apply_range": "اعمال بازه",
+    "currency_history_integrated_range_help": "تاریخ را انتخاب یا وارد کنید و بازه را اعمال کنید. با زوم یا جابه‌جایی نمودار نیز تاریخ‌ها به‌روز می‌شوند.",
+    "currency_history_loaded_range": "بازه بارگذاری‌شده",
+    "currency_history_chart_navigation_help": "زوم و جابه‌جایی فقط نمایش نمودار را تغییر می‌دهد. برای اعمال بازه به جدول و دریافت TGJU، «اعمال بازه» را بزنید.",
+    "currency_history_calendar_month": "انتخاب ماه",
+    "currency_history_calendar_year": "انتخاب سال"
 }

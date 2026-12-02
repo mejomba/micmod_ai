@@ -119,3 +119,23 @@ body:has(#currency-history-page) .flatpickr-calendar {
 #history-chart-tooltip .history-percent-positive { color: #0a996e; }
 #history-chart-tooltip .history-percent-negative { color: #e5484d; }
 #history-chart-tooltip .history-tooltip-unit { color: var(--bs-secondary-color, #737b89); font-size: .72rem; margin-top: .25rem; }
+
+
+/* Compact month/year selectors and integrated chart range controls. */
+#history-jalali-popup .history-calendar-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(72px, .7fr) auto;
+    align-items: center;
+    gap: .3rem;
+}
+#history-jalali-popup .history-calendar-head select {
+    width: 100%; min-width: 0; font-size: .85rem;
+    padding-block: .35rem;
+}
+#history-comparison-card .history-range-toolbar {
+    border-bottom: 1px solid var(--bs-border-color, #dce1e8);
+    padding-bottom: .75rem;
+}
+#history-comparison-card .history-range-toolbar .form-control,
+#history-comparison-card .history-range-toolbar .form-select { min-width: 0; }
+#history-comparison-card .history-range-toolbar label { white-space: normal; }

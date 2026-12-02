@@ -617,5 +617,11 @@
     "currency_history_chart_wednesday": "Wednesday",
     "currency_history_chart_thursday": "Thursday",
     "currency_history_chart_friday": "Friday",
-    "currency_history_chart_saturday": "Saturday"
+    "currency_history_chart_saturday": "Saturday",
+    "currency_history_apply_range": "Apply range",
+    "currency_history_integrated_range_help": "Select or type dates and apply the range. Zooming or panning also updates the date fields.",
+    "currency_history_loaded_range": "Loaded range",
+    "currency_history_chart_navigation_help": "Zoom and pan change the chart view only. Apply range to use the visible dates for the table and TGJU synchronization.",
+    "currency_history_calendar_month": "Select month",
+    "currency_history_calendar_year": "Select year"
 }

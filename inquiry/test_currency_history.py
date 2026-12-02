@@ -196,3 +196,47 @@ class CurrencyHistoryViewTests(TestCase):
         self.assertEqual(query, {key: [str(value)] for key, value in self.values.items()})
         sync.assert_called_once_with(self.currency, 'price_cny', date(2026, 11, 29), DAY, 'refresh')
         self.assertFalse(CurrencyAmount.objects.filter(currency=self.currency).exists())
+
+
+class CurrencyHistoryPermissionTests(SimpleTestCase):
+    def setUp(self):
+        from django.test import RequestFactory
+        self.factory = RequestFactory()
+
+    def user(self, *, accounting=False, superuser=False, staff=False):
+        from types import SimpleNamespace
+        groups = MagicMock()
+        groups.filter.return_value.exists.return_value = accounting
+        groups.values_list.return_value = [('accounting_user',)] if accounting else [('sales_user',)]
+        return SimpleNamespace(is_authenticated=True, is_superuser=superuser,
+                               is_staff=staff, groups=groups)
+
+    def test_non_accounting_and_staff_cannot_read_or_sync(self):
+        from django.core.exceptions import PermissionDenied
+        from .currency_history_views import currency_history_view
+        for user in (self.user(), self.user(staff=True)):
+            for method in ('get', 'post'):
+                with self.subTest(method=method, staff=user.is_staff):
+                    request = getattr(self.factory, method)('/currency_amount/history/')
+                    request.user = user
+                    with patch('inquiry.currency_history_views.compare_history') as compare, \
+                         patch('inquiry.currency_history_views.sync_history') as sync:
+                        with self.assertRaises(PermissionDenied):
+                            currency_history_view(request)
+                        compare.assert_not_called()
+                        sync.assert_not_called()
+
+    def test_accounting_and_superuser_share_page_and_link_access(self):
+        from accounts.templatetags.accounts_tag import has_group
+        from .currency_history_views import can_sync
+        for user in (self.user(accounting=True), self.user(superuser=True)):
+            self.assertTrue(can_sync(user))
+            self.assertTrue(has_group(user, 'accounting_user'))
+        self.assertFalse(has_group(self.user(staff=True), 'accounting_user'))
+
+    def test_anonymous_redirects_to_login(self):
+        from django.contrib.auth.models import AnonymousUser
+        from .currency_history_views import currency_history_view
+        request = self.factory.get('/currency_amount/history/')
+        request.user = AnonymousUser()
+        self.assertEqual(currency_history_view(request).status_code, 302)

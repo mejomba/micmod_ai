@@ -8,12 +8,25 @@ function viewport(total,start,count){
     return {start,count};
 }
 function zoom(total,v,factor,anchor=.5){
-    const count=Math.max(Math.min(total,2),Math.min(total,Math.round(v.count*factor)));
+    // Rounding must not trap a two/three-day window at the same size.
+    const desired=factor<1?Math.floor(v.count*factor):Math.ceil(v.count*factor);
+    const count=Math.max(Math.min(total,2),Math.min(total,desired));
     const at=Math.max(0,Math.min(1,anchor));
     return viewport(total,v.start+at*(v.count-count),count);
 }
 function pan(total,v,delta){return viewport(total,v.start+delta,v.count);}
 function period(total,days){const count=days==='all'?total:Math.min(total,Number(days));return viewport(total,total-count,count);}
+function visibleDates(rows,v){
+    if(!v.count||!rows.length)return null;
+    const first=rows[v.start],last=rows[v.start+v.count-1];
+    return first&&last?{start:first.jalali,end:last.jalali}:null;
+}
+function presetStart(end,days){
+    if(!Number.isInteger(days)||days<1||!weekdayKey(end))return null;
+    const date=new Date(end+'T00:00:00Z');
+    date.setUTCDate(date.getUTCDate()-days+1);
+    return date.toISOString().slice(0,10);
+}
 function number(value){if(value===null||value===undefined||value==='')return null;const n=Number(value);return Number.isFinite(n)?n:null;}
 function paths(rows,key,x,y){
     let d='',started=false;const dots=[];
@@ -44,7 +57,7 @@ function signedPercent(value,format){
     const n=number(value);
     return n===null?'—':(n>0?'+':'')+format(n)+'%';
 }
-if(typeof module==='object'&&module.exports){module.exports={viewport,zoom,pan,period,number,paths,weekdayKey,tooltipPosition,signedPercent};return;}
+if(typeof module==='object'&&module.exports){module.exports={viewport,zoom,pan,period,number,paths,weekdayKey,tooltipPosition,signedPercent,visibleDates,presetStart};return;}
 function init(){
     const host=document.getElementById('history-chart'),data=document.getElementById('history-data');
     if(!host||!data)return;
@@ -56,14 +69,14 @@ function init(){
         portal:byId('history-tip-portal'),market:byId('history-tip-market'),percent:byId('history-tip-percent'),carried:byId('history-tip-carried')};
     const strings=document.getElementById('history-ui-strings');
     const t=k=>strings.querySelector('[data-key="'+k+'"]').textContent.trim();
-    const pair=document.getElementById('history-chart-pair'),form=document.getElementById('history-range-form');
-    pair.addEventListener('change',()=>{
-        // Use the existing GET flow: chart, summary and table all switch
-        // together. This cannot initiate TGJU synchronization.
-        const params=new URLSearchParams(new FormData(form));
-        params.set('currency',pair.value);
-        window.location.assign(window.location.pathname+'?'+params.toString());
-    });
+    const pair=document.getElementById('id_currency'),form=document.getElementById('history-range-form');
+    const startInput=byId('id_start'),endInput=byId('id_end'),basisInput=byId('id_basis');
+    function submitRange(){
+        // Native GET only; the synchronization POST remains separate and explicit.
+        form.requestSubmit();
+    }
+    pair.addEventListener('change',submitRange);
+    basisInput.addEventListener('change',submitRange);
     const total=rows.length;
     let v=period(total,'all'),hover=null,hoverY=null,drag=null,frame=0,activePeriod='all';
     const series=[{key:'portal',color:'#3699ff',label:()=>t('currency_history_portal')},{key:'market',color:'#0a996e',label:()=> 'TGJU'}];
@@ -165,7 +178,17 @@ function init(){
         // cannot lose pointer capture.
     }
     function requestDraw(){if(!frame)frame=requestAnimationFrame(render);}
-    function setView(next,preset=null){v=next;activePeriod=preset;hideHover();notice.hidden=true;requestDraw();}
+    function updateRangeFields(){
+        const dates=visibleDates(rows,v);
+        if(!dates)return;
+        // Update only when the chart's actual viewport changes, never on a
+        // resize, translation, hover or redraw while the user is typing.
+        startInput.value=dates.start;
+        endInput.value=dates.end;
+    }
+    function setView(next,preset=null){
+        v=next;activePeriod=preset;updateRangeFields();hideHover();notice.hidden=true;requestDraw();
+    }
     function position(e){
         if(!svg||!geo)return null;
         const matrix=svg.getScreenCTM();if(!matrix)return null;
@@ -199,7 +222,23 @@ function init(){
     bind('history-pan-back',()=>setView(pan(total,v,-Math.max(1,v.count/4))));
     bind('history-pan-forward',()=>setView(pan(total,v,Math.max(1,v.count/4))));
     bind('history-chart-reset',()=>setView(period(total,'all'),'all'));
-    document.querySelectorAll('[data-history-period]').forEach(b=>b.addEventListener('click',()=>setView(period(total,b.dataset.historyPeriod),b.dataset.historyPeriod)));
+    document.querySelectorAll('[data-history-period]').forEach(b=>b.addEventListener('click',()=>{
+        const selected=b.dataset.historyPeriod,days=Number(selected);
+        if(selected!=='all'&&days>total&&total){
+            // A longer preset must actually load that many saved calendar
+            // days instead of silently showing the original shorter range.
+            const end=rows[total-1],start=presetStart(end.day,days);
+            if(start){
+                const calendar=window.CurrencyHistoryCalendar;
+                const j=calendar&&calendar.parse(start);
+                startInput.value=j?calendar.format(j):start;
+                endInput.value=end.jalali;
+                submitRange();
+                return;
+            }
+        }
+        setView(period(total,selected),selected);
+    }));
     document.querySelectorAll('.history-series-toggle').forEach(input=>input.addEventListener('change',()=>{
         if(input.checked)visible.add(input.dataset.series);
         else if(visible.size>1)visible.delete(input.dataset.series);
@@ -212,6 +251,7 @@ function init(){
         if(width!==host._historyWidth){host._historyWidth=width;requestDraw();}
     }).observe(host);
     else window.addEventListener('resize',requestDraw);
+    updateRangeFields();
     render();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();

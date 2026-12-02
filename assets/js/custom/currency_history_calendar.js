@@ -73,11 +73,34 @@ function createPicker(page,t){
         popup.dir=english?'ltr':'rtl';
         popup.setAttribute('aria-label',t('currency_history_open_calendar'));
         const header=document.createElement('div');header.className='history-calendar-head';
-        button(header,'«',t('currency_history_prev_year'),()=>move(-12));
         button(header,'‹',t('currency_history_prev_month'),()=>move(-1));
-        const title=document.createElement('strong');title.textContent=months[shown.jm-1]+' '+shown.jy;header.append(title);
+        const month=document.createElement('select');
+        month.className='form-select form-select-sm history-calendar-month';
+        month.setAttribute('aria-label',t('currency_history_calendar_month'));
+        months.forEach((name,index)=>{
+            const option=document.createElement('option');
+            option.value=String(index+1);option.textContent=name;month.append(option);
+        });
+        month.value=String(shown.jm);
+        const year=document.createElement('select');
+        year.className='form-select form-select-sm history-calendar-year';
+        year.setAttribute('aria-label',t('currency_history_calendar_year'));
+        // Keep the entire supported calendar range directly selectable.
+        for(let y=1600;y>=1200;y--){
+            const option=document.createElement('option');
+            option.value=String(y);option.textContent=String(y);year.append(option);
+        }
+        year.value=String(shown.jy);
+        function selectPeriod(){
+            const focused=document.activeElement===year?'history-calendar-year':'history-calendar-month';
+            shown={jy:Number(year.value),jm:Number(month.value)};
+            render();
+            popup.querySelector('.'+focused).focus();
+        }
+        month.addEventListener('change',selectPeriod);
+        year.addEventListener('change',selectPeriod);
+        header.append(month,year);
         button(header,'›',t('currency_history_next_month'),()=>move(1));
-        button(header,'»',t('currency_history_next_year'),()=>move(12));
         popup.append(header);
         const grid=document.createElement('div');grid.className='history-calendar-grid';
         (english?['Sa','Su','Mo','Tu','We','Th','Fr']:['ش','ی','د','س','چ','پ','ج']).forEach(day=>{const s=document.createElement('span');s.textContent=day;grid.append(s);});

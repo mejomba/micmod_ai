@@ -1,8 +1,8 @@
 # Currency history comparison
 
 Open the existing currency amount page and follow Currency history comparison.
-Read access follows the existing authenticated currency list; synchronization requires
-the accounting_user group or superuser. All rates are IRR per unit. Market history
+Both read and synchronization access require the accounting_user group or
+superuser. The currency amount page link uses the same group restriction. All rates are IRR per unit. Market history
 is isolated from CurrencyAmount and never changes operational rates.
 
 Dates accept Jalali or Gregorian YYYY/MM/DD, up to five years, and compare the latest
@@ -105,3 +105,30 @@ filter remains Gregorian. Verify card order for authorized and read-only users,
 and that invalid range errors remain visible. Hover on Friday and a missing-rate
 day; move across both chart edges, zoom and pan. Verify tooltip and markers,
 English/Persian translation and absence of TGJU requests during hover.
+
+
+## Restricted access and integrated chart range
+
+GET and POST require accounting_user or superuser before rates are queried.
+Unauthenticated requests are redirected to login; other authenticated users
+receive 403. The existing currency amount page remains unchanged except for
+hiding the comparison link from unauthorized users.
+
+One comparison card contains the currency/IRR selector, Jalali date fields,
+basis, Apply range, chart toolbar and chart. Changing currency or basis uses
+the existing GET; selecting/typing dates then Apply range reloads stored
+comparison data. Zoom, pan, reset and short presets update the same date
+inputs without fetching; longer presets load the requested saved range with
+GET, ending at the loaded last day. All/Reset returns to the loaded range.
+The summary, table and TGJU POST retain the explicitly loaded range until
+Apply range is pressed. Their displayed loaded dates make this distinction
+visible; chart navigation never changes synchronization inputs or calls TGJU.
+The Jalali calendar has direct month and year selects (1200–1600), in
+addition to month arrows; selecting month/year alone never commits a day.
+
+Browser acceptance: verify authorized and denied users including direct GET
+and POST; select a year/month directly in each Jalali field and table filter;
+apply a range; change currency and basis; use zoom, pan, presets and Reset
+and confirm form dates follow the chart. Apply a zoomed range to the table
+and source card; choose 1Y from a shorter range and confirm GET only.
+Verify invalid form inputs still show the integrated form and errors.

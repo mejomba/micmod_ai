@@ -30,25 +30,30 @@ def history_jalali_widget(placeholder):
     # auto-initialized picker in the master layout, causing two calendars.
     # HistoryDateField still validates and converts both date formats.
     return forms.TextInput(attrs={
-        'class': 'form-control history-jalali-picker',
+        'class': 'form-control form-control-sm history-jalali-picker',
         'dir': 'ltr', 'placeholder': placeholder, 'autocomplete': 'off',
     })
 
 
+class CurrencyPairField(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return '%s / IRR' % (obj.title_en or obj.title or str(obj))
+
+
 class CurrencyHistoryForm(forms.Form):
-    currency = forms.ModelChoiceField(queryset=Currency.objects.all().order_by('title', 'pk'),
-                                      label=_('currency_history_currency'), widget=forms.Select(attrs={'class': 'form-select'}))
+    currency = CurrencyPairField(queryset=Currency.objects.all().order_by('title', 'pk'),
+                                      label=_('currency_history_pair'), widget=forms.Select(attrs={'class': 'form-select form-select-sm'}))
     start = HistoryDateField(label=_('currency_history_from_date'), max_length=10,
                              widget=history_jalali_widget('1405/01/01'))
     end = HistoryDateField(label=_('currency_history_to_date'), max_length=10,
                            widget=history_jalali_widget('1405/01/31'))
     basis = forms.ChoiceField(label=_('currency_history_portal_rate'), choices=[('actual', _('currency_history_recorded_dates_only')),
                              ('effective', _('currency_history_last_recorded_rate_carried_forward'))],
-                             widget=forms.Select(attrs={'class': 'form-select'}))
+                             widget=forms.Select(attrs={'class': 'form-select form-select-sm'}))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for name, key in [('currency', 'currency_history_currency'),
+        for name, key in [('currency', 'currency_history_pair'),
                           ('start', 'currency_history_from_date'),
                           ('end', 'currency_history_to_date'),
                           ('basis', 'currency_history_portal_rate')]:
@@ -70,7 +75,8 @@ def can_sync(user):
 @require_http_methods(['GET', 'POST'])
 def currency_history_view(request):
     allowed = can_sync(request.user)
-    if request.method == 'POST' and not allowed:
+    # Enforce read and write access before querying or exposing any rates.
+    if not allowed:
         raise PermissionDenied
     today = market_today()
     default_end = today - timedelta(days=1)
