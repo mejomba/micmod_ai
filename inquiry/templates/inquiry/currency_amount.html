@@ -78,9 +78,11 @@
     </div>
     {% endif %}
 
+    {% if request.user|has_group:'accounting_user' %}
     <div class="d-flex justify-content-end mb-3">
         <a class="btn btn-sm btn-light-primary" href="{% url 'inquiry:currency_history' %}"><span data-key="currency_history_currency_history_comparison">مقایسه تاریخچه نرخ ارز</span></a>
     </div>
+    {% endif %}
     <div class="table-responsive p-2 mb-15">
         <table id="currency_amount_list" width="100%" class="m-table table-bordered w-100">
 
