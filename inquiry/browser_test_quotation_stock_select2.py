@@ -182,10 +182,21 @@ def run(page, url, mixed_bootstrap=False):
             assert page.evaluate('selected') == before and drop.is_visible()
         else:
             print('SKIP native scrollbar drag: overlay scrollbar has no measurable gutter')
-        for width, height in ((1920, 1080), (390, 640), (900, 400), (1366, 768)):
+        for width, height in ((1920, 1080), (390, 640), (900, 400), (1024, 768), (1366, 768)):
             page.set_viewport_size({'width': width, 'height': height})
             page.wait_for_timeout(100)
             geometry(width, height)
+            sample = drop.locator('.qgs-card').first
+            assert sample.evaluate('(el) => el.scrollWidth <= el.clientWidth + 2')
+            if width >= 1366:
+                summary = sample.locator('.qgs-stock-summary').bounding_box()
+                wh = sample.locator('.qgs-warehouses').bounding_box()
+                assert abs(summary['y'] - wh['y']) < 2, (summary, wh)
+                assert abs(summary['x'] - wh['x']) > 20
+            if os.environ.get('QGS_SCREENSHOT_DIR'):
+                target = Path(os.environ['QGS_SCREENSHOT_DIR'])
+                target.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=target / f'qgs-{language}-{width}x{height}-mixed-{mixed_bootstrap}.png')
         search.focus()
         search.fill('Product 3')
         page.wait_for_timeout(100)

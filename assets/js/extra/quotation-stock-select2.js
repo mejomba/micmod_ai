@@ -270,23 +270,27 @@
         name.dir = 'auto';
         const moq = node('div', 'qgs-moq');
         field(moq, 'moq', repo.moq, true);
-        header.append(code, name, moq);
-        card.append(header);
+        const identity = node('div', 'qgs-identity');
+        identity.append(code, name);
+        header.append(identity, moq);
         if (present(repo.parent_sku)) {
             const parent = node('div', 'qgs-parent');
             parent.append(label('parent'), node('bdi', '', valueText(repo.parent_sku)), node('bdi', '', valueText(repo.parent_part_number)));
-            card.append(parent);
+            header.append(parent);
         }
+        card.append(header);
         const grid = node('div', 'qgs-grid');
-        const stock = group(grid, 'total');
-        stock.classList.add('qgs-stock-group');
+        const stock = node('div', 'qgs-stock-group');
+        grid.append(stock);
+        const summaryPanel = group(stock, 'total');
+        summaryPanel.classList.add('qgs-stock-summary');
         const details = repo.stock_details;
         if (details && details.status === 'available') {
             const summary = node('div', 'qgs-totals');
             field(summary, 'stock', details.total_stock, true);
             field(summary, 'reserved', details.total_portal_reserved, true, 'qgs-reserved');
             field(summary, 'free', details.total_free, true, freeClass(details.total_free));
-            stock.append(summary);
+            summaryPanel.append(summary);
             const warehouses = Array.isArray(details.warehouses) ? details.warehouses : [];
             if (warehouses.length) {
                 const scroll = node('div', 'qgs-warehouses');
@@ -306,18 +310,20 @@
                     tr.append(title, node('td', '', amount(row.stock)), node('td','qgs-reserved', amount(row.portal_reserved)), node('td',freeClass(row.free), amount(row.free)));
                     tbody.append(tr);
                 });
-                table.append(thead, tbody); scroll.append(table); stock.append(scroll);
+                table.append(thead, tbody); scroll.append(table);
+                stock.classList.add('qgs-has-warehouses');
+                stock.append(scroll);
             } else {
-                stock.append(label('zero', 'div', 'qgs-status'));
+                summaryPanel.append(label('zero', 'div', 'qgs-status'));
             }
         } else {
             const state = details?.status;
-            stock.append(label(['not_registered', 'error'].includes(state) ? state : 'unavailable', 'div', 'qgs-status'));
+            summaryPanel.append(label(['not_registered', 'error'].includes(state) ? state : 'unavailable', 'div', 'qgs-status'));
         }
         const legacy = node('div', 'qgs-legacy');
         field(legacy, 'legacy_main', repo.stock_qty, true).title = '2, 40';
         field(legacy, 'legacy_other', repo.stock_qty_res, true).title = '50, 51, 53, 54, 60, 61, 28, 84, 73, 74, 75, 76, 77, 78, 85';
-        stock.append(legacy);
+        summaryPanel.append(legacy);
         if (details?.can_view_documents && /^\d+$/.test(String(details.portal_item_pk))) {
             const button = node('button', 'qgs-details-button');
             button.type = 'button';
@@ -333,24 +339,31 @@
                 event.preventDefault(); event.stopPropagation();
                 openReserve(button.dataset.reservePk);
             });
-            stock.append(button);
-            stock.append(label('detail_hint', 'small', 'qgs-detail-hint'));
+            const actions = node('div', 'qgs-actions');
+            actions.append(button, label('detail_hint', 'small', 'qgs-detail-hint'));
+            summaryPanel.append(actions);
         }
-        const sale = group(grid, 'last_sale');
+        const commercial = node('div', 'qgs-commercial');
+        grid.append(commercial);
+        const sale = group(commercial, 'last_sale');
+        sale.classList.add('qgs-sale');
         field(sale, 'date', repo.f_date_cust);
         field(sale, 'qty', repo.f_qty_cust, true);
         field(sale, 'fee', repo.f_fee_cust, true);
-        const quote = group(grid, 'last_quote');
+        const quote = group(commercial, 'last_quote');
+        quote.classList.add('qgs-quote');
         field(quote, 'date', repo.q_date_cust);
         field(quote, 'qty', repo.q_qty_cust, true);
         field(quote, 'fee', repo.q_fee_cust, true);
-        const stats = group(grid, 'stats');
+        const stats = group(commercial, 'stats');
+        stats.classList.add('qgs-stats');
         field(stats, 'max', repo.max_price, true);
         field(stats, 'avg', repo.avg_price, true);
-        const inquiry = group(grid, 'inquiry');
+        const inquiry = group(commercial, 'inquiry');
+        inquiry.classList.add('qgs-inquiry');
         const currency = document.getElementById('id_currency_ref');
         const currencyCode = currency?.value === '1' ? 'IRR' : currency?.value === '2' ? 'CNY' : currency?.selectedOptions?.[0]?.textContent;
-        if (currencyCode) inquiry.querySelector('.qgs-group-title').after(node('bdi', 'qgs-currency', currencyCode));
+        if (currencyCode) inquiry.querySelector('.qgs-group-title').append(node('bdi', 'qgs-currency', currencyCode));
         const prices = repo.rmb_final_price || repo.rial_final_price || {};
         ['express','air','sea'].forEach(key => field(inquiry, key, priceValue(prices[key]), true));
         field(inquiry, 'updated', repo.price_update_date);

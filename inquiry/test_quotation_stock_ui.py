@@ -86,3 +86,12 @@ class QuotationStockUITests(SimpleTestCase):
         self.assertIn("state.warehouseScroll.get(card.dataset.qgsItemId)", self.ui)
         self.assertIn("instance.results.loadMore()", self.ui)
         self.assertIn("reportReserveFailure()", self.ui)
+
+    def test_compact_stock_and_commercial_columns(self):
+        for cls in ('qgs-stock-summary', 'qgs-has-warehouses', 'qgs-commercial',
+                    'qgs-actions', 'qgs-stats', 'qgs-inquiry'):
+            self.assertIn(cls, self.ui)
+            self.assertIn(cls, self.css)
+        self.assertIn('summaryPanel.append(summary)', self.ui)
+        self.assertIn('stock.append(scroll)', self.ui)
+        self.assertIn('grid-row: 1 / 3', self.css)
