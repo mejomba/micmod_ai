@@ -139,3 +139,23 @@ body:has(#currency-history-page) .flatpickr-calendar {
 #history-comparison-card .history-range-toolbar .form-control,
 #history-comparison-card .history-range-toolbar .form-select { min-width: 0; }
 #history-comparison-card .history-range-toolbar label { white-space: normal; }
+
+
+/* Five independent lines with matching legend and tooltip swatches. */
+#currency-history-page .history-series-portal { --history-series-color: #3699ff; --history-series-style: solid; }
+#currency-history-page .history-series-opening { --history-series-color: #9061d6; --history-series-style: dashed; }
+#currency-history-page .history-series-low { --history-series-color: #e05b55; --history-series-style: dotted; }
+#currency-history-page .history-series-high { --history-series-color: #0a996e; --history-series-style: solid; }
+#currency-history-page .history-series-closing { --history-series-color: #d18b16; --history-series-style: dashed; }
+#currency-history-page .history-series-choice {
+    display: inline-flex; align-items: center; gap: .35rem; padding: .25rem .5rem;
+    border: 1px solid var(--bs-border-color, #dce1e8); border-radius: .35rem;
+    cursor: pointer; font-size: .85rem;
+}
+#currency-history-page .history-series-choice .form-check-input { margin: 0; flex-shrink: 0; }
+#currency-history-page .history-series-swatch {
+    width: 18px; flex: 0 0 18px; border-top: 2px var(--history-series-style) var(--history-series-color);
+}
+#history-chart-tooltip { width: min(270px, calc(100% - 16px)); }
+#history-chart-tooltip [data-tip-series][hidden] { display: none !important; }
+#history-chart-tooltip [data-tip-series] .history-tooltip-dot { background: var(--history-series-color); }

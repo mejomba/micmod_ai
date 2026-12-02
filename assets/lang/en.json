@@ -632,5 +632,8 @@
     "currency_history_market_rate_high": "High",
     "currency_history_market_rate_closing": "Closing (Close)",
     "currency_history_selected_market_rates_description": "Compare the selected daily TGJU free-market rate with the portal rate, in IRR. Dates use Tehran time.",
-    "currency_history_irr_unit": "(IRR)"
+    "currency_history_irr_unit": "(IRR)",
+    "currency_history_chart_series": "Chart series",
+    "currency_history_show_all_series": "Show all",
+    "currency_history_series_basis_help": "Checkboxes only change visible chart lines. The TGJU rate basis determines the table and differences."
 }

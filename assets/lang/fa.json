@@ -1237,5 +1237,8 @@
     "currency_history_market_rate_high": "بیشترین (High)",
     "currency_history_market_rate_closing": "پایانی (Close)",
     "currency_history_selected_market_rates_description": "مقایسه نرخ انتخابی روزانه بازار آزاد TGJU و نرخ پرتال، به ریال و بر اساس تاریخ تهران.",
-    "currency_history_irr_unit": "(ریال)"
+    "currency_history_irr_unit": "(ریال)",
+    "currency_history_chart_series": "سری‌های نمودار",
+    "currency_history_show_all_series": "نمایش همه",
+    "currency_history_series_basis_help": "تیک‌ها فقط نمایش خطوط نمودار را تغییر می‌دهند. مبنای نرخ TGJU تعیین‌کننده اختلاف و جدول است."
 }

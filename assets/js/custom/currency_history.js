@@ -28,13 +28,28 @@ function presetStart(end,days){
     return date.toISOString().slice(0,10);
 }
 function number(value){if(value===null||value===undefined||value==='')return null;const n=Number(value);return Number.isFinite(n)?n:null;}
+const SERIES=[
+    {key:'portal',color:'#3699ff',dash:'',labelKey:'currency_history_portal'},
+    {key:'opening',color:'#9061d6',dash:'5 3',labelKey:'currency_history_market_rate_opening'},
+    {key:'low',color:'#e05b55',dash:'2 3',labelKey:'currency_history_market_rate_low'},
+    {key:'high',color:'#0a996e',dash:'',labelKey:'currency_history_market_rate_high'},
+    {key:'closing',color:'#d18b16',dash:'8 3',labelKey:'currency_history_market_rate_closing'}
+];
+function normalizeVisible(keys){
+    const allowed=Array.isArray(keys)?SERIES.filter(s=>keys.includes(s.key)).map(s=>s.key):[];
+    return allowed.length?allowed:SERIES.map(s=>s.key);
+}
+function seriesValues(rows,visible){
+    return rows.flatMap(row=>SERIES.filter(s=>visible.has(s.key)).map(s=>number(row[s.key]))).filter(n=>n!==null);
+}
 function paths(rows,key,x,y){
     let d='',started=false;const dots=[];
     rows.forEach((row,i)=>{
         const value=number(row[key]);
         if(value===null){started=false;return;}
         const px=x(i),py=y(value);
-        d+=(started?' L ':' M ')+px+' '+py;started=true;dots.push({x:px,y:py});
+        const isolated=!started&&(i===rows.length-1||number(rows[i+1][key])===null);
+        d+=(started?' L ':' M ')+px+' '+py;started=true;dots.push({x:px,y:py,isolated});
     });
     return {d,dots};
 }
@@ -57,7 +72,7 @@ function signedPercent(value,format){
     const n=number(value);
     return n===null?'—':(n>0?'+':'')+format(n)+'%';
 }
-if(typeof module==='object'&&module.exports){module.exports={viewport,zoom,pan,period,number,paths,weekdayKey,tooltipPosition,signedPercent,visibleDates,presetStart};return;}
+if(typeof module==='object'&&module.exports){module.exports={viewport,zoom,pan,period,number,paths,weekdayKey,tooltipPosition,signedPercent,visibleDates,presetStart,SERIES,normalizeVisible,seriesValues};return;}
 function init(){
     const host=document.getElementById('history-chart'),data=document.getElementById('history-data');
     if(!host||!data)return;
@@ -81,8 +96,21 @@ function init(){
     const marketLabel=()=> 'TGJU — '+t(host.dataset.marketLabelKey);
     const total=rows.length;
     let v=period(total,'all'),hover=null,hoverY=null,drag=null,frame=0,activePeriod='all';
-    const series=[{key:'portal',color:'#3699ff',label:()=>t('currency_history_portal')},{key:'market',color:'#0a996e',label:marketLabel}];
-    const visible=new Set(series.map(s=>s.key));
+    const series=SERIES.map(s=>({...s,label:()=>t(s.labelKey)}));
+    const storageKey='currency-history-visible-series-v1';
+    let saved=null;
+    try{saved=JSON.parse(sessionStorage.getItem(storageKey));}catch(e){/* optional storage */}
+    const visible=new Set(normalizeVisible(saved));
+    const toggles=Array.from(document.querySelectorAll('.history-series-toggle'));
+    const tipRows=Object.fromEntries(series.map(s=>[s.key,{
+        row:tip.querySelector('[data-tip-series="'+s.key+'"]'),
+        value:byId('history-tip-'+s.key)
+    }]));
+    function syncToggles(){
+        toggles.forEach(input=>{input.checked=visible.has(input.dataset.series);});
+        try{sessionStorage.setItem(storageKey,JSON.stringify([...visible]));}catch(e){/* optional storage */}
+    }
+    syncToggles();
     const fmt=n=>n===null?'—':new Intl.NumberFormat(undefined,{maximumFractionDigits:4}).format(n);
     const ns='http://www.w3.org/2000/svg';
     let svg=null,plot=null,geo=null;
@@ -115,9 +143,12 @@ function init(){
         tipFields.weekday.textContent=weekday;
         tipFields.jalali.textContent=row.jalali;
         tipFields.gregorian.textContent=row.day;
-        tipFields.portal.textContent=fmt(number(row.portal));
+        series.forEach(s=>{
+            tipRows[s.key].row.hidden=!visible.has(s.key);
+            tipRows[s.key].value.textContent=fmt(number(row[s.key]));
+        });
         tipFields.market.textContent=fmt(number(row.market));
-        tipFields.carried.hidden=!row.carried;
+        tipFields.carried.hidden=!visible.has('portal')||!row.carried;
         tipFields.percent.textContent=signedPercent(row.percent,fmt);
         const pct=number(row.percent);
         tipFields.percent.classList.toggle('history-percent-positive',pct!==null&&pct>0);
@@ -131,15 +162,17 @@ function init(){
             const pos=tooltipPosition({width:rect.width,height:rect.height},{width:tip.offsetWidth,height:tip.offsetHeight},{x:client.x-rect.left,y:client.y-rect.top});
             tip.style.left=pos.left+'px';tip.style.top=pos.top+'px';
         }
-        info.textContent=weekday+' '+row.jalali+' | '+t('currency_history_portal')+': '+tipFields.portal.textContent+
-            (row.carried?' ('+t('currency_history_chart_carried')+')':'')+' | '+marketLabel()+': '+tipFields.market.textContent+' | '+t('currency_history_chart_difference')+': '+tipFields.percent.textContent;
+        info.textContent=weekday+' '+row.jalali+' | '+series.filter(s=>visible.has(s.key)).map(s=>
+            s.label()+': '+tipRows[s.key].value.textContent+
+            (s.key==='portal'&&row.carried?' ('+t('currency_history_chart_carried')+')':'')).join(' | ')+
+            ' | '+marketLabel()+': '+tipFields.market.textContent+' | '+t('currency_history_chart_difference')+': '+tipFields.percent.textContent;
     }
     function render(){
         frame=0;host.replaceChildren();geo=null;plot=null;svg=null;tip.hidden=true;
         const subset=rows.slice(v.start,v.start+v.count);
         range.textContent=subset.length?t('currency_history_chart_range_label')+': '+subset[0].jalali+' — '+subset[subset.length-1].jalali:'';
         document.querySelectorAll('[data-history-period]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.historyPeriod===activePeriod)));
-        const values=subset.flatMap(row=>series.filter(s=>visible.has(s.key)).map(s=>number(row[s.key]))).filter(n=>n!==null);
+        const values=seriesValues(subset,visible);
         const w=Math.max(460,host.clientWidth||900),h=360,left=18,right=106,top=18,bottom=40,pw=w-left-right,ph=h-top-bottom;
         svg=el('svg',{viewBox:'0 0 '+w+' '+h,role:'img','aria-label':pair.options[pair.selectedIndex].text+' — '+t('currency_history_chart_range_label')},host);
         const min=values.length?Math.min(...values):0,max=values.length?Math.max(...values):1;
@@ -165,9 +198,14 @@ function init(){
         }
         series.filter(s=>visible.has(s.key)).forEach(s=>{
             const p=paths(subset,s.key,x,y);
-            el('path',{d:p.d,fill:'none',stroke:s.color,'stroke-width':2,'stroke-linejoin':'round'},svg);
+            el('path',{d:p.d,fill:'none',stroke:s.color,'stroke-width':2,'stroke-linejoin':'round','stroke-dasharray':s.dash},svg);
             // Retain isolated samples even at long zoom levels.
-            p.dots.forEach(dot=>el('circle',{cx:dot.x,cy:dot.y,r:subset.length>160?1.2:2.6,fill:s.color},svg));
+            // Avoid thousands of SVG nodes for multi-year data while
+            // retaining a point for each isolated observation.
+            p.dots.forEach(dot=>{
+                if(subset.length<=160||dot.isolated)
+                    el('circle',{cx:dot.x,cy:dot.y,r:subset.length>160?1.8:2.6,fill:s.color},svg);
+            });
         });
         const cursor=el('line',{x1:left,x2:left,y1:top,y2:h-bottom,stroke:'currentColor',opacity:0,'stroke-dasharray':'4 4'},svg);
         const horizontal=el('line',{x1:left,x2:w-right,y1:top,y2:top,stroke:'currentColor',opacity:0,'stroke-dasharray':'4 4'},svg);
@@ -241,12 +279,16 @@ function init(){
         }
         setView(period(total,selected),selected);
     }));
-    document.querySelectorAll('.history-series-toggle').forEach(input=>input.addEventListener('change',()=>{
+    toggles.forEach(input=>input.addEventListener('change',()=>{
         if(input.checked)visible.add(input.dataset.series);
         else if(visible.size>1)visible.delete(input.dataset.series);
         else{input.checked=true;notice.textContent=t('currency_history_chart_select_one');notice.hidden=false;return;}
-        hideHover();notice.hidden=true;requestDraw();
+        syncToggles();hideHover();notice.hidden=true;requestDraw();
     }));
+    bind('history-series-all',()=>{
+        series.forEach(s=>visible.add(s.key));
+        syncToggles();hideHover();notice.hidden=true;requestDraw();
+    });
     new MutationObserver(requestDraw).observe(strings,{subtree:true,characterData:true,childList:true});
     if(typeof ResizeObserver==='function')new ResizeObserver(entries=>{
         const width=entries[0].contentRect.width;

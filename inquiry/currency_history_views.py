@@ -112,6 +112,8 @@ def currency_history_view(request):
         context.update(currency=currency, symbol=symbol,
                        market_rate_label_key=MARKET_RATE_LABELS[market_rate],
                        market_rate_label=_(MARKET_RATE_LABELS[market_rate]),
+                       chart_market_series=[(field, MARKET_RATE_LABELS[field], _(MARKET_RATE_LABELS[field]))
+                                            for field in MARKET_RATE_FIELDS],
                        chart_periods=[(7, '7D'), (30, '1M'), (90, '3M'), (180, '6M'), (365, '1Y')],
                        source_url=HISTORY_URL.format(symbol) if symbol else None)
         if request.method == 'POST':

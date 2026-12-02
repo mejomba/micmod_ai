@@ -3,7 +3,7 @@
 {% block title %}مقایسه تاریخچه نرخ ارز{% endblock %}
 {% block custom_css %}
 <link rel="stylesheet" href="{% static 'libs/flatpickr/dist/flatpickr.min.css' %}">
-<link rel="stylesheet" href="{% static 'css/currency_history.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'css/currency_history.css' %}?v=5">
 {% endblock %}
 {% block content_ %}
 <div id="currency-history-page">
@@ -75,11 +75,22 @@
       <button type="button" class="btn btn-light" id="history-pan-forward" data-history-label="currency_history_pan_forward" aria-label="بازه بعدی">→</button>
       <button type="button" class="btn btn-light" id="history-chart-reset"><span data-key="currency_history_reset_zoom">بازنشانی</span></button>
     </div>
-    <div class="d-flex flex-wrap gap-3 align-items-center">
-      <label class="text-primary fw-bold"><input type="checkbox" class="form-check-input history-series-toggle" data-series="portal" checked> <span data-key="currency_history_portal">پرتال</span></label>
-      <label class="text-success fw-bold"><input type="checkbox" class="form-check-input history-series-toggle" data-series="market" checked> TGJU — <span data-key="{{ market_rate_label_key }}">{{ market_rate_label }}</span></label>
-    </div>
   </div>
+  <div class="history-series-legend d-flex flex-wrap align-items-center gap-2 mb-2" role="group" aria-label="سری‌های نمودار" data-history-label="currency_history_chart_series">
+    <label class="history-series-choice history-series-portal">
+      <input type="checkbox" class="form-check-input history-series-toggle" data-series="portal" checked>
+      <i class="history-series-swatch" aria-hidden="true"></i><span data-key="currency_history_portal">پرتال</span>
+    </label>
+    <span class="small text-muted fw-bold">TGJU</span>
+    {% for field,key,label in chart_market_series %}
+      <label class="history-series-choice history-series-{{ field }}">
+        <input type="checkbox" class="form-check-input history-series-toggle" data-series="{{ field }}" checked>
+        <i class="history-series-swatch" aria-hidden="true"></i><span data-key="{{ key }}">{{ label }}</span>
+      </label>
+    {% endfor %}
+    <button type="button" class="btn btn-sm btn-light" id="history-series-all"><span data-key="currency_history_show_all_series">نمایش همه</span></button>
+  </div>
+  <p class="small text-muted mb-2" data-key="currency_history_series_basis_help">تیک‌ها فقط نمایش خطوط نمودار را تغییر می‌دهند. مبنای نرخ TGJU تعیین‌کننده اختلاف و جدول است.</p>
   <div class="small text-muted mb-1" data-key="currency_history_chart_navigation_help">زوم و جابه‌جایی فقط نمایش نمودار را تغییر می‌دهد. برای اعمال بازه به جدول و دریافت TGJU، «اعمال بازه» را بزنید.</div>
   <div id="history-chart-range" class="small text-muted text-center" aria-live="polite"></div>
   <div id="history-chart-stage" class="history-chart-stage">
@@ -90,19 +101,22 @@
         <span id="history-tip-jalali" dir="ltr"></span>
         <small id="history-tip-gregorian" dir="ltr"></small>
       </div>
-      <div class="history-tooltip-row">
-        <span class="history-tooltip-series"><i class="history-tooltip-dot history-dot-portal" aria-hidden="true"></i><span data-key="currency_history_portal">پرتال</span></span>
+      <div class="history-tooltip-row history-series-portal" data-tip-series="portal">
+        <span class="history-tooltip-series"><i class="history-tooltip-dot" aria-hidden="true"></i><span data-key="currency_history_portal">پرتال</span></span>
         <strong id="history-tip-portal" dir="ltr"></strong>
       </div>
       <div id="history-tip-carried" class="history-tooltip-carried" hidden><span data-key="currency_history_chart_carried">انتقال نرخ آخرین ثبت</span></div>
-      <div class="history-tooltip-row">
-        <span class="history-tooltip-series"><i class="history-tooltip-dot history-dot-market" aria-hidden="true"></i>TGJU — <span data-key="{{ market_rate_label_key }}">{{ market_rate_label }}</span></span>
-        <strong id="history-tip-market" dir="ltr"></strong>
+      {% for field,key,label in chart_market_series %}
+      <div class="history-tooltip-row history-series-{{ field }}" data-tip-series="{{ field }}">
+        <span class="history-tooltip-series"><i class="history-tooltip-dot" aria-hidden="true"></i><span data-key="{{ key }}">{{ label }}</span></span>
+        <strong id="history-tip-{{ field }}" dir="ltr"></strong>
       </div>
+      {% endfor %}
       <div class="history-tooltip-row history-tooltip-difference">
         <span data-key="currency_history_chart_difference">اختلاف درصدی</span>
         <strong id="history-tip-percent" dir="ltr"></strong>
       </div>
+      <div class="history-tooltip-unit"><span data-key="currency_history_market_rate">مبنای نرخ TGJU</span>: <span data-key="{{ market_rate_label_key }}">{{ market_rate_label }}</span> · <bdi id="history-tip-market"></bdi></div>
       <div class="history-tooltip-unit" data-key="currency_history_chart_unit">نرخ‌ها به ریال</div>
     </div>
   </div>
@@ -204,6 +218,9 @@
 {% endif %}
 <p id="history-calendar-warning" class="text-warning small" hidden data-key="currency_history_datepicker_unavailable">تقویم بارگذاری نشد؛ تاریخ را دستی وارد کنید.</p>
 <div id="history-ui-strings" hidden>
+  <span data-key="currency_history_chart_series">سری‌های نمودار</span>
+  <span data-key="currency_history_show_all_series">نمایش همه</span>
+  <span data-key="currency_history_series_basis_help">تیک‌ها فقط نمایش خطوط نمودار را تغییر می‌دهند. مبنای نرخ TGJU تعیین‌کننده اختلاف و جدول است.</span>
   <span data-key="currency_history_market_rate">مبنای نرخ TGJU</span>
   <span data-key="currency_history_market_rate_opening">آغازین (Open)</span>
   <span data-key="currency_history_market_rate_low">کمترین (Low)</span>
@@ -274,5 +291,5 @@
 <script src="{% static 'js/custom/currency_history_calendar.js' %}?v=4"></script>
 <script src="{% static 'libs/flatpickr/dist/flatpickr.min.js' %}"></script>
 <script src="{% static 'js/custom/currency_history_table.js' %}?v=5"></script>
-<script src="{% static 'js/custom/currency_history.js' %}?v=6"></script>
+<script src="{% static 'js/custom/currency_history.js' %}?v=7"></script>
 {% endblock %}

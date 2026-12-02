@@ -153,3 +153,18 @@ range/currency/basis changes and POST synchronization redirects. Changing it
 reads cached data only; all four OHLC fields continue to be synchronized.
 No migration or operational currency changes. Test each selection against a day
 with four distinct prices and verify the legend, tooltip, table and percent.
+
+
+## Independent OHLC chart lines
+
+The daily comparison payload includes all four stored OHLC fields in addition
+to the selected market basis. The chart displays Portal, Open, Low, High and
+Close as five independent lines, all enabled initially; visibility is remembered
+within the browser tab when sessionStorage is available. The chart scales only
+to visible series and keeps missing market dates as gaps. At least one line must
+remain enabled; Show all restores all five. Hover displays visible lines, and
+identifies the separate selected TGJU basis and percentage difference even if
+that basis is hidden. Toggling lines never changes the table, comparison basis,
+range, stored data or sends a request. Manual acceptance: toggle each line and
+verify hover, scaling, zoom/pan, persisted visibility and unchanged table; test
+missing dates and overlapping OHLC values. No migration or external dependencies.

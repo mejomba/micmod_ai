@@ -102,8 +102,12 @@ def compare_history(currency, symbol, start, end, effective=False, *, market_rat
         percent = delta * 100 / external if delta is not None else None
         if percent is not None:
             differences.append(percent)
+        # Include every stored OHLC value for independent chart series.
+        # The market field remains the selected basis for the comparison table.
+        ohlc = {field: getattr(market_obj, field) if market_obj else None
+                for field in MARKET_RATE_FIELDS}
         rows.append(dict(day=day.isoformat(), jalali=jalali(day),
-                         portal=internal, market=external, delta=delta,
+                         portal=internal, market=external, delta=delta, **ohlc,
                          percent=percent.quantize(Decimal('.01')) if percent is not None else None,
                          carried=actual is None and internal is not None,
                          portal_day=previous[0].isoformat() if internal is not None and previous else None))

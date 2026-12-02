@@ -101,6 +101,9 @@ class CurrencyHistoryTests(TestCase):
         first, missing = result['rows']
         self.assertEqual(first['portal'], Decimal('150'))
         self.assertEqual(first['market'], Decimal('200'))
+        self.assertEqual([first[key] for key in ('opening', 'low', 'high', 'closing')],
+                         [Decimal('100'), Decimal('90'), Decimal('200'), Decimal('120')])
+        self.assertTrue(all(missing[key] is None for key in ('opening', 'low', 'high', 'closing')))
         self.assertEqual(first['delta'], Decimal('-50'))
         self.assertEqual(first['percent'], Decimal('-25.00'))
         self.assertIsNone(missing['market'])
@@ -131,6 +134,8 @@ class CurrencyHistoryTests(TestCase):
                 result = compare_history(self.currency, self.symbol, DAY, DAY, market_rate=basis)
                 row = result['rows'][0]
                 self.assertEqual(row['market'], Decimal(market))
+                self.assertEqual([row[key] for key in ('opening', 'low', 'high', 'closing')],
+                                 [Decimal('100'), Decimal('90'), Decimal('200'), Decimal('120')])
                 self.assertEqual(row['delta'], Decimal(delta))
                 self.assertEqual(row['percent'], Decimal(pct))
                 self.assertEqual(result['mean_percent'], Decimal(pct))
