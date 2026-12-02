@@ -36,7 +36,7 @@ function setPriceWithAjax(e, elem=null, price_code=''){
         $.ajax({
                 url: '/inquiry/item_list/',
                 data: {
-                    'q': elem.querySelector('input[name*="goods_code"]').value,
+                    'q': elem.querySelector(window.QuotationStockSelect2 ? 'input[name$="-goods_code"]' : 'input[name*="goods_code"]').value,
                     'party_id': party_id,
                     'id_currency_ref': document.getElementById('id_currency_ref').value,
                     'id_payment_method': document.getElementById('id_payment_method').value,
@@ -96,7 +96,7 @@ $(document).ready(function () {
             $.ajax({
                 url: `/inquiry/item_list/?${params}`,
                 data: {
-                    'q': elem.querySelector('input[name*="goods_code"]').value,
+                    'q': elem.querySelector(window.QuotationStockSelect2 ? 'input[name$="-goods_code"]' : 'input[name*="goods_code"]').value,
                     'party_id': party_id,
                     'id_currency_ref': document.getElementById('id_currency_ref').value,
                     'id_payment_method': document.getElementById('id_payment_method').value,
@@ -451,9 +451,14 @@ function set_item_classes(item, idx=null) {
                 dataType: "json",
                 type: "GET",
                 data: function (data) {
-                    let sku = item.querySelector('input[class*="-goods_code"]')
-                    if (!sku){
-                        sku = item.querySelector('.select2-selection__rendered').innerText
+                    let sku;
+                    if (window.QuotationStockSelect2) {
+                        sku = quotationProductCode(item, false);
+                    } else {
+                        sku = item.querySelector('input[class*="-goods_code"]')
+                        if (!sku){
+                            sku = item.querySelector('.select2-selection__rendered').innerText
+                        }
                     }
                     return {
                         q: data.term,
@@ -593,10 +598,16 @@ function set_item_classes(item, idx=null) {
     copy_values(item, 'sea_transportation_cost_3')
     copy_values(item, 'inquiry_price_json')
 
-    const select01 = item.querySelector('[id*="select2-goods_code"][id*="container"]')
-    if (select01) {
-        select01.innerHTML = item.querySelector('[id*="-goods_code"]').value
-        item.querySelector('[id*="select2-goods_code_alt"][id*="container"]').innerHTML = item.querySelector('[id*="-goods_code_alt"]').value
+    if (window.QuotationStockSelect2) {
+        for (const alternate of [false, true]) {
+            syncQuotationProductSelection(item, alternate, quotationProductCode(item, alternate));
+        }
+    } else {
+        const select01 = item.querySelector('[id*="select2-goods_code"][id*="container"]')
+        if (select01) {
+            select01.innerHTML = item.querySelector('[id*="-goods_code"]').value
+            item.querySelector('[id*="select2-goods_code_alt"][id*="container"]').innerHTML = item.querySelector('[id*="-goods_code_alt"]').value
+        }
     }
     const select2_price = item.querySelector('[id*="select2-selected_price_code"][id*="container"]')
     if (select2_price){
@@ -608,7 +619,13 @@ function set_item_classes(item, idx=null) {
     //     let b = item.querySelector('[id*="bazar_selected_price_code_data"]')
     //     select2_bazar_price.innerHTML = `${b.dataset.bazar_selected_price_code_inquiry_type}`
     // }
-    copy_values(item, '-goods_name_alt')
+    if (window.QuotationStockSelect2) {
+        const altName = item.querySelector('input[name$="-goods_name_alt"]');
+        const altLabel = item.querySelector('textarea[name="-goods_name_alt_lbl"]');
+        if (altName && altLabel) altLabel.value = altName.value;
+    } else {
+        copy_values(item, '-goods_name_alt')
+    }
     // const box = item.querySelector('[name="box-alt-goods"]')
 
     // set_price(item, null, true)
@@ -689,7 +706,8 @@ function refresh_prices() {
             // price_updated.classList.add('d-none')
         }
         setTimeout(function (){
-            const code = items[i].querySelector('[id*="-goods_code"]').value
+            const code = window.QuotationStockSelect2 ? quotationProductCode(items[i], false) :
+                items[i].querySelector('[id*="-goods_code"]').value
             const data = get_price_data(code, party_id, items[i]) // 1
             set_price_data(data, items[i], items[i]) // 2
             display_price(items[i]) // 3
@@ -699,7 +717,8 @@ function refresh_prices() {
                 check_quotation_price_market_before_save_permission2(item).every(Boolean) ? toggle_submit_buttons(true): toggle_submit_buttons(false)
             })
             setTimeout(show_expire_message_popup, 600)
-            const alt_code = items[i].querySelector('[id*="-goods_code_alt"]').value
+            const alt_code = window.QuotationStockSelect2 ? quotationProductCode(items[i], true) :
+                items[i].querySelector('[id*="-goods_code_alt"]').value
             if (alt_code != "") {
                 // const alt_data = get_price_data(alt_code, party_id, items[i])
                 // set_alt_price_data(alt_data, items[i])
@@ -967,27 +986,42 @@ function set_price_data(data, elem, target, single=null, idx=null) {
                         })
         })
 
-        elem.querySelector('textarea[name$="-price_json"]').value = JSON.stringify(data.price_list || null)
+        const enhanced = Boolean(window.QuotationStockSelect2);
+        const priceField = elem.querySelector('textarea[name$="-price_json"]');
+        const sameProduct = enhanced && quotationProductCode(elem, false) === String(data.id);
+        let priceList = data.price_list || null;
+        // A price refresh for the same product must not discard the customer's
+        // explicitly selected alternative or replace its historical prices.
+        if (sameProduct && quotationProductCode(elem, true)) {
+            const previous = JSON.parse(priceField.value || 'null');
+            if (Array.isArray(previous) && Array.isArray(priceList)) {
+                const historyKeys = ['goods_last_price', 'goods_q_last_price'];
+                priceList = priceList.filter(entry => !historyKeys.includes(entry.unique_title))
+                    .concat(previous.filter(entry => historyKeys.includes(entry.unique_title)));
+            }
+        }
+        priceField.value = JSON.stringify(priceList);
 
-
-        // set_values(elem.querySelectorAll('[name$="last__sale__goods__name"]'), data.text)
-        set_values(elem.querySelectorAll('[name$="-goods_name"]'), data.text)
-        set_values(elem.querySelectorAll('[name$="-goods_name_lbl"]'), data.text)
+        if (enhanced) {
+            writeQuotationProductFields(elem, false, data.id, data.text);
+        } else {
+            set_values(elem.querySelectorAll('[name$="-goods_name"]'), data.text)
+            set_values(elem.querySelectorAll('[name$="-goods_name_lbl"]'), data.text)
+            set_values(elem.querySelectorAll('[name$="-goods_code"]'), data.id,)
+            const select = elem.querySelector('[id*="select2-goods_code"][id*="container"]')
+            if (select) select.innerHTML = data.id;
+        }
         set_values(elem.querySelectorAll('[name*="stock_amount"]'), data.stock_qty)
         set_values(elem.querySelectorAll('[name*="stock_amount_res"]'), data.stock_qty_res)
-
         set_values(elem.querySelectorAll('[name*="itemid"]'), data.itemid)
-        set_values(elem.querySelectorAll('[name$="-goods_code"]'), data.id,)
-        const select = elem.querySelector('[id*="select2-goods_code"][id*="container"]')
-        if (select) {
-            select.innerHTML = data.id
-        }
+        elem.querySelector('[name="box-alt-goods"]').classList.remove('d-none');
         if (!data.f_fee_cust) {
-            elem.querySelector('[name="box-alt-goods"]').classList.remove('d-none')
-            set_values(elem.querySelectorAll('[name*="-goods_name_alt"]'), '',)
-            set_values(elem.querySelectorAll('[name*="-goods_code_alt"]'), '',)
-        } else {
-            elem.querySelector('[name="box-alt-goods"]').classList.remove('d-none')
+            if (enhanced) {
+                if (!sameProduct) writeQuotationProductFields(elem, true, '', '');
+            } else {
+                set_values(elem.querySelectorAll('[name*="-goods_name_alt"]'), '',)
+                set_values(elem.querySelectorAll('[name*="-goods_code_alt"]'), '',)
+            }
         }
     }
 
@@ -1005,7 +1039,113 @@ function set_loading(items_count, row_number){
     vertical_loading_text.style.height = `${Math.round(inquiry_loading_value)}%`
 }
 
+// Quotation-only product controls are unnamed native selects. Django's
+// prefixed hidden inputs remain the single source of submitted form values.
+function quotationProductCode(row, alternate) {
+    return row.querySelector(alternate ? 'input[name$="-goods_code_alt"]' :
+        'input[name$="-goods_code"]')?.value || '';
+}
+
+function syncQuotationProductSelection(row, alternate, code) {
+    const control = row.querySelector(alternate ? 'select.goods_code_alt' : 'select.goods_code');
+    if (!control) return;
+    const value = code == null ? '' : String(code);
+    if (value && !Array.from(control.options).some(option => option.value === value)) {
+        control.add(new Option(value, value));
+    }
+    $(control).val(value || null).trigger('change.select2');
+}
+
+function writeQuotationProductFields(row, alternate, code, name) {
+    const codeSuffix = alternate ? '-goods_code_alt' : '-goods_code';
+    const nameSuffix = alternate ? '-goods_name_alt' : '-goods_name';
+    // Match the exact suffix, not customer_goods_code, goods_code_fk or the
+    // other picker. Preserve product codes and descriptions as literal text.
+    for (const input of row.querySelectorAll('input[name$="' + codeSuffix + '"]')) {
+        input.value = code == null ? '' : String(code);
+    }
+    for (const field of row.querySelectorAll('input[name$="' + nameSuffix + '"], textarea[name$="' + nameSuffix + '_lbl"]')) {
+        field.value = name == null ? '' : String(name);
+    }
+    syncQuotationProductSelection(row, alternate, code);
+}
+
+function quotationHistoryDate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{1,2}-\d{1,2}$/.test(value)) return null;
+    const [year, month, day] = value.split('-').map(Number);
+    if (typeof toGregorian !== 'function') return null;
+    if (typeof isValidJalaaliDate === 'function' && !isValidJalaaliDate(year, month, day)) return null;
+    try {
+        const date = toGregorian(year, month, day);
+        return date && [date.gy, date.gm, date.gd].every(Number.isFinite) ?
+            [date.gy, date.gm, date.gd].join('-') : null;
+    } catch (error) {
+        return null;
+    }
+}
+
+function applyQuotationAlternative(data, row) {
+    // Match the existing alternative search eligibility rule.
+    if (!data || !data.f_fee_cust || data.id == null || data.id === '') {
+        syncQuotationProductSelection(row, true, quotationProductCode(row, true));
+        return;
+    }
+    // Register the selected product before touching optional historical data
+    // or presentation nodes. New rows may not yet have any sale/quote blocks.
+    writeQuotationProductFields(row, true, data.id, data.text);
+
+    const priceField = row.querySelector('textarea[name$="-price_json"]');
+    const previous = priceField ? JSON.parse(priceField.value || 'null') : null;
+    const prices = Array.isArray(previous) ? previous : [];
+    const history = row.querySelector('#customer-last-sales');
+    for (const [key, title, date, quantity, fee] of [
+        ['goods_last_price', 'فاکتور', data.f_date_cust, data.f_qty_cust, data.f_fee_cust],
+        ['goods_q_last_price', 'پیش فاکتور', data.q_date_cust, data.q_qty_cust, data.q_fee_cust]
+    ]) {
+        let entry = prices.find(item => item.unique_title === key);
+        const hasPrice = fee !== null && fee !== undefined && fee !== '' && Number.isFinite(Number(fee)) && Number(fee) !== 0;
+        const existing = row.querySelector('#id_' + key);
+        if (!hasPrice) {
+            // Do not display the previous alternative's quotation as the new
+            // alternative's history when the optional record is missing.
+            for (let index = prices.length - 1; index >= 0; index--) {
+                if (prices[index].unique_title === key) prices.splice(index, 1);
+            }
+            existing?.remove();
+            continue;
+        }
+        if (!entry) {
+            entry = {type: title, ref: null, iqref: null, title, access_type: null, unique_title: key, seen: null};
+            prices.push(entry);
+        }
+        const convertedDate = quotationHistoryDate(date);
+        Object.assign(entry, {date: convertedDate, jdate: convertedDate ? date : null,
+            value: fee, quantity: quantity ?? null});
+        if (!history) continue;
+        const block = existing || document.createElement('div');
+        block.id = 'id_' + key;
+        block.className = 'row row-cols-4 mx-1 hover-link';
+        const cells = [
+            ['col-3 p-0', 'آخرین ' + title],
+            ['col-3', entry.jdate || '—'],
+            ['col-2 p-0', quantity == null ? '—' : numberWithCommas(quantity)],
+            ['col-4', '💵 ' + numberWithCommas(fee)]
+        ].map(([className, value]) => {
+            const span = document.createElement('span');
+            span.className = className;
+            span.textContent = value;
+            return span;
+        });
+        block.replaceChildren(...cells);
+        if (!existing) history.append(block);
+    }
+    if (priceField) priceField.value = JSON.stringify(prices);
+    set_price2(row);
+    calculate_price(row);
+}
+
 function set_alt_price_data(data, elem) {
+    if (window.QuotationStockSelect2) return applyQuotationAlternative(data, elem);
 
     if (data.f_fee_cust != '') {
         const price_json = elem.querySelector('textarea[name$="-price_json"]')
@@ -1161,8 +1301,10 @@ function hide_show_goods_alt(el) {
     const box = elem.querySelector('[name="box-alt-goods"]')
     if (box.classList.contains('d-none')) {
         box.classList.remove('d-none')
-        set_values(elem.querySelectorAll('[name*="-goods_name_alt"]'), '',)
-        set_values(elem.querySelectorAll('[name*="-goods_code_alt"]'), '',)
+        if (!window.QuotationStockSelect2) {
+            set_values(elem.querySelectorAll('[name*="-goods_name_alt"]'), '',)
+            set_values(elem.querySelectorAll('[name*="-goods_code_alt"]'), '',)
+        }
     } else {
         box.classList.add('d-none')
     }

@@ -32,6 +32,9 @@ def fixture_row(index, sku, quantity, initial):
       <input id="id_{prefix}-goods_code_fk" name="{prefix}-goods_code_fk">
       <input name="{prefix}-goods_name">
       <input name="{prefix}-goods_name_alt">
+      <textarea name="-goods_name_alt_lbl" disabled></textarea>
+      <input name="{prefix}-customer_goods_code" value="CUSTOMER-{index}">
+      <input name="{prefix}-customer_goods_name" value="Customer name">
       <input name="{prefix}-selected_price_code">
       <div id="selected_price_code_data" data-selected_price_code_inquiry_type=""></div>
       <span id="moq"></span><span id="moq_box"></span><span id="moq_main_box"></span>
@@ -98,8 +101,15 @@ def run(page, url):
     def product_search(route):
         params = parse_qs(urlparse(route.request.url).query)
         assert params.get('include_stock_details') == ['1']
-        sku = '789' if params.get('q') == ['Alternative'] else '123'
-        route.fulfill(json={'total_count': 1, 'items': [price_row(sku, 100)]})
+        term = params.get('q', [''])[0]
+        sku = {'Alternative': '00789', 'SecondAlternative': '00987'}.get(term, '123')
+        item = price_row(sku, 100)
+        if term == 'SecondAlternative':
+            item.update(f_date_cust=None, q_date_cust=None, q_fee_cust=None, q_qty_cust=None)
+        excluded = price_row('00000', 100)
+        excluded['f_fee_cust'] = 0
+        items = [item, excluded] if term in ('Alternative', 'SecondAlternative') else [item]
+        route.fulfill(json={'total_count': len(items), 'items': items})
 
     def reservations(route):
         reserve_requests.append(route.request.url)
@@ -166,8 +176,37 @@ def run(page, url):
     drop.wait_for(state='visible')
     drop.locator('.qgs-name').click()
     drop.wait_for(state='hidden')
-    assert row.locator('input[name$="-goods_code_alt"]').input_value() == '789'
+    assert row.locator('input[name$="-goods_code_alt"]').input_value() == '00789'
+    assert row.locator('input[name$="-goods_name_alt"]').input_value() == 'Fixture product 00789'
+    assert row.locator('textarea[name="-goods_name_alt_lbl"]').input_value() == 'Fixture product 00789'
+    assert row.locator('#select2-goods_code_alt_0-container').inner_text() == '00789'
     assert row.locator('input[name$="-goods_code"]').input_value() == '123'
+    assert row.locator('input[name$="-goods_name"]').input_value() == 'Fixture product 123'
+    assert row.locator('input[name$="-customer_goods_code"]').input_value() == 'CUSTOMER-0'
+    assert other.locator('input[name$="-goods_code_alt"]').input_value() == ''
+
+    def choose_alternative(index, term, code):
+        item = page.locator(f'#row-{index}')
+        # A first-time alternative can have no corresponding history elements.
+        page.evaluate("(index) => document.querySelector('#row-' + index + ' #customer-last-sales').replaceChildren()", index)
+        page.evaluate("(index) => $('#goods_code_alt_' + index).select2('open')", index)
+        drop.locator('.select2-search__field').fill(term)
+        drop.locator('.qgs-card[data-qgs-item-id="' + code + '"]').wait_for()
+        assert drop.locator('.qgs-card[data-qgs-item-id="00000"]').count() == 0
+        drop.locator('.qgs-name').click()
+        drop.wait_for(state='hidden')
+        assert item.locator('input[name$="-goods_code_alt"]').input_value() == code
+        assert item.locator('input[name$="-goods_name_alt"]').input_value() == 'Fixture product ' + code
+        assert item.locator('#select2-goods_code_alt_' + str(index) + '-container').inner_text() == code
+        assert page.evaluate("(index) => new FormData(document.querySelector('form')).get('quotation-' + index + '-goods_code_alt')", index) == code
+
+    choose_alternative(0, 'SecondAlternative', '00987')
+    assert row.locator('#id_goods_last_price').count() == 1
+    assert row.locator('#id_goods_q_last_price').count() == 0
+    assert row.locator('input[name$="-goods_code"]').input_value() == '123'
+    choose_alternative(1, 'Alternative', '00789')
+    assert other.locator('input[name$="-goods_code"]').input_value() == '456'
+    assert row.locator('input[name$="-goods_code_alt"]').input_value() == '00987'
 
     def select_price(index, title, code, expected, quantity, currency, payment):
         item = page.locator(f'#row-{index}')
@@ -208,12 +247,14 @@ def run(page, url):
     assert float(other.locator('input[name$="-final_amount"]').input_value()) == 21
     # Newly inserted rows must have their own legacy price selector.
     page.evaluate("""html => {
-        document.body.insertAdjacentHTML('beforeend', html);
+        document.querySelector('form').insertAdjacentHTML('beforeend', html);
         const row = document.querySelector('#row-2');
         set_item_classes(row, 2);
         init_front_prices(row);
         init_price_method(row, 2);
     }""", fixture_row(2, '999', 4, 3))
+    choose_alternative(2, 'SecondAlternative', '00987')
+    assert page.locator('#row-2 input[name$="-goods_code"]').input_value() == '999'
     select_price(2, 'Condition B', '102', 2.8, '4', '2', '0,3')
     assert manual.input_value() == '7'
     assert not errors, errors
@@ -231,7 +272,8 @@ if __name__ == '__main__':
         <input name="self_discount" value="0"><input id="id_addition" value="0"><input id="id_tax" value="0">
         <div class="vertical-loading-inner"><span id="vertical-loading-value"></span></div>
         <div id="expire_inquiry_error" class="d-none"><span id="expire_inquiry_row_number"></span></div>
-        ''' + fixture_row(0, '111', 5, 100) + fixture_row(1, '456', 3, 200)
+        <form>
+        ''' + fixture_row(0, '111', 5, 100) + fixture_row(1, '456', 3, 200) + '</form>'
         (Path(temp) / 'fixture.html').write_text(html, encoding='utf-8')
         server = ThreadingHTTPServer(('127.0.0.1', 0),
                                      functools.partial(SimpleHTTPRequestHandler, directory=temp))
