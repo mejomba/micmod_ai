@@ -10,6 +10,8 @@ from .models import CurrencyAmount, MarketCurrencyDailyRate
 from .tgju_history import fetch_history, jalali, HistoryError
 
 TEHRAN = ZoneInfo('Asia/Tehran')
+DEFAULT_MARKET_RATE = 'high'
+MARKET_RATE_FIELDS = ('opening', 'low', 'high', 'closing')
 
 
 def market_today():
@@ -66,8 +68,10 @@ def _local_day(value):
     return value.date()
 
 
-def compare_history(currency, symbol, start, end, effective=False):
-    """Latest non-deleted positive portal rate per Tehran date; no fabricated market rates."""
+def compare_history(currency, symbol, start, end, effective=False, *, market_rate=DEFAULT_MARKET_RATE):
+    """Compare the portal rate to the selected TGJU OHLC field per Tehran date."""
+    if market_rate not in MARKET_RATE_FIELDS:
+        raise ValueError('Invalid TGJU market rate basis')
     qs = CurrencyAmount.objects.filter(currency=currency, is_deleted=False,
                                        created_date__isnull=False, open_rate__gt=0)
     portal = {}
@@ -92,13 +96,18 @@ def compare_history(currency, symbol, start, end, effective=False):
             previous = (day, actual)
         internal = actual if actual is not None else (previous[1] if effective and previous else None)
         market_obj = market.get(day)
-        external = market_obj.closing if market_obj else None
+        # The validated selection changes only the comparison, not stored OHLC.
+        external = getattr(market_obj, market_rate) if market_obj else None
         delta = internal - external if internal is not None and external is not None else None
         percent = delta * 100 / external if delta is not None else None
         if percent is not None:
             differences.append(percent)
+        # Include every stored OHLC value for independent chart series.
+        # The market field remains the selected basis for the comparison table.
+        ohlc = {field: getattr(market_obj, field) if market_obj else None
+                for field in MARKET_RATE_FIELDS}
         rows.append(dict(day=day.isoformat(), jalali=jalali(day),
-                         portal=internal, market=external, delta=delta,
+                         portal=internal, market=external, delta=delta, **ohlc,
                          percent=percent.quantize(Decimal('.01')) if percent is not None else None,
                          carried=actual is None and internal is not None,
                          portal_day=previous[0].isoformat() if internal is not None and previous else None))
