@@ -52,7 +52,9 @@ def fixture_row(index, sku, quantity, initial):
 
 def price_row(sku, value):
     return {'id': sku, 'itemid': int(sku), 'text': 'Fixture product ' + sku,
-            'f_fee_cust': 1, 'moq': 1, 'moq_box': 10, 'moq_main_box': 100,
+            'f_fee_cust': 1, 'f_date_cust': '1404-10-11', 'f_qty_cust': 3,
+            'q_date_cust': '1404-10-11', 'q_qty_cust': 2, 'q_fee_cust': 2,
+            'moq': 1, 'moq_box': 10, 'moq_main_box': 100,
             'stock_qty': 10, 'stock_qty_res': 2,
             'stock_details': {'status': 'available', 'total_stock': 10,
                               'total_portal_reserved': 2, 'total_free': 8,
@@ -60,7 +62,11 @@ def price_row(sku, value):
                               'warehouses': [{'warehouse_code': 2, 'warehouse_name': 'Central',
                                               'stock': 10, 'portal_reserved': 2, 'free': 8}]},
             'price_list': [{'type': 'express', 'unique_title': 'express', 'value': value,
-                            'title': 'Express', 'access_type': None}]}
+                            'title': 'Express', 'access_type': None},
+                           {'type': 'sale', 'unique_title': 'goods_last_price', 'value': 1,
+                            'title': 'Invoice', 'quantity': 3, 'jdate': '1404-10-11'},
+                           {'type': 'quote', 'unique_title': 'goods_q_last_price', 'value': 2,
+                            'title': 'Quotation', 'quantity': 2, 'jdate': '1404-10-11'}]}
 
 
 def run(page, url):
@@ -92,7 +98,8 @@ def run(page, url):
     def product_search(route):
         params = parse_qs(urlparse(route.request.url).query)
         assert params.get('include_stock_details') == ['1']
-        route.fulfill(json={'total_count': 1, 'items': [price_row('123', 100)]})
+        sku = '789' if params.get('q') == ['Alternative'] else '123'
+        route.fulfill(json={'total_count': 1, 'items': [price_row(sku, 100)]})
 
     def reservations(route):
         reserve_requests.append(route.request.url)
@@ -113,7 +120,7 @@ def run(page, url):
         page.add_style_tag(path=ROOT / path)
     for path in ('assets/js/jquery-3.6.0.js', 'assets/js/bootstrap.bundle.min.js',
                  'assets/libs/select2/dist/js/select2.full.min.js',
-                 'assets/js/extra/quotation-stock-select2.js'):
+                 'assets/js/extra/quotation-stock-select2.js', 'assets/js/jalali.js'):
         page.add_script_tag(path=ROOT / path)
     # Load the actual formatting helpers without unrelated Metronic widgets.
     base = (ROOT / 'assets/js/base.js').read_text(encoding='utf-8')
@@ -128,19 +135,38 @@ def run(page, url):
 
     row = page.locator('#row-0')
     other = page.locator('#row-1')
+    assert row.locator('input[name$="-goods_code"]').input_value() == '111'
+    page.evaluate("() => { window.qgsPricingShown = 0; $(document).on('shown.bs.modal.pricingProbe', '#qgs-reserve-modal', () => qgsPricingShown++); }")
     page.evaluate("() => $('#goods_code_0').select2('open')")
     drop = page.locator('.qgs-viewport-dropdown .quotation-goods-select2')
     drop.locator('.select2-search__field').fill('Fixture')
-    for _ in range(2):
+    for cycle in range(2):
         drop.locator('.qgs-details-button').click()
         modal = page.locator('#qgs-reserve-modal')
         modal.get_by_text('Test expert').wait_for()
+        page.wait_for_function('n => qgsPricingShown === n', arg=cycle + 1)
         modal.locator('.modal-header button').click()
         modal.wait_for(state='hidden')
         drop.wait_for(state='visible')
     assert len(reserve_requests) == 2
     drop.locator('.qgs-name').click()
     drop.wait_for(state='hidden')
+    assert row.locator('input[name$="-goods_code"]').input_value() == '123'
+    assert row.locator('input[name$="-goods_code_fk"]').input_value() == '123'
+
+    # Exercise the alternative product callback in the same row.
+    page.evaluate("() => $('#goods_code_alt_0').select2('open')")
+    drop.locator('.select2-search__field').fill('Alternative')
+    drop.locator('.qgs-details-button').click()
+    modal.get_by_text('Test expert').wait_for()
+    page.wait_for_function('qgsPricingShown === 3')
+    assert '/789/' in reserve_requests[-1]
+    modal.locator('.modal-header button').click()
+    modal.wait_for(state='hidden')
+    drop.wait_for(state='visible')
+    drop.locator('.qgs-name').click()
+    drop.wait_for(state='hidden')
+    assert row.locator('input[name$="-goods_code_alt"]').input_value() == '789'
     assert row.locator('input[name$="-goods_code"]').input_value() == '123'
 
     def select_price(index, title, code, expected, quantity, currency, payment):
@@ -180,6 +206,16 @@ def run(page, url):
     assert not manual.evaluate('el => el.readOnly')
     manual.fill('7')
     assert float(other.locator('input[name$="-final_amount"]').input_value()) == 21
+    # Newly inserted rows must have their own legacy price selector.
+    page.evaluate("""html => {
+        document.body.insertAdjacentHTML('beforeend', html);
+        const row = document.querySelector('#row-2');
+        set_item_classes(row, 2);
+        init_front_prices(row);
+        init_price_method(row, 2);
+    }""", fixture_row(2, '999', 4, 3))
+    select_price(2, 'Condition B', '102', 2.8, '4', '2', '0,3')
+    assert manual.input_value() == '7'
     assert not errors, errors
     print('PASS: real quotation pricing callbacks, reservation coexistence and row isolation')
 
@@ -195,7 +231,7 @@ if __name__ == '__main__':
         <input name="self_discount" value="0"><input id="id_addition" value="0"><input id="id_tax" value="0">
         <div class="vertical-loading-inner"><span id="vertical-loading-value"></span></div>
         <div id="expire_inquiry_error" class="d-none"><span id="expire_inquiry_row_number"></span></div>
-        ''' + fixture_row(0, '123', 5, 100) + fixture_row(1, '456', 3, 200)
+        ''' + fixture_row(0, '111', 5, 100) + fixture_row(1, '456', 3, 200)
         (Path(temp) / 'fixture.html').write_text(html, encoding='utf-8')
         server = ThreadingHTTPServer(('127.0.0.1', 0),
                                      functools.partial(SimpleHTTPRequestHandler, directory=temp))
