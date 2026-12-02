@@ -942,8 +942,6 @@ def get_item(request):
                 item['max_price'] = round_price(item_.max_price)
                 item['stock_qty'] = item_.stock_qty
                 item['stock_qty_res'] = item_.stock_res_qty
-                if include_stock_details:
-                    item['stock_details'] = empty_details('error')
                 item['price_list'] = []
                 try:
                     item_obj = old_item_obj = Item.objects.filter(sku=q).first()
@@ -1376,6 +1374,8 @@ def get_items(request):
                 item['max_price'] = round_price(item_.max_price)
                 item['stock_qty'] = item_.stock_qty
                 item['stock_qty_res'] = item_.stock_res_qty
+                if include_stock_details:
+                    item['stock_details'] = empty_details('error')
                 item['price_list'] = []
                 try:
                     sku_item = old_sku_item = Item.objects.filter(sku=item_.code).first()
