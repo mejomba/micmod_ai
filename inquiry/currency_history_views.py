@@ -9,7 +9,6 @@ from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from django.core.cache import cache
-from jalali_date.widgets import AdminJalaliDateWidget
 from translator import get_text as _
 
 from micmod_base.base import Currency
@@ -27,13 +26,13 @@ class HistoryDateField(forms.CharField):
 
 
 def history_jalali_widget(placeholder):
-    # The page-local calendar uses Quick Packing's Jalali conversion routines.
-    widget = AdminJalaliDateWidget(attrs={
+    # A plain input is intentional: AdminJalaliDateWidget adds its own
+    # auto-initialized picker in the master layout, causing two calendars.
+    # HistoryDateField still validates and converts both date formats.
+    return forms.TextInput(attrs={
         'class': 'form-control history-jalali-picker',
         'dir': 'ltr', 'placeholder': placeholder, 'autocomplete': 'off',
     })
-    widget.attrs['class'] = 'form-control history-jalali-picker'
-    return widget
 
 
 class CurrencyHistoryForm(forms.Form):

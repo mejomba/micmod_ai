@@ -608,5 +608,14 @@
     "currency_history_chart_range_label": "Visible range",
     "currency_history_chart_carried": "Carried forward",
     "currency_history_chart_periods": "Chart range",
-    "currency_history_chart_select_one": "Select at least one series."
+    "currency_history_chart_select_one": "Select at least one series.",
+    "currency_history_chart_difference": "Percentage difference",
+    "currency_history_chart_unit": "Rates in IRR",
+    "currency_history_chart_sunday": "Sunday",
+    "currency_history_chart_monday": "Monday",
+    "currency_history_chart_tuesday": "Tuesday",
+    "currency_history_chart_wednesday": "Wednesday",
+    "currency_history_chart_thursday": "Thursday",
+    "currency_history_chart_friday": "Friday",
+    "currency_history_chart_saturday": "Saturday"
 }

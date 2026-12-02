@@ -1213,5 +1213,14 @@
     "currency_history_chart_range_label": "بازه قابل مشاهده",
     "currency_history_chart_carried": "انتقال نرخ آخرین ثبت",
     "currency_history_chart_periods": "بازه نمودار",
-    "currency_history_chart_select_one": "حداقل یک سری را انتخاب کنید."
+    "currency_history_chart_select_one": "حداقل یک سری را انتخاب کنید.",
+    "currency_history_chart_difference": "اختلاف درصدی",
+    "currency_history_chart_unit": "نرخ‌ها به ریال",
+    "currency_history_chart_sunday": "یکشنبه",
+    "currency_history_chart_monday": "دوشنبه",
+    "currency_history_chart_tuesday": "سه‌شنبه",
+    "currency_history_chart_wednesday": "چهارشنبه",
+    "currency_history_chart_thursday": "پنجشنبه",
+    "currency_history_chart_friday": "جمعه",
+    "currency_history_chart_saturday": "شنبه"
 }

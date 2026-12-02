@@ -26,6 +26,8 @@ function shift(y,m,delta){
     return {jy:Math.floor(n/12),jm:n%12+1};
 }
 function createPicker(page,t){
+    // Only one popup per page, even if an initializer is called twice.
+    if(page._historyJalaliPicker)return page._historyJalaliPicker;
     const popup=document.createElement('div');
     popup.id='history-jalali-popup';
     popup.className='history-jalali-popup';
@@ -105,14 +107,17 @@ function createPicker(page,t){
     document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
     window.addEventListener('resize',place);
     window.addEventListener('scroll',place,true);
-    return {
+    const picker={
         attach(input){
+            if(inputs.has(input))return {open:()=>open(input),clear:()=>{if(active===input)close();input.value='';}};
             inputs.add(input);input.setAttribute('aria-haspopup','dialog');input.setAttribute('aria-controls',popup.id);input.setAttribute('aria-expanded','false');
             input.addEventListener('focus',()=>open(input));input.addEventListener('click',()=>open(input));
             return {open:()=>open(input),clear:()=>{if(active===input)close();input.value='';}};
         },
         close
     };
+    page._historyJalaliPicker=picker;
+    return picker;
 }
 const api={parse,format,monthOffset,shift,monthLength:jalaaliMonthLength,createPicker};
 if(typeof module==='object'&&module.exports)module.exports=api;

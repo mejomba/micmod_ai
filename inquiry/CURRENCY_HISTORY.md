@@ -46,8 +46,9 @@ an outage. Confirm that currency_amount stays unchanged.
 
 ## Table and calendar UI
 
-The range fields use the project's AdminJalaliDateWidget and preserve the
-existing server-side validation. The daily details table uses the existing
+The range fields use plain text inputs with the page-local Jalali picker to
+avoid the master layout auto-initializing a second calendar. Existing server-side
+validation is preserved. The daily details table uses the existing
 DataTables 1.10.22; the Jalali calendar is independent from the Gregorian
 flatpickr. Filters combine with AND, apply only to the client-side table,
 and accept Persian/Arabic digits, grouped numbers, percent signs and
@@ -81,3 +82,26 @@ The chart toolbar uses the current range form to select a currency / IRR pair th
 
 Additional test: node inquiry/tests_js/test_currency_history_interaction.cjs
 Browser: open each Jalali field repeatedly, navigate years/months including Esfand leap day, select/clear with scrolled table, verify filters do not reorder. Test zoom wheel and buttons, pan at both edges, one-day and empty windows, toggles, all/reset and pair selection. Check that selecting a pair changes the whole page with GET only and keeps the selected range/basis. No migration or external dependencies.
+
+
+## Single calendar, card order and on-chart tooltip
+
+The range fields no longer use AdminJalaliDateWidget. Only the page-local
+picker binds to them, and picker construction/attachment is idempotent.
+The TGJU source/synchronization and summary card precedes the comparison form.
+The sync card continues to refer to the applied range, not unsubmitted edits.
+An invalid comparison still displays the form even when no sync card exists.
+
+The tooltip follows the selected day inside the chart, with Persian/Gregorian
+date, localized weekday (UTC date-only calculation), both rates in IRR,
+signed percentage and carried-forward status. Missing values are em dashes.
+It avoids the chart edges and does not intercept pointer events. Crosshair
+markers appear only for visible series with data. Hover clears during pan,
+zoom and pointer exit. The old below-chart readout is screen-reader-only.
+
+Manual: click each range input and icon repeatedly; only one Jalali popup
+should appear. Verify the table filter also opens one popup and the Gregorian
+filter remains Gregorian. Verify card order for authorized and read-only users,
+and that invalid range errors remain visible. Hover on Friday and a missing-rate
+day; move across both chart edges, zoom and pan. Verify tooltip and markers,
+English/Persian translation and absence of TGJU requests during hover.

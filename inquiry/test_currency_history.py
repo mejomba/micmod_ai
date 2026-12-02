@@ -131,13 +131,17 @@ class CurrencyHistoryFormTests(TestCase):
 
     @patch('inquiry.currency_history_views.market_today', return_value=DAY)
     def test_calendar_widget_and_manual_dates(self, today):
-        from jalali_date.widgets import AdminJalaliDateWidget
+        from django import forms
         form = self.make_form('۱۴۰۵/۰۹/۰۸', '1405-09-09')
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.cleaned_data['end'], DAY)
-        self.assertIsInstance(form.fields['start'].widget, AdminJalaliDateWidget)
-        self.assertIsInstance(form.fields['end'].widget, AdminJalaliDateWidget)
-        self.assertIn('history-jalali-picker', str(form['start']))
+        for name in ('start', 'end'):
+            self.assertIs(type(form.fields[name].widget), forms.TextInput)
+            markup = str(form[name])
+            self.assertIn('history-jalali-picker', markup)
+            self.assertNotIn('jalali_date-date', markup)
+            self.assertNotIn('hasDatepicker', markup)
+        self.assertNotIn('django_jalali', str(form.media))
         self.assertEqual(form['end'].value(), '1405-09-09')
         self.assertTrue(self.make_form('2026-11-29', '2026-11-30').is_valid())
 

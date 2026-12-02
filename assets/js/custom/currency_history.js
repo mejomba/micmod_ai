@@ -25,11 +25,35 @@ function paths(rows,key,x,y){
     });
     return {d,dots};
 }
-if(typeof module==='object'&&module.exports){module.exports={viewport,zoom,pan,period,number,paths};return;}
+// ISO calendar dates must not be interpreted in the browser's local timezone.
+function weekdayKey(day){
+    if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return null;
+    const date=new Date(day+'T00:00:00Z');
+    if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==day)return null;
+    return 'currency_history_chart_'+['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][date.getUTCDay()];
+}
+function tooltipPosition(bounds,size,point){
+    const margin=8,gap=14;
+    const right=point.x+gap,left=point.x-size.width-gap;
+    const x=right+size.width<=bounds.width-margin?right:left;
+    const y=point.y+gap+size.height<=bounds.height-margin?point.y+gap:point.y-size.height-gap;
+    return {left:Math.max(margin,Math.min(x,bounds.width-size.width-margin)),
+            top:Math.max(margin,Math.min(y,bounds.height-size.height-margin))};
+}
+function signedPercent(value,format){
+    const n=number(value);
+    return n===null?'—':(n>0?'+':'')+format(n)+'%';
+}
+if(typeof module==='object'&&module.exports){module.exports={viewport,zoom,pan,period,number,paths,weekdayKey,tooltipPosition,signedPercent};return;}
 function init(){
     const host=document.getElementById('history-chart'),data=document.getElementById('history-data');
     if(!host||!data)return;
     const rows=JSON.parse(data.textContent),info=document.getElementById('history-hover'),range=document.getElementById('history-chart-range');
+    const stage=document.getElementById('history-chart-stage'),tip=document.getElementById('history-chart-tooltip');
+    const notice=document.getElementById('history-chart-notice');
+    const byId=id=>document.getElementById(id);
+    const tipFields={weekday:byId('history-tip-weekday'),jalali:byId('history-tip-jalali'),gregorian:byId('history-tip-gregorian'),
+        portal:byId('history-tip-portal'),market:byId('history-tip-market'),percent:byId('history-tip-percent'),carried:byId('history-tip-carried')};
     const strings=document.getElementById('history-ui-strings');
     const t=k=>strings.querySelector('[data-key="'+k+'"]').textContent.trim();
     const pair=document.getElementById('history-chart-pair'),form=document.getElementById('history-range-form');
@@ -41,7 +65,7 @@ function init(){
         window.location.assign(window.location.pathname+'?'+params.toString());
     });
     const total=rows.length;
-    let v=period(total,'all'),hover=null,drag=null,frame=0,activePeriod='all';
+    let v=period(total,'all'),hover=null,hoverY=null,drag=null,frame=0,activePeriod='all';
     const series=[{key:'portal',color:'#3699ff',label:()=>t('currency_history_portal')},{key:'market',color:'#0a996e',label:()=> 'TGJU'}];
     const visible=new Set(series.map(s=>s.key));
     const fmt=n=>n===null?'—':new Intl.NumberFormat(undefined,{maximumFractionDigits:4}).format(n);
@@ -50,16 +74,53 @@ function init(){
     function el(tag,attrs,parent){
         const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,val])=>n.setAttribute(k,val));parent.append(n);return n;
     }
+    function hideHover(){
+        tip.hidden=true;hover=null;hoverY=null;info.textContent='';
+        if(geo){
+            geo.cursor.setAttribute('opacity','0');
+            geo.horizontal.setAttribute('opacity','0');
+            Object.values(geo.markers).forEach(marker=>marker.setAttribute('visibility','hidden'));
+        }
+    }
     function drawHover(i){
         if(!geo||!plot||i===null||i<0||i>=v.count)return;
         const row=rows[v.start+i],px=geo.x(i);
         geo.cursor.setAttribute('x1',px);geo.cursor.setAttribute('x2',px);geo.cursor.setAttribute('opacity','.65');
-        info.textContent=row.jalali+' | '+t('currency_history_portal')+': '+fmt(number(row.portal))+
-            (row.carried?' ('+t('currency_history_chart_carried')+')':'')+' | TGJU: '+fmt(number(row.market))+
-            ' | Δ: '+(number(row.percent)===null?'—':fmt(number(row.percent))+'%');
+        if(hoverY!==null){
+            const py=Math.max(geo.top,Math.min(geo.bottom,hoverY));
+            geo.horizontal.setAttribute('y1',py);geo.horizontal.setAttribute('y2',py);geo.horizontal.setAttribute('opacity','.35');
+        }
+        series.forEach(s=>{
+            const marker=geo.markers[s.key],value=number(row[s.key]);
+            if(!visible.has(s.key)||value===null){marker.setAttribute('visibility','hidden');return;}
+            marker.setAttribute('cx',px);marker.setAttribute('cy',geo.y(value));marker.setAttribute('visibility','visible');
+        });
+        const dayKey=weekdayKey(row.day);
+        const weekday=dayKey?t(dayKey):'';
+        tipFields.weekday.textContent=weekday;
+        tipFields.jalali.textContent=row.jalali;
+        tipFields.gregorian.textContent=row.day;
+        tipFields.portal.textContent=fmt(number(row.portal));
+        tipFields.market.textContent=fmt(number(row.market));
+        tipFields.carried.hidden=!row.carried;
+        tipFields.percent.textContent=signedPercent(row.percent,fmt);
+        const pct=number(row.percent);
+        tipFields.percent.classList.toggle('history-percent-positive',pct!==null&&pct>0);
+        tipFields.percent.classList.toggle('history-percent-negative',pct!==null&&pct<0);
+        tip.dir=/^en/i.test(document.documentElement.lang||'')?'ltr':'rtl';
+        tip.hidden=false;
+        const rect=stage.getBoundingClientRect(),matrix=svg.getScreenCTM();
+        if(matrix){
+            const point=svg.createSVGPoint();point.x=px;point.y=hoverY===null?geo.top:Math.max(geo.top,Math.min(geo.bottom,hoverY));
+            const client=point.matrixTransform(matrix);
+            const pos=tooltipPosition({width:rect.width,height:rect.height},{width:tip.offsetWidth,height:tip.offsetHeight},{x:client.x-rect.left,y:client.y-rect.top});
+            tip.style.left=pos.left+'px';tip.style.top=pos.top+'px';
+        }
+        info.textContent=weekday+' '+row.jalali+' | '+t('currency_history_portal')+': '+tipFields.portal.textContent+
+            (row.carried?' ('+t('currency_history_chart_carried')+')':'')+' | TGJU: '+tipFields.market.textContent+' | '+t('currency_history_chart_difference')+': '+tipFields.percent.textContent;
     }
     function render(){
-        frame=0;host.replaceChildren();geo=null;plot=null;svg=null;
+        frame=0;host.replaceChildren();geo=null;plot=null;svg=null;tip.hidden=true;
         const subset=rows.slice(v.start,v.start+v.count);
         range.textContent=subset.length?t('currency_history_chart_range_label')+': '+subset[0].jalali+' — '+subset[subset.length-1].jalali:'';
         document.querySelectorAll('[data-history-period]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.historyPeriod===activePeriod)));
@@ -94,40 +155,44 @@ function init(){
             p.dots.forEach(dot=>el('circle',{cx:dot.x,cy:dot.y,r:subset.length>160?1.2:2.6,fill:s.color},svg));
         });
         const cursor=el('line',{x1:left,x2:left,y1:top,y2:h-bottom,stroke:'currentColor',opacity:0,'stroke-dasharray':'4 4'},svg);
+        const horizontal=el('line',{x1:left,x2:w-right,y1:top,y2:top,stroke:'currentColor',opacity:0,'stroke-dasharray':'4 4'},svg);
+        const markers={};
+        series.forEach(s=>{markers[s.key]=el('circle',{r:5,fill:s.color,stroke:'var(--bs-body-bg, #fff)','stroke-width':2,visibility:'hidden'},svg);});
         plot=el('rect',{x:left,y:top,width:pw,height:ph,fill:'transparent',class:'history-plot-hit'},svg);
-        geo={left,pw,x,cursor};
+        geo={left,pw,x,y,cursor,horizontal,markers,top,bottom:h-bottom};
         if(hover!==null)drawHover(Math.min(v.count-1,hover));
         // Pointer handlers live on the stable host so rerendering during drag
         // cannot lose pointer capture.
     }
     function requestDraw(){if(!frame)frame=requestAnimationFrame(render);}
-    function setView(next,preset=null){v=next;activePeriod=preset;hover=null;info.textContent='';requestDraw();}
+    function setView(next,preset=null){v=next;activePeriod=preset;hideHover();notice.hidden=true;requestDraw();}
     function position(e){
         if(!svg||!geo)return null;
         const matrix=svg.getScreenCTM();if(!matrix)return null;
         const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;
-        const x=p.matrixTransform(matrix.inverse()).x;
-        return Math.max(0,Math.min(1,(x-geo.left)/geo.pw));
+        const local=p.matrixTransform(matrix.inverse());
+        return {fraction:Math.max(0,Math.min(1,(local.x-geo.left)/geo.pw)),y:local.y};
     }
     host.addEventListener('wheel',e=>{
         if(!e.target.closest('.history-plot-hit')||total<2)return;
-        e.preventDefault();const p=position(e);if(p!==null)setView(zoom(total,v,e.deltaY<0?.8:1.25,p));
+        e.preventDefault();const p=position(e);if(p!==null)setView(zoom(total,v,e.deltaY<0?.8:1.25,p.fraction));
     },{passive:false});
     host.addEventListener('pointerdown',e=>{
         if(!e.target.closest('.history-plot-hit')||e.button!==0||!geo)return;
-        drag={id:e.pointerId,x:e.clientX,view:{...v},width:plot.getBoundingClientRect().width||1};
+        hideHover();drag={id:e.pointerId,x:e.clientX,view:{...v},width:plot.getBoundingClientRect().width||1};
         host.setPointerCapture(e.pointerId);
     });
     host.addEventListener('pointermove',e=>{
         if(drag&&drag.id===e.pointerId){
             setView(pan(total,drag.view,-(e.clientX-drag.x)/drag.width*Math.max(1,drag.view.count-1)));return;
         }
-        if(!e.target.closest('.history-plot-hit'))return;
-        const p=position(e);if(p===null||!v.count)return;hover=Math.round(p*(v.count-1));drawHover(hover);
+        if(!e.target.closest('.history-plot-hit')){hideHover();return;}
+        const p=position(e);if(p===null||!v.count)return;
+        hover=Math.round(p.fraction*(v.count-1));hoverY=p.y;drawHover(hover);
     });
     function end(e){if(drag&&drag.id===e.pointerId){drag=null;if(host.hasPointerCapture(e.pointerId))host.releasePointerCapture(e.pointerId);}}
     host.addEventListener('pointerup',end);host.addEventListener('pointercancel',end);host.addEventListener('lostpointercapture',()=>{drag=null;});
-    host.addEventListener('pointerleave',()=>{if(!drag){hover=null;if(geo)geo.cursor.setAttribute('opacity','0');}});
+    host.addEventListener('pointerleave',()=>{if(!drag)hideHover();});
     const bind=(id,fn)=>document.getElementById(id).addEventListener('click',fn);
     bind('history-zoom-in',()=>setView(zoom(total,v,.8)));
     bind('history-zoom-out',()=>setView(zoom(total,v,1.25)));
@@ -138,8 +203,8 @@ function init(){
     document.querySelectorAll('.history-series-toggle').forEach(input=>input.addEventListener('change',()=>{
         if(input.checked)visible.add(input.dataset.series);
         else if(visible.size>1)visible.delete(input.dataset.series);
-        else{input.checked=true;info.textContent=t('currency_history_chart_select_one');return;}
-        hover=null;info.textContent='';requestDraw();
+        else{input.checked=true;notice.textContent=t('currency_history_chart_select_one');notice.hidden=false;return;}
+        hideHover();notice.hidden=true;requestDraw();
     }));
     new MutationObserver(requestDraw).observe(strings,{subtree:true,characterData:true,childList:true});
     if(typeof ResizeObserver==='function')new ResizeObserver(entries=>{

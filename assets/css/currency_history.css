@@ -83,3 +83,39 @@ body:has(#currency-history-page) .flatpickr-calendar {
 #history-chart svg .history-plot-hit:active { cursor: grabbing; }
 #currency-history-page .history-chart-toolbar button[aria-pressed=true] { color: var(--bs-primary,#3699ff); background: var(--bs-primary-light,#e8f3ff); }
 #history-hover { font-variant-numeric: tabular-nums; }
+
+
+/* Shared on-chart tooltip: above the plot, without intercepting drag or zoom. */
+#history-chart-stage { position: relative; }
+#history-chart-tooltip {
+    position: absolute;
+    z-index: 5;
+    pointer-events: none;
+    width: min(226px, calc(100% - 16px));
+    padding: .65rem .75rem;
+    border: 1px solid var(--bs-border-color, #dce1e8);
+    border-radius: .55rem;
+    background: var(--bs-body-bg, #fff);
+    color: var(--bs-body-color, #181c32);
+    box-shadow: 0 4px 18px rgba(0,0,0,.13);
+    font-size: .86rem;
+    line-height: 1.65;
+    font-variant-numeric: tabular-nums;
+}
+#history-chart-tooltip[hidden] { display: none !important; }
+#history-chart-tooltip .history-tooltip-heading {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem;
+    padding-bottom: .35rem; margin-bottom: .3rem;
+    border-bottom: 1px solid var(--bs-border-color, #dce1e8);
+}
+#history-chart-tooltip .history-tooltip-heading small { width: 100%; color: var(--bs-secondary-color, #737b89); }
+#history-chart-tooltip .history-tooltip-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+#history-chart-tooltip .history-tooltip-series { display: flex; align-items: center; gap: .35rem; }
+#history-chart-tooltip .history-tooltip-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: 0 0 8px; }
+#history-chart-tooltip .history-dot-portal { background: #3699ff; }
+#history-chart-tooltip .history-dot-market { background: #0a996e; }
+#history-chart-tooltip .history-tooltip-carried { color: var(--bs-warning, #b77900); font-size: .75rem; }
+#history-chart-tooltip .history-tooltip-difference { border-top: 1px solid var(--bs-border-color, #dce1e8); margin-top: .35rem; padding-top: .35rem; }
+#history-chart-tooltip .history-percent-positive { color: #0a996e; }
+#history-chart-tooltip .history-percent-negative { color: #e5484d; }
+#history-chart-tooltip .history-tooltip-unit { color: var(--bs-secondary-color, #737b89); font-size: .72rem; margin-top: .25rem; }
