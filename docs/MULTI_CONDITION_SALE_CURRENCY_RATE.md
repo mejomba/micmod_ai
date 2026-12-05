@@ -20,7 +20,7 @@ No rates for cheque receipt, collection, next day, or other payment rows. No cha
 - [x] Phase 1 — branch and documentation
 - [x] Phase 2 — historical currency service and tests (execution pending in project environment)
 - [x] Phase 3 — document integration (render tests pending)
-- [ ] Phase 4 — responsive UI and translations
+- [x] Phase 4 — responsive UI and translations (real-page browser verification pending)
 - [ ] Phase 5 — QA and regression checks
 - [ ] Phase 6 — final documentation and handover
 
@@ -34,6 +34,10 @@ No rates for cheque receipt, collection, next day, or other payment rows. No cha
 - factor/templates/factor/partial/sale_document_rmb_rate.html: presentation partial; no input fields, JSON or mutation.
 - factor/templates/factor/partial/sale_conditions_editor.html: load tag and include rate before system cash; existing parent templates unchanged.
 
+- factor/static/factor/css/sale_conditions.css: scoped grid, compact rate/date formatting and narrow-screen layout; existing payment row styles unchanged.
+- factor/static/factor/js/sale_rmb_display.js: tiny date-language presentation bridge for existing Dason-language/html.lang and language menu; no network, form events or data changes.
+- assets/lang/fa.json and en.json: eleven new translation keys each; existing data-key mechanism retained.
+
 ## Test Results
 GitHub authentication and repository pull/push permissions verified. Base SHA verified before branch creation. Local git ls-remote failed DNS resolution (Could not resolve host: github.com); Django is not installed in authoring runtime. No Django or browser tests executed yet; report actual results only.
 
@@ -42,6 +46,8 @@ GitHub authentication and repository pull/push permissions verified. Base SHA ve
 
 - Phase 2 Django tests written, not executed: local clone/Django unavailable. Run `python manage.py test inquiry.test_historical_rmb -v 2` in the project environment.
 
+- Phase 4: JavaScript parsed successfully with V8; both updated JSON files parse and contain all eleven new keys. No real-page browser/Django execution yet.
+
 ## Known Issues
 Full local application environment is unavailable in authoring runtime. Must execute Django checks/regressions and real browser acceptance in project environment. No claim of passing unexecuted tests.
 
@@ -49,11 +55,13 @@ Full local application environment is unavailable in authoring runtime. Must exe
 
 - Phase 3: shared editor integration (this commit; Phase 2 parent 760a959360b93c03c8999f5712dc08fa0fbb4de0).
 
+- Phase 4: responsive strip and language presentation (this commit; Phase 3 parent bd97ef10be4c4ad3b7e41a4d0e6635ca1a13e7c4).
+
 ## Current Status
-Phase 3: integrated server-rendered historical rate into the shared existing Factor/Quotation editor. Django execution pending.
+Phase 4: shared read-only strip, scoped responsive styling and bilingual presentation committed; validation pending.
 
 ## Next Steps
-Add responsive styling, translations and tests; verify branch scope. Update this document at every phase and every subsequent change.
+Add shared editor render tests, verify branch scope and run available isolated checks; record remaining project-environment acceptance. Update this document at every phase and every subsequent change.
 
 ## Manual Acceptance Checklist
 - Factor and Quotation: own creation dates, including linked Factor/Quotation, exact day and fallback with actual date; last rate in day and tie-break; non-RMB/deleted/nonpositive excluded; future, missing, provisional, error states; Tehran boundary; refresh after rate change.

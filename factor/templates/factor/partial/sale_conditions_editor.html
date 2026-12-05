@@ -57,6 +57,7 @@
 {% else %}
 {{ form.instance.sale_type_multi_condition|json_script:"sac-initial-data" }}
 {% endif %}
-<link rel="stylesheet" href="{% static 'factor/css/sale_conditions.css' %}">
+<link rel="stylesheet" href="{% static 'factor/css/sale_conditions.css' %}?v=rmb1">
 <script defer src="{% static 'factor/js/sale_conditions.js' %}"></script>
+<script defer src="{% static 'factor/js/sale_rmb_display.js' %}"></script>
 {% endif %}

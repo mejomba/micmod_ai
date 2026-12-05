@@ -195,3 +195,40 @@ body>.sac-cal .sac-cal-today{margin-top:9px;width:100%;font-size:12px;}
 
 /* v8-safe: grouped payment amounts */
 #sac-root .sac-field input[data-sac="payment_amount"]{direction:ltr;text-align:left;font-variant-numeric:tabular-nums;}
+
+/* Read-only document RMB strip; no rules for payment rows or inputs. */
+#sac-root .sac-rmb-strip {
+  box-sizing:border-box; display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:4px 14px; align-items:center;
+  padding:7px 12px; margin-bottom:8px;
+  border:1px solid #dfe8ed; border-radius:8px;
+  background:#f7fafc; color:#284c68; min-width:0;
+}
+#sac-root .sac-rmb-metric {
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 8px; min-width:0;
+}
+#sac-root .sac-rmb-label {font-size:11px;color:#526b7d;line-height:1.4;}
+#sac-root .sac-rmb-metric b {font-size:13px;font-variant-numeric:tabular-nums;}
+#sac-root .sac-rmb-date {white-space:nowrap;unicode-bidi:isolate;}
+#sac-root .sac-rmb-number {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px;min-width:0;}
+#sac-root .sac-rmb-number b {font-size:16px;color:#087f78;overflow-wrap:anywhere;unicode-bidi:isolate;}
+#sac-root .sac-rmb-number small {font-size:10px;color:#526b7d;}
+#sac-root .sac-rmb-fallback {grid-column:1/-1;color:#755014;font-size:10.5px;}
+#sac-root .sac-rmb-label small {margin-inline-start:4px;color:#755014;}
+#sac-root .sac-rmb-en {display:none;}
+html[lang="en"] #sac-root .sac-rmb-strip:not([data-rmb-language]) .sac-rmb-fa,
+#sac-root .sac-rmb-strip[data-rmb-language="en"] .sac-rmb-fa {display:none;}
+html[lang="en"] #sac-root .sac-rmb-strip:not([data-rmb-language]) .sac-rmb-en,
+#sac-root .sac-rmb-strip[data-rmb-language="en"] .sac-rmb-en {display:inline;}
+html[lang="en"] #sac-root .sac-rmb-strip:not([data-rmb-language]),
+#sac-root .sac-rmb-strip[data-rmb-language="en"] {direction:ltr;}
+#sac-root .sac-rmb-strip[data-rmb-language="fa"] {direction:rtl;}
+@media(max-width:900px){
+  #sac-root .sac-rmb-strip {gap:5px 10px;}
+  #sac-root .sac-rmb-metric {flex-direction:column;align-items:flex-start;}
+}
+@media(max-width:480px){
+  #sac-root .sac-rmb-strip {grid-template-columns:repeat(2,minmax(0,1fr));padding:8px;}
+  #sac-root .sac-rmb-value {grid-column:1/-1;grid-row:1;}
+}

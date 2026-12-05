@@ -1228,5 +1228,16 @@
   "forecast_from": "از تاریخ میلادی",
   "forecast_to": "تا تاریخ میلادی",
   "forecast_filter": "فیلتر پیش‌بینی",
-  "forecast_clear": "پاک کردن"
+  "forecast_clear": "پاک کردن",
+  "sac_rmb_quotation_date": "تاریخ ایجاد پیش‌فاکتور",
+  "sac_rmb_factor_date": "تاریخ ایجاد فاکتور",
+  "sac_rmb_provisional": "موقت",
+  "sac_rmb_rate": "نرخ یوان در تاریخ ایجاد سند",
+  "sac_rmb_unit": "ریال / یوان",
+  "sac_rmb_pending": "در انتظار ثبت نرخ ارز",
+  "sac_rmb_missing_date": "تاریخ ایجاد سند مشخص نیست",
+  "sac_rmb_error": "خطا در دریافت نرخ ارز",
+  "sac_rmb_unavailable": "نرخ ارز موجود نیست",
+  "sac_rmb_recorded_date": "تاریخ ثبت نرخ",
+  "sac_rmb_fallback": "آخرین نرخ معتبر قبل از تاریخ ایجاد سند"
 }

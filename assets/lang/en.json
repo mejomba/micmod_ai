@@ -623,5 +623,16 @@
   "forecast_from": "From (Gregorian)",
   "forecast_to": "To (Gregorian)",
   "forecast_filter": "Filter forecast",
-  "forecast_clear": "Clear"
+  "forecast_clear": "Clear",
+  "sac_rmb_quotation_date": "Quotation creation date",
+  "sac_rmb_factor_date": "Invoice creation date",
+  "sac_rmb_provisional": "Provisional",
+  "sac_rmb_rate": "RMB rate on creation date",
+  "sac_rmb_unit": "IRR / RMB",
+  "sac_rmb_pending": "Awaiting rate registration",
+  "sac_rmb_missing_date": "Creation date unavailable",
+  "sac_rmb_error": "Could not load exchange rate",
+  "sac_rmb_unavailable": "Exchange rate unavailable",
+  "sac_rmb_recorded_date": "Rate registration date",
+  "sac_rmb_fallback": "Last valid rate before document creation date"
 }
