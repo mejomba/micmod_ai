@@ -18,7 +18,7 @@ No rates for cheque receipt, collection, next day, or other payment rows. No cha
 
 ## Implementation Roadmap
 - [x] Phase 1 — branch and documentation
-- [ ] Phase 2 — historical currency service and tests
+- [x] Phase 2 — historical currency service and tests (execution pending in project environment)
 - [ ] Phase 3 — document integration
 - [ ] Phase 4 — responsive UI and translations
 - [ ] Phase 5 — QA and regression checks
@@ -27,20 +27,27 @@ No rates for cheque receipt, collection, next day, or other payment rows. No cha
 ## Files Changed
 - docs/MULTI_CONDITION_SALE_CURRENCY_RATE.md: permanent requirements and progress log.
 
+- inquiry/historical_rmb.py: shared read-only historical lookup; one bounded SELECT ordered by descending timestamp and PK, reusing existing Tehran boundary helpers; no external calls or cache. Canonical RMB (case-insensitive) matches portal convention.
+- inquiry/test_historical_rmb.py: database and error tests for validity, precision, tie-break, fallback, future, refresh, timezone and document date.
+
 ## Test Results
 GitHub authentication and repository pull/push permissions verified. Base SHA verified before branch creation. Local git ls-remote failed DNS resolution (Could not resolve host: github.com); Django is not installed in authoring runtime. No Django or browser tests executed yet; report actual results only.
 
 ## Commit History
 - Phase 1: initial development specification (this commit).
 
+- Phase 2 Django tests written, not executed: local clone/Django unavailable. Run `python manage.py test inquiry.test_historical_rmb -v 2` in the project environment.
+
 ## Known Issues
 Full local application environment is unavailable in authoring runtime. Must execute Django checks/regressions and real browser acceptance in project environment. No claim of passing unexecuted tests.
 
+- Phase 2: historical service and regression tests (this commit; Phase 1 parent 4089ee09eaa2ec5d2d56aca82026b4ef88ddb8df).
+
 ## Current Status
-Phase 1 complete; implementation not started.
+Phase 2 code and Django test cases committed; actual Django execution blocked by environment.
 
 ## Next Steps
-Inspect CurrencyAmount fields and RMB convention; build a bounded single-query service. Add service and integration tests. Update this document at every phase and every subsequent change.
+Integrate the service into the shared editor; add responsive UI, translations, and render tests. Update this document at every phase and every subsequent change.
 
 ## Manual Acceptance Checklist
 - Factor and Quotation: own creation dates, including linked Factor/Quotation, exact day and fallback with actual date; last rate in day and tie-break; non-RMB/deleted/nonpositive excluded; future, missing, provisional, error states; Tehran boundary; refresh after rate change.
