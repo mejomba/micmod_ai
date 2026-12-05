@@ -293,3 +293,29 @@ Same marker methodology and caveats as C1. 16/16 selected templates read.
 | `dashboards/templates/dashboards/bi_report.html` | 47 | — | — | — | date/calendar marker |
 
 All selected template reads succeeded.
+
+
+## Phase 0 — Supplement C4: template source census — administration and auxiliary lists
+Same marker methodology and caveats as C1. 17/17 selected templates read.
+
+| Template | Source lines | Literal controls/query keys | Named routes (selection/list/export) | Custom asset references | UI markers |
+|---|---:|---|---|---|---|
+| `IMEI/templates/IMEI/IMEI_list.html` | 101 | — | `IMEI:imei_list_reg.view` | `js/pages/datatables.init.js` | date/calendar marker, translation marker |
+| `IMEI/templates/IMEI/IMEI_intsw_list.html` | 99 | — | — | `js/pages/datatables.init.js` | date/calendar marker, translation marker |
+| `IMEI/templates/IMEI/IMEI_sale_list.html` | 103 | — | — | `js/pages/datatables.init.js` | date/calendar marker, translation marker |
+| `IMEI/templates/IMEI/IMEI_err_list.html` | 97 | — | — | `js/pages/datatables.init.js` | date/calendar marker, translation marker |
+| `IMEI/templates/IMEI/imei_all_list.html` | 154 | `q` | `IMEI:imei_all_list`, `IMEI:test_ajax_datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `IMEI/templates/IMEI/IMEI_list_reg.html` | 190 | — | `IMEI:imei_reg_datatable.view` | `js/extra/formset.js` | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `transportation/templates/trade_transportation_method.html` | 113 | `base_group`, `title` | `transportation:trade_transportation_method.list.datatable` | `css/modal.css`, `js/comment.js` | date/calendar marker, Select2 marker, AJAX DataTable, Excel/export, extraData marker |
+| `transportation/templates/trade_transportation_calender.html` | 118 | `title` | `transportation:transportation_calender.list.datatable` | `css/modal.css`, `js/comment.js` | date/calendar marker, Select2 marker, AJAX DataTable, Excel/export, extraData marker |
+| `tlg/templates/tlg/message_list.html` | 96 | `q` | `tlg:receiver.list`, `tlg:message.list.datatable` | `js/image_gallery_slider.js` | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `tlg/templates/tlg/receiver_list.html` | 98 | `q` | `tlg:receiver.list`, `IMEI:imei_all_list`, `tlg:receiver.list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `accounts/templates/permissions.html` | 91 | `q` | `accounts:permissions.datatable` | `css/modal.css` | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `comments/templates/list.html` | 104 | `q` | `comments:comment.list`, `extra_data:hs.create`, `comments:comment.list.datatable` | — | date/calendar marker, extraData marker, AJAX DataTable, Excel/export |
+| `guides/templates/guides/view.html` | 159 | `obj_pk`, `type` | `guides:guides.datatable` | `css/modal.css`, `js/base_define.js` | date/calendar marker, Select2 marker, translation marker, AJAX DataTable, Excel/export, extraData marker |
+| `micmod_base/templates/micmod-base/quotation/partial/form_pending_filter.html` | 271 | — | — | — | GET form |
+| `micmod_base/templates/micmod-base/quotation/partial/inquiry_report_filter.html` | 49 | — | — | — | — |
+| `micmod_base/templates/micmod-base/quotation/partial/sale_user_report.html` | 99 | — | — | — | — |
+| `_templates/pages/dashboards/index.html` | 283 | `days`, `user_id` | — | — | GET form |
+
+All selected template reads succeeded.
