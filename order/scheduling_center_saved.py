@@ -190,7 +190,13 @@ def saved_view_action(request):
             own = SchedulingSavedView.objects.filter(owner=request.user)
             view = None
             if action!='create':
-                view = get_object_or_404(own,pk=int(raw_id))
+                view = own.filter(pk=int(raw_id)).first()
+                if view is None:
+                    # The portal's global handler404 is a GET-only
+                    # TemplateView: raising Http404 from this POST would
+                    # produce 405. Return the same generic 404 for absent
+                    # and other-owner IDs, in both response formats.
+                    return error_response(request,'نما یافت نشد / Saved view not found',404)
                 if view.kind not in kinds:
                     raise PermissionDenied
             if action=='create':

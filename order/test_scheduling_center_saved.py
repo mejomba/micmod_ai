@@ -90,12 +90,34 @@ class SchedulingCentreSavedTests(TestCase):
         self.client.force_login(self.admin)
         self.assertNotContains(self.client.get(self.url),'Only my view')
         self.assertEqual(self.client.get(self.url,{'saved_view':view.pk}).status_code,404)
+        original_filters = view.filters
+        original_updated = view.updated_at
+        missing_id = SchedulingSavedView.objects.order_by('-pk').first().pk + 1
         for action in ('replace','rename','delete'):
-            self.assertEqual(self.action(action,view_id=view.pk).status_code,404)
-        self.assertEqual(self.client.get(self.actions).status_code,405)
+            with self.subTest(action=action):
+                denied = self.action(action,view_id=view.pk)
+                missing = self.action(action,view_id=missing_id)
+                self.assertEqual(denied.status_code,404)
+                self.assertEqual(missing.status_code,404)
+                self.assertEqual(denied.json(),missing.json())
+                self.assertEqual(denied.json(),{'error':'نما یافت نشد / Saved view not found'})
+                self.assertIn('no-store',denied['Cache-Control'])
+                for ident in (view.pk,missing_id):
+                    fallback = self.client.post(self.actions,{
+                        'action':action,'name':'Attempted change','kind':'order',
+                        'view_id':ident,'query':self.query(),'lang':'en'})
+                    self.assertEqual(fallback.status_code,404)
+                    self.assertEqual(fallback.content,denied.json()['error'].encode('utf-8'))
+        method_error = self.client.get(self.actions)
+        self.assertEqual(method_error.status_code,405)
+        self.assertEqual(method_error['Allow'],'POST')
         view.refresh_from_db()
         self.assertEqual(view.name,'Only my view')
         self.assertEqual(view.owner_id,self.viewer.pk)
+        self.assertEqual(view.kind,'order')
+        self.assertEqual(view.schema_version,1)
+        self.assertEqual(view.filters,original_filters)
+        self.assertEqual(view.updated_at,original_updated)
         self.assertEqual(self.action(name='Only my view').status_code,200)
         self.assertEqual(SchedulingSavedView.objects.count(),2)
 

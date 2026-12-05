@@ -26,7 +26,7 @@
 | 13B-3 | نماهای مدیریتی و چند milestone | تأیید کاربر |
 | 13C-1 | AJAX و lookup محدود | تأیید تست توسط کاربر؛ پذیرش browser/performance کامل جدا ثبت شود |
 | ثبت اسناد دائمی | این مرجع و قرارداد نگهداری | فقط مستندات؛ بدون توسعه اجرایی |
-| 13C-2 | نماهای اختصاصی ذخیره‌شده | پیاده‌سازی شده؛ تست و Migration محلی هنوز تأیید نشده |
+| 13C-2 | نماهای اختصاصی ذخیره‌شده | 35 تست محلی، یک failure؛ اصلاح پاسخ POST 404 ثبت شد، تأیید اجرای مجدد در انتظار |
 | 13C-3 | بهینه‌سازی، تکمیل موارد باز و Regression | باقی‌مانده |
 | 14 | داشبورد مدیریتی/عملیاتی | باقی‌مانده |
 | Release / Merge | بررسی نهایی و Merge تأییدشده | باقی‌مانده |
@@ -113,3 +113,12 @@
 - تست: `python manage.py test order.test_scheduling_center_saved -v 2`؛ 7 تست جدید (create/apply/export، CRUD/fallback، مالکیت، revoke و object scope، payload/schema/name، quota/CSRF/no-store، packing). Regression تمام ماژول‌های مرکز طبق TEST_MATRIX. بررسی Syntax جاوااسکریپت موفق؛ Django/PostgreSQL، migration plan و browser در محیط توسعه هنوز اجرا نشده. نتیجه واقعی بعد از گزارش کاربر ثبت شود.
 - مستندات: README، ARCHITECTURE، TEST_MATRIX، OPERATIONS، ROADMAP و order/SCHEDULING_CENTER.md اصلاح شدند؛ DEVELOPMENT و AGENTS بررسی شدند، قرارداد آنها تغییر نکرده است.
 - موارد باز: browser/performance؛ مرحله بعد 13C-3 پس از تأیید تست 13C-2، نه قبل.
+
+### 2026-12-05 — اصلاح 13C-2 — پاسخ مالکیت در POST
+
+- مبنا: 242e0bccb99f35a83eae8d172e8d1ea81ef89c4d؛ backup/pre-13c2-fix-20261205-242e0bc تأیید شد.
+- نتیجه محلی گزارش‌شده توسط کاربر: Ran 35 tests in 16.630s، FAILED (failures=1) در test_private_even_for_superuser_and_no_get_mutation (405 != 404).
+- علت از کد بررسی‌شده: get_object_or_404 در POST مدیریت نما، Http404 ایجاد می‌کند؛ handler404 عمومی در _keenthemes/urls.py از SystemView (TemplateView بدون post) استفاده می‌کند و dispatch برای POST پاسخ 405 می‌دهد. مشکل در تبدیل پاسخ خطاست، نه شواهدی از دسترسی غیرمجاز.
+- اصلاح محدود به order/scheduling_center_saved.py: lookup همچنان owner-scoped؛ در صورت عدم وجود نتیجه، پاسخ صریح 404 عمومی با فرمت مناسب JSON/plain text و no-store، یکسان برای ID ناموجود یا متعلق به دیگری. handler عمومی دست‌نخورده؛ 403 مجوز kind و 405 متد نامجاز حفظ می‌شوند.
+- تست order.test_scheduling_center_saved موجود گسترش یافت: هر سه action، هر دو فرمت، مقایسه پیام دو نوع ID، عدم تغییر نمای مالک و Allow: POST. اجرای مجدد 35 تست مرکز و order.test_system_error_status لازم است؛ نتیجه هنوز گزارش نشده.
+- Migration جدید، Seed، Worker یا تغییر قواعد عملیات ندارد. DEVELOPMENT/OPERATIONS/AGENTS بررسی شدند، قرارداد آنها تغییر نکرد. مسئله عمومی handler POST خارج از این اصلاح محدود، برای بررسی جداگانه ثبت شد. فاز 13C-3 تا تأیید تست شروع نمی‌شود.

@@ -151,3 +151,5 @@ in-flight newer report request. Name/selection preserved across live refresh.
 Tests: python manage.py test order.test_scheduling_center_saved -v 2
 Apply migration 0148 in development and run all centre tests. JS syntax
 checked, Django/PostgreSQL and browser acceptance remain to be verified.
+
+13C-2 fix: local suite reported one failure (POST owner mismatch returned 405 instead of 404). The global handler404 uses a GET-only SystemView; an Http404 raised from POST reached its method dispatch. Owner-scoped lookup now returns an explicit generic 404 (JSON or plain text) for both absent and other-owner IDs. Global handler unchanged; true unsupported GET remains 405. Extended existing test verifies all mutations, identical error responses, no-store and unchanged owner record. Rerun the centre suite and order.test_system_error_status; no additional migration.

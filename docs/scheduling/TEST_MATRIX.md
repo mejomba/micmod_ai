@@ -33,7 +33,7 @@
 | 13B-2 — بازرگانی | live GIO و full/partial Packing، awaiting GIO، upcoming معتبر 7 روز، queue/actual قدیمی/overdue خارج، مغایرت review، legacy packing stages، scope/Excel | `order.test_scheduling_center_trade` |
 | 13B-3 — مدیریت | overdue/slip/gap/incomplete، age با reassignment/return، استاندارد نسخه پین‌شده و تقویم، unknown، stage summary همسان Excel، چند milestone، حد 500 | `order.test_scheduling_center_management` |
 | 13C-1 — live | fragment/full/Excel همان scope، سه تب، 400/403، no-store، lookup محدود و مجاز، stale response، فیلتر و ستون و زبان، history و fallback بدون JS | `order.test_scheduling_center_live`؛ پذیرش واقعی مرورگر جدا |
-| 13C-2 — ذخیره نماها (در انتظار اجرا) | create/replace/rename/delete، هر سه kind، canonical apply و Excel، owner حتی برای superuser، CSRF/POST، revoke و scope، schema invalid، quota/name، GET بدون write | `order.test_scheduling_center_saved` (7 تست جدید؛ هنوز اجرا نشده‌اند) |
+| 13C-2 — ذخیره نماها (در انتظار اجرای مجدد پس از اصلاح 404) | create/replace/rename/delete، هر سه kind، canonical apply و Excel، owner حتی برای superuser، CSRF/POST، revoke و scope، schema invalid، quota/name، GET بدون write | `order.test_scheduling_center_saved` (7 تست؛ اجرای 35 تست مرکز توسط کاربر با یک failure در پاسخ مالکیت؛ نیازمند اجرای مجدد) |
 | 13C-3 — **برنامه‌ریزی‌شده** | Regression همه مراحل، query count و query plan، page/card/export parity، no per-row engine/N+1، سنجش latency و تصمیم مستند درباره سقف‌ها و موارد ناقص | تست‌های موجود + تست‌های کارایی/Regression جدید هنگام پیاده‌سازی |
 | 14 — **برنامه‌ریزی‌شده** | داشبورد عملیاتی و مدیریتی، live vs forecast، بازه 7/14/30، count/quantity/known weight/unknown، drill-down همان دامنه، bottleneck، دقت پیش‌بینی قبل از actual | تست‌های جدید پس از طراحی؛ معیار دقیق در ROADMAP |
 | Release — **باقی‌مانده** | check/migrations/guards، full regression، browser، query plan، worker/beat، dry-run، backup و approval | suite کامل و بررسی‌های [OPERATIONS.md](OPERATIONS.md) |
@@ -114,3 +114,5 @@ python manage.py test order workflow factor micmod_base -v 2
 ### پذیرش مرورگر 13C-2
 
 ذخیره نمای فیلترشده هر تب، ورود مجدد/مرورگر دیگر، اعمال نمای نوع دیگر، حفظ زبان/URL/اسکرول، rename، replace نوع و ستون‌ها، delete با تأیید، نام تکراری و سقف، خطای schema/403/404، عدم ذخیره فیلترهای درحال اعمال، چند کلیک هم‌زمان و عدم overwrite پاسخ AJAX جدید، Excel و fallback بدون JS. کنترل حساب دوم و لغو مجوز در نشست بعدی. نتیجه واقعی هنوز ثبت نشده است.
+
+Regression اصلاح 13C-2: برای replace/rename/delete، شناسه متعلق به کاربر دیگر و شناسه ناموجود باید پاسخ 404 یکسان بدهند، چه JSON و چه POST عادی. محتوای خطا عمومی، no-store، و تمام فیلدهای نمای مالک بدون تغییر بمانند. GET روی endpoint تغییرات همچنان 405 و Allow: POST است. تست موجود مالکیت گسترش یافته و تعداد test methodها تغییر نکرده است. همچنین order.test_system_error_status برای اطمینان از حفظ handler فعلی GET اجرا شود.
