@@ -1,5 +1,7 @@
 # Phase 11A – Quick GIO planning
 
+> Current documentation index, development requirements and test matrix: [Scheduling documentation](../docs/scheduling/README.md). This file preserves phase-specific context; later phases may supersede historical limitations. Update this document whenever its contract changes, together with the central documentation.
+
 Quick GIO create/update share a read-only AJAX planning section. Users need
 order.view_order and workflow.view_workflowforecast, plus the same document
 scope as milestone history (including the MAC restriction). No operational

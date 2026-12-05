@@ -1,5 +1,7 @@
 # Phase 9A — independent stage-entry milestones
 
+> Current documentation index, development requirements and test matrix: [Scheduling documentation](../docs/scheduling/README.md). This file preserves phase-specific context; later phases may supersede historical limitations. Update this document whenever its contract changes, together with the central documentation.
+
 This is the first increment of phase 9, not the whole phase. No migration,
 seed, policy overwrite or operational writes are needed.
 

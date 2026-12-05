@@ -1,0 +1,111 @@
+# ماتریس تست و پذیرش موتور زمان‌بندی
+
+[مرجع اصلی](README.md) | [قواعد توسعه](DEVELOPMENT.md) | [عملیات و انتشار](OPERATIONS.md)
+
+این سند انتظار عملکرد هر فاز و تست‌های موجود در مبنای `76f13646` را مشخص می‌کند. وجود فایل تست دلیل اجرای موفق آن نیست. آخرین تأیید کاربر مربوط به 13C-1 است؛ تعداد پاس/اسکیپ همه مراحل به صورت log مستقل در این تغییر بررسی نشده است. هنگام هر تغییر، همین ماتریس و نتیجه واقعی در ROADMAP به‌روز شود. دستورات از پوشه دارای manage.py و با تنظیمات محیط آزمون واقعی پرتال اجرا شوند.
+
+## ۱. ماتریس قابلیت‌ها، تست‌ها و پذیرش
+
+| فاز | انتظار عملکرد و پذیرش | فایل/ماژول‌های آزمون موجود |
+|---|---|---|
+| 1 — موتور عمومی | تقویم کاری و استثنا، timezone، ترکیب مدت، priority، جایگزینی و افزودن، مسیر alternatives/parallel، سناریو و رد ورودی ناسازگار؛ بدون ORM و وابستگی دامنه | `workflow.test_scheduling_engine` |
+| 2 — پایداری مدل و سیاست | نسخه‌های مستقل، clone تقویم و قواعد، اعتبارسنجی publish، effective_from و یک current در هر خانواده؛ مدل‌ها و migration سازگار | `workflow.test_scheduling_models`، `workflow.test_scheduling_policies` |
+| 3 — موتور پیکربندی‌شده | registry typed، رد شرط/مسیر نامعتبر، قواعد unknown، preview و published forecast، عدم گزینش دلخواه سناریوی مبهم | `workflow.test_scheduling_configuration`، `workflow.test_configured_scheduler` |
+| 4 — وزن GIO | final_item و kg، دستی NULL/صفر، ردیف فعال، وزن نامشخص و known subtotal، مجوز و قفل سند؛ عدم اختلال Sepidar | `order.test_gio_weight_math`، `order.test_gio_weight_db`، `order.test_gio_sepidar` |
+| 5 — انطباق عملیاتی | قواعد سفارش/پکینگ از policy، transport road/rail و express→air صرفاً در محاسبه، FIFO مشروط، وزن مبهم، رسید عادی مرکزی واقعی و عدم احتساب ناموفق/غیرمرکزی | `order.test_scheduling_business_rules`، `order.test_operational_scheduling`، `order.test_packing_sepidar`، `order.test_scheduling_event_state` |
+| 6 — تاریخچه و Refresh | initial immutable/backfill، fingerprint، نسخه پین‌شده، source مستقل، queue coalesce/retry، rollback و post-commit؛ dry-run بدون نوشتن، sweep/drain محدود | `workflow.test_scheduling_history_values`، `order.test_forecast_history`، `order.test_scheduling_event_state` |
+| 7 — UI سیاست و گزارش | مجوز مستقل مشاهده policy/forecast، clone/edit/publish معتبر، preview scope، تاریخچه مجاز، DataTable، فیلتر تاریخ/منبع/وضعیت، ترجمه و عدم محاسبه روی GET | `order.test_scheduling_portal`، `order.test_forecast_history` |
+| 8 — حفاظت و انتشار | PostgreSQL guard، منع تغییر policy منتشرشده و history، scope کنترل‌شده، concurrency و migration؛ رسید actual در Refresh عادی محفوظ | `workflow.test_scheduling_protection`، `workflow.test_scheduling_guard_migration`، `workflow.test_scheduling_concurrency`، `order.test_forecast_history` |
+| 9A — ورود مراحل | شروع بازرگانی، ورود GIO مستقل از ثبت، بازگشت و reassignment، scope ورودی تا endpoint، ظرفیت واقعی و حفظ baseline | `order.test_scheduling_milestones`، `order.test_scheduling_event_state` |
+| 9B — حمل و رسید | first/full shipping و receipt، اولویت actual معتبر، earliest مشروط، بازگشت، تاریخ واقعی در Packing نه مقدار تاریخی بی‌مدرک؛ backfill صریح | `order.test_shipment_milestones`، `order.test_operational_scheduling` |
+| 9C-1 — ledger | trigger در همان تراکنش، create/update/delete و bulk/raw، parent changes، append-only و rollback؛ legacy/ordering ناقص | `order.test_allocation_history` |
+| 9C-2 — ثبت و آمادگی | first/full GIO/Packing و first/full readiness، تطبیق با ledger و live، تغییر مقدار و بازشدن full، ظرفیت باقی‌مانده، بدون تاریخ ثبت ساختگی | `order.test_allocation_milestones`، `order.test_allocation_history` |
+| 10A — نمای سفارش | چهار خلاصه، 12 milestone، timeline/age و assignee، تمایز مقدار live و snapshot، بدون write، زبان | `order.test_order_schedule_overview` |
+| 10B — تاریخچه هر milestone | allowlist نوع سند و target، revision همان خانواده، predecessor، جزئیات ذخیره‌شده و queue جدا، لینک امن | `order.test_milestone_history`، `order.test_system_error_status` |
+| 11A — GIO planning | سفارش خارجی مجاز، ظرفیت واقعی مستقل از پیش‌بینی، quantity/lock و reject POST مستقیم، ready/future/unknown، paging و scope/MAC، بازگشت مرحله | `order.test_gio_planning`، `order.test_scheduling_milestones` |
+| 11B — Packing planning | GIO فعال منهای Packing، cap validator، partial/full، future غیرهمپوشان، تاریخ آمادگی قدیمی نامعتبر، لغو/حذف، DataTable و وزن کالای نهایی | `order.test_packing_planning`، `order.test_quick_packing_document_permissions` |
+| 11C — تجمیع بار | horizon 0–90، live و آینده جدا، distinct orders، گروه supplier/brand/transport، unknown weight، no document creation | `order.test_consolidation`، `order.test_gio_weight_math` |
+| اصلاحات UX/کارایی 11 | کارت clickable، FA/EN، جدول centered، debounce و paging، projection batch معادل SQL، بدون تغییر picker/POST | `order.test_gio_planning`، `order.test_packing_planning`، `order.test_consolidation`، `order.test_scheduling_portal`؛ مرورگر و latency جدا |
+| 12A — تأمین فاکتور | سهم صریح reserve/foreign/market، stock snapshot، reconciliation shared/converted/partial، مقدار و تاریخ next/full، no cross-customer leak، no GET writes؛ normal/safe | `factor.test_supply_schedule_math`، `factor.test_supply_schedule` |
+| 12B — تأمین پیش‌فاکتور | summary بدون hover، تطبیق item/customer، Order.qi فقط association، scenario pure از استعلام معتبر، lead صفر/بازه و transport، نامشخص و عدم ثبت سند | `micmod_base.test_quotation_supply_math`، `micmod_base.test_quotation_supply`، `factor.test_supply_schedule` |
+| 13A — مرکز پایه | object scope، نوع سند و milestone allowlist، current فقط، تاریخ و facet، sort/page، Excel همان نتایج و متن امن، بدون writes؛ فرم نامعتبر 400 | `order.test_scheduling_center` |
+| 13B-1 — فروش | customer/item/category/invoice/quotation/creator فیلتر ترکیبی، عدم تکرار و افشا، همان claim، تأمین line-level، کارت و Excel یکسان، حد 500 و 400 | `order.test_scheduling_center_sales` |
+| 13B-2 — بازرگانی | live GIO و full/partial Packing، awaiting GIO، upcoming معتبر 7 روز، queue/actual قدیمی/overdue خارج، مغایرت review، legacy packing stages، scope/Excel | `order.test_scheduling_center_trade` |
+| 13B-3 — مدیریت | overdue/slip/gap/incomplete، age با reassignment/return، استاندارد نسخه پین‌شده و تقویم، unknown، stage summary همسان Excel، چند milestone، حد 500 | `order.test_scheduling_center_management` |
+| 13C-1 — live | fragment/full/Excel همان scope، سه تب، 400/403، no-store، lookup محدود و مجاز، stale response، فیلتر و ستون و زبان، history و fallback بدون JS | `order.test_scheduling_center_live`؛ پذیرش واقعی مرورگر جدا |
+| 13C-2 — **برنامه‌ریزی‌شده** | ذخیره/بازخوانی/ویرایش/حذف نماهای شخصی، اعتبارسنجی kind/filter/column/sort و scope در هر بار استفاده، عدم افشای نماهای دیگران، CSRF و POST برای تغییر | تست جدید پس از طراحی؛ نام ماژول هنوز تعیین/ثبت نشده |
+| 13C-3 — **برنامه‌ریزی‌شده** | Regression همه مراحل، query count و query plan، page/card/export parity، no per-row engine/N+1، سنجش latency و تصمیم مستند درباره سقف‌ها و موارد ناقص | تست‌های موجود + تست‌های کارایی/Regression جدید هنگام پیاده‌سازی |
+| 14 — **برنامه‌ریزی‌شده** | داشبورد عملیاتی و مدیریتی، live vs forecast، بازه 7/14/30، count/quantity/known weight/unknown، drill-down همان دامنه، bottleneck، دقت پیش‌بینی قبل از actual | تست‌های جدید پس از طراحی؛ معیار دقیق در ROADMAP |
+| Release — **باقی‌مانده** | check/migrations/guards، full regression، browser، query plan، worker/beat، dry-run، backup و approval | suite کامل و بررسی‌های [OPERATIONS.md](OPERATIONS.md) |
+
+## ۲. اجرای گروهی تست‌ها
+
+### Pure Python
+
+```bash
+python -m unittest workflow.test_scheduling_engine workflow.test_scheduling_configuration workflow.test_scheduling_history_values order.test_scheduling_business_rules order.test_gio_weight_math factor.test_supply_schedule_math micmod_base.test_quotation_supply_math -v
+```
+
+### مدل، سیاست، تاریخچه، قفل و Migration
+
+```bash
+python manage.py test workflow.test_scheduling_models workflow.test_scheduling_policies workflow.test_configured_scheduler workflow.test_scheduling_protection workflow.test_scheduling_guard_migration workflow.test_scheduling_concurrency order.test_forecast_history -v 2
+```
+
+### عملیات و نقاط عطف
+
+```bash
+python manage.py test order.test_operational_scheduling order.test_scheduling_event_state order.test_gio_weight_db order.test_gio_sepidar order.test_packing_sepidar order.test_scheduling_milestones order.test_shipment_milestones order.test_allocation_history order.test_allocation_milestones -v 2
+```
+
+### رابط، تاریخچه و برنامه‌ریزی
+
+```bash
+python manage.py test order.test_scheduling_portal order.test_order_schedule_overview order.test_milestone_history order.test_system_error_status order.test_gio_planning order.test_packing_planning order.test_consolidation order.test_packing_transport_schedule order.test_packing_workflow_stages order.test_packing_workflow_timeline -v 2
+```
+
+### تأمین فروش
+
+```bash
+python manage.py test factor.test_supply_schedule micmod_base.test_quotation_supply -v 2
+```
+
+### مرکز زمان‌بندی تا 13C-1
+
+```bash
+python manage.py test order.test_scheduling_center order.test_scheduling_center_sales order.test_scheduling_center_trade order.test_scheduling_center_management order.test_scheduling_center_live -v 2
+```
+
+### بررسی عمومی و Regression قبل از Merge
+
+```bash
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py migrate --plan
+python manage.py test order workflow factor micmod_base -v 2
+```
+
+اجرای آخر فقط در test environment با سرویس‌های خارجی ایزوله/mock و تنظیمات امن انجام شود. برای تغییرات UI/Quick Packing تست‌های موجود مانند `order.test_quick_packing_i18n`، `order.test_quick_packing_controls_layout`، `order.test_quick_packing_price_visibility`، `order.test_quick_packing_workflow_row_edit`، `order.test_quick_packing_brand_datatable` و `order.test_packing_sepidar_ui` نیز مهم‌اند. در صورت fail دلیل واقعی را رفع و اجرا را تکرار کنید. خروجی تعداد تست‌ها را از اجرای واقعی ثبت کنید؛ از عدد ثابت به‌عنوان Gate استفاده نکنید.
+
+## ۳. پذیرش دستی UI (جدا از تست Django)
+
+| صفحه | سناریوهای لازم |
+|---|---|
+| Policy / history | clone و publish با مجوز درست؛ رد rule نامعتبر؛ calendar exception؛ preview سند مجاز و 403/404 سند نامجاز؛ revision قبلی مستقل، تغییر زبان، تاریخچه target دیگر ممنوع |
+| Order | خلاصه و timeline بعد از reassignment/return؛ نمایش هر 12 نقطه عطف و تاریخچه؛ ارقام و تاریخ شمسی/ISO؛ actual receipt vs warehouse stage؛ عدم اختلال در دکمه‌ها و روند معمول |
+| Quick GIO/Packing | picker قبلی و POST با مقدار بیش از ظرفیت/سفارش بازگشته رد شود؛ upcoming و ready جدا؛ کارت‌ها clickable؛ جزئیات/overview؛ فیلتر سریع، جدول فشرده و وسط‌چین، page/weight/unknown و ترجمه |
+| Consolidation | افق 0،3،7،90 و مرز نامعتبر؛ partial و وزن ناقص؛ grouping؛ بدون ساخت سند و تغییر allocation |
+| Invoice | هر دو حالت normal/safe، ردیف ذخیره‌شده، hover/click/touch، جزئیات رزرو و سهم واقعی، چند مشتری روی یک سفارش و داده نامجاز؛ ثبت‌نشده/posted/cancelled و legacy |
+| Quotation | خلاصه همیشه دیده شود، جزئیات click؛ استعلام عادی/variant معتبر، lead صفر و مبهم، order.qi بدون allocation، عدم تغییر چاپ/فرم |
+| Centre | 3 تب، کاربران با سطوح مختلف از جمله MAC و packing محدود/سراسری، فیلتر ترکیبی، کارت و table/export، ستون milestone، گلوگاه و حد 500/10,000، متن Excel امن |
+| Live centre | تایپ سریع؛ پاسخ دیرهنگام A پس از B نباید B را تغییر دهد؛ انتخاب lookup با موس/کیبورد، input فارسی، blur/manual؛ تغییر ستون/کارت هنگام تایپ؛ اسکرول افقی/عمودی و focus؛ تغییر زبان؛ Back/Forward؛ 400 و خطای شبکه و login redirect؛ منع export از فیلتر درحال تغییر؛ fallback بدون JS |
+
+نتیجه browser را با نام مرورگر/نسخه، نقش کاربر، داده آزمایشی، وضعیت pass/fail و توضیح ثبت کنید. درخواست Abort سمت مرورگر تضمین توقف اجرای سرور نیست؛ آزمون فشار هم‌زمانی جدا لازم است.
+
+## ۴. قرارداد کارایی و امنیت
+
+- Query count در چند اندازه داده، زمان واقعی پاسخ و query plan PostgreSQL با داده نماینده؛ قبل/بعد با همان کاربر و فیلتر. اندازه 50 row، broad scope، محدودیت‌های 500 و export 10,000 را جدا اندازه‌گیری کنید. معیار عددی جدید باید بر اساس سنجش و تأیید باشد.
+- خواندن history/forecast/allocations به صورت batch، عدم N+1 جدید، منع موتور کامل per row. در صورت scope محدود Packing که هنوز بررسی per-document دارد، هزینه را اندازه بگیرید؛ حذف کنترل دسترسی راه بهینه‌سازی نیست.
+- حساب بدون مجوز، object غیرمجاز، kind دیگر، row ID خارج از سند، ورودی/ستون/target نامعتبر، XSS و formula injection، درخواست POST نامجاز، داده shared-customer و Excel/lookup را تست کنید.
+- برای history و ledger، آزمون DB trigger/concurrency واقعی در PostgreSQL؛ test skip را پاس محسوب نکنید.
+- در هر تغییر، commandها و انتظار ردیف‌های مرتبط این ماتریس را به‌روز کنید. ثبت نتیجه واقعی با قالب DEVELOPMENT در دفتر تغییرات انجام شود.

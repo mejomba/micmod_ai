@@ -1,5 +1,7 @@
 # Phase 6 — forecast history and refresh
 
+> Current documentation index, development requirements and test matrix: [Scheduling documentation](../docs/scheduling/README.md). This file preserves phase-specific context; later phases may supersede historical limitations. Update this document whenever its contract changes, together with the central documentation.
+
 Apply workflow/0012_workflow_forecast_refresh after 0011; no data migration
 or automatic backfill. The existing seeded policies are not modified.
 

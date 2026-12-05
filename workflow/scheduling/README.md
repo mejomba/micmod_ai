@@ -1,5 +1,7 @@
 # Scheduling persistence (phase 2)
 
+> Current documentation index, development requirements and test matrix: [Scheduling documentation](../../docs/scheduling/README.md). This file preserves phase-specific context; later phases may supersede historical limitations. Update this document whenever its contract changes, together with the central documentation.
+
 This change adds nine generic workflow models and schema-only migration 0011.
 It does not write legacy workflow deadlines or operational dates, seed policies,
 or trigger any recalculation. Calendar rows and exceptions belong to a policy

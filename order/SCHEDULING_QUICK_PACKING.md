@@ -1,5 +1,7 @@
 # Quick Packing scheduling (Phase 11B)
 
+> Current documentation index, development requirements and test matrix: [Scheduling documentation](../docs/scheduling/README.md). This file preserves phase-specific context; later phases may supersede historical limitations. Update this document whenever its contract changes, together with the central documentation.
+
 - The existing picker remains the only way to select orders. Planning is a separate GET-only fragment on editable draft/create pages, with order/forecast permissions and existing Packing creation permission.
 - Real quantities are calculated from active GIO and Packing children and active parents. Selection is capped by the legacy validator quantities, and anomalies (packed > GIO, GIO > required, packed > required) block new selection. Existing row edits keep existing rules. Scope follows the Phase 11A order access/MAC rules.
 - Future quantity = remaining unpacked quantity minus currently selectable quantity. Fully packed orders are hidden except discrepancies. For partial capacity, use the stored full-readiness date for distance and filters; otherwise use first readiness, falling back to full readiness. Fully ready rows are dated today. Unknown dates stay visible without date filtering.

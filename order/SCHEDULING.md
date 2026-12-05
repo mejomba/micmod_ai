@@ -1,5 +1,7 @@
 # Operational scheduling, phase 5
 
+> Current documentation index, development requirements and test matrix: [Scheduling documentation](../docs/scheduling/README.md). This file preserves phase-specific context; later phases may supersede historical limitations. Update this document whenever its contract changes, together with the central documentation.
+
 Approved initial durations are in scheduling_rules.py and are seeded into
 versioned workflow models by seed_workflow_scheduling. The generic engine
 contains no operational constants. Existing JSON workflow deadlines and

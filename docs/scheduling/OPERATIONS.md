@@ -1,0 +1,97 @@
+# راهنمای عملیاتی، انتشار و عیب‌یابی
+
+[مرجع اصلی](README.md) | [ماتریس آزمون](TEST_MATRIX.md) | [دفتر فازها](ROADMAP.md)
+
+این سند دستور اجرای عملیات است، نه مجوز اجرای آن روی production. تمام نمونه‌های دارای write فقط پس از تأیید و ابتدا در محیط توسعه/آزمایشی اجرا شوند. در این تغییر مستندات هیچ دستور DB اجرا نشده است.
+
+## ۱. Migrationهای مرتبط
+
+| Migration | هدف |
+|---|---|
+| workflow/0011_workflow_scheduling | مدل‌های موتور، policy/calendar، forecast/history |
+| workflow/0012_workflow_forecast_refresh | صف refresh |
+| workflow/0013_scheduling_history_guards | guard PostgreSQL برای policy منتشرشده و history |
+| order/0145_gio_manual_weight | وزن دستی nullable GIO |
+| order/0146_scheduling_transport_choices | توسعه انتخاب روش حمل |
+| order/0147_order_allocation_events | ledger تخصیص و trigger PostgreSQL |
+
+در فازهای 9C-2 تا 13C-1 Migration جدید برای این قابلیت‌ها لازم نبوده است. وضعیت واقعی نصب را با `showmigrations` و `migrate --plan` بررسی کنید؛ شماره‌های فوق مسیرهای موجود در مبنای مستند هستند، نه ترتیب دستی اعمال. Migrationهای وابسته توسط Django حل شوند. برای 13C-2 ابتدا امکان استفاده از preference موجود بررسی شود؛ نیاز یا عدم نیاز به Migration پس از بررسی مدل واقعی ثبت شود.
+
+```bash
+python manage.py check
+python manage.py showmigrations workflow order
+python manage.py makemigrations --check --dry-run
+python manage.py migrate --plan
+```
+
+پس از تأیید plan، روی دیتابیس development/test:
+
+```bash
+python manage.py migrate
+```
+
+PostgreSQL برای رفتار trigger، locking و ledger ضروری است. نصب/بازگشت schema روی تولید نیازمند backup و پنجره نگهداری و تأیید جداگانه است.
+
+## ۲. Policy و Seed
+
+دو خانواده `central-arrival` برای order و packing. فقط در نصب جدید یا محیطی که policy موردنیاز را ندارد، با کاربر مجاز:
+
+```bash
+python manage.py seed_workflow_scheduling --username YOUR_PORTAL_USER --publish
+```
+
+بدون --publish، draft می‌سازد. روی policy موجود overwrite یا reseed نکنید؛ انتشار draft از سرویس publish_configured_policy. تغییر policy از clone/draft/validation/publish و ارتقای Forecast فقط صریح. آزمون تغییر تاریخ سیاست در محیط غیرعملیاتی.
+
+## ۳. Audit، Dry-run و Refresh
+
+```bash
+python manage.py audit_workflow_scheduling
+python manage.py recalculate_workflow_forecasts --order-id 123 --dry-run
+python manage.py recalculate_workflow_forecasts --packing-id 123 --dry-run
+```
+
+123 صرفاً مثال ID است؛ از شناسه واقعی سند مجاز محیط تست استفاده کنید. Dry-run برای بررسی اختلاف شواهد مفید است و history/queue نمی‌نویسد. در صورت تأیید عملیات در محیط تست:
+
+```bash
+python manage.py recalculate_workflow_forecasts --order-id 123
+python manage.py recalculate_workflow_forecasts --backfill --limit 200
+python manage.py recalculate_workflow_forecasts --drain --limit 200
+```
+
+--sweep صف اسناد باز را ایجاد و یک batch drain می‌کند؛ --sweep --dry-run بررسی محدود بدون history/queue. --latest-policy فقط برای ارتقای تأییدشده به سیاست eligible؛ Refresh عادی policy قبلی را حفظ می‌کند. --dry-run با --drain سازگار نیست. --limit از 1 تا 10000 (default 200). backfill صریح شامل legacy بسته فاقد milestone لازم نیز می‌شود؛ sweep روزانه روی open/incomplete تمرکز دارد. هر اجرا، خطا و نتیجه را ثبت کنید؛ به‌خاطر نبود Forecast، عملیات سپیدار را دوباره ارسال نکنید.
+
+## ۴. Worker، Beat و صف
+
+فعال‌سازی خودکار پس از Migration و Seed/Audit و تأیید:
+
+```text
+WORKFLOW_SCHEDULING_AUTO_ENABLED=1
+```
+
+این متغیر باید در web/worker/beat هماهنگ باشد. Celery app موجود `_keenthemes.celery_main` و در Docker Compose فایل `_keenthemes/.env` طبق سند تاریخچه. زمان‌بندی drain هر 60 ثانیه تا 200 رکورد، daily sweep در 02:00 timezone Celery؛ تنظیم واقعی نصب را کنترل کنید. اگر django-celery-beat database scheduler فعال است، ثبت و فعال بودن دو task و نبود Beat یا برنامه تکراری را بررسی کنید. تنظیم env بدون worker/beat فعال کافی نیست.
+
+رویداد save/delete پس از commit enqueue می‌کند. تغییر bulk/raw و پنجره کوچک crash بعد از commit ممکن است تا sweep روزانه stale بماند؛ ledger تخصیص مستقل است. Queue retry/attempts/available_at و خطا را از audit/مدیریت مجاز بررسی کنید. raw last_error به کاربر گزارش افشا نشود. هنگام بروز خرابی queue، ابتدا علت را مشخص کنید؛ drain تکراری بدون بررسی راهکار نیست.
+
+## ۵. عیب‌یابی متداول
+
+| نشانه | مسیر بررسی |
+|---|---|
+| پیش‌بینی وجود ندارد | eligibility، policy منتشرشده، ورودی‌های نامشخص، queue و audit؛ dry-run یک سند |
+| تاریخ قدیمی/در صف | refresh status، event hook و worker/beat؛ تاریخ را manually به actual تبدیل نکنید |
+| رسید واقعی با داده فعلی نمی‌خواند | انتقال عادی مرکزی، receipt ID/sent_at، تخصیص و ledger؛ dry-run، بدون دستکاری revision |
+| وزن GIO ناقص | final_item، ItemWeight، manual NULL/0، فعال بودن ردیف و کاندیدهای مبهم |
+| ظرفیت GIO/Packing اختلاف دارد | active/legacy quantities، مرحله واقعی، validator و مغایرت؛ رفع در عملیات مجاز، نه اصلاح حدسی گزارش |
+| مرکز خطای 400 و نتیجه ندارد | فرم نامعتبر، milestone/column cross-kind یا سقف 500 candidate؛ فیلتر را محدود کنید، هیچ گزارش ناقص تولید نشود |
+| 403 یا lookup خالی | مجوز forecast + نوع سند + object scope، MAC، فاکتور/پیش‌فاکتور مستقل؛ به کاربر scope اضافی ندهید تا خطا رفع شود |
+| AJAX به‌روز نمی‌شود | Network، response header fragment، 400/403/login redirect، وضعیت request و stale responses، fallback full page |
+| GitHub connector خطا | مجدداً account/HEAD و read access را بررسی کنید؛ تا تأیید SHA و Backup هیچ write؛ در صورت قطع مداوم کد واقعی را از محیط مجاز Local بررسی کنید |
+
+## ۶. Release Gate نهایی
+
+- تمام فازهای مورد توافق شامل 13C-2، 13C-3 و 14، یا مواردی که صریحاً از scope حذف شده‌اند، همراه تست و مستندات به‌روز.
+- آخرین HEAD، diff نسبت به mejomba_dev، تداخل‌ها و وابستگی migration واقعی؛ backup قبل از Merge. دستورات check و migration plan و suite در TEST_MATRIX؛ مرورگر FA/EN و کاربران محدود و مشترک؛ بررسی SQL و concurrency روی PostgreSQL. نتیجه باید قابل ردیابی باشد.
+- قبل از rollout: backup دیتابیس، زمان نصب triggers، policy audit، فعال بودن Worker/Beat بدون duplicate، dry-run یک سند و backfill/drain محدود فقط با مجوز. هیچ Seed مجدد برای policy موجود. بررسی نمونه legacy واقعی بدون افشای اطلاعات.
+- Merge فقط با تأیید نهایی به mejomba_dev؛ main و production scope جدا. هیچ عملیات Sepidar جدید به خاطر زمان‌بندی در فرایند deploy اجرا نشود.
+- Rollback: ابتدا توقف خودکار scheduling/worker طبق برنامه مجاز و backup؛ بازگردانی کد به نسخه تأییدشده. برگشت workflow/0013 فقط guardهای آن را حذف می‌کند، نه تاریخچه؛ برگشت 0011/0012 یا order/0145–0147 ممکن است داده/schema را از دست بدهد؛ بدون تحلیل و تأیید schema rollback نکنید. حفاظت DB را برای رفع یک خطا دور نزنید.
+
+جزئیات تاریخی: [FORECAST_HISTORY](../../order/FORECAST_HISTORY.md)، [SCHEDULING_RELEASE](../../order/SCHEDULING_RELEASE.md)، [SCHEDULING_MILESTONES](../../order/SCHEDULING_MILESTONES.md). هر تغییر در config، command، Migration، trigger، queue یا فرایند deploy باید این سند و تست‌های مرتبط را همراه کد به‌روز کند.

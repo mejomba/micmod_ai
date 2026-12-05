@@ -1,5 +1,7 @@
 # Phase 11C — shipment consolidation planning
 
+> Current documentation index, development requirements and test matrix: [Scheduling documentation](../docs/scheduling/README.md). This file preserves phase-specific context; later phases may supersede historical limitations. Update this document whenever its contract changes, together with the central documentation.
+
 Use the full-width planner below the Phase 11A/11B table on the Quick GIO or editable Quick Packing page. Choose days (0–90, default 3), optional supplier/brand/transport/search filters, grouping and Compare. Quick buttons 0/1/3/7/14 apply the horizon. No automatic scan when opening the editor. The horizon includes today and the deadline in the portal time zone.
 
 - Ready now comes from the existing allocation/capacity query, not forecasts. GIO additions come from the stored current entry forecast. Packing additions exclude live selectable capacity; a valid full readiness forecast within the horizon can include all remaining units. First readiness alone can include at most existing unconsumed GIO quantity, capped by the existing validator. Old observed-ready snapshots are ignored.

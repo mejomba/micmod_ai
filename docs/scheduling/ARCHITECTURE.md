@@ -1,0 +1,105 @@
+# معماری، قراردادها و قواعد غیرقابل نقض
+
+[مرجع اصلی](README.md) | [قواعد توسعه](DEVELOPMENT.md) | [ماتریس آزمون](TEST_MATRIX.md)
+
+## ۱. مرزبندی معماری
+
+```mermaid
+flowchart TD
+    A["Operational facts: Order / GIO / Packing / receipts"] --> B["Adapters / evidence / allocation ledger"]
+    P["Versioned policy / calendars / rules"] --> E["Generic scheduling engine"]
+    B --> E
+    E --> H["Append-only Forecast revisions / steps / anchors"]
+    A --> Q["Post-commit invalidation / refresh queue"]
+    Q --> W["Worker / beat / explicit command"]
+    W --> E
+    H --> R["Scoped read models"]
+    B --> R
+    R --> U["Order / history / Quick planners / invoice / quotation / centre"]
+```
+
+| لایه | محل و مسئولیت |
+|---|---|
+| موتور عمومی | [engine.py](../../workflow/scheduling/engine.py)، [configuration.py](../../workflow/scheduling/configuration.py)، [registry.py](../../workflow/scheduling/registry.py)، [scheduler.py](../../workflow/scheduling/scheduler.py)؛ محاسبه تقویم، قواعد، مسیر و سناریو بدون وابستگی به قواعد اختصاصی سفارش |
+| مدل و سیاست | [models.py](../../workflow/scheduling/models.py)، [policies.py](../../workflow/scheduling/policies.py)، [write_scope.py](../../workflow/scheduling/write_scope.py)؛ نسخه‌بندی، نشر، حفاظت از تنظیمات |
+| تاریخچه | [history.py](../../workflow/scheduling/history.py)، [history_values.py](../../workflow/scheduling/history_values.py)؛ ذخیره revision، اجزا، شواهد و fingerprint |
+| Adapterهای عملیاتی | [scheduling_adapters.py](../../order/scheduling_adapters.py)، [scheduling_rules.py](../../order/scheduling_rules.py)، [scheduling_seed.py](../../order/scheduling_seed.py)؛ داده واقعی، سیاست اولیه و قراردادهای دامنه |
+| محاسبه و Refresh | [forecast_service.py](../../order/forecast_service.py)، [scheduling_events.py](../../order/scheduling_events.py)، [scheduling_queue.py](../../order/scheduling_queue.py)، [tasks.py](../../order/tasks.py)؛ محاسبه کنترل‌شده خارج از مسیر گزارش |
+| نقاط عطف و شواهد | [scheduling_milestones.py](../../order/scheduling_milestones.py)، [shipment_milestones.py](../../order/shipment_milestones.py)، [allocation_history.py](../../order/allocation_history.py)، [allocation_milestones.py](../../order/allocation_milestones.py) |
+| نماهای خواندنی | [forecast_presentation.py](../../order/forecast_presentation.py)، [order_schedule_overview.py](../../order/order_schedule_overview.py)، [milestone_history.py](../../order/milestone_history.py)، [planning_read.py](../../order/planning_read.py) |
+| برنامه‌ریزی | [gio_planning.py](../../order/gio_planning.py)، [packing_planning.py](../../order/packing_planning.py)، [consolidation.py](../../order/consolidation.py) |
+| فروش | [supply_schedule.py](../../factor/services/supply_schedule.py)، [supply_schedule_read.py](../../factor/services/supply_schedule_read.py)، [quotation_supply_math.py](../../micmod_base/quotation_supply_math.py)، [quotation_supply_read.py](../../micmod_base/quotation_supply_read.py) |
+| مرکز زمان‌بندی | [scheduling_center.py](../../order/scheduling_center.py)، [scheduling_center_views.py](../../order/scheduling_center_views.py)، فایل‌های `scheduling_center_sales/trade/management/invoice/lookup/render.py` (هرکدام با پیشوند کامل scheduling_center_) |
+
+اصل وابستگی: رابط گزارش از سرویس شواهد و نسخه ذخیره‌شده می‌خواند، نه اینکه منطق موتور و تخصیص را دوباره پیاده کند. سیاست کسب‌وکار در موتور عمومی hardcode نشود؛ تغییر استاندارد از مسیر Policy انجام شود.
+
+## ۲. سیاست، تقویم و تاریخچه
+
+- واحد مدت در موتور فعلی روز است. شماره روز هفته مطابق Python (دوشنبه 0) است؛ تقویم کاری، تعطیلی/استثنا، timezone و ترتیب اجزای مدت از نسخه سیاست خوانده می‌شوند.
+- قواعد typed با AND/OR/NOT، اولویت، replacement و addition، route alternatives/parallel و رفتار ورودی نامشخص باید با registry اعتبارسنجی شوند. تعارض هم‌اولویت یا مسیر/سناریوی مبهم نباید بی‌دلیل یک تاریخ قطعی تولید کند.
+- سیاست‌های Order و Packing خانواده‌های جداگانه `central-arrival` هستند. همسان‌سازی خودکار سیاست‌های مشترک وجود ندارد. Forecast عادی نسخه قبلی خود را حفظ می‌کند؛ ارتقای نسخه فقط از مسیر مجاز و صریح.
+- تغییر سیاست منتشرشده مستلزم Clone → Draft → Validation → Publish است. تقویم و قواعد نسخه قبلی باقی بمانند. انتشار و Refresh از سرویس کنترل‌شده استفاده کنند.
+- واحد تاریخچه: content_type + object_id + target_stage + target_event. یک revision جاری برای هر خانواده؛ revision قبلی فقط می‌تواند is_current را از دست بدهد. حفظ اولین تاریخ غیرخالی، `initial_is_backfill`، داده ورودی، نسخه سیاست، علت، زمان محاسبه و اجزای مسیر الزامی است. fingerprint از تغییر بی‌معنی روزانه جلوگیری می‌کند؛ رخداد واقعی با timestamp محفوظ است.
+- PostgreSQL از تاریخچه و سیاست‌های منتشرشده با trigger محافظت می‌کند. این حفاظت مجوز دور زدن سرویس، SQL مستقیم، TRUNCATE یا دستکاری توسط مدیر دیتابیس نیست.
+- `as_of` زمان ارزیابی است، نه بازسازی خودکار وضعیت قدیمی داده‌های عملیاتی. نمایش تاریخچه باید بر snapshot ذخیره‌شده همان revision متکی باشد.
+- actual > declared > calculated در شواهد معتبر؛ منبع ترکیبی به‌معنی اعلام کل سفارش توسط کاربر نیست. actual کامل دریافت عادی نباید با Refresh معمولی بازنویسی شود. بازگشت مرحله می‌تواند اعتبار فعلی milestone ورود/آمادگی را تغییر دهد؛ revision تاریخی محفوظ می‌ماند.
+- اولین تاریخ شناخته‌شده با رسید کامل متفاوت است. مقدار نامشخص، تاریخ نامشخص و پیش‌بینی مشروط را صفر/قطعی تلقی نکنید. پیش‌بینی گذشته یا در صف Refresh در نماهای آتی مرکز و تأمین، آمادگی واقعی محسوب نمی‌شود. گزارش تاریخچه می‌تواند اطلاعات قدیمی را با برچسب نشان دهد.
+
+## ۳. قرارداد شواهد عملیاتی
+
+### Order / GIO / Packing
+
+- `Order.final_item` و `final_quantity` مبنا هستند؛ item_trade در صورت وجود و سپس item؛ quantity_mac و quantity_trade طبق اولویت truthy مدل و سپس quantity. ارجاع سپیدار را صرفاً به‌خاطر زمان‌بندی تغییر ندهید.
+- از سفارش حذف‌شده، لغوشده (از جمله sales_admin_cancel)، انباری یا بازار داخلی در گزارش عملیاتی سفارش خارجی استفاده نشود. دامنه گزارش‌های بسته/لغوشده، در صورت توسعه، جداگانه و شفاف باشد.
+- ظرفیت ثبت فقط در مرحله مجاز واقعی و با ردیف/والد فعال، مقدار نهایی و محدودیت validator فعلی. ثبت GIO، ثبت Packing و آمادگی Packing سه مفهوم مستقل‌اند. پیش‌بینی مجوز ثبت نیست؛ POST باید مستقل از گزارش، قفل و اعتبارسنجی سرور را اعمال کند.
+- مجموع GIO و Packing با aggregateهای جدا محاسبه شود؛ join ضرب‌کننده نسازید. ظرفیت فعلی و مقدار آتی غیرهمپوشان‌اند. مغایرت (مانند Packing > GIO یا GIO > سفارش، یا تفاوت legacy validator) نباید به ظرفیت قابل اعتماد تبدیل شود.
+- رابطه مستقیم GIOItem → PackingItem وجود ندارد؛ FIFO در مسیر پیش‌بینی یک فرض است، نه اثبات تخصیص یا سهم مشتری. برای GIO واقعی با وزن ناقص/چند کاندید مبهم، تاریخ یا وزن قطعی نسازید.
+- وزن kg و از کالای نهایی و همان منبع عملیاتی ItemWeight. مقدار دستی NULL یعنی خودکار، صفر صریح معتبر، وزن منفی/ناقص/نامتناهی نامشخص. مجموع شناخته‌شده و تعداد موارد نامشخص جدا نمایش داده شوند.
+- ورود به حمل از transition معتبر Packing است، نه تاریخ قابل ویرایش یا تخصیص. ورود به انبار به‌تنهایی رسید انبار مرکزی نیست.
+- رسید واقعی: انتقال عادی موفق به انبار مرکزی پیکربندی‌شده، receipt ID معتبر، sent_at و مقدار منطبق با ردیف. آسیب‌دیده، غیرمرکزی، ناموفق و legacy فاقد شواهد کافی نباید actual محسوب شوند.
+- تاریخچه ورود مرحله از رویداد واقعی forward/back و قواعد legacy مستند؛ تغییر مسئول ورود جدید نیست. عدم تطابق وضعیت جاری با تاریخچه یا شواهد ناکافی = unknown. انتساب علت تأخیر به مسئول/تأمین‌کننده/حمل نیازمند شواهد جداگانه است.
+
+### ثبت شواهد تخصیص
+
+Migration 0147 ledger تغییرات مرتبط Order، GIO/GIOItem و Packing/PackingItem را در همان تراکنش (شامل bulk/raw) ثبت می‌کند. ledger append-only است. پیش از نصب trigger، زمان ایجاد قدیمی بازسازی نمی‌شود؛ before image اولین تغییر، اثبات زمان تاریخی نیست. گروه تراکنش و زمان نوشتن DB معادل ترتیب commit جهانی نیستند. شواهد ناسازگار، ناقص یا interleaved باید fail closed باشند. تغییر مقدار نهایی می‌تواند full milestone را دوباره باز کند؛ اولین رخداد واقعی تاریخی نباید جعل شود. Refresh هنوز وابسته به hooks و sweep است، حتی اگر ledger تغییر را ثبت کرده باشد.
+
+## ۴. ماتریس نقاط عطف
+
+برای تعریف واقعی target/event به `choices(kind, fa)` در milestone_history.py و MILESTONES در order_schedule_overview.py رجوع کنید. keyهای زیر allowlist رابط هستند؛ از string دلخواه برای target استفاده نکنید.
+
+| سفارش (12 مورد) | مفهوم |
+|---|---|
+| trade_start | اولین ورود واقعی به بازرگانی |
+| gio_stage_entry | ورود به مرحله پرداخت/GIO/Packing، نه ثبت GIO |
+| first_gio_registration | اولین ثبت مستند GIO |
+| full_gio_registration | پوشش کامل مستند GIO |
+| first_packing_readiness | آمادگی اولین بخش از مقدار باقی‌مانده |
+| full_packing_readiness | آمادگی کل مقدار باقی‌مانده |
+| first_packing_registration | اولین ثبت مستند Packing |
+| full_packing_registration | ثبت کامل مستند Packing |
+| first_shipping | ورود اولین محموله به حمل |
+| shipping_entry | ورود تمام مقدار به حمل |
+| first_receipt | اولین رسید مرکزی مستند یا تاریخ مشروط |
+| complete_receipt | رسید کامل مرکزی، نه موعد تحویل مشتری |
+
+Packing فقط shipping_entry، first_receipt و complete_receipt دارد. ثبت واقعی و ظرفیت مشاهده‌شده را با تاریخ احتمالی عملیات مخلوط نکنید. تاریخ پیش‌بینی ثبت Packing بدون قاعده کسب‌وکار مصوب تولید نشود.
+
+## ۵. قرارداد فروش و حفاظت داده
+
+- فاکتور فعال ثبت‌نشده در سپیدار و ردیف ذخیره‌شده. رزرو معتبر + آخرین snapshot محلی موجودی با درنظرگرفتن رقابت تمام ادعاهای فعال. موجودی gross، موجودی آزاد یا رزرو قطعی نیست. موجودی از Sepidar در GET خوانده نشود.
+- تخصیص `FactorItemSupplyLocation` باید با کالا، مقدار، منشأ و سند مجاز تطبیق داشته باشد؛ تبدیل reserve و منشأ foreign/market یک سهم را دوبار حساب نکند. `wh_receipt_quantity` فقط با شواهد رسید و سهم صریح معتبر؛ کل رسید سفارش مشترک به یک مشتری نسبت داده نشود.
+- برای پیش‌بینی سهم باقی‌مانده، پوشش معتبر همان مقدار و Forecast جاری لازم است. تاریخ در صف/گذشته/ناقص یا اختلاف تخصیص = نامشخص. سفارش بازار بدون lead معتبر تاریخ ساختگی ندارد. legacy-only، posted، cancelled و ناسازگار در محدوده پشتیبانی فعلی نیستند.
+- در Quotation فقط `FactorItem.qi` با تطبیق کالا و مشتری و سهم صریح اعتبار تخصیص می‌دهد؛ `Order.qi` ارتباط اطلاعاتی است. داده سایر فاکتورها صرفاً برای reconciliation و بدون افشای جزئیات.
+- سناریوی پیش‌فاکتور برای مقدار تخصیص‌نیافته بدون سفارش مرتبط: استعلام فعال/منتخب معتبر، lead صریح (صفر معتبر، بازه روز/هفته با حد بالا)، روش حمل یکتا و Policy منتشرشده. زمان‌بندی مشروط با موتور pure و بدون ساخت سند یا revision. عدم قطعیت ورودی = unknown.
+- فیلترهای فروش مرکز بر ارتباط مجاز دلالت دارند نه مقدار سهم. ترکیب invoice و quotation باید بر همان claim منطبق شود. creator سند معادل کارشناس فروش نیست.
+- صلاحیت سند + مجوز مدل + مجوز Forecast برای مرکز و history. MAC همان محدودیت buy/pay، Packing مجوز instance و گروه‌های معتبر، فاکتور/پیش‌فاکتور scope مستقل. مجوز گزارش به معنای مجوز عملیات نیست. هیچ لینک/نام/مقدار سند سایر مشتریان یا قیمت خرید نامجاز در گزارش، AJAX، Excel و Autocomplete قرار نگیرد.
+
+## ۶. قرارداد گزارش و رابط کاربری
+
+- مرکز: `/order/scheduling-center/`، تب order/packing/invoice؛ 50 ردیف در صفحه، Excel حداکثر 10,000 ردیف؛ گزارش invoice و بررسی تاریخچه مرحله فعلاً حداکثر 500 کاندید و 400 صریح به‌جای truncation. جزئیات تأمین فاکتور batch حداکثر 100 row ID.
+- کارت‌های آماری بر base فیلتر و facet روی آن؛ همپوشانی 3/7 روز عمدی است. در مرکز تاریخ معتبر آتی از امروز تا today+N شامل مرزهاست. ستون‌ها و فیلترها allowlist نوع سند؛ کارت/جدول/export از همان دامنه و داده استفاده کنند. Excel رشته عملیاتی را text کند تا formula injection رخ ندهد.
+- نمای مدیریتی مدت حضور را از ورود واقعی، استاندارد را از نسخه policy پین‌شده همان دوره، قواعد معلوم و تقویم آن می‌گیرد. استاندارد با سناریوی مبهم یا policy restart قابل مقایسه نیست؛ duration جمع اجزای تقویم‌های ممکن، age و excess روز تقویمی هستند. خلاصه مرحله فقط انتخاب نهایی، mean/max از age معلوم، تعداد unknown جدا، اسناد بسته خارج.
+- FA/EN، راست/چپ‌چین، تاریخ نمایش شمسی/ISO؛ native date filter فعلاً میلادی با برچسب صریح؛ عددها و جدول فشرده و وسط‌چین. تغییر زبان از Dason-language، portal_scheduling_language و dason:language-changed؛ از دست دادن فیلتر یا داده فرم مجاز نیست.
+- Quick planners از projection دسته‌ای `planning_read` و تاریخچه/وزن در صفحه فعلی استفاده می‌کنند؛ کارت‌ها clickable و نتیجه برنامه‌ریزی مجوز انتخاب نیست. Consolidation فقط read-only با افق 0–90، default 3، بدون ساخت سند/قیمت حمل.
+- مرکز live از همان GET، `_fragment=1` و header `X-Scheduling-Fragment`؛ 400 قابل نمایش، cache خصوصی/no-store، stale response کنترل شود. Debounce 400ms گزارش و 250ms lookup، حداکثر 20 پیشنهاد، حداقل دو حرف یا یک رقم ID سند. lookup مجاز و بدون بارگذاری همه master data. Excel عادی و fallback بدون JS؛ لینک‌ها نباید پارامتر fragment/lookup را منتقل کنند.
+- عملکرد: عدم اجرای موتور کامل در هر ردیف، SQL aggregate/Exists و query batching، scope قبل از صفحه‌بندی و شمارش. GET گزارش نباید history، queue، allocation، سند یا تماس Sepidar بسازد؛ تنها سناریوی pure پیش‌فاکتور استثنای محاسبه بدون اثر جانبی است.

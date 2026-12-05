@@ -1,0 +1,54 @@
+# مرجع دائمی توسعه موتور زمان‌بندی پرتال
+
+این پوشه نقطه ورود رسمی مستندات موتور زمان‌بندی و مرکز جامع زمان‌بندی پرتال است. برای ادامه توسعه در هر گفتگو، محیط محلی یا دستیار کدنویسی، ابتدا این مرجع و فایل [AGENTS.md](../../AGENTS.md) را بخوانید؛ سپس کد و تست‌های نسخه واقعی مخزن را بررسی کنید.
+
+## وضعیت مرجع
+
+| مورد | وضعیت |
+|---|---|
+| مخزن | `mejomba/micmod_ai` |
+| برنچ توسعه | `feature/workflow-scheduling-engine` |
+| آخرین نسخه اجرایی تأییدشده پیش از مستندسازی | `76f13646c77a92090cbd9c172ed46ea2d2abe7ac` |
+| آخرین فاز دارای تأیید کاربر | 13C-1 |
+| تاریخ ثبت این مرجع | 2026-12-05 |
+| مرحله بعد | 13C-2؛ ذخیره نماهای اختصاصی |
+| مقصد Merge نهایی | `mejomba_dev`، فقط پس از تأیید صریح نهایی |
+| وضعیت آزمون‌ها | موفقیت تست‌های مراحل تا 13C-1 طبق گزارش کاربر؛ نه اجرای مستقل در محیط مستندسازی |
+| وضعیت انتشار | هنوز نیازمند Regression، بررسی PostgreSQL و مرورگر، و تأیید نهایی |
+
+این SHA مبنای کد پیش از ایجاد مستندات است، نه الزام به اینکه HEAD همیشه همان باشد. در هر مرحله SHA واقعی را بررسی و مبنای جدید را ثبت کنید. ایجاد این مرجع هیچ تغییر اجرایی، Migration، Seed، backfill یا Merge ندارد.
+
+## راهنمای مطالعه
+
+| سند | محتوا |
+|---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | معماری، قراردادهای دامنه، منابع شواهد، امنیت و محدودیت‌ها |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | روند اجباری توسعه، Gate هر فاز، قواعد نگهداری مستندات و الگوی ثبت تغییر |
+| [TEST_MATRIX.md](TEST_MATRIX.md) | انتظار قابل آزمون هر فاز، مسیر تست، دستور اجرا، رگرسیون و پذیرش مرورگر |
+| [OPERATIONS.md](OPERATIONS.md) | Migration، Seed، Queue، Worker/Beat، عیب‌یابی، انتشار و Rollback |
+| [ROADMAP.md](ROADMAP.md) | وضعیت فازها، کارهای باقی‌مانده، بدهی فنی و دفتر ثبت تغییرات |
+
+## مستندات جزئی موجود در ماژول‌ها
+
+این فایل‌ها حفظ می‌شوند؛ بعضی از آنها گزارش تاریخی زمان پیاده‌سازی یک فاز هستند. عباراتی مانند «در فاز بعد»، «هنوز اعمال نشده» یا «بدون Migration» را در متن تاریخی همان فاز بخوانید، نه به‌عنوان وضعیت آخرین HEAD. مرجع فعلی این پوشه و کد نسخه بررسی‌شده است. اگر مغایرتی پیدا شد، آن را مستند و رفع کنید؛ بدون بررسی کد تصمیم نگیرید.
+
+| حوزه | سند تخصصی |
+|---|---|
+| موتور و مدل‌ها | [workflow/scheduling/README.md](../../workflow/scheduling/README.md) |
+| وزن GIO | [order/GIO_WEIGHT.md](../../order/GIO_WEIGHT.md) |
+| قواعد عملیاتی و رسید | [order/SCHEDULING.md](../../order/SCHEDULING.md) |
+| تاریخچه و Refresh | [order/FORECAST_HISTORY.md](../../order/FORECAST_HISTORY.md) |
+| رابط سیاست و تاریخچه | [order/SCHEDULING_UI.md](../../order/SCHEDULING_UI.md) |
+| انتشار اولیه | [order/SCHEDULING_RELEASE.md](../../order/SCHEDULING_RELEASE.md) |
+| نقاط عطف و شواهد تخصیص | [order/SCHEDULING_MILESTONES.md](../../order/SCHEDULING_MILESTONES.md) |
+| برنامه‌ریزی GIO | [order/SCHEDULING_QUICK_GIO.md](../../order/SCHEDULING_QUICK_GIO.md) |
+| برنامه‌ریزی Packing | [order/SCHEDULING_QUICK_PACKING.md](../../order/SCHEDULING_QUICK_PACKING.md) |
+| تجمیع بار | [order/SCHEDULING_CONSOLIDATION.md](../../order/SCHEDULING_CONSOLIDATION.md) |
+| کارایی و UX برنامه‌ریزی | [order/SCHEDULING_PLANNING_UX.md](../../order/SCHEDULING_PLANNING_UX.md) |
+| تأمین فاکتور | [factor/SUPPLY_SCHEDULING.md](../../factor/SUPPLY_SCHEDULING.md) |
+| تأمین پیش‌فاکتور | [micmod_base/QUOTATION_SUPPLY_SCHEDULING.md](../../micmod_base/QUOTATION_SUPPLY_SCHEDULING.md) |
+| مرکز زمان‌بندی | [order/SCHEDULING_CENTER.md](../../order/SCHEDULING_CENTER.md) |
+
+## الزام دائمی نگهداری
+
+**در هر توسعه، اصلاح، بازطراحی، تغییر عملکرد، محدودیت یا تست، مستندات مرتبط باید در همان مرحله و همان تغییر Git به‌روز شوند.** این الزام محدود به فازهای موتور زمان‌بندی نیست؛ برای تمام توسعه‌های پرتال مطابق AGENTS.md برقرار است. برای توسعه‌های مستقل، مستندات ماژول مربوط ایجاد یا اصلاح و قابل کشف شوند. سند جایگزین تست نیست؛ تست نیز جایگزین سند نیست. در گزارش هر مرحله به صراحت بنویسید چه چیز اجرا و تأیید شده و چه چیز هنوز اجرا نشده است.

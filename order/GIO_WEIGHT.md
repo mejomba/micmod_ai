@@ -1,5 +1,7 @@
 # GIO weight (phase 4)
 
+> Current documentation index, development requirements and test matrix: [Scheduling documentation](../docs/scheduling/README.md). This file preserves phase-specific context; later phases may supersede historical limitations. Update this document whenever its contract changes, together with the central documentation.
+
 The packing creation/edit paths use Order.final_item.weight directly in kg.
 GIO follows that same operational weight source (trade item, otherwise sales
 item). Sepidar's sales-item reference is left unchanged. No extra conversion

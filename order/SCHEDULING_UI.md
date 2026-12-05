@@ -1,5 +1,7 @@
 # Phase 7 — portal scheduling interface
 
+> Current documentation index, development requirements and test matrix: [Scheduling documentation](../docs/scheduling/README.md). This file preserves phase-specific context; later phases may supersede historical limitations. Update this document whenever its contract changes, together with the central documentation.
+
 URL: /workflow/scheduling/ (also linked in the settings section of the sidebar).
 Requires workflow.view_workflowschedulepolicy. Editing a draft uses the
 respective model add/change/delete permissions; cloning requires

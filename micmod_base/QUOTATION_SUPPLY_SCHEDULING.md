@@ -1,5 +1,7 @@
 # Phase 12B — quotation supply scheduling
 
+> Current documentation index, development requirements and test matrix: [Scheduling documentation](../docs/scheduling/README.md). This file preserves phase-specific context; later phases may supersede historical limitations. Update this document whenever its contract changes, together with the central documentation.
+
 Read-only saved quotation rows. The compact summary is always visible,
 independent of pointer hover. Details are collapsed initially and expand on
 click using the shared invoice loader and native disclosure interaction.

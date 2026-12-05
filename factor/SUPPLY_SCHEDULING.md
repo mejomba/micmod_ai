@@ -1,5 +1,7 @@
 # Phase 12A — invoice-line supply scheduling
 
+> Current documentation index, development requirements and test matrix: [Scheduling documentation](../docs/scheduling/README.md). This file preserves phase-specific context; later phases may supersede historical limitations. Update this document whenever its contract changes, together with the central documentation.
+
 Saved invoice rows display required quantity, allocations by source, confirmed readiness, outstanding/unknown quantities, next conditional portion, and complete conditional availability. Expand details to inspect source and evidence. This is warehouse supply readiness, **not** a delivery promise to the customer.
 
 - GET only; scoped invoice view/change permission and object access. Source links require their own object and model access. Cross-invoice evidence is used for reconciliation only and is not included in the response.

@@ -1,5 +1,7 @@
 # Phase 13 — scheduling centre
 
+> Current documentation index, development requirements and test matrix: [Scheduling documentation](../docs/scheduling/README.md). This file preserves phase-specific context; later phases may supersede historical limitations. Update this document whenever its contract changes, together with the central documentation.
+
 Entry: Order > Scheduling centre (sidebar) or /order/scheduling-center/.
 Requires workflow.view_workflowforecast and the appropriate Order/Packing
 view permission, plus existing document scope. MAC restrictions remain.
