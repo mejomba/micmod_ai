@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 0 — IN PROGRESS (initial static audit documented; remaining inventory and baseline verification pending)**. هیچ فاز توسعه عملیاتی شروع نشده است.
+وضعیت فعلی: **Phase 0 — AWAITING TEST (expanded static inventory and pilot contract recorded; runtime baseline and user acceptance pending; residual per-page audit gaps explicitly listed below)**. هیچ فاز توسعه عملیاتی شروع نشده است.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -109,7 +109,7 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 ## Development Roadmap
 | Phase | Status | Deliverable / acceptance |
 |---|---|---|
-| 0 | IN PROGRESS | Branch, documentation, static inventory started; complete per-page audit, access and baseline plan before approval |
+| 0 | AWAITING TEST | Expanded static inventory, pilot contract and risk register recorded; runtime baseline and user approval pending; residual page-level gaps listed in closure assessment |
 | 1 | NOT STARTED | Shared core, registry/state/validation/adapter, opt-in and unit tests, no regressions |
 | 2 | NOT STARTED | Order pilot toolbar/drawer/chips/count, old/new result equivalence, UI/role/table tests |
 | 3 | NOT STARTED | Quick/multi/date/search/reset/error states, request concurrency; date & combination tests |
@@ -120,7 +120,7 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | 8 | NOT STARTED | Regression/performance/security/RTL/LTR/accessibility/export review, user/dev docs, PR preparation; explicit merge approval |
 
 ## Module Implementation Status
-All modules NOT STARTED for implementation, see inventory for audit coverage. Pilot selected; user approval for Phase 1 not requested until Phase 0 remaining coverage reviewed. No UI, backend, database or migration changes.
+All modules NOT STARTED for implementation, see inventory for audit coverage. Pilot selected and expanded audit recorded in Supplements B–E; no Phase 1 implementation without user approval. Runtime verification and residual page-level gaps remain. No UI, backend, database or migration changes.
 
 ## Implementation Log
 2026-12-05: verified ranadanesh access; read main and confirmed feature branch absent; created branch at pinned SHA. Read full tree, URL configs, selected view/template/helper/form sources and requirements. Initial inventory and source risks recorded. Documentation-only commit.
@@ -153,17 +153,17 @@ No measured latency or query counts. Static candidates: order not_complete branc
 - Potential permission/validation risk locations above need review, not declared security bugs.
 
 ## Pending Tasks
-1. Finish Phase 0 on pinned base: for every inventory row open exact view/template, included partials, forms, JS/CSS and model helper; record exact keys, types, q choices, roles, default behavior, search/sort/pagination/export, test paths and per-page migration.
-2. Discover remaining reachable list/filter pages including embedded selection tables, dashboard reports, comments, permissions, transport, IMEI and Sepidar; distinguish examples/demos and write exclusions with reasons. Verify workflow Scheduling Center existence on branch; don't import unrelated branches.
-3. Trace full role/middleware/manager access and export scope, exact library versions and translations; verify pilot stage literal and full q modes.
-4. Establish local baseline and tests where feasible; report actual results or explicit limitation. Update doc to AWAITING APPROVAL only when Phase 0 inventory/acceptance is ready. Do not begin Phase 1 without user approval.
+1. Run baseline checks from closure assessment on a configured test environment; document actual results and role-specific visible row sets.
+2. Verify residual static risks: exact workflow stage literal, direct endpoint authorization, legacy client Excel scope, dynamically generated controls and inherited forms/manager hooks. Full per-page audit coverage not guaranteed by the source marker scan.
+3. Before migration of each non-pilot page, reconcile the source index and exact runtime filter contract, included assets and business predicates; do not activate unverified pages. This staged completion is a proposed refinement, subject to user approval.
+4. Obtain explicit approval of the remaining gate and Phase 1; never edit main or deploy automatically.
 
 ## Acceptance Criteria
-Phase 0: documented complete reachable filter inventory, actual contracts/permissions, shared infrastructure and exact pilot, baseline or explicit unmeasured limitation, no operational changes, docs on feature branch. Current status: partial acceptance (branch, pilot, initial audit), full inventory not done.
+Phase 0: documented complete reachable filter inventory, actual contracts/permissions, shared infrastructure and exact pilot, baseline or explicit unmeasured limitation, no operational changes, docs on feature branch. Current status: expanded project-level static inventory and pilot acceptance basis recorded; runtime baseline not measured and exhaustive per-page/runtime coverage not established. See final closure assessment.
 Each later phase requires all existing behavior preserved, new tests and actual results recorded, manual validation, file/commit log, known issues and user approval before COMPLETED. If tests cannot run, use AWAITING TEST; no passing claim. If blocked, record blocker and next action.
 
 ## Continuation Guide
-Use ranadanesh, repo and feature branch above. Fetch latest branch and compare to base, read this document and real commits. Continue remaining Phase 0 tasks, not Phase 1. Update document after every work step, changed files, tests, performance, risks, approval and commits. Never overwrite branch, merge or edit main without explicit approval. For each phase report objective, before/after, files, frontend/backend, migrations, tests/commands/results/manual cases, risks, decisions, doc updates, commit SHA, status and next phase. Use small focused commits.
+Use ranadanesh, repo and feature branch above. Fetch latest branch and compare to base, read this document and real commits. Read Supplements B–E and the closure assessment, perform pending baseline checks, and obtain approval before Phase 1. Do not repeat completed source census. Update document after every work step, changed files, tests, performance, risks, approval and commits. Never overwrite branch, merge or edit main without explicit approval. For each phase report objective, before/after, files, frontend/backend, migrations, tests/commands/results/manual cases, risks, decisions, doc updates, commit SHA, status and next phase. Use small focused commits.
 
 ## Changelog
 - 2026-12-05 — v0.1: created development branch and documented approved roadmap, initial source-backed inventory, pilot and pending audit. Phase 0 IN PROGRESS.
@@ -440,3 +440,40 @@ Automated static extraction from 16/16 source modules at pinned base. Class/func
 | `guides/views.py:44` GuidesDatatableView | get_initial_queryset | `POST:type` | `shenasname_farayand` | `sku_list_detail.html` |
 
 All selected source modules read successfully.
+
+
+## Phase 0 — Supplement E: shared assets, transport and regression inventory
+- order/packing_transport_schedule.py:172–312 and order/templates/order/packing/transport_schedule.html: GET q (trim, max 100), method, status default all, date_from/date_to, page. Restricts nondeleted Packing, search/shipment method, visible_schedule_packings(user, queryset), overlap and status checks, Paginator 50. Python row materialization is a performance measurement candidate; preserve overlap of timeline, not a generic exact-date filter. Existing order/test_packing_transport_schedule.py covers overlap/undated rows, authorized documents, workflow milestones and timeline.
+- order/templates/order/packing/quick_packing_create.html contains custom JS and asset js/local/quick_packing_date_calendar.js; quick_gio_create.html is a very short wrapper, follow included update template for actual controls. Quick forms may mix selection and mutation; keep only read-only table controls in filter registry.
+- assets/js/local/trade-payment-calendar.js: isolated calendar (Jalali/Gregorian), canonical ISO Gregorian, localStorage tradePaymentCalendar. assets/js/local/quick_packing_date_calendar.js: uses ISO date input, localStorage quickPackingDateCalendar and Dason-language. assets/js/custom/currency_history_calendar.js: separate picker, parsing/format, keyboard/accessibility-related controls. All reuse bundled jalaali-js v1.1.0 conversion routines. Do not load multiple pickers onto same inputs; propose common canonical date contract first, UI consolidation in Phase 3 after regression.
+- assets/js/local/trade-order-export.js: captures accepted server-side draw, separate from standard DT export buttons. Keep snapshot of applied filter/table state rather than pending edits. Verify current-page/native export scope locally.
+- assets/js/custom/currency_history.js: viewport/zoom/pan/period, form state via URLSearchParams, series visibility; assets/js/custom/currency_history_table.js: typed filter/sort, Persian digit normalization and debounce; Node exports for pure function tests. Keep chart and table coordinated; do not replace with generic list.
+- assets/js/pages/datatables.init.js: document-ready table initialization; avoid second initializer on migrated pages. Legacy Bootstrap 4.6.2 and multiple DataTables assets coexist; exact loaded versions per layout must be checked in browser, not inferred from filenames.
+- Additional confirmed templates: extra_data/templates/extra_data/accounting_user.html and customer_group_user.html (URL sku, inline AjaxDatatableViewUtils, js/base_define.js, Excel; obj_pk mutation not a filter); factor/templates/factor/delivery.html (URL sku, delivery.datatable, js/base_define.js, Excel; preserve guide and modal); pcba/templates/pcba/partial/production_day_activities_datatable.html (q all/delivery/time_filter, Jalali admin JS, DataTable and Excel); _templates/pages/dashboards/sales_work_items.html (server paginator from view, no DataTable marker found).
+- Supplement C1–C4: 66 successful template reads (17+16+16+17). C1 bazar template timeout resolved by C2. Supplement D: 16 view modules, 112 declaration candidates indexed. Five additional templates above were opened separately. These are counts of inspected source candidates, not distinct pages or validated filters.
+- Exclude auth/account login and password forms, POST mutation fields, static design examples, vendor assets and admin internals from the general filter registry unless a real read-only business list is identified. /apps/ template-demo routes remain candidates only; confirm actual use/menu before including, do not modify demo pages blindly.
+- Existing regression sources: order/test_order_list_access.py checks trade/sales filters, superuser union, other roles, payment tool visibility; order/test_order_list_access_orm.py checks payment columns exactly once, partial visibility, calendar. order/test_packing_transport_schedule.py checks authorized row scope and date overlap. Additional candidates verified by tree: order/test_quick_packing_brand_datatable.py, test_quick_packing_document_permissions.py, test_quick_packing_i18n.py, test_quick_packing_dates.py, test_scheduling_portal.py; extra_data/test_customer_contract_filters.py and test_customer_contract_financial_conditions.py; sepidar/test_sales_history_defaults.py, test_sales_history_filtering.py, test_sales_history_financial.py, test_sales_history_summary.py, test_sales_history_ui.py; inquiry/test_currency_history.py and tests_js/test_currency_history_interaction.cjs, test_currency_history_table.cjs; dashboards/test_dashboard_bypass.py. Test source existence is not a pass.
+
+## Phase 0 — Closure assessment and handoff (2026-12-05)
+Status: AWAITING TEST. Source-level project inventory expanded substantially and exact order pilot contract recorded. No UI/Backend/DB/migration change. No tests have been executed in a configured Django/DB/browser environment. No claim that every dynamic template include, third-party library runtime version, actual role visibility, every export or embedded selection form has been exhaustively audited. The initial request for exhaustive inventory is therefore not fully verified. For efficient development, propose closing the remaining non-pilot detail audits immediately before each corresponding Phase 6 migration, while keeping Phase 1 strictly opt-in and non-operational. This scope adjustment requires user approval; do not treat it as already approved.
+
+### Local baseline commands (from project root with manage.py; use isolated test DB)
+```bash
+python manage.py check
+python manage.py test order.test_order_list_access order.test_order_list_access_orm order.test_trade_payment_filters order.test_trade_payment_schedule order.test_trade_payment_schedule_orm order.test_forecast_history order.test_packing_transport_schedule
+node tools/test_trade_payment_calendar.js
+```
+Other module regression tests listed above should be run when relevant; record actual output and environment. No new migration required. If local environment lacks Node or DB, document that exact blocker, not a passing result.
+
+### Manual acceptance baseline
+1. Order list: compare visible q modes and row counts/PKs for sales, trade, superuser, mac, bazar and unexpected groups; test direct endpoints using same roles, legacy hidden q, creator vs trade expert distinction, stage values, search, pagination, sorting.
+2. Payment/forecast: empty, valid and invalid dates, reversed range, missing forecast, combined q + payment + forecast, same-draw summary, dedicated XLSX row count across pages vs ordinary Excel button; no changes to payment or forecast rules.
+3. UI baseline: screen at desktop/mobile, RTL/LTR, Select2/calendar opening, navigation back, clear/reset, network errors. Record query count/response latency with identical dataset; no production DB writes.
+4. Confirm other module pages at migration: especially Sepidar cross-source/default dates, customer contract same-record Exists, transport overlap, currency history GET/POST access. Security findings require separate authorization for behavioral fixes.
+
+### Phase 1 proposed implementation boundary
+Create standalone registry, typed validation, state manager and adapters with pure/unit tests only; no global JS injection, no production template replacement, no database models or migrations, no new dependencies. Pilot opt-in in Phase 2. Schema should distinguish exclusive preset q, independent typed filters, native search/sort/page, draft/applied snapshots and legacy URL mapping. Preserve role-specific visibility, explicit server access checks and existing calendar/export semantics. Start only after user approves Phase 0 gate.
+
+### Implementation log / changelog continuation
+- 2026-12-05 v0.2 — supplements B–E added, detailed server contracts, source indices, permission findings, calendar/export dependencies, regression plan and pilot boundary recorded.
+- Documentation commits preceding this final update: 81b9cfa5cba584eea66ebe6fecc2729de21d570b, 3416daabe9543043fbef1f5d9c4dadb4dee4cfc4, 82d58f5b365bde06329aa5e5855129460fc9764c, ba878b5fd0beb2fa2ffab0ad4101baaaddec2a70, 8514824a8a240b113704b7374e370c82ef8b8041, c98851beaba92782ec6fb6178a21898f91d57cf8. Use Git history for current head.
