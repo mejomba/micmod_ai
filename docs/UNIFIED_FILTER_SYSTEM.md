@@ -216,3 +216,30 @@ All evidence below is from base 3e845028f552c3c58c904d5310fa9b89cd5a3b5c. No run
 
 ### Acceptance and baseline plan amendment
 Prioritize exact pilot contract for Phase 1; create regression fixtures for each visible AND legacy q, unknown role, multi-role priority, direct POST permissions, forecast malformed/empty dates, payment date boundaries, search/order/pagination, dedicated export row counts. Preserve server scoping and current business rules. For other modules finish each page's detailed asset/option/permission/export trace before migration; record excluded demo or mutation forms explicitly. Runtime check, UI and performance measurement remain unexecuted; no claim of pass. This supplement extends earlier inventory rather than replacing it.
+
+
+## Phase 0 — Supplement C1: template source census — order, factor, quotation
+Pinned base: 3e845028f552c3c58c904d5310fa9b89cd5a3b5c. Static literal marker scan, 17/18 selected templates read. Form names may be mutation inputs; only confirmed read-filter keys may enter a registry. Comments/unused branches may appear. This is not a runtime verification. Inline scripts are part of each template. Generic vendor assets are listed in Existing Architecture, not duplicated here. All implementation remains NOT STARTED.
+
+| Template | Source lines | Literal controls/query keys | Named routes (selection/list/export) | Custom asset references | UI markers |
+|---|---:|---|---|---|---|
+| `order/templates/order/list.html` | 259 | `q` | `order:order.list`, `order:order.list.datatable`, `order:expert_list_api` | `css/local/trade-payment-filters.css`, `js/local/trade-payment-calendar.js`, `js/local/trade-payment-filters.js`, `js/local/trade-order-export.js` | date/calendar marker, translation marker, extraData marker, Excel/export, AJAX DataTable, DataTable API, custom request |
+| `order/templates/order/packing_list.html` | 111 | `q` | `micmod_base:quotations.list`, `order:packing.list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export |
+| `order/templates/order/gio_list.html` | 119 | `q` | `micmod_base:quotations.list`, `order:gio.list`, `order:order.list`, `order:gio.list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export |
+| `order/templates/order/packing/quick_packing_create.html` | 7568 | `warehouse_destination` | `order:packing.list`, `order:quick_packing.datatable` | `js/local/quick_packing_date_calendar.js` | date/calendar marker, translation marker, Excel/export, custom request, DataTable API, AJAX DataTable |
+| `order/templates/order/packing/quick_packing_update.html` | 867 | `packing_id`, `name_change_log`, `draft`, `next`, `back`, `q` | `order:quick_packing.datatable` | — | date/calendar marker, Select2 marker, translation marker, AJAX DataTable, Excel/export, extraData marker, custom request |
+| `order/templates/order/gio/quick_gio_create.html` | 2 | — | — | — | — |
+| `order/templates/order/gio/quick_gio_update.html` | 1182 | `gio_id`, `name_change_log`, `gio_saved`, `gio_reviewed`, `gio_review_group`, `gio_manual_saved`, `gio_manual_group`, `gio_send_notice`, `gio_send_group`, `q` | `order:quick_gio.datatable` | — | date/calendar marker, Select2 marker, DataTable API, AJAX DataTable, custom request, extraData marker |
+| `order/templates/order/packing/transport_schedule.html` | 478 | `q`, `method`, `status`, `date_from`, `date_to` | `order:packing.list` | — | GET form, date/calendar marker |
+| `order/templates/order/payment_list.html` | 115 | `q` | `order:order.payment.list`, `order:order.payment.list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export |
+| `order/templates/order/payment_item_list.html` | 100 | `q` | `order:order.payment.list`, `order:order.payment_item.list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `order/templates/order/acnt_list.html` | 112 | `q` | `order:order.payment.list`, `order:acnt.list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `order/templates/order/wh_packing_list.html` | 208 | — | `order:packing.list` | `js/extra/formset.js` | date/calendar marker, Select2 marker, custom request |
+| `factor/templates/factor/partial/list_datatable.html` | 324 | `q` | `factor:factor.list`, `factor:factor.list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker, DataTable API, custom request |
+| `micmod_base/templates/micmod-base/quotation/list_datatable.html` | 256 | `q` | `micmod_base:quotations.list`, `micmod_base:sale_user_report`, `micmod_base:quotation.list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker, custom request |
+| `micmod_base/templates/micmod-base/quotation/form_pending_list2.html` | 382 | — | `micmod_base:inquiry_report` | `js/extra/quotation_inquiry.js`, `js/extra/formset.js` | date/calendar marker, Select2 marker, custom request |
+| `micmod_base/templates/micmod-base/quotation/pending_list.html` | 121 | — | `micmod_base:quotations.list` | `js/pages/datatables.init.js` | date/calendar marker, translation marker |
+| `micmod_base/templates/micmod-base/quotation/sales_history_list_datatable.html` | 174 | `q` | `micmod_base:quotationitem.list.sales.history`, `micmod_base:quotations.list`, `micmod_base:sale_user_report`, `micmod_base:quotationitem.sales.history.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker, custom request |
+
+Read failures:
+- order/templates/order/bazar_list.html: UNKNOWN: Error code: UNKNOWN; Error: ReadTimeout: 
