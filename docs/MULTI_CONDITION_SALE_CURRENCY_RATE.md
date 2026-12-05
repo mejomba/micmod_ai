@@ -2,79 +2,118 @@
 
 ## Project Information
 - Repository: https://github.com/mejomba/micmod_ai
-- GitHub account: ranadanesh
-- Branch: feature/multi-condition-sale-currency-rate
+- GitHub account: ranadanesh (authenticated, pull/push verified)
+- Development branch: feature/multi-condition-sale-currency-rate
 - Base: main @ 3e845028f552c3c58c904d5310fa9b89cd5a3b5c
-- No merge, force push or changes to main without explicit approval.
+- Main must not be changed, merged, or force-pushed without explicit user approval.
+- This document is the handover reference. Update it in every subsequent development phase or fix, including actual tests, changed files, decisions, known issues and next action.
 
-## Requirements
-Display only the portal RMB rate at the document's own created_date in Factor and Quotation multi-condition sale editor, including read-only mode and unsaved sale-type changes. CurrencyAmount.open_rate only; identify RMB by established currency name, not numeric PK. IRR per RMB. Tehran calendar date, latest positive non-deleted timestamped record on or before that day, descending created_date and pk; show actual rate date and fallback notice. Never use later dates. Future: pending, refresh upon reopening; no historical rate: unavailable; missing saved date: missing_date; unsaved without date: Tehran today with provisional label; query failure: error and log, without affecting save. Preserve precision. Persian Jalali / English Gregorian display. Compact responsive three-part strip above system cash row, no editable inputs or hover-only details. Preserve accordion, all existing functions and translations.
+## Requirements (approved 2026-12-05)
+- Display the portal RMB rate at the document's **own creation date** only, in the shared multi-condition sales editor of both Factor and Quotation. A Factor linked to a Quotation must not inherit the Quotation date/rate. Display RMB regardless of document currency.
+- Source: `inquiry.CurrencyAmount.open_rate`, IRR per RMB. Identify the canonical currency by `Currency.title_en` (RMB, case-insensitive), never a numeric currency ID. No TGJU, MarketCurrencyDailyRate, CurrencyExchange, current operational document rate, Factor.currency_amount, or external network calls.
+- Tehran calendar day (Asia/Tehran). Latest positive, non-deleted, timestamped RMB record on the requested calendar day, descending created_date and pk. If missing, use the latest valid earlier record and show its actual registration date plus fallback explanation. Never use a later day's rate or fabricate a rate of zero.
+- Future date: pending and no historical rate substitution. Re-read on document reopening/reload, including after rates are added/corrected. No background job or persistent cache. For a date at or before today with no eligible record: unavailable. Saved document without creation date: missing_date. New unsaved document without creation date: Tehran today with provisional label, then actual creation date on reopening saved document. Read/format failure: log and display error, retain existing editor.
+- Compact non-editable three-metric strip above the system cash row, inside the existing accordion: document creation date, RMB rate/unit, actual registration date. Persian Jalali / English Gregorian. Existing translation mechanism, responsive at narrow widths, readable grouped numeric values with Decimal precision, accessible text (not hover-only).
+- Show in editable and read-only documents, including a change to multi-condition sale type before saving. Preserve the existing accordion, payment rows, calculators, validations, calendars, hidden JSON and quotation-to-factor transfer.
+- No rate for cheque receipt, collection, next day, or any other payment row. Information only; never used for amounts, percentages, discounts, balances, operational exchange rates or pricing.
 
 ## Architecture
-Plan: independent historical-rate service reusing existing portal date and validity semantics, with a server-rendered shared template tag/partial in the existing sale conditions editor. No AJAX, caching across requests or repeated per-row requests. Respect current document view permissions; no standalone public rate endpoint. A rendered but hidden editor must have the rate available when switching sale type without saving. Inspect actual integration and translation conventions before coding.
+### Read-only historical rate service
+`inquiry/historical_rmb.py` exports `historical_rmb_rate(day, today=None)` and `document_rmb_rate(document, today=None)`. Immutable HistoricalRMBRate result carries currency, unit, requested_date, rate_date, Decimal rate, status, is_provisional and is_fallback. Statuses: available/fallback/pending/unavailable/missing_date/error.
+Reuses existing Tehran boundary and local-day helpers in inquiry/currency_history.py (unchanged). One bounded SELECT with currency title and positive/not-deleted/non-null timestamp filters, created_date strictly less than the next Tehran midnight, order_by('-created_date', '-pk'), values_list(...).first(). This selects the latest same-day observation or the nearest preceding day without loading a date range. Pending or missing date does not query. Case-insensitive RMB matches the existing portal's canonical English title; no alternate TGJU symbol lookup. No persistent caching, save, external call or mutation. Rates are day-level, not point-in-time at the hour of document creation, by design.
+
+### Document integration
+Both existing parent templates (factor/templates/factor/factor.html and micmod_base/templates/micmod-base/quotation/view.html) already include factor/templates/factor/partial/sale_conditions_editor.html. A new inclusion tag `sale_document_rmb_rate` reads only the already-authorized ModelForm instance. Existing editor presence guard is preserved. If the canonical multi-condition sale type (existing ID 53) is not selected and the sale type field is absent/disabled, skip the lookup; otherwise pre-render the strip once so the existing JS can reveal it immediately when the user changes sale type. No new URL, AJAX, permissions or view modifications. Presentation exceptions are logged and rendered as an error state. Existing payment JS and validation are unchanged.
+
+### UI / language
+Read-only partial has no input fields, no name bindings and no hidden data added to form submission. CSS appended under #sac-root .sac-rmb-* only; previous CSS prefix is unchanged. At wide widths three columns fit on one row; on narrow screens date metrics wrap and rate becomes full-width. Existing payment editor has its own pre-existing narrow-screen horizontal scroll for payment rows; we intentionally did not redesign it. Server prepares both Jalali and Gregorian date strings. Existing assets/lang/fa.json and en.json receive 11 keys and translate via data-key. A small separate sale_rmb_display.js synchronizes date representation with existing Dason-language, html.lang and language menu; no network or form listeners. No use of float/JS Number to format the rate; grouping is directly from Decimal, trailing insignificant fractional zeros are removed.
 
 ## Development Constraints
-No rates for cheque receipt, collection, next day, or other payment rows. No changes to pricing, amounts, discounts, JSON sale_type_multi_condition, payment validation, calculation, transfer, inventory, Select2, operational rates, currency history permissions, models or migrations. No writes to CurrencyAmount or document fields; no TGJU/external calls, scheduler or dependencies. Existing document access controls unchanged. Ask approval for out-of-scope work.
+No changes to models, migrations, stored values, JSON sale_type_multi_condition, price formulas, discount/tax calculations, payment amounts, percentages, system cash, calendar/validation, transfer, stock/reservation, Select2, unrelated pages, operational exchange rates, existing currency history or its access. No external API, new dependency, new scheduler/Celery task, public endpoint or permission changes. Existing authorized document views remain the access boundary. No direct main updates or merges. Ask approval for out-of-scope work.
 
 ## Implementation Roadmap
-- [x] Phase 1 — branch and documentation
-- [x] Phase 2 — historical currency service and tests (execution pending in project environment)
-- [x] Phase 3 — document integration (render tests pending)
-- [x] Phase 4 — responsive UI and translations (real-page browser verification pending)
-- [x] Phase 5 — available QA checks and test implementation; full Django/portal tests pending
-- [ ] Phase 6 — final documentation and handover
+- [x] Phase 1 — branch from verified main and permanent documentation
+- [x] Phase 2 — historical currency service and database test cases
+- [x] Phase 3 — shared Factor/Quotation editor integration
+- [x] Phase 4 — responsive strip, translations and language presentation
+- [x] Phase 5 — available QA, new test cases and branch scope checks
+- [x] Phase 6 — handover and final documentation
+- [ ] Acceptance gate — actual Django/PostgreSQL checks and full portal browser/manual acceptance in the user's project environment; do not merge until confirmed.
 
-## Files Changed
-- docs/MULTI_CONDITION_SALE_CURRENCY_RATE.md: permanent requirements and progress log.
-
-- inquiry/historical_rmb.py: shared read-only historical lookup; one bounded SELECT ordered by descending timestamp and PK, reusing existing Tehran boundary helpers; no external calls or cache. Canonical RMB (case-insensitive) matches portal convention.
-- inquiry/test_historical_rmb.py: database and error tests for validity, precision, tie-break, fallback, future, refresh, timezone and document date.
-
-- factor/templatetags/sale_rmb_tags.py: server-side inclusion tag; skip permanently hidden non-multi editors, use form.instance only, render both calendar labels and exact Decimal text.
-- factor/templates/factor/partial/sale_document_rmb_rate.html: presentation partial; no input fields, JSON or mutation.
-- factor/templates/factor/partial/sale_conditions_editor.html: load tag and include rate before system cash; existing parent templates unchanged.
-
-- factor/static/factor/css/sale_conditions.css: scoped grid, compact rate/date formatting and narrow-screen layout; existing payment row styles unchanged.
-- factor/static/factor/js/sale_rmb_display.js: tiny date-language presentation bridge for existing Dason-language/html.lang and language menu; no network, form events or data changes.
-- assets/lang/fa.json and en.json: eleven new translation keys each; existing data-key mechanism retained.
-
-- factor/test_sale_document_rmb.py: shared template render, states, read-only, JSON preservation, translation keys and condition validation tests.
-- factor/tests_js/test_sale_rmb_display.cjs: dependency-free language bridge tests.
-- Presentation error fallback added to template tag; service test explicitly prevents external requests.
+## Files Changed (12 total against base)
+| File | Purpose |
+| --- | --- |
+| docs/MULTI_CONDITION_SALE_CURRENCY_RATE.md | Permanent requirements, decisions, QA and handover |
+| inquiry/historical_rmb.py | Shared read-only, one-query historical lookup |
+| inquiry/test_historical_rmb.py | ORM service and error tests |
+| factor/templatetags/sale_rmb_tags.py | Authorized form-instance read and presentation context |
+| factor/templates/factor/partial/sale_document_rmb_rate.html | New non-editable strip and statuses |
+| factor/templates/factor/partial/sale_conditions_editor.html | Include strip above system cash; add scoped assets |
+| factor/static/factor/css/sale_conditions.css | Append responsive scoped strip styling |
+| factor/static/factor/js/sale_rmb_display.js | Language/date presentation only |
+| assets/lang/fa.json | 11 Persian translation keys |
+| assets/lang/en.json | 11 English translation keys |
+| factor/test_sale_document_rmb.py | Django shared template, JSON and payment regression tests |
+| factor/tests_js/test_sale_rmb_display.cjs | Dependency-free language bridge tests |
 
 ## Test Results
-GitHub authentication and repository pull/push permissions verified. Base SHA verified before branch creation. Local git ls-remote failed DNS resolution (Could not resolve host: github.com); Django is not installed in authoring runtime. No Django or browser tests executed yet; report actual results only.
+### Actual executed checks in authoring environment
+- GitHub authenticated as ranadanesh and verified read/write. Branch based on exact main SHA. Compare before final documentation: 5 commits ahead, 0 behind, 12 expected files, no model/migration/view/URL/financial code modifications.
+- Exact committed service source copied to isolated Python runtime, verified FNV-1a ec28a9dc; compiled and executed **23 assertions passed** with simulated queryset (not real Django/SQL). Tested latest/tied, prior, invalid, later, missing, pending, provisional, Tehran midnight, changed rate, own document date, error and query-call count.
+- Chromium isolated fixture: actual new partial (FNV-1a 55a9c027, rendered by Jinja2 with only syntax adaptations for yesno/None), actual scoped CSS suffix (ce32e2e9), actual language JS (14251d19); **37 layout cases passed** at widths 1366/800/390, Persian/English, six statuses and provisional. No strip overflow, no editable controls, exact decimals, language change, native accordion and zero added network requests. Desktop height ~32–50px, mobile ~90–110px in fixture. Mocked localStorage and translated labels, not real project page. Initial fixture failures from Jinja syntax and browser navigation restrictions were resolved using adapted syntax and page.set_content; final run passed.
+- Node: exact committed test source verified FNV-1a 97c82dd6 and actual JS 14251d19; executed `node factor/tests_js/test_sale_rmb_display.cjs` in isolated copied directory; **passed** (stored preference, language changes, absent strip, duplicate binding guard, denied storage).
+- V8 syntax check passed for new JS; both locale JSON files parsed; all 11 keys present in both. Existing payment JS, factor/sale_conditions.py, inquiry/currency_history.py byte-identical to base. Previous CSS content preserved as prefix. Existing parent templates and view permissions unchanged. No new migrations or model changes in diff.
 
-- Isolated Python: copied source verified against GitHub FNV-1a ec28a9dc; compiled and ran 23 assertions with simulated queryset, including rate ordering, date boundaries and error states (not Django/SQL).
-- Isolated Chromium: exact strip partial (FNV-1a 55a9c027, adapted only Jinja syntax for fixture), new CSS section (ce32e2e9) and JS (14251d19); 37 layouts at 1366/800/390px, Persian/English, six statuses, no new strip overflow, no editable controls, exact decimals, language change, native accordion and zero added network requests. Desktop height ~32–50px; mobile ~90–110px. The fixture used mocked localStorage and translated labels, not the real portal or Django renderer. Initial fixture render/navigation errors were fixed by adapting Jinja syntax and using page.set_content; final run passed.
-- Django render/ORM tests written but not run.
+### New executable tests (not yet run in full project)
+- inquiry.test_historical_rmb: 9 test methods, including actual ORM filters/order, precision, fallback, future, refresh, UTC/Tehran boundary, own document date, provisional/missing dates, read-only/no network and failure.
+- factor.test_sale_document_rmb: 8 test methods including full shared template rendering, factor/quotation and readonly/editable subtests, fallback/date labels, all missing states, unsaved sale-type switch readiness, skip hidden readonly editor, display exception, JSON/condition regression and translation/include checks.
+- Full Django checks, ORM/template tests, existing regressions, access tests and actual browser test **not run**: git ls-remote in local authoring runtime failed DNS for github.com; Django and jdatetime are not installed. Connector can read/write GitHub but cannot provide the running application or its database. No claim these tests passed. No migrate command needed for this change; verify migration check in user's environment.
+- Existing regression targets: inquiry.test_currency_history, factor.test_legal_profile_print, micmod_base.test_legal_profile_print. Existing tests may depend on local database/config. No dedicated existing sale_conditions test file was found on base; new condition validation regression covers the existing calculation contract but not full save flow.
+- User-facing access and saving, pricing and payment calculations, actual translation behavior, real calendars and AJAX quotation-to-factor transfer still need manual verification. Static equality alone does not establish full regression success.
+
+### Local commands
+Run from the existing Django project root in the normal virtual environment and test database (not production):
+```bash
+git fetch origin
+git switch feature/multi-condition-sale-currency-rate
+git pull --ff-only origin feature/multi-condition-sale-currency-rate
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py test inquiry.test_historical_rmb factor.test_sale_document_rmb inquiry.test_currency_history factor.test_legal_profile_print micmod_base.test_legal_profile_print -v 2
+node factor/tests_js/test_sale_rmb_display.cjs
+```
+If branch is not local yet, use `git switch --track origin/feature/multi-condition-sale-currency-rate` after fetch. Report actual output; fix only regressions caused by this branch. Existing unrelated migration drift is to be reported separately, not repaired automatically.
 
 ## Commit History
-- Phase 1: initial development specification (this commit).
+- [4089ee09eaa2ec5d2d56aca82026b4ef88ddb8df](https://github.com/mejomba/micmod_ai/commit/4089ee09eaa2ec5d2d56aca82026b4ef88ddb8df) — Phase 1: approved requirements.
+- [760a959360b93c03c8999f5712dc08fa0fbb4de0](https://github.com/mejomba/micmod_ai/commit/760a959360b93c03c8999f5712dc08fa0fbb4de0) — Phase 2: lookup and ORM tests.
+- [bd97ef10be4c4ad3b7e41a4d0e6635ca1a13e7c4](https://github.com/mejomba/micmod_ai/commit/bd97ef10be4c4ad3b7e41a4d0e6635ca1a13e7c4) — Phase 3: document integration.
+- [5bd139fdf467c797f5675fb64a75d5a2bda5224d](https://github.com/mejomba/micmod_ai/commit/5bd139fdf467c797f5675fb64a75d5a2bda5224d) — Phase 4: compact bilingual UI.
+- [4dc5b279bf5ebc06722147bb34673566f3b3ed9b](https://github.com/mejomba/micmod_ai/commit/4dc5b279bf5ebc06722147bb34673566f3b3ed9b) — Phase 5: rendering/regression tests and error fallback.
+- Phase 6: this documentation-only handover commit; parent 4dc5b279bf5ebc06722147bb34673566f3b3ed9b. Use branch HEAD for its SHA.
 
-- Phase 2 Django tests written, not executed: local clone/Django unavailable. Run `python manage.py test inquiry.test_historical_rmb -v 2` in the project environment.
-
-- Phase 4: JavaScript parsed successfully with V8; both updated JSON files parse and contain all eleven new keys. No real-page browser/Django execution yet.
-
-## Known Issues
-Full local application environment is unavailable in authoring runtime. Must execute Django checks/regressions and real browser acceptance in project environment. No claim of passing unexecuted tests.
-
-- Phase 2: historical service and regression tests (this commit; Phase 1 parent 4089ee09eaa2ec5d2d56aca82026b4ef88ddb8df).
-
-- Phase 3: shared editor integration (this commit; Phase 2 parent 760a959360b93c03c8999f5712dc08fa0fbb4de0).
-
-- Phase 4: responsive strip and language presentation (this commit; Phase 3 parent bd97ef10be4c4ad3b7e41a4d0e6635ca1a13e7c4).
-
-- Phase 5: test coverage and isolated checks (this commit; Phase 4 parent 5bd139fdf467c797f5675fb64a75d5a2bda5224d).
+## Known Issues / decisions
+- Full project execution unavailable as described above; implementation ready for local acceptance, not certified production-ready.
+- Chosen server-rendered inclusion tag instead of AJAX to keep authorization and save behavior unchanged. One query even for an editable but initially hidden editor is intentional so selecting multi-condition does not need another round trip. Skip permanently hidden non-multi editor.
+- Existing canonical RMB title and multi-condition ID 53 retained; no numerical currency ID. Existing calendar conversion and translation mechanisms used. No new rate for cheque rows. No data snapshots or cached historical rates are stored.
+- No full-page layout redesign; existing horizontal scrolling for payment rows on narrow screens remains. Standalone strip fixture is not a screenshot of the running portal.
+- Actual DB index/query plan and permission behavior depend on deployment; one SELECT verified logically and test written, full database measurement pending.
 
 ## Current Status
-Phase 5: exact-source isolated service (23 assertions) and Chromium fixture (37 layouts) passed; Django and full portal acceptance pending. Added executable Django render/regression and Node language tests.
+Code and test implementation complete on the requested development branch. Available isolated validation successful; Django checks, ORM, real templates, project regressions and full browser/manual acceptance pending. Main unchanged at verified base before final docs commit. No merge performed.
 
 ## Next Steps
-Complete final documentation; execute Node language test if runtime available; verify diff and record actual results. Update this document at every phase and every subsequent change.
+1. Fetch branch and run local commands above.
+2. Execute manual acceptance checklist below in Factor and Quotation with representative existing and new documents; report any failures and actual logs.
+3. For each fix, commit on this branch, update this document and record test results. Never merge before explicit user confirmation.
 
 ## Manual Acceptance Checklist
-- Factor and Quotation: own creation dates, including linked Factor/Quotation, exact day and fallback with actual date; last rate in day and tie-break; non-RMB/deleted/nonpositive excluded; future, missing, provisional, error states; Tehran boundary; refresh after rate change.
-- Editable/read-only and new document; switch to multi-condition without save; Persian and English, mobile and desktop; compact strip above system cash; accordion/calendar unchanged; no console error or extra HTTP calls.
-- Save and reopen; compare JSON, payments, totals, discounts, cash balance, cheque date validation and quotation-to-factor transfer before/after. Verify currency history page unchanged and document access controls intact.
-- Run manage.py check, makemigrations --check --dry-run, new and existing Django tests, applicable JS/browser tests. No merge until user approval.
+- [ ] Factor and Quotation show own creation date; linked Factor uses its own date, not the Quotation date.
+- [ ] Exact day, multiple same-day rates/ties, fallback and actual date; exclude deleted/nonpositive/non-RMB/later rates; no valid rate and future/missing/provisional/error statuses.
+- [ ] Tehran midnight crossing; refresh after historical rate update or after future date arrives; no TGJU/API request.
+- [ ] Editable and read-only, new unsaved document, switch sale type to multi-condition without save; strip hidden in non-multi editor.
+- [ ] Persian Jalali and English Gregorian, language switch, RTL/LTR, compact strip above cash row at desktop/mobile; no new overflow or console error, accordion and date pickers unchanged.
+- [ ] Compare save/reopen JSON, amounts, percentages, cash balance, totals and discounts; add/remove cash/check/advance conditions; existing cheque date validation works.
+- [ ] Transfer from Quotation to Factor preserves terms, not rate/date; rate unrelated to any payment rows.
+- [ ] Authorized document users see strip; unauthorized users still cannot access documents; management/TGJU permissions and currency history page unchanged.
+- [ ] Run Django check, dry-run migration check, tests and Node test; attach logs and user confirmation before merge.
