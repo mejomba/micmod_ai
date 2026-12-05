@@ -47,6 +47,7 @@ def lookup_response(request,kind):
         candidates = customer_rows(invoices,True,term)
         if kind=='order':
             candidates += customer_rows(visible_quotations(user),False,term)
+            candidates += customer_rows(document_queryset(user,'order',{}),False,term)
         merged = {}
         for ident,name in candidates:
             merged[str(ident)] = str(name or ident)

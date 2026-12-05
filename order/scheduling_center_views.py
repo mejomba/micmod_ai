@@ -25,6 +25,7 @@ from .scheduling_center_render import render_centre
 from .scheduling_center_performance import CountedPaginator, report_rows
 from .scheduling_center_saved import allowed_kinds, apply_saved, InvalidSavedView
 from .scheduling_center_trade import TRADE_VIEWS, CAPACITY_COLUMNS, capacity_values
+from .scheduling_center_receipts import RECEIPT_COLUMNS, receipt_values
 from .scheduling_center_management import (VIEWS as MANAGEMENT_VIEWS, MANAGEMENT_COLUMNS, STAGE_COLUMNS,
     STAGE_VIEWS, StageLimit, milestone_columns, stage_diagnostics, management_values,
     STAGE_SUMMARY_HEADERS, stage_summary)
@@ -33,7 +34,8 @@ MAX_EXPORT = 10000
 COLUMNS = {
     'document': ('سند','Document'), 'sku': ('کد کالا / پارت نامبر','SKU / part number'),
     'stage': ('مرحله فعلی','Current stage'), 'assignee': ('مسئول فعلی','Current assignee'),
-    'supplier': ('تأمین‌کننده','Supplier'), 'transport': ('روش حمل','Transport'),
+    'supplier': ('تأمین‌کننده','Supplier'), 'customers': ('مشتریان مرتبط مجاز','Permitted related customers'),
+    'lifecycle_state': ('وضعیت عملیاتی سفارش','Order lifecycle'), 'transport': ('روش حمل','Transport'),
     'initial': ('پیش‌بینی اولیه','Initial forecast'), 'calculated': ('محاسباتی','Calculated'),
     'declared': ('اعلامی','Declared'), 'effective': ('تاریخ مؤثر معتبر','Valid effective date'),
     'actual': ('واقعی','Actual'), 'source': ('منبع','Source'), 'status': ('وضعیت','Status'),
@@ -46,6 +48,10 @@ COLUMNS = {
     'gio_capacity': ('ظرفیت GIO اکنون','GIO capacity now'),
     'packing_capacity': ('ظرفیت پکینگ اکنون','Packing capacity now'),
     'packing_remaining': ('باقی‌مانده پکینگ','Remaining Packing quantity'),
+    'gio_remaining': ('باقی‌مانده GIO','Remaining GIO quantity'),
+    'receipt_snapshot_received': ('رسید مرکزی (مقدار ذخیره‌شده)','Central received (snapshot qty)'),
+    'receipt_snapshot_remaining': ('باقی‌مانده رسید (مقدار ذخیره‌شده)','Remaining receipt (snapshot qty)'),
+    'receipt_snapshot_at': ('زمان ثبت Snapshot رسید','Receipt snapshot recorded at'),
     'allocation_check': ('کنترل تخصیص','Allocation check'),
     'trade_date': ('تاریخ مبنای نمای آتی','Upcoming view date'),
     'declaration_gap': ('اختلاف اعلامی − محاسباتی (روز)','Declared − calculated (days)'),
@@ -57,7 +63,7 @@ COLUMNS = {
     'stage_excess': ('فاصله از موعد استاندارد (روز)','Days past standard due'),
     'stage_review': ('وضعیت استاندارد مرحله','Stage standard review'),
 }
-ORDER_ONLY = {'sku','supplier',*CAPACITY_COLUMNS}
+ORDER_ONLY = {'sku','supplier','customers','lifecycle_state',*CAPACITY_COLUMNS,*RECEIPT_COLUMNS}
 DEFAULTS = ('document','sku','stage','assignee','transport','initial','effective','actual','status','variance','distance','queue')
 FACET_LABELS = {
     'all': ('همه','All'), 'actual': ('واقعی','Actual'), 'within3': ('تا ۳ روز آینده','Within 3 days'),
@@ -81,6 +87,9 @@ TITLES = {
     'factor_id':('شناسه پرتال فاکتور','Invoice portal ID'),
     'quotation_id':('شناسه پرتال پیش‌فاکتور','Quotation portal ID'),
     'sales_creator':('نام کاربری ایجادکننده سند فروش','Sales document creator username'),
+    'customer_owner':('مسئول فعلی گروه مشتری (نام کاربری)','Current customer-group owner (username)'),
+    'gio_id':('شناسه پرتال GIO','GIO portal ID'), 'packing_id':('شناسه پرتال پکینگ','Packing portal ID'),
+    'lifecycle':('وضعیت عملیاتی سفارش','Order lifecycle'),
     'sku':('SKU دقیق','Exact SKU'), 'category':('گروه خرید کالا','Item purchase group'),
     'trade_view':('نمای بازرگانی','Trade view'),
     'management_view':('نمای مدیریتی','Management view'),
@@ -109,6 +118,9 @@ class CenterFilters(forms.Form):
     factor_id = forms.IntegerField(required=False,min_value=1,max_value=9223372036854775807)
     quotation_id = forms.IntegerField(required=False,min_value=1,max_value=9223372036854775807)
     sales_creator = forms.CharField(required=False,max_length=150)
+    customer_owner = forms.CharField(required=False,max_length=150)
+    gio_id = forms.IntegerField(required=False,min_value=1,max_value=9223372036854775807)
+    packing_id = forms.IntegerField(required=False,min_value=1,max_value=9223372036854775807)
     sku = forms.CharField(required=False,max_length=100)
     category = forms.CharField(required=False,max_length=100)
     date_from = forms.DateField(required=False,input_formats=['%Y-%m-%d'],widget=forms.DateInput(attrs={'type':'date'}))
@@ -117,8 +129,12 @@ class CenterFilters(forms.Form):
     def __init__(self, data, kind, fa):
         super().__init__(data)
         if kind != 'order':
-            for key in ('supplier','brand','trade_user','customer','factor_id','quotation_id','sales_creator','sku','category'):
+            for key in ('supplier','brand','trade_user','customer','factor_id','quotation_id','sales_creator','customer_owner','gio_id','packing_id','sku','category'):
                 del self.fields[key]
+        else:
+            self.fields['lifecycle'] = forms.ChoiceField(required=False,choices=[('', 'همه غیرلغوشده' if fa else 'All non-cancelled'),
+                ('open','باز' if fa else 'Open'),('closed','بسته' if fa else 'Closed'),
+                ('cancelled','لغوشده (گزارش تاریخی)' if fa else 'Cancelled (historical review)')])
         for key, options in (('transport',METHODS),('status',STATUS),('source',SOURCE),
                               ('sort',SORT_LABELS),('facet',FACET_LABELS)):
             if key == 'status':
@@ -145,6 +161,9 @@ class CenterFilters(forms.Form):
         data = super().clean()
         if data.get('date_from') and data.get('date_to') and data['date_from'] > data['date_to']:
             raise forms.ValidationError('Invalid date range / بازه تاریخ نامعتبر است')
+        if data.get('lifecycle')=='cancelled' and (data.get('trade_view') or data.get('management_view') or
+                data.get('sort')=='stage_age' or set(data.get('columns') or ()) & (set(MANAGEMENT_COLUMNS)|set(CAPACITY_COLUMNS)|set(RECEIPT_COLUMNS)|{'trade_date'})):
+            raise forms.ValidationError('لغوشده: نماها و ظرفیت عملیاتی قابل انتخاب نیستند. / Cancelled review excludes operational views and capacity/diagnostic columns.')
         return data
 
 
@@ -168,6 +187,14 @@ def cell_values(obj, kind, fa, today, stage_data=None, columns=()):
         'queue': label(FACET_LABELS,'queued',fa) if flags['queued'] else '—',
         'trade_date': display_date(getattr(obj,'trade_day',None),fa),
     }
+    if kind=='order':
+        names = [getattr(obj,'sc_direct_customer',None),getattr(obj,'sc_quote_customer',None)]
+        names += (getattr(obj,'sc_invoice_customers',None) or '').split('؛ ')
+        values['customers'] = '؛ '.join(dict.fromkeys(name for name in names if name)) or '—'
+        if set(columns)&set(RECEIPT_COLUMNS):
+            values.update(receipt_values(obj,fa))
+        values['lifecycle_state'] = (('لغوشده' if fa else 'Cancelled') if getattr(obj,'sc_cancelled',False) else
+            ('بسته' if fa else 'Closed') if getattr(obj,'sc_closed',False) else ('باز' if fa else 'Open'))
     if kind == 'order' and (not columns or set(columns)&set(CAPACITY_COLUMNS)):
         values.update(capacity_values(obj,fa))
     if not columns or any(key in MANAGEMENT_COLUMNS or key.startswith('ms_') for key in columns):
@@ -327,7 +354,7 @@ def scheduling_center(request):
             document_url=reverse('order:order.view.safe' if kind=='order' else 'order:packing.update',args=[obj.pk]),
             history_url=reverse('scheduling:history',args=[kind,obj.pk])+'?milestone='+milestone))
     sales_shortcuts = []
-    if kind == 'order':
+    if kind == 'order' and filters.get('lifecycle')!='cancelled':
         for key, target, facet, title in (
             ('arrival','first_receipt','within7',('اولین رسید تا ۷ روز','First receipt within 7 days')),
             ('late',milestone,'overdue',('گذشته از موعد نقطه عطف','Selected milestone overdue')),
@@ -340,7 +367,7 @@ def scheduling_center(request):
             shortcut['facet'] = facet
             sales_shortcuts.append(dict(title=title[0 if fa else 1],query=shortcut.urlencode()))
     trade_shortcuts = []
-    for key,titles in TRADE_VIEWS[kind].items():
+    for key,titles in (TRADE_VIEWS[kind].items() if filters.get('lifecycle')!='cancelled' else ()):
         shortcut = params.copy()
         shortcut['trade_view'] = key
         shortcut['milestone'] = titles[2]
@@ -354,7 +381,7 @@ def scheduling_center(request):
     clear_trade = params.copy()
     clear_trade.pop('trade_view',None)
     management_shortcuts = []
-    for key in MANAGEMENT_VIEWS:
+    for key in (MANAGEMENT_VIEWS if filters.get('lifecycle')!='cancelled' else ()):
         shortcut = params.copy()
         shortcut['management_view'] = key
         shortcut['facet'] = 'all'
@@ -373,7 +400,7 @@ def scheduling_center(request):
             clear_management['sort']='date'
     export_params = params.copy()
     export_params['export'] = 'xlsx'
-    ctx.update(has_results=True,page=page,rows=rows,headers=[labels[k] for k in columns],cards=cards,
+    ctx.update(cancelled_review=filters.get('lifecycle')=='cancelled',has_results=True,page=page,rows=rows,headers=[labels[k] for k in columns],cards=cards,
                query=params.urlencode(),export_query=export_params.urlencode(),
                milestone_title=choices(kind,fa)[milestone]['title'],sales_shortcuts=sales_shortcuts,
                trade_shortcuts=trade_shortcuts,clear_trade_query=clear_trade.urlencode(),

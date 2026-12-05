@@ -2,17 +2,18 @@
 from datetime import timedelta
 
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import (Case, Count, DateField, Exists, F, OuterRef, Q, Subquery, Value, When)
+from django.db.models import (BooleanField, Case, Count, DateField, Exists, F, OuterRef, Q, Subquery, Value, When)
 from django.db.models.functions import Coalesce, TruncDate
 from django.utils import timezone
 
 from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
 from .gio_planning import scoped_orders
-from .scheduling_center_sales import filter_sales_orders
+from .scheduling_center_sales import filter_sales_orders, annotate_sales_customers
 from .scheduling_center_trade import filter_trade, attention_filter
 from .scheduling_center_management import annotate_management
+from .scheduling_center_receipts import annotate_receipt_snapshot
 from .milestone_history import choices
-from .models import Order, Packing
+from .models import Order, Packing, GIO, GIOItem, PackingItem
 from .packing_transport_schedule import has_global_schedule_access, visible_schedule_packings
 
 VALID = ('estimated', 'provisional', 'declared')
@@ -26,11 +27,23 @@ def permitted_kinds(user):
     return tuple(kind for kind in ('order', 'packing') if user.has_perm('order.view_' + kind))
 
 
-def document_queryset(user, kind, filters):
+def document_queryset(user, kind, filters, *, packing_pk=None):
     if kind not in permitted_kinds(user):
         raise ValueError('Document type not permitted')
     if kind == 'order':
-        qs = scoped_orders(user).annotate(
+        lifecycle = filters.get('lifecycle')
+        cancelled = Q(cancel=True)|Q(sales_admin_cancel=True)
+        closed = Q(is_over=True)|Q(last_work_flow__current_state_name='مرحله نهایی')
+        qs = scoped_orders(user,include_cancelled=lifecycle=='cancelled')
+        if lifecycle=='cancelled':
+            qs = qs.filter(cancelled)
+        elif lifecycle=='closed':
+            qs = qs.filter(closed)
+        elif lifecycle=='open':
+            qs = qs.exclude(closed)
+        qs = qs.annotate(sc_cancelled=Case(When(cancelled,then=Value(True)),
+            default=Value(False),output_field=BooleanField()),
+            sc_closed=Case(When(closed,then=Value(True)),default=Value(False),output_field=BooleanField()),
             document_number=F('order_number'),
             final_sku=Case(When(item_trade__isnull=False, then=F('item_trade__sku')), default=F('item__sku')),
             final_part=Case(When(item_trade__isnull=False, then=F('item_trade__part_number')), default=F('item__part_number')),
@@ -45,10 +58,27 @@ def document_queryset(user, kind, filters):
             qs = qs.filter(Q(item_trade__isnull=False, item_trade__purchase_group__title__icontains=filters['category']) |
                            Q(item_trade__isnull=True, item__purchase_group__title__icontains=filters['category']))
         qs = filter_sales_orders(qs, user, filters)
+        if 'customers' in (filters.get('columns') or ()):
+            qs = annotate_sales_customers(qs,user)
+        if filters.get('gio_id'):
+            gios = GIO.objects.none()
+            if user.has_perm('order.view_gio'):
+                gios = GIO.objects.get_access_object(user,lst=False).filter(pk=filters['gio_id'],is_deleted=False)
+            qs = qs.filter(Exists(GIOItem.objects.filter(order_id=OuterRef('pk'),is_deleted=False,
+                gio_id__in=gios.order_by().values('pk'),quantity__gt=0)))
+        if filters.get('packing_id'):
+            packings = Packing.objects.none()
+            if user.has_perm('order.view_packing'):
+                packings = document_queryset(user,'packing',{},packing_pk=filters['packing_id'])
+            qs = qs.filter(Exists(PackingItem.objects.filter(order_id=OuterRef('pk'),is_deleted=False,
+                packing_id__in=packings.order_by().values('pk'),quantity__gt=0)))
         search = Q(document_number__icontains=filters['search']) | Q(final_sku__icontains=filters['search']) | Q(final_part__icontains=filters['search']) if filters.get('search') else Q()
     else:
         qs = Packing.objects.filter(is_deleted=False).annotate(
-            document_number=F('packing_number'), transport=F('shipment_type'))
+            document_number=F('packing_number'), transport=F('shipment_type'),
+            sc_cancelled=Value(False,output_field=BooleanField()))
+        if packing_pk is not None:
+            qs = qs.filter(pk=packing_pk)
         search = Q(document_number__icontains=filters['search']) | Q(bl_number__icontains=filters['search']) if filters.get('search') else Q()
     if filters.get('search'):
         term = filters['search']
@@ -86,7 +116,7 @@ def annotated_queryset(user, kind, milestone, filters, *, today=None):
                         sc_initial_day=TruncDate('sc_initial_at'), sc_actual_day=TruncDate('sc_actual_at'))
     qs = qs.annotate(sc_valid_day=Case(
         When(sc_status='actual', sc_actual_at__isnull=False, then=F('sc_day')),
-        When(sc_status__in=VALID, sc_actual_at__isnull=True, sc_queued=False, then=F('sc_day')),
+        When(sc_status__in=VALID, sc_actual_at__isnull=True, sc_queued=False, sc_cancelled=False, then=F('sc_day')),
         default=Value(None), output_field=DateField()))
     if filters.get('date_from'):
         qs = qs.filter(sc_valid_day__gte=filters['date_from'])
@@ -99,13 +129,14 @@ def annotated_queryset(user, kind, milestone, filters, *, today=None):
     if filters.get('source'):
         qs = qs.filter(sc_source=filters['source'])
     qs = attention_filter(qs, kind, filters.get('trade_view'), today)
-    return annotate_management(qs,kind,filters,today)
+    qs = annotate_management(qs,kind,filters,today)
+    return annotate_receipt_snapshot(qs,kind,filters)
 
 
 def facet_conditions(today):
     actual = Q(sc_status='actual', sc_actual_at__isnull=False, sc_day__isnull=False)
     planned = Q(sc_status__in=VALID, sc_actual_at__isnull=True, sc_day__isnull=False)
-    fresh = planned & Q(sc_queued=False)
+    fresh = planned & Q(sc_queued=False,sc_cancelled=False)
     return {
         'all': Q(),
         'actual': actual,
@@ -144,7 +175,7 @@ def selected_queryset(qs, filters, today):
 
 def dates_and_flags(obj, today):
     actual = obj.sc_status == 'actual' and obj.sc_actual_at is not None and obj.sc_day is not None
-    valid = obj.sc_status in VALID and obj.sc_actual_at is None and obj.sc_day is not None and not obj.sc_queued
+    valid = obj.sc_status in VALID and obj.sc_actual_at is None and obj.sc_day is not None and not obj.sc_queued and not getattr(obj,'sc_cancelled',False)
     comparable = actual or valid
     day = obj.sc_day if comparable else None
     delta = (day-obj.sc_initial_day).days if day and obj.sc_initial_day else None

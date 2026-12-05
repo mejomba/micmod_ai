@@ -27,8 +27,8 @@
 | 13C-1 | AJAX و lookup محدود | تأیید تست توسط کاربر؛ پذیرش browser/performance کامل جدا ثبت شود |
 | ثبت اسناد دائمی | این مرجع و قرارداد نگهداری | فقط مستندات؛ بدون توسعه اجرایی |
 | 13C-2 | نماهای اختصاصی ذخیره‌شده | کاربر موفقیت تست‌ها و رفع ذخیره نما را تأیید کرد |
-| 13C-3A | بهینه‌سازی اولیه و ابزار Benchmark | پیاده‌سازی؛ در انتظار اجرای تست |
-| 13C-3B | سنجش واقعی، تکمیل موارد باز و Regression | باقی‌مانده |
+| 13C-3A | بهینه‌سازی اولیه و ابزار Benchmark | موفقیت تست‌ها به تأیید کاربر |
+| 13C-3B | تکمیل موارد باز و Regression | فیلترها و شاخص‌ها پیاده‌سازی؛ تست و benchmark/ممیزی در انتظار |
 | 14 | داشبورد مدیریتی/عملیاتی | باقی‌مانده |
 | Release / Merge | بررسی نهایی و Merge تأییدشده | باقی‌مانده |
 
@@ -140,3 +140,11 @@
 - 7 تست جدید در order.test_scheduling_center_performance؛ اجرای محلی و Benchmark هنوز لازم. اندازه‌گیری واقعی query plan، latency و heap و کاهش N+1 در Packing محدود هنوز انجام نشده. هیچ درصد بهبود ادعا نمی‌شود.
 - Migration جدید/Seed/worker/backfill/Sepidar ندارد. مستندات README/ARCHITECTURE/TEST_MATRIX/OPERATIONS/ROADMAP/SCHEDULING_CENTER به‌روز؛ AGENTS و DEVELOPMENT بررسی شدند.
 - 13C-3B: همه موارد باز فروش، فیلتر GIO/Packing، وضعیت بسته/لغوشده، scope/گروه‌های Packing، query plan و browser regression طبق بخش 13C-3 بررسی و تکمیل شوند؛ به فاز 14 هنوز وارد نشوید.
+
+### 2026-12-05 — 13C-3B — تکمیل فیلترها و گزارش تاریخی
+
+- مبنا: 9a9d14623b97cb59953fd32997b58afe235d29ed؛ backup/pre-13c3b-20261205-9a9d146 تأیید شد. کاربر موفقیت تست‌های 13C-3A را گزارش کرد؛ نتایج benchmark اعلام نشده.
+- تغییرات: مشتری مستقیم/نام مشتریان مجاز، customer_owner بر اساس CustomerGroup.current_user (نه کارشناس تاریخی)، شناسه GIO/Packing با scope مستقل، lifecycle باز/بسته/لغوشده، مانده GIO و Snapshot receipt، سازگاری فیلترها با saved views و Excel؛ لغوشده به Quick planners راه نمی‌یابد. توضیح و محدودیت هر مورد در ARCHITECTURE.
+- 5 تست جدید order.test_scheduling_center_completion؛ Syntax کل JS موفق، Django/PostgreSQL و مرورگر واقعی هنوز اجرا نشده؛ full regression و benchmark لازم. تغییر Migration/Seed/worker/backfill/Sepidar ندارد. README، ARCHITECTURE، TEST_MATRIX، ROADMAP، OPERATIONS، SCHEDULING_CENTER به‌روز؛ AGENTS و DEVELOPMENT بررسی شدند.
+- تصمیم‌ها: حفظ سقف 500/10000، عدم اضافه‌کردن شمارنده مستقل برای همه shortcutها قبل از اندازه‌گیری، کارشناس تاریخی سند به دلیل نبود فیلد صریح همچنان نیازمند تصمیم کسب‌وکار؛ مسئول فعلی CRM به‌طور مشخص برچسب خورد. Packing محدود همچنان از instance permission فعلی استفاده می‌کند؛ FlowAdminGroup دارای memo بازگشتی legacy است و تبدیل آن به SQL بدون اثبات هم‌ارزی و اصلاح مستقل ممکن است دسترسی را بازتر کند. این هزینه به‌عنوان مورد باز امنیت/کارایی باقی است. هیچ ادعای کاهش latency بدون اندازه‌گیری نداریم.
+- Gate قبل از 14: اجرای تست جدید و کل ماتریس، بررسی browser واقعی، benchmark/EXPLAIN روی دیتای آزمایشی نماینده و تصمیم درباره موارد باز Packing/shortcut count. در صورت شکست اصلاح همین فاز؛ فاز 14 هنوز شروع نشده.

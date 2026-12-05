@@ -275,7 +275,9 @@ def management_values(obj,kind,fa,today,stage_data,columns):
         if key.startswith('ms_'):
             status = getattr(obj,key+'_status',None)
             date = getattr(obj,key+'_date',None)
-            if date and (status=='actual' or (status in VALID and not obj.sc_queued)):
+            if getattr(obj,'sc_cancelled',False) and status!='actual':
+                values[key] = label(STATUS,'cancelled',fa)
+            elif date and (status=='actual' or (status in VALID and not obj.sc_queued)):
                 values[key] = display_date(date,fa)+' · '+label(STATUS,status,fa)
             elif obj.sc_queued:
                 values[key] = label(STATUS,'stale',fa)

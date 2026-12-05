@@ -36,7 +36,7 @@ TRADE_VIEWS = {
         'packing_attention': ('نیازمند بررسی مرحله یا موعد','Stage / milestone review','complete_receipt'),
     },
 }
-CAPACITY_COLUMNS = ('order_qty','gio_qty','packed_qty','gio_capacity','packing_capacity','packing_remaining','allocation_check')
+CAPACITY_COLUMNS = ('order_qty','gio_qty','packed_qty','gio_capacity','packing_capacity','packing_remaining','gio_remaining','allocation_check')
 VALID = ('estimated','provisional','declared')
 # Exact legacy labels recognized by Packing.normalize_workflow_state_name.
 HANDOVER = (STAGES[1], 'DEP')
@@ -140,7 +140,7 @@ def capacity_values(obj, fa):
     # Balances are still visible during discrepancies, but do not advertise
     # disputed quantities as ready. Capacity is a read-only indication.
     conflict = obj.packing_problem
-    open_order = not obj.is_over
+    open_order = not obj.is_over and not getattr(obj,'sc_closed',False) and not getattr(obj,'sc_cancelled',False)
     return {
         'order_qty': obj.effective_quantity,
         'gio_qty': obj.active_gio,
@@ -148,5 +148,6 @@ def capacity_values(obj, fa):
         'gio_capacity': min(obj.selection_capacity,obj.remaining_gio) if obj.ready and not conflict and open_order else 0,
         'packing_capacity': obj.packing_ready_quantity if not conflict and open_order else 0,
         'packing_remaining': obj.remaining_packing,
+        'gio_remaining': obj.remaining_gio,
         'allocation_check': ('مغایرت تخصیص','Allocation discrepancy')[not fa] if conflict else '—',
     }

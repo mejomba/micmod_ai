@@ -29,15 +29,16 @@ def can_plan(user):
                 user.has_perm('workflow.view_workflowforecast'))
 
 
-def scoped_orders(user):
+def scoped_orders(user, *, include_cancelled=False):
     """Same document scope as milestone history; MAC has additional restrictions."""
     if not user.is_authenticated or not user.is_active:
         return Order.objects.none()
     qs = Order.objects.get_access_object(user, lst=False)
     if not user.is_superuser and user.base_group == 'mac':
         qs = qs.filter(Q(buy_operator='mac') | Q(pay_operator='mac'))
-    return qs.filter(is_deleted=False, cancel=False, sales_admin_cancel=False,
-                     is_wh=False, is_bazar=False)
+    qs = qs.filter(is_deleted=False,is_wh=False,is_bazar=False)
+    # Only the read-only centre explicitly opts in for cancellation review.
+    return qs if include_cancelled else qs.filter(cancel=False,sales_admin_cancel=False)
 
 
 def _sum(model, filters):

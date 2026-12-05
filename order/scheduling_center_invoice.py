@@ -14,7 +14,7 @@ from factor.models import FactorItem
 from factor.services.supply_schedule_read import load_supply_lines
 from factor.supply_schedule_views import STATUS, REASONS
 from .forecast_presentation import display_date, label
-from .scheduling_center_sales import visible_invoices, customer_condition
+from .scheduling_center_sales import visible_invoices, customer_condition, customer_owner_condition
 from .scheduling_center_render import render_centre
 
 MAX_CANDIDATES = 500
@@ -45,6 +45,7 @@ class InvoiceFilters(forms.Form):
     customer = forms.CharField(required=False,max_length=150)
     factor_id = forms.IntegerField(required=False,min_value=1,max_value=9223372036854775807)
     sales_creator = forms.CharField(required=False,max_length=150)
+    customer_owner = forms.CharField(required=False,max_length=150)
     search = forms.CharField(required=False,max_length=150)
     sku = forms.CharField(required=False,max_length=100)
     category = forms.CharField(required=False,max_length=100)
@@ -55,6 +56,7 @@ class InvoiceFilters(forms.Form):
             'customer': ('نام یا شناسه سپیداری مشتری','Customer name or Sepidar party ID'),
             'factor_id': ('شناسه پرتال فاکتور','Invoice portal ID'),
             'sales_creator': ('نام کاربری ایجادکننده سند فروش','Sales document creator username'),
+            'customer_owner': ('مسئول فعلی گروه مشتری (نام کاربری)','Current customer-group owner (username)'),
             'search': ('SKU یا پارت نامبر','SKU or part number'),
             'sku': ('SKU دقیق','Exact SKU'),
             'category': ('گروه خرید کالا','Item purchase group'),
@@ -77,6 +79,8 @@ def candidate_lines(user, filters):
         invoices = invoices.filter(customer_condition(filters['customer'],invoice=True))
     if filters.get('sales_creator'):
         invoices = invoices.filter(creator_user__username__icontains=filters['sales_creator'])
+    if filters.get('customer_owner'):
+        invoices = invoices.filter(customer_owner_condition(filters['customer_owner'],invoice=True))
     lines = FactorItem.objects.filter(is_deleted=False,
         factor_id__in=invoices.order_by().values('pk'))
     if filters.get('search'):

@@ -175,6 +175,15 @@
   document.addEventListener('change',event=>{
     const input=event.target;
     if(!input.closest('[data-sc-root] [data-scheduling-center-filters]'))return;
+    if(input.name==='lifecycle' && input.value==='cancelled'){
+      const form=input.closest('form');
+      for(const field of ['trade_view','management_view']){
+        const node=form.elements.namedItem(field);if(node)node.value='';
+      }
+      const sort=form.elements.namedItem('sort');if(sort&&sort.value==='stage_age')sort.value='date';
+      const forbidden=['order_qty','gio_qty','packed_qty','gio_capacity','packing_capacity','packing_remaining','gio_remaining','allocation_check','receipt_snapshot_received','receipt_snapshot_remaining','receipt_snapshot_at','trade_date','declaration_gap','diagnostic_reason','stage_entered','stage_days','stage_standard','stage_due','stage_excess','stage_review'];
+      form.querySelectorAll('input[name="columns"]').forEach(node=>{if(forbidden.includes(node.value))node.checked=false;});
+    }
     if(input.matches('select,input[type=checkbox],input[type=date]'))schedule(0);
   });
   document.addEventListener('focusout',event=>{

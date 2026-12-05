@@ -34,8 +34,8 @@
 | 13B-3 — مدیریت | overdue/slip/gap/incomplete، age با reassignment/return، استاندارد نسخه پین‌شده و تقویم، unknown، stage summary همسان Excel، چند milestone، حد 500 | `order.test_scheduling_center_management` |
 | 13C-1 — live | fragment/full/Excel همان scope، سه تب، 400/403، no-store، lookup محدود و مجاز، stale response، فیلتر و ستون و زبان، history و fallback بدون JS | `order.test_scheduling_center_live`؛ پذیرش واقعی مرورگر جدا |
 | 13C-2 — ذخیره نماها (تأیید کاربر) | create/replace/rename/delete، هر سه kind، canonical apply و Excel، owner حتی برای superuser، CSRF/POST، revoke و scope، schema invalid، quota/name، GET بدون write | `order.test_scheduling_center_saved` (7 تست؛ پس از اصلاح 404 و DOM، موفقیت تست‌ها و رفع مشکل ذخیره توسط کاربر تأیید شد) |
-| 13C-3A — بهینه‌سازی اولیه (در انتظار تست) | reuse count، projection بدون N+1، حد قطعی Excel، format فقط صفحه invoice، lookup کم‌هزینه‌تر، سنجش query/latency | `order.test_scheduling_center_performance` (7 تست جدید؛ اجرا نشده) |
-| 13C-3B — **باقی‌مانده** | Regression همه مراحل، query count و query plan، page/card/export parity، no per-row engine/N+1، سنجش latency و تصمیم مستند درباره سقف‌ها و موارد ناقص | تست‌های موجود + تست‌های کارایی/Regression جدید هنگام پیاده‌سازی |
+| 13C-3A — بهینه‌سازی اولیه (تأیید کاربر) | reuse count، projection بدون N+1، حد قطعی Excel، format فقط صفحه invoice، lookup کم‌هزینه‌تر، سنجش query/latency | `order.test_scheduling_center_performance` (7 تست؛ موفقیت طبق گزارش کاربر) |
+| 13C-3B — پیاده‌سازی فیلترها؛ Gate در انتظار | مشتری مستقیم/مرتبط مجاز، مالک فعلی گروه مشتری، scope GIO/Packing، lifecycle و snapshot رسید، saved view/Excel parity؛ Regression و benchmark | `order.test_scheduling_center_completion` (5 تست جدید، هنوز اجرا نشده) + suite کامل و بررسی PostgreSQL/مرورگر |
 | 14 — **برنامه‌ریزی‌شده** | داشبورد عملیاتی و مدیریتی، live vs forecast، بازه 7/14/30، count/quantity/known weight/unknown، drill-down همان دامنه، bottleneck، دقت پیش‌بینی قبل از actual | تست‌های جدید پس از طراحی؛ معیار دقیق در ROADMAP |
 | Release — **باقی‌مانده** | check/migrations/guards، full regression، browser، query plan، worker/beat، dry-run، backup و approval | suite کامل و بررسی‌های [OPERATIONS.md](OPERATIONS.md) |
 
@@ -71,11 +71,11 @@ python manage.py test order.test_scheduling_portal order.test_order_schedule_ove
 python manage.py test factor.test_supply_schedule micmod_base.test_quotation_supply -v 2
 ```
 
-### مرکز زمان‌بندی تا 13C-3A
+### مرکز زمان‌بندی تا 13C-3B
 
 ```bash
 python manage.py test order.test_scheduling_center_saved -v 2
-python manage.py test order.test_scheduling_center order.test_scheduling_center_sales order.test_scheduling_center_trade order.test_scheduling_center_management order.test_scheduling_center_live order.test_scheduling_center_saved order.test_scheduling_center_performance -v 2
+python manage.py test order.test_scheduling_center order.test_scheduling_center_sales order.test_scheduling_center_trade order.test_scheduling_center_management order.test_scheduling_center_live order.test_scheduling_center_saved order.test_scheduling_center_performance order.test_scheduling_center_completion -v 2
 ```
 
 ### بررسی عمومی و Regression قبل از Merge
@@ -123,3 +123,7 @@ Regression مرورگر 13C-2 (DOM named property): `python -m unittest order.br
 ### پذیرش 13C-3A
 
 `python manage.py test order.test_scheduling_center_performance -v 2`؛ تست projection سفارش/پکینگ با workflow و assignee، صفر query در formatting، pagination count بدون COUNT تکراری، سقف Excel دقیق، invoice pagination و export همه نتایج، lookup scope، رشد تعداد query و عدم ثبت SQL در metrics. اجرای واقعی هنوز لازم است. Benchmark طبق OPERATIONS روی داده آزمایشی نماینده، حداقل نقش محدود و admin، نوع order/packing/invoice و Excel/lookup. اندازه‌گیری db_ms مدت execute است نه تمام fetch؛ total_ms کل view و ساخت پاسخ، نه مرورگر/شبکه. query plan و memory، مجوز Packing و موارد باز فروش در 13C-3B باقی‌اند.
+
+### پذیرش 13C-3B
+
+`python manage.py test order.test_scheduling_center_completion -v 2`. پنج تست: مشتری و مالک فعلی؛ عدم افشای مشتری مشترک؛ دسترسی مستقل GIO/Packing؛ lifecycle و saved view؛ snapshot/queue/مقدار تغییرکرده/لغو. تست کل مرکز، سپس گروه‌های عملیات، ledger، policy، تأمین و UI از بخش ۲. مرورگر: فیلتر جدید، ستون مشتری و Snapshot، تغییر lifecycle از نماهای عملیاتی، saved view قدیم و جدید، 400 بدون JS برای ترکیب ناسازگار، AJAX و Excel. Benchmark و EXPLAIN طبق OPERATIONS؛ نتیجه واقعی قبل از عبور به 14 ثبت شود.
