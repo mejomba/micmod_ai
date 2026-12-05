@@ -10,6 +10,7 @@
       {% for tab in tabs %}<a data-sc-tab href="?kind={{ tab.key }}&amp;lang={% if fa %}fa{% else %}en{% endif %}" class="btn btn-sm {% if tab.active %}btn-primary{% else %}btn-light{% endif %}">{{ tab.title }}</a>{% endfor %}
     </div>
   </div>
+  {% include 'order/scheduling/saved_views.html' %}
   <div class="card p-4 mb-3">
     <form method="get" data-scheduling-center-filters>
       <input type="hidden" name="kind" value="{{ kind }}">

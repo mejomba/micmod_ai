@@ -24,6 +24,25 @@ from tools import const
 
 
 
+class SchedulingSavedView(models.Model):
+    """Private, versioned filter preferences, never stored report results."""
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                              related_name='scheduling_saved_views')
+    name = models.CharField(max_length=80)
+    kind = models.CharField(max_length=10, choices=[
+        ('order', 'Order'), ('packing', 'Packing'), ('invoice', 'Invoice supply')])
+    schema_version = models.PositiveSmallIntegerField(default=1)
+    filters = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name', 'pk']
+        constraints = [
+            models.UniqueConstraint(fields=['owner', 'name'], name='ord_saved_view_owner_name'),
+        ]
+
+
 class OrderAllocationEvent(models.Model):
     """Append-only DB evidence for allocation changes, not a forecast.
 

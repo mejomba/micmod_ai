@@ -26,7 +26,7 @@
 | 13B-3 | نماهای مدیریتی و چند milestone | تأیید کاربر |
 | 13C-1 | AJAX و lookup محدود | تأیید تست توسط کاربر؛ پذیرش browser/performance کامل جدا ثبت شود |
 | ثبت اسناد دائمی | این مرجع و قرارداد نگهداری | فقط مستندات؛ بدون توسعه اجرایی |
-| 13C-2 | نماهای اختصاصی ذخیره‌شده | مرحله بعد، شروع نشده |
+| 13C-2 | نماهای اختصاصی ذخیره‌شده | پیاده‌سازی شده؛ تست و Migration محلی هنوز تأیید نشده |
 | 13C-3 | بهینه‌سازی، تکمیل موارد باز و Regression | باقی‌مانده |
 | 14 | داشبورد مدیریتی/عملیاتی | باقی‌مانده |
 | Release / Merge | بررسی نهایی و Merge تأییدشده | باقی‌مانده |
@@ -37,7 +37,7 @@
 
 هدف: کاربر ترکیب نوع گزارش، milestone اصلی، فیلترها، facet، مرتب‌سازی و ستون‌های موردنیاز را ذخیره و در مراجعات بعدی بازیابی کند.
 
-معیارهای پیشنهادی برای پیاده‌سازی بر اساس برنامه تأییدشده:
+معیارهای پیاده‌سازی و پذیرش بر اساس برنامه تأییدشده (آزمون واقعی هنوز لازم است):
 - ابتدا مدل preference/profile موجود را بررسی و در صورت مناسب بودن بازاستفاده کنید. تصمیم ذخیره‌سازی، Migration و فرمت versioned را قبل از تغییر ثبت کنید.
 - CRUD نمای شخصی با نام مشخص و مالکیت کاربر؛ انتخاب/اعمال در UI بدون از دست دادن وضعیت فعلی؛ مدیریت تغییرات با مجوز/CSRF. عملیات GET فقط read. قابلیت پیش‌فرض یا اشتراک‌گذاری عمومی را بدون تصمیم مستقل اضافه نکنید.
 - payload فقط allowlist فرم همان kind؛ حذف پارامتر موقت page/export/_fragment/lookup و عدم ذخیره نتیجه/داده مشتری یا لیست اسناد. revalidate هنگام load/apply، از جمله تغییر مجوز، ستون حذف‌شده و schema قدیمی.
@@ -102,3 +102,14 @@
 - مرحله بعد: 13C-2 پس از درخواست ادامه؛ در همان commit توسعه، اسناد طبق قرارداد به‌روز شوند.
 
 **از این نقطه به بعد، ثبت تغییر، وضعیت تست و اصلاح مستندات در هر مرحله توسعه الزامی است.**
+
+### 2026-12-05 — فاز 13C-2 — نماهای اختصاصی
+
+- وضعیت: implemented؛ در انتظار اجرای تست‌های واقعی و Migration. مبنا 3d3381faae03734a8d9ab3d1b2288852aab1be6a و Backup `backup/pre-13c2-20261205-3d3381f` با تطابق تأییدشده.
+- هدف: ذخیره و مدیریت private report presets هر سه تب، با فیلتر و ستون واقعی و بدون cache نتایج. مدل User.bi_filter مخصوص BI و Profile بدون محل تنظیمات عمومی بررسی شد؛ مدل مستقل SchedulingSavedView انتخاب شد.
+- فایل‌ها: models/migration 0148، scheduling_center_saved.py، URL و renderer/centre views، partial saved_views و center_live، order.test_scheduling_center_saved.
+- قرارداد: 30 نما به ازای کاربر، نام 80 و یکتایی دقیق، query 4096، schema_version=1، apply دوباره owner/kind/form/scope. POST با CSRF برای create/replace/rename/delete. replace نوع را هم تغییر می‌دهد؛ بدون default/share. fallback عادی و AJAX canonical header. revoke kind از فهرست پنهان؛ حذف/ویرایش آن تا بازیابی مجوز ممکن نیست.
+- Migration: 0148 لازم است (جدول جدید، بدون دستکاری داده قبلی). Seed/worker/backfill/Sepidar ندارد. Migration را فقط روی محیط مجاز اجرا کنید.
+- تست: `python manage.py test order.test_scheduling_center_saved -v 2`؛ 7 تست جدید (create/apply/export، CRUD/fallback، مالکیت، revoke و object scope، payload/schema/name، quota/CSRF/no-store، packing). Regression تمام ماژول‌های مرکز طبق TEST_MATRIX. بررسی Syntax جاوااسکریپت موفق؛ Django/PostgreSQL، migration plan و browser در محیط توسعه هنوز اجرا نشده. نتیجه واقعی بعد از گزارش کاربر ثبت شود.
+- مستندات: README، ARCHITECTURE، TEST_MATRIX، OPERATIONS، ROADMAP و order/SCHEDULING_CENTER.md اصلاح شدند؛ DEVELOPMENT و AGENTS بررسی شدند، قرارداد آنها تغییر نکرده است.
+- موارد باز: browser/performance؛ مرحله بعد 13C-3 پس از تأیید تست 13C-2، نه قبل.

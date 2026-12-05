@@ -129,3 +129,25 @@ column settings, scroll horizontally, use back/forward, test a 400 limit and
 a failed request, download Excel after settling, and disable JS to test fallback.
 Search results are textContent, not injected markup. Edited filters are combined
 with an immediately clicked shortcut; page resets when filters change.
+
+## Phase 13C-2 — private saved views
+New SchedulingSavedView model and schema-only order/0148 migration. Existing
+User.bi_filter is BI-specific and Profile has no general preferences store.
+No seed, worker or forecast changes. Owner-only across all three tabs, 30
+views per user, exact unique name per owner (80 chars), schema_version=1,
+max 4096-character query; only validated filter criteria, never report rows.
+Temporary parameters and language are not persisted. Document column mandatory.
+Create, replace with applied current view (may change kind), rename, delete
+use POST with CSRF and per-owner transaction lock; no sharing/default.
+Every apply rechecks owner, current permitted kind, schema and form allowlist,
+then executes normal scoped report. Invalid saved schema is visible as needs
+updating for permitted kinds, can be replaced/deleted, not applied. Revoked
+kind is hidden and cannot be applied or changed; even superuser cannot manage
+another user's presets. Object scope re-evaluated by report every time.
+Full GET redirects to canonical query; fragment sets X-Scheduling-Query and
+uses canonical parameters for UI/history/export. POST fallback redirects to
+current applied filters, AJAX mutation refreshes list without overwriting an
+in-flight newer report request. Name/selection preserved across live refresh.
+Tests: python manage.py test order.test_scheduling_center_saved -v 2
+Apply migration 0148 in development and run all centre tests. JS syntax
+checked, Django/PostgreSQL and browser acceptance remain to be verified.

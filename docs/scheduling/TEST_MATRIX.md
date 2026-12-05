@@ -2,7 +2,7 @@
 
 [مرجع اصلی](README.md) | [قواعد توسعه](DEVELOPMENT.md) | [عملیات و انتشار](OPERATIONS.md)
 
-این سند انتظار عملکرد هر فاز و تست‌های موجود در مبنای `76f13646` را مشخص می‌کند. وجود فایل تست دلیل اجرای موفق آن نیست. آخرین تأیید کاربر مربوط به 13C-1 است؛ تعداد پاس/اسکیپ همه مراحل به صورت log مستقل در این تغییر بررسی نشده است. هنگام هر تغییر، همین ماتریس و نتیجه واقعی در ROADMAP به‌روز شود. دستورات از پوشه دارای manage.py و با تنظیمات محیط آزمون واقعی پرتال اجرا شوند.
+این سند انتظار عملکرد هر فاز، تست‌های موجود تا 13C-1 و تست‌های جدید 13C-2 را مشخص می‌کند. وجود فایل تست دلیل اجرای موفق آن نیست. آخرین تأیید کاربر مربوط به 13C-1 است؛ تعداد پاس/اسکیپ همه مراحل به صورت log مستقل در این تغییر بررسی نشده است. هنگام هر تغییر، همین ماتریس و نتیجه واقعی در ROADMAP به‌روز شود. دستورات از پوشه دارای manage.py و با تنظیمات محیط آزمون واقعی پرتال اجرا شوند.
 
 ## ۱. ماتریس قابلیت‌ها، تست‌ها و پذیرش
 
@@ -33,7 +33,7 @@
 | 13B-2 — بازرگانی | live GIO و full/partial Packing، awaiting GIO، upcoming معتبر 7 روز، queue/actual قدیمی/overdue خارج، مغایرت review، legacy packing stages، scope/Excel | `order.test_scheduling_center_trade` |
 | 13B-3 — مدیریت | overdue/slip/gap/incomplete، age با reassignment/return، استاندارد نسخه پین‌شده و تقویم، unknown، stage summary همسان Excel، چند milestone، حد 500 | `order.test_scheduling_center_management` |
 | 13C-1 — live | fragment/full/Excel همان scope، سه تب، 400/403، no-store، lookup محدود و مجاز، stale response، فیلتر و ستون و زبان، history و fallback بدون JS | `order.test_scheduling_center_live`؛ پذیرش واقعی مرورگر جدا |
-| 13C-2 — **برنامه‌ریزی‌شده** | ذخیره/بازخوانی/ویرایش/حذف نماهای شخصی، اعتبارسنجی kind/filter/column/sort و scope در هر بار استفاده، عدم افشای نماهای دیگران، CSRF و POST برای تغییر | تست جدید پس از طراحی؛ نام ماژول هنوز تعیین/ثبت نشده |
+| 13C-2 — ذخیره نماها (در انتظار اجرا) | create/replace/rename/delete، هر سه kind، canonical apply و Excel، owner حتی برای superuser، CSRF/POST، revoke و scope، schema invalid، quota/name، GET بدون write | `order.test_scheduling_center_saved` (7 تست جدید؛ هنوز اجرا نشده‌اند) |
 | 13C-3 — **برنامه‌ریزی‌شده** | Regression همه مراحل، query count و query plan، page/card/export parity، no per-row engine/N+1، سنجش latency و تصمیم مستند درباره سقف‌ها و موارد ناقص | تست‌های موجود + تست‌های کارایی/Regression جدید هنگام پیاده‌سازی |
 | 14 — **برنامه‌ریزی‌شده** | داشبورد عملیاتی و مدیریتی، live vs forecast، بازه 7/14/30، count/quantity/known weight/unknown، drill-down همان دامنه، bottleneck، دقت پیش‌بینی قبل از actual | تست‌های جدید پس از طراحی؛ معیار دقیق در ROADMAP |
 | Release — **باقی‌مانده** | check/migrations/guards، full regression، browser، query plan، worker/beat، dry-run، backup و approval | suite کامل و بررسی‌های [OPERATIONS.md](OPERATIONS.md) |
@@ -70,10 +70,11 @@ python manage.py test order.test_scheduling_portal order.test_order_schedule_ove
 python manage.py test factor.test_supply_schedule micmod_base.test_quotation_supply -v 2
 ```
 
-### مرکز زمان‌بندی تا 13C-1
+### مرکز زمان‌بندی تا 13C-2
 
 ```bash
-python manage.py test order.test_scheduling_center order.test_scheduling_center_sales order.test_scheduling_center_trade order.test_scheduling_center_management order.test_scheduling_center_live -v 2
+python manage.py test order.test_scheduling_center_saved -v 2
+python manage.py test order.test_scheduling_center order.test_scheduling_center_sales order.test_scheduling_center_trade order.test_scheduling_center_management order.test_scheduling_center_live order.test_scheduling_center_saved -v 2
 ```
 
 ### بررسی عمومی و Regression قبل از Merge
@@ -109,3 +110,7 @@ python manage.py test order workflow factor micmod_base -v 2
 - حساب بدون مجوز، object غیرمجاز، kind دیگر، row ID خارج از سند، ورودی/ستون/target نامعتبر، XSS و formula injection، درخواست POST نامجاز، داده shared-customer و Excel/lookup را تست کنید.
 - برای history و ledger، آزمون DB trigger/concurrency واقعی در PostgreSQL؛ test skip را پاس محسوب نکنید.
 - در هر تغییر، commandها و انتظار ردیف‌های مرتبط این ماتریس را به‌روز کنید. ثبت نتیجه واقعی با قالب DEVELOPMENT در دفتر تغییرات انجام شود.
+
+### پذیرش مرورگر 13C-2
+
+ذخیره نمای فیلترشده هر تب، ورود مجدد/مرورگر دیگر، اعمال نمای نوع دیگر، حفظ زبان/URL/اسکرول، rename، replace نوع و ستون‌ها، delete با تأیید، نام تکراری و سقف، خطای schema/403/404، عدم ذخیره فیلترهای درحال اعمال، چند کلیک هم‌زمان و عدم overwrite پاسخ AJAX جدید، Excel و fallback بدون JS. کنترل حساب دوم و لغو مجوز در نشست بعدی. نتیجه واقعی هنوز ثبت نشده است.

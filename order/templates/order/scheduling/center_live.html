@@ -5,7 +5,7 @@
   const root = () => document.querySelector('[data-sc-root]');
   if (!root()) return;
   let timer, controller, generation=0, lookupTimer, lookupController, lookupGeneration=0;
-  let pending=false, dirty=false;
+  let pending=false, dirty=false, savingView=false;
   const labels = new Map();
   const fa = () => root().dataset.lang==='fa';
   const status = (message,busy) => {
@@ -72,6 +72,10 @@
       if(id!==generation)return;
       const next=new DOMParser().parseFromString(html,'text/html').querySelector('[data-sc-root]');
       if(!next)throw new Error('Missing fragment');
+      const canonical=response.headers.get('X-Scheduling-Query');
+      if(canonical)url.search=canonical;
+      const savedName=current.querySelector('#sc-saved-name')?.value||'';
+      const savedID=current.querySelector('#sc-saved-id')?.value||'';
       const sameKind=current.dataset.kind===next.dataset.kind;
       current.replaceWith(next);pending=false;dirty=false;controller=null;
       if(mode==='push' && url.href!==location.href)history.pushState(null,'',url);
@@ -87,6 +91,10 @@
           }
         }
       }
+      const name=next.querySelector('#sc-saved-name'), select=next.querySelector('#sc-saved-id');
+      if(name)name.value=savedName;
+      if(select&&Array.from(select.options).some(o=>o.value===savedID))select.value=savedID;
+      if(!sameKind&&openDetails[0]&&next.querySelector('[data-sc-saved-details]'))next.querySelector('[data-sc-saved-details]').open=true;
       baseline=formURL();refreshHints();
       window.scrollTo(x,y);
       status(response.status===400?(fa()?'فیلترها را بررسی کنید.':'Check the filters.'):'',false);
@@ -186,7 +194,54 @@
       if(first){event.preventDefault();first.focus();}
     }else if(event.key==='Escape'){cancelLookup();}
   });
+  function savedMessage(message,error=false){
+    const node=root().querySelector('[data-sc-saved-message]');
+    if(!node)return;
+    node.hidden=false;node.textContent=message;
+    node.classList.toggle('text-danger',error);
+    node.classList.toggle('text-success',!error);
+  }
+  async function saveView(event){
+    event.preventDefault();
+    if(savingView)return;
+    if(dirty||pending){
+      savedMessage(fa()?'ابتدا فیلترها را اعمال کنید.':'Apply filters first.',true);return;
+    }
+    const form=event.target, action=event.submitter?.value||'create';
+    const data=new FormData(form);data.set('action',action);
+    if(action!=='create'&&!data.get('view_id')){
+      savedMessage(fa()?'یک نما انتخاب کنید.':'Select a saved view.',true);return;
+    }
+    if(['create','rename'].includes(action)&&!String(data.get('name')||'').trim()){
+      savedMessage(fa()?'نام نما را وارد کنید.':'Enter a view name.',true);return;
+    }
+    if(action==='delete'&&!window.confirm(fa()?'نمای انتخابی حذف شود؟':'Delete the selected view?'))return;
+    savingView=true;
+    const start=generation;
+    const buttons=Array.from(form.querySelectorAll('button:not(:disabled)'));
+    buttons.forEach(b=>b.disabled=true);
+    try{
+      const response=await fetch(form.action,{method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Accept':'application/json'},body:data});
+      const result=await response.json();
+      if(!response.ok||!result.ok)throw new Error(result.error||'Saved view request failed');
+      // Do not overwrite another tab/filter request made during the POST.
+      if(start===generation){
+        await load(new URL(location.href),'none');
+        if(generation===start+1)savedMessage(fa()?'نما به‌روز شد.':'Saved views updated.');
+      }else{
+        savedMessage(fa()?'نما به‌روز شد؛ برای مشاهده فهرست جدید فیلترها را اعمال کنید.':'Saved views updated; apply filters to refresh the list.');
+      }
+    }catch(error){
+      savedMessage(fa()?'عملیات ناموفق بود: '+error.message:'Operation failed: '+error.message,true);
+    }finally{
+      savingView=false;buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});
+    }
+  }
   document.addEventListener('submit',event=>{
+    if(event.target.matches('[data-sc-root] [data-sc-saved-form]')){
+      saveView(event);return;
+    }
     if(!event.target.matches('[data-sc-root] [data-scheduling-center-filters]'))return;
     event.preventDefault();load(formURL());
   });
@@ -203,7 +258,7 @@
     event.preventDefault();
     // Overlay the clicked action on the edited form, not its stale values.
     // Tabs/reset explicitly discard the current form; new filters reset page.
-    if(dirty&&!link.hasAttribute('data-sc-tab')&&!link.hasAttribute('data-sc-reset')){
+    if(dirty&&!link.hasAttribute('data-sc-tab')&&!link.hasAttribute('data-sc-reset')&&!link.hasAttribute('data-sc-apply')){
       const next=formURL(), keys=new Set([...baseline.searchParams.keys(),...url.searchParams.keys()]);
       for(const key of keys){
         if(['page','lang','kind','export'].includes(key))continue;

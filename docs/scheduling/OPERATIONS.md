@@ -14,8 +14,9 @@
 | order/0145_gio_manual_weight | وزن دستی nullable GIO |
 | order/0146_scheduling_transport_choices | توسعه انتخاب روش حمل |
 | order/0147_order_allocation_events | ledger تخصیص و trigger PostgreSQL |
+| order/0148_scheduling_saved_view | جدول خصوصی نماهای ذخیره‌شده، بدون data migration |
 
-در فازهای 9C-2 تا 13C-1 Migration جدید برای این قابلیت‌ها لازم نبوده است. وضعیت واقعی نصب را با `showmigrations` و `migrate --plan` بررسی کنید؛ شماره‌های فوق مسیرهای موجود در مبنای مستند هستند، نه ترتیب دستی اعمال. Migrationهای وابسته توسط Django حل شوند. برای 13C-2 ابتدا امکان استفاده از preference موجود بررسی شود؛ نیاز یا عدم نیاز به Migration پس از بررسی مدل واقعی ثبت شود.
+در فازهای 9C-2 تا 13C-1 Migration جدید برای این قابلیت‌ها لازم نبوده است. وضعیت واقعی نصب را با `showmigrations` و `migrate --plan` بررسی کنید؛ شماره‌های فوق مسیرهای موجود در مبنای مستند هستند، نه ترتیب دستی اعمال. Migrationهای وابسته توسط Django حل شوند. 13C-2 پس از بررسی User.bi_filter و Profile، مدل مستقل را انتخاب کرده است؛ Migration 0148 قبل از باز کردن مرکز لازم است، Seed و تغییر Worker/Backfill ندارد.
 
 ```bash
 python manage.py check
@@ -95,3 +96,5 @@ WORKFLOW_SCHEDULING_AUTO_ENABLED=1
 - Rollback: ابتدا توقف خودکار scheduling/worker طبق برنامه مجاز و backup؛ بازگردانی کد به نسخه تأییدشده. برگشت workflow/0013 فقط guardهای آن را حذف می‌کند، نه تاریخچه؛ برگشت 0011/0012 یا order/0145–0147 ممکن است داده/schema را از دست بدهد؛ بدون تحلیل و تأیید schema rollback نکنید. حفاظت DB را برای رفع یک خطا دور نزنید.
 
 جزئیات تاریخی: [FORECAST_HISTORY](../../order/FORECAST_HISTORY.md)، [SCHEDULING_RELEASE](../../order/SCHEDULING_RELEASE.md)، [SCHEDULING_MILESTONES](../../order/SCHEDULING_MILESTONES.md). هر تغییر در config، command، Migration، trigger، queue یا فرایند deploy باید این سند و تست‌های مرتبط را همراه کد به‌روز کند.
+
+13C-2: قبل از migration در توسعه، plan و makemigrations --check را بررسی و 0148 را اعمال کنید. در rollback schema 0148، جدول و نماهای شخصی از دست می‌روند؛ در صورت امکان فقط بازگشت کد و نگهداشت جدول را بررسی کنید. پاک کردن نما یا اصلاح نسخه از UI مالک، نه دستکاری policy/history. سقف 30 شامل نماهای با kind لغوشده است؛ کاربر با لغو مجوز نوع، آن نما را نمی‌بیند و برای مدیریت آن باید مجوز معتبر بازگردد.

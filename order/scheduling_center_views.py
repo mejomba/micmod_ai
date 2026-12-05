@@ -5,7 +5,7 @@ from django import forms
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -17,12 +17,13 @@ from openpyxl.utils import get_column_letter
 from .forecast_presentation import is_farsi, display_date, display_datetime, stage_label, label, METHODS
 from .milestone_history import choices
 from .order_schedule_overview import STATUS, SOURCE
-from .scheduling_center import (permitted_kinds, annotated_queryset, selected_queryset,
+from .scheduling_center import (annotated_queryset, selected_queryset,
     summary, dates_and_flags, FACETS, SORTS)
 
-from .scheduling_center_invoice import can_view_invoice_centre, invoice_centre
+from .scheduling_center_invoice import invoice_centre
 from .scheduling_center_lookup import lookup_response, LOOKUPS
 from .scheduling_center_render import render_centre
+from .scheduling_center_saved import allowed_kinds, apply_saved, InvalidSavedView
 from .scheduling_center_trade import TRADE_VIEWS, CAPACITY_COLUMNS, capacity_values
 from .scheduling_center_management import (VIEWS as MANAGEMENT_VIEWS, MANAGEMENT_COLUMNS, STAGE_COLUMNS,
     STAGE_VIEWS, StageLimit, milestone_columns, stage_diagnostics, management_values,
@@ -234,15 +235,27 @@ def excel_response(qs, columns, kind, fa, today, milestone, trade_view=None, man
 @require_GET
 @never_cache
 def scheduling_center(request):
-    kinds = permitted_kinds(request.user)
-    if can_view_invoice_centre(request.user):
-        kinds += ('invoice',)
+    kinds = allowed_kinds(request.user)
     if not kinds:
         raise PermissionDenied
+    fa = is_farsi(request)
+    if 'saved_view' in request.GET:
+        # Applying a preference always rechecks ownership, kind and schema.
+        # Canonicalize to the normal report query; no stored result or access.
+        if set(request.GET)-{'saved_view','lang','_fragment'}:
+            return HttpResponse('Invalid saved view request',status=400)
+        try:
+            canonical = apply_saved(request,kinds,fa)
+        except InvalidSavedView:
+            return HttpResponse('نمای ذخیره‌شده نیازمند اصلاح است / Saved view requires updating',status=400)
+        if request.GET.get('_fragment')!='1':
+            return HttpResponseRedirect(reverse('order:scheduling.center')+'?'+canonical.urlencode())
+        request.sc_canonical_query = canonical.urlencode()
+        canonical['_fragment'] = '1'
+        request.GET = canonical
     kind = request.GET.get('kind') or kinds[0]
     if kind not in kinds:
         raise PermissionDenied
-    fa = is_farsi(request)
     if 'lookup' in request.GET:
         return lookup_response(request,kind)
     if kind == 'invoice':

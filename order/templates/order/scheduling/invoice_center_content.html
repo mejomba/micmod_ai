@@ -8,6 +8,7 @@
     <div class="d-flex flex-wrap gap-2 mt-3">{% for tab in tabs %}<a data-sc-tab href="?kind={{ tab.key }}&amp;lang={% if fa %}fa{% else %}en{% endif %}" class="btn btn-sm {% if tab.active %}btn-primary{% else %}btn-light{% endif %}">{{ tab.title }}</a>{% endfor %}</div>
     <p class="small text-muted mt-3 mb-0">{% if fa %}فقط فاکتورهای فعال ثبت‌نشده در سپیدار؛ تأمین بر اساس رزرو و رسید معتبر همین ردیف است، نه کل سفارش یا موعد تحویل مشتری. برای گزارش بیش از {{ limit }} ردیف، فیلترها را محدود کنید.{% else %}Active, unposted invoices only. Supply is based on verified line reservations and receipts, not whole orders or customer delivery dates. Narrow the filters if more than {{ limit }} lines match.{% endif %}</p>
   </div>
+  {% include 'order/scheduling/saved_views.html' %}
   <div class="card p-4 mb-3">
     <form method="get" data-scheduling-center-filters>
       <input type="hidden" name="kind" value="invoice"><input type="hidden" name="lang" value="{% if fa %}fa{% else %}en{% endif %}">
