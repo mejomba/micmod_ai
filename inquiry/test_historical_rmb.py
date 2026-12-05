@@ -76,6 +76,18 @@ class HistoricalRMBRateTests(TestCase):
         self.add('200', self.at(future))
         self.assertEqual(historical_rmb_rate(future, today=future).rate, Decimal('200'))
 
+    @patch('requests.sessions.Session.request')
+    def test_no_external_source_or_document_write(self, external):
+        self.add('120', self.at())
+        document = SimpleNamespace(pk=11, created_date=self.at(), currency_amount=999,
+                                   sale_type_multi_condition=[{'type': 'cash', 'amount': '1'}])
+        before = dict(document.__dict__)
+        with self.assertNumQueries(1):
+            result = document_rmb_rate(document, today=TODAY)
+        self.assertEqual(result.rate, Decimal('120'))
+        self.assertEqual(document.__dict__, before)
+        external.assert_not_called()
+
     def test_no_stale_cache_after_rate_correction(self):
         row = self.add('100', self.at())
         self.assertEqual(self.read().rate, Decimal('100'))

@@ -21,7 +21,7 @@ No rates for cheque receipt, collection, next day, or other payment rows. No cha
 - [x] Phase 2 — historical currency service and tests (execution pending in project environment)
 - [x] Phase 3 — document integration (render tests pending)
 - [x] Phase 4 — responsive UI and translations (real-page browser verification pending)
-- [ ] Phase 5 — QA and regression checks
+- [x] Phase 5 — available QA checks and test implementation; full Django/portal tests pending
 - [ ] Phase 6 — final documentation and handover
 
 ## Files Changed
@@ -38,8 +38,16 @@ No rates for cheque receipt, collection, next day, or other payment rows. No cha
 - factor/static/factor/js/sale_rmb_display.js: tiny date-language presentation bridge for existing Dason-language/html.lang and language menu; no network, form events or data changes.
 - assets/lang/fa.json and en.json: eleven new translation keys each; existing data-key mechanism retained.
 
+- factor/test_sale_document_rmb.py: shared template render, states, read-only, JSON preservation, translation keys and condition validation tests.
+- factor/tests_js/test_sale_rmb_display.cjs: dependency-free language bridge tests.
+- Presentation error fallback added to template tag; service test explicitly prevents external requests.
+
 ## Test Results
 GitHub authentication and repository pull/push permissions verified. Base SHA verified before branch creation. Local git ls-remote failed DNS resolution (Could not resolve host: github.com); Django is not installed in authoring runtime. No Django or browser tests executed yet; report actual results only.
+
+- Isolated Python: copied source verified against GitHub FNV-1a ec28a9dc; compiled and ran 23 assertions with simulated queryset, including rate ordering, date boundaries and error states (not Django/SQL).
+- Isolated Chromium: exact strip partial (FNV-1a 55a9c027, adapted only Jinja syntax for fixture), new CSS section (ce32e2e9) and JS (14251d19); 37 layouts at 1366/800/390px, Persian/English, six statuses, no new strip overflow, no editable controls, exact decimals, language change, native accordion and zero added network requests. Desktop height ~32–50px; mobile ~90–110px. The fixture used mocked localStorage and translated labels, not the real portal or Django renderer. Initial fixture render/navigation errors were fixed by adapting Jinja syntax and using page.set_content; final run passed.
+- Django render/ORM tests written but not run.
 
 ## Commit History
 - Phase 1: initial development specification (this commit).
@@ -57,11 +65,13 @@ Full local application environment is unavailable in authoring runtime. Must exe
 
 - Phase 4: responsive strip and language presentation (this commit; Phase 3 parent bd97ef10be4c4ad3b7e41a4d0e6635ca1a13e7c4).
 
+- Phase 5: test coverage and isolated checks (this commit; Phase 4 parent 5bd139fdf467c797f5675fb64a75d5a2bda5224d).
+
 ## Current Status
-Phase 4: shared read-only strip, scoped responsive styling and bilingual presentation committed; validation pending.
+Phase 5: exact-source isolated service (23 assertions) and Chromium fixture (37 layouts) passed; Django and full portal acceptance pending. Added executable Django render/regression and Node language tests.
 
 ## Next Steps
-Add shared editor render tests, verify branch scope and run available isolated checks; record remaining project-environment acceptance. Update this document at every phase and every subsequent change.
+Complete final documentation; execute Node language test if runtime available; verify diff and record actual results. Update this document at every phase and every subsequent change.
 
 ## Manual Acceptance Checklist
 - Factor and Quotation: own creation dates, including linked Factor/Quotation, exact day and fallback with actual date; last rate in day and tie-break; non-RMB/deleted/nonpositive excluded; future, missing, provisional, error states; Tehran boundary; refresh after rate change.
