@@ -110,6 +110,10 @@ def run(page, url):
         params = parse_qs(urlparse(route.request.url).query)
         assert params.get('include_stock_details') == ['1']
         term = params.get('q', [''])[0]
+        assert params.get('alternative_only') == (['1'] if term in ('Alternative', 'SecondAlternative', 'NoAlternative') else None)
+        if term == 'NoAlternative':
+            route.fulfill(json={'total_count': 0, 'items': []})
+            return
         sku = {'Alternative': '00789', 'SecondAlternative': '00987'}.get(term, '123')
         item = price_row(sku, 100)
         if term == 'SecondAlternative':
@@ -174,6 +178,9 @@ def run(page, url):
 
     # Exercise the alternative product callback in the same row.
     page.evaluate("() => $('#goods_code_alt_0').select2('open')")
+    drop.locator('.select2-search__field').fill('NoAlternative')
+    drop.locator('.select2-results__message').filter(has_text='No results found').wait_for()
+    assert drop.locator('.qgs-card').count() == 0
     drop.locator('.select2-search__field').fill('Alternative')
     drop.locator('.qgs-details-button').click()
     modal.get_by_text('Test expert').wait_for()

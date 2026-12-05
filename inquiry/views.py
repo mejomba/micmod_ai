@@ -1333,6 +1333,9 @@ def get_item(request):
 
 def get_items(request):
     include_stock_details = request.GET.get('include_stock_details') == '1'
+    # Only the enhanced alternative picker opts in. Keep legacy searches and
+    # their response/pagination contract unchanged.
+    alternative_only = include_stock_details and request.GET.get('alternative_only') == '1'
     if include_stock_details:
         from inquiry.quotation_stock import can_view_quotation_stock, can_view_reserve_documents, empty_details
         if not can_view_quotation_stock(request.user):
@@ -1348,7 +1351,7 @@ def get_items(request):
     id_price_setting = int(request.GET.get('price_setting')) if request.GET.get('price_setting') else -1
     quantity = request.GET.get('quantity', None)
     reps = [["ي", "ی"], ["ك", "ک"]]
-    obj = {}
+    obj = {'items': []} if alternative_only else {}
     count = 0
     stock_targets = []
     if q:
@@ -1364,6 +1367,13 @@ def get_items(request):
                 item['text'] = item_.title
                 item['f_date_cust'] = to_jalali(item_.f_date_cust, "%Y-%m-%d")  # goods_last_sale
                 item['f_fee_cust'] = round_price(item_.f_fee_cust)  # goods_last_price
+                if alternative_only:
+                    # Django serializes Decimal values as strings. Match the
+                    # existing JavaScript truthiness test on the JSON response.
+                    from decimal import Decimal
+                    fee = item['f_fee_cust']
+                    if not fee and not isinstance(fee, Decimal):
+                        continue
                 item['f_qty_cust'] = round_price(item_.f_qty_cust)  # goods_total_sales
                 item['q_date_cust'] = to_jalali(item_.quotation_date, "%Y-%m-%d")  # goods_q_last_sale
                 item['q_fee_cust'] = round_price(item_.quotation_fee)  # goods_q_last_price
@@ -1533,7 +1543,9 @@ def get_items(request):
                 print(show_error(e, __file__))
 
         # local items
-        local_items = Item.objects.filter(Q(sku__icontains=q) | Q(part_number__icontains=q), sepidar_id_0__isnull=True)[:3] if len(q) > 2 else ''
+        # Local-only products have no f_fee_cust in this response, and the
+        # alternative picker has always excluded them.
+        local_items = Item.objects.filter(Q(sku__icontains=q) | Q(part_number__icontains=q), sepidar_id_0__isnull=True)[:3] if not alternative_only and len(q) > 2 else []
         for item_ in local_items:
             item = {}
             try:
@@ -1685,7 +1697,8 @@ def get_items(request):
 
     if include_stock_details:
         from inquiry.quotation_stock import attach_stock_details
-        attach_stock_details(stock_targets)
+        if stock_targets:
+            attach_stock_details(stock_targets)
         can_view_documents = can_view_reserve_documents(request.user)
         for result, _, _ in stock_targets:
             details = result.get('stock_details')

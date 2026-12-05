@@ -19,7 +19,8 @@ class QuotationStockUITests(SimpleTestCase):
         self.assertIn('quotation-stock-select2.js', self.view)
         self.assertIn('quotation-stock-select2.css', self.view)
         self.assertNotIn('quotation-stock-select2', self.factor)
-        self.assertEqual(self.js.count('{include_stock_details: 1}'), 2)
+        self.assertEqual(self.js.count('{include_stock_details: 1}'), 1)
+        self.assertEqual(self.js.count('{include_stock_details: 1, alternative_only: 1}'), 1)
         self.assertIn('data.items[item].f_fee_cust', self.js)
 
     def test_safe_render_and_previous_data(self):

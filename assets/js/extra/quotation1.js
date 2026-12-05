@@ -410,7 +410,7 @@ function set_item_classes(item, idx=null) {
                     const p_id = document.getElementById('customer_pid').textContent;
                     return {
                         q: data.term, party_id: p_id, page: data.page,
-                        ...(window.QuotationStockSelect2 ? {include_stock_details: 1} : {}),
+                        ...(window.QuotationStockSelect2 ? {include_stock_details: 1, alternative_only: 1} : {}),
                         id_currency_ref: document.getElementById('id_currency_ref').value,
                         id_payment_method: document.getElementById('id_payment_method').value,
                         id_market_grade: document.getElementById('id_market_grade').value,
