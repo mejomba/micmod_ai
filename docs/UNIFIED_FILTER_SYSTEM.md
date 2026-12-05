@@ -243,3 +243,28 @@ Pinned base: 3e845028f552c3c58c904d5310fa9b89cd5a3b5c. Static literal marker sca
 
 Read failures:
 - order/templates/order/bazar_list.html: UNKNOWN: Error code: UNKNOWN; Error: ReadTimeout: 
+
+
+## Phase 0 — Supplement C2: template source census — products, inquiries, inventory, payments
+Same marker methodology and caveats as C1. 16/16 selected templates read.
+
+| Template | Source lines | Literal controls/query keys | Named routes (selection/list/export) | Custom asset references | UI markers |
+|---|---:|---|---|---|---|
+| `order/templates/order/bazar_list.html` | 153 | `q` | `order:order.list`, `order:bazar.order.list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `extra_data/templates/extra_data/sku_list.html` | 341 | `part_number_`, `sales_group_`, `purchase_group_`, `package_`, `kala`, `sea`, `air`, `express`, `pk_values`, `q` | `extra_data:sku.list`, `extra_data:sku.create`, `extra_data:update_from_sepidar`, `inquiry:sku.list.datatable` | — | date/calendar marker, extraData marker, custom request, AJAX DataTable, Excel/export |
+| `extra_data/templates/extra_data/customer_list.html` | 167 | `contract-financial_type`, `contract-currency`, `contract-delay`, `contract-validity`, `contract-currency_min`, `contract-currency_max`, `contract-delay_percent`, `contract-delay_days`, `q` | `extra_data:sku.list`, `extra_data:customer.create`, `extra_data:customer_document.create`, `extra_data:customer.datatable` | — | date/calendar marker, extraData marker, DataTable API, AJAX DataTable, Excel/export |
+| `extra_data/templates/extra_data/hs_list.html` | 102 | `q` | `extra_data:sku.list`, `extra_data:hs.create`, `extra_data:hs.datatable` | — | date/calendar marker, extraData marker, AJAX DataTable, Excel/export |
+| `extra_data/templates/extra_data/purchase_group_list.html` | 99 | `q` | `extra_data:sku.list`, `extra_data:purchase_group.datatable` | — | date/calendar marker, extraData marker, AJAX DataTable, Excel/export |
+| `extra_data/templates/extra_data/item_package_list_or_create.html` | 103 | `base_group`, `title` | `extra_data:item_package_list_or_create.view`, `extra_data:item_package.datatable` | `css/modal.css` | date/calendar marker, Select2 marker, extraData marker, AJAX DataTable, Excel/export |
+| `extra_data/templates/extra_data/item_weight_list_or_create.html` | 232 | `next`, `sku`, `item` | `extra_data:item_weight.list`, `inquiry:inquiry_result.list.datatable`, `extra_data:item_weight.list.datatable` | `css/modal.css` | Select2 marker, extraData marker, custom request, AJAX DataTable, Excel/export |
+| `inquiry/templates/inquiry/inquiry_result_list_or_create.html` | 495 | `obj_pk`, `sku`, `submit` | `inquiry:inquiry_result.list.datatable` | `css/modal.css` | date/calendar marker, Select2 marker, translation marker, custom request, AJAX DataTable, Excel/export, extraData marker |
+| `inquiry/templates/inquiry/price_inquiry_file_list.html` | 97 | — | — | `js/pages/datatables.init.js` | date/calendar marker, translation marker |
+| `inquiry/templates/inquiry/supplier_list_or_create.html` | 205 | `base_group`, `options`, `title` | `inquiry:supplier.datatable` | `css/modal.css` | date/calendar marker, Select2 marker, AJAX DataTable, Excel/export, extraData marker, custom request |
+| `inquiry/templates/inquiry/partial/inquiry_result_sales_list.html` | 89 | — | `inquiry:ajax_inquiry_result_sale_list` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `inquiry/templates/inquiry/currency_amount.html` | 156 | `obj_pk` | `inquiry:currency_history`, `inquiry:currency_amount.datatable` | `css/modal.css`, `js/base_define.js` | date/calendar marker, Select2 marker, translation marker, AJAX DataTable, Excel/export |
+| `inquiry/templates/inquiry/currency_history.html` | 233 | `mode` | — | `css/currency_history.css`, `js/custom/currency_history_calendar.js`, `js/custom/currency_history_table.js`, `js/custom/currency_history.js` | date/calendar marker, translation marker, GET form |
+| `inventory/templates/inventory/receipt_list.html` | 94 | — | — | `js/pages/datatables.init.js` | date/calendar marker, translation marker |
+| `inventory/templates/inventory/receipt_detail_list.html` | 95 | — | — | `js/pages/datatables.init.js` | date/calendar marker, translation marker |
+| `payment/templates/payment/payment_local_list.html` | 110 | `q` | `payment:local.payment.list`, `payment:local.payment.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+
+All selected template reads succeeded.
