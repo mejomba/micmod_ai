@@ -268,3 +268,28 @@ Same marker methodology and caveats as C1. 16/16 selected templates read.
 | `payment/templates/payment/payment_local_list.html` | 110 | `q` | `payment:local.payment.list`, `payment:local.payment.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
 
 All selected template reads succeeded.
+
+
+## Phase 0 — Supplement C3: template source census — accounting, PCBA, DW, Sepidar, scheduling
+Same marker methodology and caveats as C1. 16/16 selected templates read.
+
+| Template | Source lines | Literal controls/query keys | Named routes (selection/list/export) | Custom asset references | UI markers |
+|---|---:|---|---|---|---|
+| `payment/templates/payment/generic_payment_list.html` | 100 | `q` | `order:order.payment.list`, `payment:generic.payment.list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `payment/templates/payment/credit_card.html` | 128 | `obj_pk`, `sku` | `payment:credit_card.datatable` | `css/modal.css`, `js/base_define.js` | date/calendar marker, Select2 marker, translation marker, AJAX DataTable, Excel/export, extraData marker |
+| `micmod_base/templates/micmod-base/customer_request/list_datatable.html` | 117 | `q` | `micmod_base:quotations.list`, `micmod_base:sale_user_report`, `micmod_base:customer_request.list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `micmod_base/templates/micmod-base/currency_exchange_list_or_create.html` | 136 | `sku` | `micmod_base:currency_exchange.list.datatable` | `css/modal.css` | Select2 marker, AJAX DataTable, Excel/export, extraData marker |
+| `pcba/templates/pcba/partial/list_datatable.html` | 109 | `q` | `pcba:contracts.list`, `pcba:contract.list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `pcba/templates/pcba/partial/customer_list_datatable.html` | 96 | `q` | `pcba:customer.item.receipt.list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `pcba/templates/pcba/partial/project_item_list_datatable.html` | 96 | `q` | `pcba:customer.item.receipt.list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `pcba/templates/pcba/project_item_list.html` | 82 | — | `pcba:project.item.list` | — | Select2 marker, date/calendar marker |
+| `pcba/templates/pcba/partial/item_customer_receipt_list.html` | 93 | `name_change_log` | — | — | date/calendar marker |
+| `dw/templates/dw/order_list.html` | 134 | — | `dw:order_list.datatable` | `js/extra/quotation.js` | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `dw/templates/dw/cargo_list.html` | 181 | `q` | `dw:cargo.list`, `dw:cargo_list.datatable` | — | date/calendar marker, AJAX DataTable, Excel/export, extraData marker |
+| `sepidar/templates/sepidar/sales_history.html` | 1821 | `customer_code`, `item_code`, `part`, `g_p`, `fisicalyearref`, `doc_type`, `all_dates` | — | — | date/calendar marker, GET form, DataTable API, Excel/export, custom request |
+| `sepidar/templates/sepidar/buy_history.html` | 155 | `creator_code`, `item_code`, `part`, `g_p`, `doc_type` | — | `js/pages/datatables.init.js` | date/calendar marker, GET form, translation marker, DataTable API |
+| `sepidar/templates/sepidar/suppliers_accounting.html` | 101 | — | — | `js/pages/datatables.init.js` | date/calendar marker, translation marker |
+| `workflow/templates/workflow/scheduling/index.html` | 18 | `workflow` | — | — | GET form |
+| `dashboards/templates/dashboards/bi_report.html` | 47 | — | — | — | date/calendar marker |
+
+All selected template reads succeeded.
