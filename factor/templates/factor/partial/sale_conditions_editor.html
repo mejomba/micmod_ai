@@ -1,4 +1,4 @@
-{% load static %}
+{% load static sale_rmb_tags %}
 {# The JSONField is rendered as a hidden ModelForm field elsewhere in the form. #}
 {% if form.sale_type_multi_condition or form.instance.sale_type_multi_condition %}
 <section class="card shadow-sm sac-card" id="sac-root" dir="rtl" data-document-type="{{ sac_document_type|default:'factor' }}"
@@ -26,6 +26,7 @@
     <div class="alert alert-danger" role="alert">{{ form.sale_type_multi_condition.errors }}</div>
     {% endif %}
     <div id="sac-error" class="alert alert-danger py-2 mb-3" role="alert" hidden></div>
+    {% sale_document_rmb_rate form sac_document_type|default:"factor" %}
     <div id="sac-system-row" class="sac-row sac-system-row mb-2" aria-label="مانده نقدی سیستمی">
       <div class="sac-system-identity">
         <span class="sac-system-icon" aria-hidden="true">✓</span>
