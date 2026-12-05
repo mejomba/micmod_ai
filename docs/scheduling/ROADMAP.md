@@ -122,3 +122,11 @@
 - اصلاح محدود به order/scheduling_center_saved.py: lookup همچنان owner-scoped؛ در صورت عدم وجود نتیجه، پاسخ صریح 404 عمومی با فرمت مناسب JSON/plain text و no-store، یکسان برای ID ناموجود یا متعلق به دیگری. handler عمومی دست‌نخورده؛ 403 مجوز kind و 405 متد نامجاز حفظ می‌شوند.
 - تست order.test_scheduling_center_saved موجود گسترش یافت: هر سه action، هر دو فرمت، مقایسه پیام دو نوع ID، عدم تغییر نمای مالک و Allow: POST. اجرای مجدد 35 تست مرکز و order.test_system_error_status لازم است؛ نتیجه هنوز گزارش نشده.
 - Migration جدید، Seed، Worker یا تغییر قواعد عملیات ندارد. DEVELOPMENT/OPERATIONS/AGENTS بررسی شدند، قرارداد آنها تغییر نکرد. مسئله عمومی handler POST خارج از این اصلاح محدود، برای بررسی جداگانه ثبت شد. فاز 13C-3 تا تأیید تست شروع نمی‌شود.
+
+### 2026-12-05 — اصلاح 13C-2 — DOM shadowing در ارسال فرم
+
+- مبنا: 35c451810eec5662af2dc91fd39aa467f7cf8e95؛ backup/pre-13c2-browser-fix-20261205-35c4518 تأیید شد.
+- گزارش کاربر: POST /order/scheduling-center/[object%20RadioNodeList] 404 و Unexpected token '<' هنگام ذخیره نما. علت: چهار button با name=action موجب shadow شدن property form.action؛ پاسخ HTML خطا بدون بررسی به response.json ارسال می‌شد.
+- تغییر محدود در center_live.html: postSavedView از getAttribute('action') و URL هم‌origin استفاده می‌کند؛ FormData/CSRF و چهار action بدون تغییر. Redirect و Content-Type/JSON نامعتبر با پیام عمومی و status، خطای JSON معتبر با پیام سرور. فهرست پس از موفقیت طبق منطق قبلی تازه می‌شود. هیچ تغییر backend، Migration، Seed، Worker یا Sepidar ندارد.
+- آزمون: ماژول اختیاری order.browser_test_scheduling_saved؛ سه تست DOM واقعی Chromium با mock fetch و refresh. نسخه محلی استخراج‌شده از همین توابع/fixture در Chromium 3/3 موفق (1.815s)؛ navigation شبکه در محیط محدود بود، به همین دلیل fixture بدون شبکه است. Syntax کل JS موفق. Django/PostgreSQL و پذیرش واقعی پرتال هنوز نیازمند تأیید کاربر است. نتیجه اصلاح قبلی 404 نیز هنوز تأیید نشده است.
+- README، ARCHITECTURE، TEST_MATRIX، ROADMAP و SCHEDULING_CENTER به‌روز؛ قرارداد DEVELOPMENT و AGENTS و دستورهای عملیاتی بدون تغییر. مرحله بعد 13C-3 بعد از تأیید تست و پذیرش.
