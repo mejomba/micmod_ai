@@ -20,13 +20,13 @@
            aria-label="خلاصه درصدهای شرایط پرداخت">
         <span class="sac-overview-pending">در حال دریافت خلاصه…</span>
       </div>
+      {% sale_document_rmb_rate form sac_document_type|default:"factor" %}
     </summary>
     <div class="card-body sac-body" id="sac-panel">
     {% if form.sale_type_multi_condition.errors %}
     <div class="alert alert-danger" role="alert">{{ form.sale_type_multi_condition.errors }}</div>
     {% endif %}
     <div id="sac-error" class="alert alert-danger py-2 mb-3" role="alert" hidden></div>
-    {% sale_document_rmb_rate form sac_document_type|default:"factor" %}
     <div id="sac-system-row" class="sac-row sac-system-row mb-2" aria-label="مانده نقدی سیستمی">
       <div class="sac-system-identity">
         <span class="sac-system-icon" aria-hidden="true">✓</span>
@@ -57,7 +57,7 @@
 {% else %}
 {{ form.instance.sale_type_multi_condition|json_script:"sac-initial-data" }}
 {% endif %}
-<link rel="stylesheet" href="{% static 'factor/css/sale_conditions.css' %}?v=rmb1">
+<link rel="stylesheet" href="{% static 'factor/css/sale_conditions.css' %}?v=rmb2">
 <script defer src="{% static 'factor/js/sale_conditions.js' %}"></script>
 <script defer src="{% static 'factor/js/sale_rmb_display.js' %}"></script>
 {% endif %}

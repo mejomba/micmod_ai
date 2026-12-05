@@ -67,7 +67,14 @@ class SaleDocumentRMBRenderTests(SimpleTestCase):
                     self.assertIn('sac_rmb_' + kind + '_date', html)
                     self.assertIn('1405/09/09', html)
                     self.assertIn('2026/11/30', html)
-                    self.assertLess(html.index('class="sac-rmb-strip"'), html.index('id="sac-system-row"'))
+                    self.assertLess(html.index('class="sac-rmb-strip"'), html.index('</summary>'))
+                    self.assertLess(html.index('</summary>'), html.index('id="sac-system-row"'))
+                    self.assertEqual(html.count('class="sac-rmb-strip"'), 1)
+                    self.assertNotIn(' open', html[html.index('<details'):html.index('>', html.index('<details'))])
+                    # The payment summary's innerHTML is replaced by the
+                    # existing JS. The RMB strip must be its sibling.
+                    self.assertLess(html.index('</div>', html.index('id="sac-collapsed-summary"')),
+                                    html.index('class="sac-rmb-strip"'))
                     self.assertIn('data-editable="' + ('0' if readonly else '1') + '"', html)
                     # Verify the original hidden payload remains the same.
                     payload = re.search(r'<script id="sac-initial-data" type="application/json">(.*?)</script>', html, re.S)
@@ -107,6 +114,16 @@ class SaleDocumentRMBRenderTests(SimpleTestCase):
         self.assertIn('data-initial-multi="0"', html)
         self.assertIn('data-rmb-provisional="1"', html)
         self.assertIn('data-key="sac_rmb_provisional"', html)
+
+    def test_readonly_alternate_multi_condition_id_keeps_rate(self):
+        # The existing JS recognizes the selected Persian title even when
+        # the select is disabled and the ID differs from 53.
+        form = self.make_form(sale_type_id=99, read_only=True)
+        form.fields['sale_type'].choices = [('99', 'چندشرطی')]
+        result = HistoricalRMBRate(DAY, DAY, Decimal('100'), 'available')
+        html = self.render(form, result)
+        self.assertIn('data-rmb-status="available"', html)
+        self.assertLess(html.index('class="sac-rmb-strip"'), html.index('</summary>'))
 
     def test_read_only_non_multi_without_sale_type_edit_does_not_query(self):
         form = self.make_form(sale_type_id=1, read_only=True, include_sale_type=False)

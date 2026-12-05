@@ -21,11 +21,13 @@ def date_labels(day):
 
 @register.inclusion_tag('factor/partial/sale_document_rmb_rate.html')
 def sale_document_rmb_rate(form, document_type='factor'):
-    # Do not query for a permanently hidden, non-multi-condition editor.
-    # An editable sale type can reveal it client-side without a second request.
+    # The existing editor determines visibility (including the selected sale
+    # type's label). A disabled select can still show a multi-condition editor.
+    # Do not independently suppress its rate merely because the PK differs.
+    # Only skip a non-multi instance with no sale type field at all.
     instance = form.instance
     sale_type = form.fields.get('sale_type')
-    if instance.sale_type_id != 53 and (sale_type is None or sale_type.disabled):
+    if instance.sale_type_id != 53 and sale_type is None:
         return {'show': False}
     try:
         result = document_rmb_rate(instance)
