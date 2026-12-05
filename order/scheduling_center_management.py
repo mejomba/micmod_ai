@@ -61,7 +61,11 @@ def annotate_management(qs,kind,filters,today):
     gap = fresh & Q(sc_declared_at__isnull=False,sc_calculated_at__isnull=False) & ~Q(
         mg_declared_day=F('mg_calculated_day'))
     from django.db.models.functions import TruncDate
-    qs = qs.annotate(mg_declared_day=TruncDate('sc_declared_at'),mg_calculated_day=TruncDate('sc_calculated_at'))
+    # Only the declaration-gap view or selected diagnostic columns need
+    # these additional correlated date expressions in the SELECT list.
+    if (view=='declaration_gap' or 'columns' not in filters or
+            set(filters.get('columns') or ()) & {'declaration_gap','diagnostic_reason'}):
+        qs = qs.annotate(mg_declared_day=TruncDate('sc_declared_at'),mg_calculated_day=TruncDate('sc_calculated_at'))
     conditions = {
         'overdue': fresh & Q(sc_day__lt=today),
         'slipped': (fresh|actual) & Q(sc_day__gt=F('sc_initial_day')),

@@ -115,3 +115,9 @@ POST مستقل `order:scheduling.saved_views` با CSRF و احراز هویت 
 اصلاح قرارداد HTTP در 13C-2: POST مدیریت نمای ناموجود یا متعلق به مالک دیگر پاسخ صریح 404 یکسان JSON/plain text می‌دهد، نه exception به handler عمومی GET-only پرتال؛ GET روی endpoint تغییرات 405 باقی می‌ماند. این اصلاح به handler عمومی یا دامنه دسترسی تغییری نمی‌دهد.
 
 در JS مدیریت نماها، به علت دکمه‌های نام‌گذاری‌شده action، property فرم ممکن است RadioNodeList باشد؛ آدرس فقط از getAttribute('action') و URL هم‌origin گرفته شود. POST FormData و CSRF حفظ شوند. Redirect، نوع محتوای غیر JSON و JSON نامعتبر به پیام قابل فهم (بدون نمایش HTML) تبدیل شوند؛ پیام JSON معتبر سرور محفوظ بماند. این اصلاح هیچ تغییر backend، scope یا schema ندارد.
+
+## ۸. بهینه‌سازی مرکز (13C-3A)
+
+کارت‌ها و paginator از یک شمارش facet در SQL استفاده می‌کنند؛ CountedPaginator از اجرای COUNT مستقل جلوگیری می‌کند. خواندن صفحه بعد از aggregate همچنان snapshot واحد transaction-wide نیست؛ همزمانی تغییر اسناد ممکن است اختلاف لحظه‌ای ایجاد کند. report_rows فقط pk، is_over سفارش، state و username مرتبط را از ستون‌های concrete می‌خواند، annotationهای قبلی محفوظ؛ اطلاعات JSON/قیمت/یادداشت غیرمرتبط defer می‌شوند. مقادیر capacity و مدیریت فقط اگر انتخاب شده‌اند آماده می‌شوند؛ دو تاریخ تشخیصی اضافی فقط در نمای gap یا ستون لازم ساخته می‌شوند. Packing محدود همچنان دقیقاً از permission موجود استفاده می‌کند و فقط pk کاندید را می‌خواند؛ هزینه بررسی per-instance هنوز باقی است.
+
+Excel با SELECT مرتب‌شده و LIMIT 10001، سقف 10000 را در خود خواندن enforce می‌کند؛ با ردیف اضافه 400 بدون فایل ناقص. تب invoice همه حداکثر 500 کاندید را برای شواهد و کارت‌ها بررسی می‌کند اما فقط 50 ردیف صفحه را format می‌کند؛ Excel تمام facet را format می‌کند. Lookup SKU/quotation نیاز به خواندن scope فاکتور نامرتبط ندارد. سقف‌های موجود تغییر نکرده‌اند. معیار واقعی سرعت نیازمند سنجش PostgreSQL است؛ عدم تغییر scope/قواعد و رفتار ستون/Excel در تست regression بررسی می‌شود.

@@ -98,3 +98,17 @@ WORKFLOW_SCHEDULING_AUTO_ENABLED=1
 جزئیات تاریخی: [FORECAST_HISTORY](../../order/FORECAST_HISTORY.md)، [SCHEDULING_RELEASE](../../order/SCHEDULING_RELEASE.md)، [SCHEDULING_MILESTONES](../../order/SCHEDULING_MILESTONES.md). هر تغییر در config، command، Migration، trigger، queue یا فرایند deploy باید این سند و تست‌های مرتبط را همراه کد به‌روز کند.
 
 13C-2: قبل از migration در توسعه، plan و makemigrations --check را بررسی و 0148 را اعمال کنید. در rollback schema 0148، جدول و نماهای شخصی از دست می‌روند؛ در صورت امکان فقط بازگشت کد و نگهداشت جدول را بررسی کنید. پاک کردن نما یا اصلاح نسخه از UI مالک، نه دستکاری policy/history. سقف 30 شامل نماهای با kind لغوشده است؛ کاربر با لغو مجوز نوع، آن نما را نمی‌بیند و برای مدیریت آن باید مجوز معتبر بازگردد.
+
+## سنجش 13C-3A (فقط محیط آزمایشی PostgreSQL)
+
+فرمان جدید benchmark_scheduling_center با یک حساب واقعی دارای مجوز، RequestFactory و همان view اصلی را اجرا می‌کند. در تراکنش READ ONLY دیتابیس default، بدون ورود به session، بدون ذخیره داده و بدون چاپ SQL/پارامترها/ردیف گزارش. برای هر نمونه queries، db_ms (زمان execute، نه کل fetch)، total_ms (زمان ساخت پاسخ view) و response_bytes گزارش می‌شود. بدون HTTP middleware و latency مرورگر/شبکه؛ تعداد تکرار 1–5؛ query تا 4096؛ GET fragment مگر export/lookup. از محیط ایزوله و داده ساختگی/آزمایشی نماینده استفاده کنید، نه workload production. خطای 400 به‌معنی نیاز به اصلاح/محدودکردن فیلتر است.
+
+```bash
+python manage.py benchmark_scheduling_center --username YOUR_TEST_USER --query "kind=order&lang=en" --repeat 3
+python manage.py benchmark_scheduling_center --username YOUR_TEST_USER --query "kind=packing&lang=en" --repeat 3
+python manage.py benchmark_scheduling_center --username YOUR_TEST_USER --query "kind=invoice&lang=en&factor_id=123" --repeat 3
+python manage.py benchmark_scheduling_center --username YOUR_TEST_USER --query "kind=order&lang=en&export=xlsx&columns=document" --repeat 3
+python manage.py benchmark_scheduling_center --username YOUR_TEST_USER --query "kind=order&lookup=sku&term=123" --repeat 3
+```
+
+شناسه‌ها مثال‌اند و باید با داده مجاز محیط تست جایگزین شوند. خروجی به همراه SHA، نوع نقش، حجم داده، وضعیت cache و فیلتر ثابت ثبت شود. این فرمان در 13C-3A اضافه شده و روی دیتابیس واقعی هنوز اجرا نشده؛ برای مقایسه مبنا از همان ابزار در محیط جداگانه با نسخه مبنا و dataset ثابت استفاده شود. EXPLAIN و heap profile جداگانه با بررسی عدم انتشار مقادیر خصوصی انجام شوند. این فرمان تضمین کارایی تولید نیست.

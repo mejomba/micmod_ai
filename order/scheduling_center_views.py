@@ -4,7 +4,6 @@ from io import BytesIO
 from django import forms
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.core.paginator import Paginator
 from django.http import HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
@@ -23,6 +22,7 @@ from .scheduling_center import (annotated_queryset, selected_queryset,
 from .scheduling_center_invoice import invoice_centre
 from .scheduling_center_lookup import lookup_response, LOOKUPS
 from .scheduling_center_render import render_centre
+from .scheduling_center_performance import CountedPaginator, report_rows
 from .scheduling_center_saved import allowed_kinds, apply_saved, InvalidSavedView
 from .scheduling_center_trade import TRADE_VIEWS, CAPACITY_COLUMNS, capacity_values
 from .scheduling_center_management import (VIEWS as MANAGEMENT_VIEWS, MANAGEMENT_COLUMNS, STAGE_COLUMNS,
@@ -168,15 +168,14 @@ def cell_values(obj, kind, fa, today, stage_data=None, columns=()):
         'queue': label(FACET_LABELS,'queued',fa) if flags['queued'] else '—',
         'trade_date': display_date(getattr(obj,'trade_day',None),fa),
     }
-    if kind == 'order':
+    if kind == 'order' and (not columns or set(columns)&set(CAPACITY_COLUMNS)):
         values.update(capacity_values(obj,fa))
-    values.update(management_values(obj,kind,fa,today,stage_data or {},columns))
+    if not columns or any(key in MANAGEMENT_COLUMNS or key.startswith('ms_') for key in columns):
+        values.update(management_values(obj,kind,fa,today,stage_data or {},columns))
     return values,flags
 
 
 def excel_response(qs, columns, kind, fa, today, milestone, trade_view=None, management_view=None, stage_data=None):
-    if qs.count() > MAX_EXPORT:
-        return HttpResponse('Export limit: 10,000 rows. Narrow the filters. / فیلترها را محدود کنید.',status=400)
     wb = Workbook()
     ws = wb.active
     ws.title = 'Scheduling'
@@ -188,7 +187,11 @@ def excel_response(qs, columns, kind, fa, today, milestone, trade_view=None, man
         cell.fill = PatternFill('solid',fgColor='334155')
         cell.alignment = Alignment(horizontal='center')
     selected_ids = []
-    for obj in qs.select_related('last_work_flow__to_user').iterator(chunk_size=300):
+    # Read at most limit + 1 in the ordered query itself. No separate COUNT
+    # or partial workbook if more rows match (including concurrent inserts).
+    for index,obj in enumerate(report_rows(qs,kind)[:MAX_EXPORT+1].iterator(chunk_size=300)):
+        if index == MAX_EXPORT:
+            return HttpResponse('Export limit: 10,000 rows. Narrow the filters. / فیلترها را محدود کنید.',status=400)
         if stage_data:
             selected_ids.append(obj.pk)
         values,_ = cell_values(obj,kind,fa,today,stage_data,columns)
@@ -304,7 +307,8 @@ def scheduling_center(request):
     if stage_data:
         ctx['stage_summary_headers'] = [header[0 if fa else 1] for header in STAGE_SUMMARY_HEADERS]
         ctx['stage_summary_rows'] = stage_summary(stage_data,selected.order_by().values_list('pk',flat=True),kind,fa)
-    page = Paginator(selected.select_related('last_work_flow__to_user'),50).get_page(request.GET.get('page'))
+    page = CountedPaginator(report_rows(selected,kind),50,
+        total=counts[filters.get('facet') or 'all']).get_page(request.GET.get('page'))
     params = data.copy()
     params['kind'] = kind
     params['lang'] = 'fa' if fa else 'en'

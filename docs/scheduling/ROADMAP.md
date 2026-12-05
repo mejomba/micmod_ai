@@ -26,8 +26,9 @@
 | 13B-3 | نماهای مدیریتی و چند milestone | تأیید کاربر |
 | 13C-1 | AJAX و lookup محدود | تأیید تست توسط کاربر؛ پذیرش browser/performance کامل جدا ثبت شود |
 | ثبت اسناد دائمی | این مرجع و قرارداد نگهداری | فقط مستندات؛ بدون توسعه اجرایی |
-| 13C-2 | نماهای اختصاصی ذخیره‌شده | 35 تست محلی، یک failure؛ اصلاح پاسخ POST 404 ثبت شد، تأیید اجرای مجدد در انتظار |
-| 13C-3 | بهینه‌سازی، تکمیل موارد باز و Regression | باقی‌مانده |
+| 13C-2 | نماهای اختصاصی ذخیره‌شده | کاربر موفقیت تست‌ها و رفع ذخیره نما را تأیید کرد |
+| 13C-3A | بهینه‌سازی اولیه و ابزار Benchmark | پیاده‌سازی؛ در انتظار اجرای تست |
+| 13C-3B | سنجش واقعی، تکمیل موارد باز و Regression | باقی‌مانده |
 | 14 | داشبورد مدیریتی/عملیاتی | باقی‌مانده |
 | Release / Merge | بررسی نهایی و Merge تأییدشده | باقی‌مانده |
 
@@ -130,3 +131,12 @@
 - تغییر محدود در center_live.html: postSavedView از getAttribute('action') و URL هم‌origin استفاده می‌کند؛ FormData/CSRF و چهار action بدون تغییر. Redirect و Content-Type/JSON نامعتبر با پیام عمومی و status، خطای JSON معتبر با پیام سرور. فهرست پس از موفقیت طبق منطق قبلی تازه می‌شود. هیچ تغییر backend، Migration، Seed، Worker یا Sepidar ندارد.
 - آزمون: ماژول اختیاری order.browser_test_scheduling_saved؛ سه تست DOM واقعی Chromium با mock fetch و refresh. نسخه محلی استخراج‌شده از همین توابع/fixture در Chromium 3/3 موفق (1.815s)؛ navigation شبکه در محیط محدود بود، به همین دلیل fixture بدون شبکه است. Syntax کل JS موفق. Django/PostgreSQL و پذیرش واقعی پرتال هنوز نیازمند تأیید کاربر است. نتیجه اصلاح قبلی 404 نیز هنوز تأیید نشده است.
 - README، ARCHITECTURE، TEST_MATRIX، ROADMAP و SCHEDULING_CENTER به‌روز؛ قرارداد DEVELOPMENT و AGENTS و دستورهای عملیاتی بدون تغییر. مرحله بعد 13C-3 بعد از تأیید تست و پذیرش.
+
+### 2026-12-05 — 13C-3A — بهینه‌سازی اولیه و ابزار سنجش
+
+- مبنا: 316e9324bceff67da6c1bc207e9ca37928f3340c؛ Backup `backup/pre-13c3-20261205-316e932` تأیید شد. کاربر در همین مرحله موفقیت تست‌های 13C-2 و رفع مشکل ذخیره را تأیید کرد؛ تعداد پاس دقیق/پذیرش همه سناریوهای مرورگر گزارش نشده است.
+- تصمیم: 13C-3 را به A (اصلاح کم‌ریسک و benchmark) و B (اندازه‌گیری واقعی، تکمیل فیلترها و Regression نهایی) تقسیم کردیم. تغییر scope یا سیاست برای کاهش query ممنوع. بررسی Packing.user_has_workflow_access و FlowAdminGroup.is_admin_of_group نشان داد منطق legacy و cache/memo مشترک دارد؛ بازنویسی SQL آن بدون تست هم‌ارزی مجاز نیست.
+- تغییرات: CountedPaginator و report_rows، projection شرطی مدیریت، محدودیت export در query، format صفحه invoice، lookup بدون scope نامرتبط، pk-only خواندن کاندید Packing و فرمان benchmark_scheduling_center. سقف 500/10000 و قوانین access حفظ شدند.
+- 7 تست جدید در order.test_scheduling_center_performance؛ اجرای محلی و Benchmark هنوز لازم. اندازه‌گیری واقعی query plan، latency و heap و کاهش N+1 در Packing محدود هنوز انجام نشده. هیچ درصد بهبود ادعا نمی‌شود.
+- Migration جدید/Seed/worker/backfill/Sepidar ندارد. مستندات README/ARCHITECTURE/TEST_MATRIX/OPERATIONS/ROADMAP/SCHEDULING_CENTER به‌روز؛ AGENTS و DEVELOPMENT بررسی شدند.
+- 13C-3B: همه موارد باز فروش، فیلتر GIO/Packing، وضعیت بسته/لغوشده، scope/گروه‌های Packing، query plan و browser regression طبق بخش 13C-3 بررسی و تکمیل شوند؛ به فاز 14 هنوز وارد نشوید.

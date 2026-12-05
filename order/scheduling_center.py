@@ -64,7 +64,7 @@ def document_queryset(user, kind, filters):
     if kind == 'packing' and not has_global_schedule_access(user):
         # Match existing instance authorization; no global access from a model
         # permission alone. Evaluate only candidates narrowed by document filters.
-        allowed = [obj.pk for obj in visible_schedule_packings(user, qs.iterator(chunk_size=200))]
+        allowed = [obj.pk for obj in visible_schedule_packings(user, qs.only('pk').iterator(chunk_size=200))]
         qs = qs.filter(pk__in=allowed)
     return qs
 

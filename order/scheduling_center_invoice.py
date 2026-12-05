@@ -122,6 +122,12 @@ def line_values(line, entry, fa):
     ]
 
 
+def presentation_row(line,entry,fa):
+    return dict(cells=line_values(line,entry,fa),
+        url=reverse('factor:factor.view' if not line.factor.is_safe else 'factor:safe.factor.view',
+                    args=[line.factor_id]))
+
+
 def export_rows(headers, rows, fa):
     wb = Workbook()
     sheet = wb.active
@@ -176,12 +182,10 @@ def invoice_centre(request, fa, tabs):
         if key != 'ready':
             counts['incomplete'] += 1
         if facet in ('all',key) or (facet=='incomplete' and key!='ready'):
-            rows.append(dict(cells=line_values(line,entry,fa),
-                url=reverse('factor:factor.view' if not line.factor.is_safe else 'factor:safe.factor.view',
-                            args=[line.factor_id])))
+            rows.append((line,entry))
     headers = [pair[0 if fa else 1] for pair in HEADERS]
     if request.GET.get('export')=='xlsx':
-        return export_rows(headers,rows,fa)
+        return export_rows(headers,(presentation_row(line,entry,fa) for line,entry in rows),fa)
     params = data.copy()
     params['kind'] = 'invoice'
     params['lang'] = 'fa' if fa else 'en'
@@ -195,7 +199,11 @@ def invoice_centre(request, fa, tabs):
                           active=key==facet,query=card_params.urlencode()))
     export = params.copy()
     export['export'] = 'xlsx'
+    page = Paginator(rows,50).get_page(request.GET.get('page'))
+    # Coverage is still computed over every bounded candidate for exact
+    # counts. Format dates, labels and links only for the visible HTML page.
+    page.object_list = [presentation_row(line,entry,fa) for line,entry in page.object_list]
     ctx.update(has_results=True,headers=headers,cards=cards,
-        page=Paginator(rows,50).get_page(request.GET.get('page')),
+        page=page,
         query=params.urlencode(),export_query=export.urlencode())
     return render_page()

@@ -36,9 +36,11 @@ def lookup_response(request,kind):
     if len(term)<(1 if field in ('factor_id','quotation_id') else 2):
         return JsonResponse({'results':[],'more':False})
     user = request.user
-    invoices = visible_invoices(user)
-    if kind=='invoice':
-        invoices = invoices.filter(sepidar_id__isnull=True)
+    # SKU/quotation queries do not need an unrelated invoice scope lookup.
+    if field in ('customer','factor_id'):
+        invoices = visible_invoices(user)
+        if kind=='invoice':
+            invoices = invoices.filter(sepidar_id__isnull=True)
     rows = []
     more = False
     if field=='customer':

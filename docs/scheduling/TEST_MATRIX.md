@@ -2,7 +2,7 @@
 
 [مرجع اصلی](README.md) | [قواعد توسعه](DEVELOPMENT.md) | [عملیات و انتشار](OPERATIONS.md)
 
-این سند انتظار عملکرد هر فاز، تست‌های موجود تا 13C-1 و تست‌های جدید 13C-2 را مشخص می‌کند. وجود فایل تست دلیل اجرای موفق آن نیست. آخرین تأیید کاربر مربوط به 13C-1 است؛ تعداد پاس/اسکیپ همه مراحل به صورت log مستقل در این تغییر بررسی نشده است. هنگام هر تغییر، همین ماتریس و نتیجه واقعی در ROADMAP به‌روز شود. دستورات از پوشه دارای manage.py و با تنظیمات محیط آزمون واقعی پرتال اجرا شوند.
+این سند انتظار عملکرد هر فاز، تست‌های موجود تا 13C-1 و تست‌های جدید 13C-2 را مشخص می‌کند. وجود فایل تست دلیل اجرای موفق آن نیست. آخرین تأیید کاربر مربوط به 13C-2 است؛ تعداد پاس/اسکیپ همه مراحل به صورت log مستقل در این تغییر بررسی نشده است. هنگام هر تغییر، همین ماتریس و نتیجه واقعی در ROADMAP به‌روز شود. دستورات از پوشه دارای manage.py و با تنظیمات محیط آزمون واقعی پرتال اجرا شوند.
 
 ## ۱. ماتریس قابلیت‌ها، تست‌ها و پذیرش
 
@@ -33,8 +33,9 @@
 | 13B-2 — بازرگانی | live GIO و full/partial Packing، awaiting GIO، upcoming معتبر 7 روز، queue/actual قدیمی/overdue خارج، مغایرت review، legacy packing stages، scope/Excel | `order.test_scheduling_center_trade` |
 | 13B-3 — مدیریت | overdue/slip/gap/incomplete، age با reassignment/return، استاندارد نسخه پین‌شده و تقویم، unknown، stage summary همسان Excel، چند milestone، حد 500 | `order.test_scheduling_center_management` |
 | 13C-1 — live | fragment/full/Excel همان scope، سه تب، 400/403، no-store، lookup محدود و مجاز، stale response، فیلتر و ستون و زبان، history و fallback بدون JS | `order.test_scheduling_center_live`؛ پذیرش واقعی مرورگر جدا |
-| 13C-2 — ذخیره نماها (در انتظار اجرای مجدد پس از اصلاح 404) | create/replace/rename/delete، هر سه kind، canonical apply و Excel، owner حتی برای superuser، CSRF/POST، revoke و scope، schema invalid، quota/name، GET بدون write | `order.test_scheduling_center_saved` (7 تست؛ اجرای 35 تست مرکز توسط کاربر با یک failure در پاسخ مالکیت؛ نیازمند اجرای مجدد) |
-| 13C-3 — **برنامه‌ریزی‌شده** | Regression همه مراحل، query count و query plan، page/card/export parity، no per-row engine/N+1، سنجش latency و تصمیم مستند درباره سقف‌ها و موارد ناقص | تست‌های موجود + تست‌های کارایی/Regression جدید هنگام پیاده‌سازی |
+| 13C-2 — ذخیره نماها (تأیید کاربر) | create/replace/rename/delete، هر سه kind، canonical apply و Excel، owner حتی برای superuser، CSRF/POST، revoke و scope، schema invalid، quota/name، GET بدون write | `order.test_scheduling_center_saved` (7 تست؛ پس از اصلاح 404 و DOM، موفقیت تست‌ها و رفع مشکل ذخیره توسط کاربر تأیید شد) |
+| 13C-3A — بهینه‌سازی اولیه (در انتظار تست) | reuse count، projection بدون N+1، حد قطعی Excel، format فقط صفحه invoice، lookup کم‌هزینه‌تر، سنجش query/latency | `order.test_scheduling_center_performance` (7 تست جدید؛ اجرا نشده) |
+| 13C-3B — **باقی‌مانده** | Regression همه مراحل، query count و query plan، page/card/export parity، no per-row engine/N+1، سنجش latency و تصمیم مستند درباره سقف‌ها و موارد ناقص | تست‌های موجود + تست‌های کارایی/Regression جدید هنگام پیاده‌سازی |
 | 14 — **برنامه‌ریزی‌شده** | داشبورد عملیاتی و مدیریتی، live vs forecast، بازه 7/14/30، count/quantity/known weight/unknown، drill-down همان دامنه، bottleneck، دقت پیش‌بینی قبل از actual | تست‌های جدید پس از طراحی؛ معیار دقیق در ROADMAP |
 | Release — **باقی‌مانده** | check/migrations/guards، full regression، browser، query plan، worker/beat، dry-run، backup و approval | suite کامل و بررسی‌های [OPERATIONS.md](OPERATIONS.md) |
 
@@ -70,11 +71,11 @@ python manage.py test order.test_scheduling_portal order.test_order_schedule_ove
 python manage.py test factor.test_supply_schedule micmod_base.test_quotation_supply -v 2
 ```
 
-### مرکز زمان‌بندی تا 13C-2
+### مرکز زمان‌بندی تا 13C-3A
 
 ```bash
 python manage.py test order.test_scheduling_center_saved -v 2
-python manage.py test order.test_scheduling_center order.test_scheduling_center_sales order.test_scheduling_center_trade order.test_scheduling_center_management order.test_scheduling_center_live order.test_scheduling_center_saved -v 2
+python manage.py test order.test_scheduling_center order.test_scheduling_center_sales order.test_scheduling_center_trade order.test_scheduling_center_management order.test_scheduling_center_live order.test_scheduling_center_saved order.test_scheduling_center_performance -v 2
 ```
 
 ### بررسی عمومی و Regression قبل از Merge
@@ -118,3 +119,7 @@ python manage.py test order workflow factor micmod_base -v 2
 Regression اصلاح 13C-2: برای replace/rename/delete، شناسه متعلق به کاربر دیگر و شناسه ناموجود باید پاسخ 404 یکسان بدهند، چه JSON و چه POST عادی. محتوای خطا عمومی، no-store، و تمام فیلدهای نمای مالک بدون تغییر بمانند. GET روی endpoint تغییرات همچنان 405 و Allow: POST است. تست موجود مالکیت گسترش یافته و تعداد test methodها تغییر نکرده است. همچنین order.test_system_error_status برای اطمینان از حفظ handler فعلی GET اجرا شود.
 
 Regression مرورگر 13C-2 (DOM named property): `python -m unittest order.browser_test_scheduling_saved -v`. برای اجرای اختیاری در محیط توسعه: `python -m pip install playwright` و `python -m playwright install chromium`؛ یا SCHEDULING_TEST_CHROMIUM مسیر Chromium موجود. این ماژول عمداً از discovery عادی Django جداست. سه تست: click واقعی هر چهار دکمه و URL/POST/action/CSRF، HTML 404/403 و JSON خراب، پیام JSON 409 و redirect نشست. DOM واقعی Chromium و fetch/refresh شبیه‌سازی‌شده، بدون Django/شبکه/DB. در محیط دستیار، اجرای همین منطق استخراج‌شده و fixture محلی موفق (3/3)؛ اجرای end-to-end در پرتال هنوز لازم است. بررسی Network در پرتال: POST فقط به /order/scheduling-center/saved-views/، پیام موفقیت و به‌روز شدن لیست؛ خطای HTML نباید SyntaxError خام نمایش دهد.
+
+### پذیرش 13C-3A
+
+`python manage.py test order.test_scheduling_center_performance -v 2`؛ تست projection سفارش/پکینگ با workflow و assignee، صفر query در formatting، pagination count بدون COUNT تکراری، سقف Excel دقیق، invoice pagination و export همه نتایج، lookup scope، رشد تعداد query و عدم ثبت SQL در metrics. اجرای واقعی هنوز لازم است. Benchmark طبق OPERATIONS روی داده آزمایشی نماینده، حداقل نقش محدود و admin، نوع order/packing/invoice و Excel/lookup. اندازه‌گیری db_ms مدت execute است نه تمام fetch؛ total_ms کل view و ساخت پاسخ، نه مرورگر/شبکه. query plan و memory، مجوز Packing و موارد باز فروش در 13C-3B باقی‌اند.
