@@ -319,3 +319,124 @@ Same marker methodology and caveats as C1. 17/17 selected templates read.
 | `_templates/pages/dashboards/index.html` | 283 | `days`, `user_id` | — | — | GET form |
 
 All selected template reads succeeded.
+
+
+## Phase 0 — Supplement D: server-side source index
+Automated static extraction from 16/16 source modules at pinned base. Class/function and literal request keys, template strings and mode comparisons below are navigation aids, not an authorization guarantee. Nonliteral keys, inherited methods, helper predicates and mutations inside mixed views are not proven by this index. Do not copy all request keys into a read-only registry. Line is declaration line. 
+
+| Source / declaration | Query/context hooks | Literal request keys | Literal mode comparisons | Template strings |
+|---|---|---|---|---|
+| `order/views.py:659` OrderListView | get_context_data | — | — | `order/list.html` |
+| `order/views.py:672` OrderDataTableListView | get_initial_queryset | `POST:q`, `POST:filter_value`, `POST:filter_type`, `POST:filter_stage`, `POST:payment_filter`, `POST:payment_start`, `POST:payment_end` | `all`, `active`, `dependent`, `need_sale_admin_confirmation`, `bazar_user`, `not_complete`, `is_wh`, `is_trade`, `quantity_difference`, `has_delay`, `has_error`, `pcb_item`, `back`, `is_sample`, `is_force_order`, `cancel_request`, `cancel`, `cancel_denied`, `gio_complete`, `gio_incomplete`, `payment_complete`, `payment_incomplete`, `packing_complete`, `packing_incomplete`, `has_customer_prepaid`, `duplicated_codes`, `commitment_date_difference`, `my_orders`, `specific_expert` | `sku_list_detail.html` |
+| `order/views.py:1504` BazarOrderForBuyFactorDataTableListView | get_initial_queryset | — | — | `sku_list_detail.html` |
+| `order/views.py:1547` BazarOrderDataTableListView | get_initial_queryset | — | — | `sku_list_detail.html` |
+| `order/views.py:1643` NewBazarOrderDataTableListView | get_initial_queryset | — | — | `sku_list_detail.html` |
+| `order/views.py:1687` TradeOrderDataTableListView | get_initial_queryset | — | — | `sku_list_detail.html` |
+| `order/views.py:1759` BazarOrderListView | — | — | — | `order/bazar_list.html` |
+| `order/views.py:1863` packing_list_form | get_context_data | `POST:packing`, `GET:pk` | — | `order/packing_item_form.html` |
+| `order/views.py:1942` PackingListView | — | — | — | `order/packing_list.html` |
+| `order/views.py:1951` PackingDataTableListView | — | — | — | `sku_list_detail.html` |
+| `order/views.py:2130` GIOListView | — | — | — | `order/gio_list.html` |
+| `order/views.py:2143` GIODataTableListView | get_initial_queryset | `POST:q` | `all`, `need_sku_approval` | `sku_list_detail.html` |
+| `order/views.py:2384` PaymentListView | — | — | — | `order/payment_list.html` |
+| `order/views.py:2397` PaymentDataTableListView | — | — | — | `order_payment_list_detail.html` |
+| `order/views.py:2455` PaymentItemListView | — | — | — | `order/payment_item_list.html` |
+| `order/views.py:2468` PaymentItemDataTableListView | get_initial_queryset | `POST:q` | — | `sku_list_detail.html` |
+| `order/views.py:3480` ACNTListView | — | — | — | `order/acnt_list.html` |
+| `order/views.py:3493` ACNTDataTableListView | — | — | — | `sku_list_detail.html` |
+| `order/views.py:3828` QuickGIOView | get_context_data | — | — | `order/gio/quick_gio_update.html` |
+| `order/views.py:3983` QuickGIODataTableListView | get_initial_queryset | — | — | — |
+| `order/views.py:4048` QuickPackingView | — | `POST:warehouse_destination`, `POST:form-TOTAL_FORMS`, `POST:workflow_action`, `POST:workflow_user_id`, `GET:audit_scope`, `GET:audit_item_id`, `GET:export_excel`, `GET:volume_preview`, `GET:quantity`, `GET:size`, `GET:carton_quantity`, `GET:order_id`, `GET:packing_autocomplete`, `GET:q` | — | `order/packing/quick_packing_create.html` |
+| `order/views.py:5370` QuickPackingDataTableListView | dispatch, get_initial_queryset | — | — | `sku_list_detail.html` |
+| `order/views.py:6252` expert_list_api | — | — | — | — |
+| `order/views.py:6262` my_orders | — | — | — | — |
+| `factor/views.py:460` search_factor_view | — | `GET:q`, `GET:search_by` | — | — |
+| `factor/views.py:579` FactorsList | — | `GET:q` | — | `factor/partial/list_datatable.html` |
+| `factor/views.py:592` FactorListDatatable | get_initial_queryset | `POST:q` | `all`, `include_bazar`, `include_trade`, `all_wh`, `today`, `not_delivered_items`, `without_accounting_confirm`, `not_delivered` | `sku_list_detail.html` |
+| `factor/views.py:1077` DeliveryList | get_context_data | — | — | `factor/delivery.html` |
+| `factor/views.py:1100` DeliveryDatatableView | — | — | — | `sku_list_detail.html` |
+| `factor/views.py:1202` show_accounting_confirm_factor | — | — | — | — |
+| `micmod_base/views.py:150` QuotationsList | — | `GET:q` | — | `micmod-base/quotation/list_datatable.html` |
+| `micmod_base/views.py:694` CurrencyExchangeView | get_context_data | — | — | `micmod-base/currency_exchange_list_or_create.html` |
+| `micmod_base/views.py:708` CurrencyExchangeDataTableView | get_initial_queryset | `POST:sku` | — | `sku_list_detail.html` |
+| `micmod_base/views.py:1217` QuotationListDatatable | get_initial_queryset | — | — | `sku_list_detail.html` |
+| `micmod_base/views.py:1378` inquiry_report | — | — | — | — |
+| `micmod_base/views.py:1421` sale_user_report | — | `GET:from_time`, `GET:to_time` | — | — |
+| `micmod_base/views.py:1541` QuotationsSalesHistoryList | — | `GET:q` | — | `micmod-base/quotation/sales_history_list_datatable.html` |
+| `micmod_base/views.py:1553` QuotationSalesHistoryDatatable | get_initial_queryset | `POST:q` | — | `sku_list_detail.html` |
+| `micmod_base/views.py:1657` get_customer_accounting_info | — | `GET:party_id` | — | — |
+| `micmod_base/views.py:2064` CustomerRequestList | — | `GET:q` | — | `micmod-base/customer_request/list_datatable.html` |
+| `micmod_base/views.py:2071` CustomerRequestDatatableView | get_initial_queryset | `POST:q` | — | `sku_list_detail.html` |
+| `micmod_base/views.py:2303` get_quotation_sales_history | — | — | — | `sepidar/sales_history_factor_quotation.html` |
+| `extra_data/views.py:105` SkuListView | — | — | — | `extra_data/sku_list.html` |
+| `extra_data/views.py:243` item_list_json | — | `GET:q` | — | — |
+| `extra_data/views.py:286` ItemWeightDataTableView | get_initial_queryset | `POST:sku` | — | `sku_list_detail.html` |
+| `extra_data/views.py:342` PurchaseGroupListView | — | — | — | `extra_data/purchase_group_list.html` |
+| `extra_data/views.py:351` PurchaseGroupDataTableView | — | — | — | `sku_list_detail.html` |
+| `extra_data/views.py:408` HsListView | — | — | — | `extra_data/hs_list.html` |
+| `extra_data/views.py:414` HsDataTableView | — | — | — | `sku_list_detail.html` |
+| `extra_data/views.py:494` CustomerListView | — | — | — | `extra_data/customer_list.html` |
+| `extra_data/views.py:500` CustomerDataTableView | get_initial_queryset | — | — | `sku_list_detail.html` |
+| `extra_data/views.py:833` ItemPackageDatatableView | — | — | — | `sku_list_detail.html` |
+| `extra_data/views.py:873` ItemPackageWeightSearchView | — | `GET:package` | — | — |
+| `extra_data/views.py:900` AccountingUserView | get_context_data | — | — | `extra_data/accounting_user.html` |
+| `extra_data/views.py:923` AccountingUserDatatableView | — | — | — | `sku_list_detail.html` |
+| `extra_data/views.py:995` CustomerGroupUserDatatableView | — | — | — | `sku_list_detail.html` |
+| `inquiry/views.py:100` PriceInquiryFileListView | — | — | — | `inquiry/price_inquiry_file_list.html` |
+| `inquiry/views.py:186` SkuListDataTableView | get_initial_queryset | `POST:status_array`, `POST:q` | `sales_user`, `not_confirm`, `weight_percentage`, `partnumber_diff` | `inquiry_detail_on_item_list.html` |
+| `inquiry/views.py:404` sku_list | — | — | — | — |
+| `inquiry/views.py:427` InquiryResultListView | get_context_data | `GET:sku`, `POST:obj_pk`, `GET:pk`, `GET:qi_id`, `POST:submit_for_qi` | — | `inquiry/inquiry_result_list_or_create.html` |
+| `inquiry/views.py:607` InquiryResultDataTableView | get_initial_queryset | `POST:sku` | — | `sku_list_detail.html` |
+| `inquiry/views.py:1867` SupplierDataTableView | get_initial_queryset | — | — | `inquiry/supplier_list_or_create.html` |
+| `inquiry/views.py:1917` AjaxInquiryResultListData | — | `GET:sku` | — | — |
+| `inquiry/views.py:1962` get_price_list | — | — | — | — |
+| `inquiry/views.py:1977` InquiryResultSaleListView | — | — | — | `inquiry/partial/inquiry_result_sales_list.html` |
+| `inquiry/views.py:1982` SalesPriceInqueryLogDataTableView | — | — | — | `inquiry_result_sales_list.html` |
+| `inquiry/views.py:2025` trade_all_prices | — | `GET:sku`, `GET:q` | — | — |
+| `inquiry/views.py:2061` bazar_all_prices | — | `GET:sku`, `GET:q` | — | — |
+| `inquiry/views.py:2098` all_prices | — | `GET:sku`, `GET:q` | — | — |
+| `inquiry/views.py:2310` CurrencyAmountList | get_context_data | — | — | `inquiry/currency_amount.html` |
+| `inquiry/views.py:2340` CurrencyAmountDatatableView | get_initial_queryset | — | — | `sku_list_detail.html` |
+| `inquiry/views.py:2402` get_items_by_list | — | `GET:q`, `GET:party_id`, `GET:id_currency_ref`, `GET:price_setting`, `GET:quantity` | — | — |
+| `inventory/views.py:53` ReceiptList | — | — | — | `inventory/receipt_list.html` |
+| `inventory/views.py:112` ReceiptDetailList | — | — | — | `inventory/receipt_detail_list.html` |
+| `inventory/views.py:118` receipt_list_json | — | `GET:q` | — | — |
+| `payment/views.py:169` PaymentOrderListView | — | — | — | `payment/payment_local_list.html` |
+| `payment/views.py:174` PaymentOrderDatatableView | get_initial_queryset | `POST:q` | `pay` | `sku_list_detail.html` |
+| `payment/views.py:323` CreditCardDatatableView | get_initial_queryset | — | — | `sku_list_detail.html` |
+| `payment/views.py:457` GenericPaymentListView | — | — | — | `payment/generic_payment_list.html` |
+| `payment/views.py:469` GenericPaymentDataTableListView | — | — | — | `sku_list_detail.html` |
+| `pcba/views.py:23` ContractsList | — | `GET:q` | — | `pcba/partial/list_datatable.html` |
+| `pcba/views.py:32` ContractListDatatable | get_initial_queryset | `POST:q` | `all`, `active`, `finish` | `sku_list_detail.html` |
+| `pcba/views.py:211` CustomerItemReceiptList | — | `GET:q` | — | `pcba/partial/customer_list_datatable.html` |
+| `pcba/views.py:220` CustomerItemReceiptListDatatable | — | — | — | `sku_list_detail.html` |
+| `pcba/views.py:252` ProjectItemListView | get_context_data | `GET:pk` | — | `pcba/project_item_list.html`, `pcba/partial/project_item_list_ajax.html` |
+| `pcba/views.py:291` ProductionDayActivityList | — | `GET:q` | — | `pcba/partial/production_day_activities_datatable.html` |
+| `pcba/views.py:301` ProductionDayActivityListDatatable | get_initial_queryset | `POST:q`, `POST:from_time`, `POST:to_time` | `all`, `delivery` | `sku_list_detail.html` |
+| `dw/views.py:36` OrderList | — | — | — | `dw/order_list.html` |
+| `dw/views.py:41` OrderListDatatable | get_initial_queryset | — | — | `order_list_detail.html` |
+| `dw/views.py:72` CargoList | — | — | — | `dw/cargo_list.html` |
+| `dw/views.py:83` CargoListDatatable | get_initial_queryset | `POST:q` | — | `cargo_list_detail.html` |
+| `sepidar/views.py:376` SuppliersAccountingList | — | `GET:q` | — | `pages/pages-404.html`, `sepidar/suppliers_accounting.html` |
+| `sepidar/views.py:423` SalesHistory | — | `GET:all_dates`, `GET:sh_summary` | — | `sepidar/sales_history.html` |
+| `sepidar/views.py:582` BuyHistory | — | — | — | `sepidar/buy_history.html` |
+| `sepidar/views.py:613` DeviceList | — | — | — | `sepidar/device_list.html` |
+| `sepidar/views.py:618` BaseList | get_initial_queryset | — | — | `sepidar/device_list.html` |
+| `IMEI/views.py:63` IMEIListRegView | — | `POST:action`, `POST:id` | — | `IMEI/IMEI_list_reg.html` |
+| `IMEI/views.py:114` IMEIListRegShowView | — | — | — | `IMEI/IMEI_list.html` |
+| `IMEI/views.py:513` IMEIAllListShowView | — | `GET:q` | — | `IMEI/imei_all_list.html` |
+| `IMEI/views.py:563` TestAjaxDatatableView | get_initial_queryset | `POST:q` | — | `imei_all_search_detail.html` |
+| `IMEI/views.py:603` ImeiRegDatatableView | get_initial_queryset | — | — | — |
+| `transportation/views.py:32` TradeTransportationMethodDataTableView | get_initial_queryset | — | — | `sku_list_detail.html` |
+| `transportation/views.py:104` TransportationCalenderViewDataTableView | get_initial_queryset | — | — | `sku_list_detail.html` |
+| `tlg/views.py:73` MessageList | — | — | — | `tlg/message_list.html` |
+| `tlg/views.py:78` MessageListDatatableView | get_initial_queryset | — | — | `sku_list_detail.html` |
+| `tlg/views.py:110` ReceiverListView | — | — | — | `tlg/receiver_list.html` |
+| `tlg/views.py:117` ReceiverListDatatableView | get_initial_queryset | `POST:q` | `all`, `no_phone`, `new` | `sku_list_detail.html` |
+| `accounts/views.py:68` PermissionDataTableView | get_initial_queryset | — | — | `sku_list_detail.html` |
+| `comments/views.py:41` CommentListView | — | — | — | `list.html` |
+| `comments/views.py:62` CommentListDatatableView | get_initial_queryset | `POST:q` | `for_sku`, `for_customer`, `sku_customer` | `sku_list_detail.html` |
+| `guides/views.py:18` GuidesList | get_context_data | `GET:type` | — | `guides/view.html` |
+| `guides/views.py:44` GuidesDatatableView | get_initial_queryset | `POST:type` | `shenasname_farayand` | `sku_list_detail.html` |
+
+All selected source modules read successfully.
