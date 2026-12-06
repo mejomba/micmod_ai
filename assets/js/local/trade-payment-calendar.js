@@ -23,13 +23,14 @@ function toJalaali(a,i,d){return"[object Date]"===Object.prototype.toString.call
         const j = persian(isoDate);
         return j ? [j.jy,pad(j.jm),pad(j.jd)].join('/') : '';
     }
-    function setup(onChange) {
-        const fields = ['Start','End'].map(key => ({
+    function setup(onChange, config) {
+        const fields = config ? config.fields : ['Start','End'].map(key => ({
             input: document.getElementById('tradePayment'+key),
             display: document.getElementById('tradePayment'+key+'Jalali'),
             equivalent: document.getElementById('tradePayment'+key+'Equivalent')
         }));
-        const buttons = Array.from(document.querySelectorAll('[data-payment-calendar]'));
+        const buttons = config ? config.buttons : Array.from(document.querySelectorAll('[data-payment-calendar]'));
+        const localized = (fa,en) => config && config.language && config.language()==="en" ? en : fa;
         const popup = document.createElement('div');
         popup.className = 'tp-calendar-popup';
         popup.id = 'tradePaymentCalendarPopup';
@@ -40,14 +41,15 @@ function toJalaali(a,i,d){return"[object Date]"===Object.prototype.toString.call
         let active = null, shown = null, mode = 'gregorian';
         try { if (localStorage.getItem('tradePaymentCalendar') === 'jalali') mode = 'jalali'; } catch (_) {}
         function today() {
+            if(config && config.today) return persian(config.today());
             const now = new Date();
             return toJalaali(now.getFullYear(),now.getMonth()+1,now.getDate());
         }
         function sync() {
             fields.forEach(({input,display,equivalent}) => {
                 const j = format(input.value);
-                display.textContent = j || 'انتخاب تاریخ شمسی ▦';
-                equivalent.textContent = input.value ? (mode === 'jalali' ? input.value.replace(/-/g,'/') + ' میلادی' : (j ? j + ' شمسی' : '')) : '';
+                display.textContent = j || localized('انتخاب تاریخ شمسی ▦','Choose Jalali date ▦');
+                equivalent.textContent = input.value ? (mode === 'jalali' ? input.value.replace(/-/g,'/') + localized(' میلادی',' Gregorian') : (j ? j + localized(' شمسی',' Jalali') : '')) : '';
                 input.classList.toggle('d-none',mode === 'jalali');
                 display.classList.toggle('d-none',mode !== 'jalali');
             });
@@ -96,16 +98,28 @@ function toJalaali(a,i,d){return"[object Date]"===Object.prototype.toString.call
         }
         function render() {
             popup.replaceChildren();
+            popup.setAttribute('aria-label',localized('تقویم شمسی','Jalali calendar'));
             const header = document.createElement('div'); header.className='tp-calendar-head';
-            add(header,'»','سال قبل',()=>shift(-12));
-            add(header,'›','ماه قبل',()=>shift(-1));
-            const label=document.createElement('strong'); label.textContent=months[shown.jm-1]+' '+shown.jy;
-            header.appendChild(label);
-            add(header,'‹','ماه بعد',()=>shift(1));
-            add(header,'«','سال بعد',()=>shift(12));
+            add(header,'»',localized('سال قبل','Previous year'),()=>shift(-12));
+            add(header,'›',localized('ماه قبل','Previous month'),()=>shift(-1));
+            if(config){
+                const month=document.createElement('select'),year=document.createElement('select');
+                month.setAttribute('aria-label',localized('ماه','Month'));year.setAttribute('aria-label',localized('سال','Year'));
+                const english=['Farvardin','Ordibehesht','Khordad','Tir','Mordad','Shahrivar','Mehr','Aban','Azar','Dey','Bahman','Esfand'];
+                for(let i=1;i<=12;i++){const o=document.createElement('option');o.value=i;o.textContent=localized(months[i-1],english[i-1]);month.append(o);}
+                for(let y=1200;y<=1600;y++){const o=document.createElement('option');o.value=y;o.textContent=y;year.append(o);}
+                month.value=shown.jm;year.value=shown.jy;
+                month.addEventListener('change',()=>{shown.jm=Number(month.value);render();popup.querySelector('select')?.focus();});
+                year.addEventListener('change',()=>{shown.jy=Number(year.value);render();popup.querySelectorAll('select')[1]?.focus();});
+                header.append(month,year);
+            }else{
+                const label=document.createElement('strong');label.textContent=months[shown.jm-1]+' '+shown.jy;header.appendChild(label);
+            }
+            add(header,'‹',localized('ماه بعد','Next month'),()=>shift(1));
+            add(header,'«',localized('سال بعد','Next year'),()=>shift(12));
             popup.appendChild(header);
             const grid=document.createElement('div'); grid.className='tp-calendar-grid';
-            ['ش','ی','د','س','چ','پ','ج'].forEach(day=>{const e=document.createElement('small');e.className='text-muted';e.textContent=day;grid.appendChild(e);});
+            localized(['ش','ی','د','س','چ','پ','ج'],['Sa','Su','Mo','Tu','We','Th','Fr']).forEach(day=>{const e=document.createElement('small');e.className='text-muted';e.textContent=day;grid.appendChild(e);});
             const first=toGregorian(shown.jy,shown.jm,1);
             const offset=(new Date(Date.UTC(first.gy,first.gm-1,first.gd)).getUTCDay()+1)%7;
             for(let i=0;i<offset;i++) grid.appendChild(document.createElement('span'));
@@ -118,8 +132,8 @@ function toJalaali(a,i,d){return"[object Date]"===Object.prototype.toString.call
             }
             popup.appendChild(grid);
             const footer=document.createElement('div');footer.className='tp-calendar-foot';
-            add(footer,'پاک کردن','پاک کردن تاریخ',()=>{active.input.value='';active.input.dispatchEvent(new Event('change',{bubbles:true}));close(true);});
-            add(footer,'امروز','انتخاب امروز',()=>{const j=today();choose(j.jy,j.jm,j.jd);},'btn btn-sm btn-light-primary');
+            add(footer,localized('پاک کردن','Clear'),localized('پاک کردن تاریخ','Clear date'),()=>{active.input.value='';active.input.dispatchEvent(new Event('change',{bubbles:true}));close(true);});
+            add(footer,localized('امروز','Today'),localized('انتخاب امروز','Select today'),()=>{const j=today();choose(j.jy,j.jm,j.jd);},'btn btn-sm btn-light-primary');
             popup.appendChild(footer);
             popup.hidden=false;position();
         }

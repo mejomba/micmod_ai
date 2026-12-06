@@ -32,3 +32,12 @@ body[data-layout-mode="dark"] .uf-order-calendar .tp-calendar-foot button,
 [data-bs-theme="dark"] .uf-order-calendar .tp-calendar-foot button{background:#304564;color:#f2f5fb;border-color:#46556b;}
 body[data-layout-mode="dark"] .uf-order-calendar small,
 [data-bs-theme="dark"] .uf-order-calendar small{color:#becadb!important;}
+
+.uof.uf-workspace .uof-quick-actions{display:flex;flex-wrap:wrap;gap:8px;padding:0 20px 12px;}
+.uof.uf-workspace .uof-quick-actions button{min-block-size:40px;}
+.uof.uf-workspace .uof-quick-actions [aria-pressed=true]{background:var(--uf-selected);color:var(--uf-accent);border-color:var(--uf-accent);}
+.uof.uf-workspace .uof-multi{margin-block:12px;border:1px solid var(--uf-line);border-radius:9px;padding:8px 10px;}
+.uof.uf-workspace .uof-multi summary{cursor:pointer;font-size:14px;font-weight:600;min-height:32px;color:var(--uf-accent);}
+.uof.uf-workspace .uof-multi-choices{display:flex;flex-wrap:wrap;gap:8px;margin-block:8px;}
+.uf-order-calendar .tp-calendar-head{flex-wrap:wrap;}
+.uf-order-calendar .tp-calendar-head select{min-width:76px;min-height:36px;font-size:13px;border:1px solid #9aacc4;border-radius:6px;background:inherit;color:inherit;}

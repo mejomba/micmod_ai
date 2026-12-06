@@ -1,7 +1,7 @@
 """Read-only presentation helpers for scheduling. No calculation or write on GET."""
 from datetime import date, datetime
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import OuterRef, Subquery, DurationField, ExpressionWrapper
+from django.db.models import OuterRef, Subquery, DurationField, ExpressionWrapper, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
@@ -76,6 +76,25 @@ def filter_order_forecasts(qs, data):
         qs = qs.filter(forecast_status_code__isnull=True)
     elif status in STATUSES:
         qs = qs.filter(forecast_status_code=status)
+    # The new fields are opt-in and were validated at the order-list boundary.
+    # Preserve the old scalar behavior and unmarked clients.
+    if data.get('uf_order_version') == '1':
+        if hasattr(data, 'getlist'):
+            statuses = data.getlist('forecast_statuses[]') or data.getlist('forecast_statuses')
+        else:
+            statuses = data.get('forecast_statuses[]', data.get('forecast_statuses', []))
+            if isinstance(statuses, str):
+                statuses = [statuses]
+        statuses = [value for value in statuses if value]
+        if statuses:
+            ordinary = [value for value in statuses if value != 'missing']
+            condition = Q(forecast_status_code__in=ordinary)
+            if 'missing' in statuses:
+                condition |= Q(forecast_status_code__isnull=True)
+            qs = qs.filter(condition)
+        presence = data.get('forecast_date_presence')
+        if presence in ('has_date', 'no_date'):
+            qs = qs.filter(estimated_arrive_date__isnull=presence == 'no_date')
     for key, lookup in [('forecast_from','estimated_arrive_date__date__gte'),('forecast_to','estimated_arrive_date__date__lte')]:
         raw = data.get(key)
         if raw:

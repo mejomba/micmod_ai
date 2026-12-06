@@ -56,8 +56,9 @@
 {% endblock content %}
 
 {% block extra_js %}
-{% if can_view_order_payments %}
 <script src="{% static 'js/local/trade-payment-calendar.js' %}"></script>
+<script src="{% static 'js/local/unified-filter-dates.js' %}"></script>
+{% if can_view_order_payments %}
 <script src="{% static 'js/local/trade-payment-filters.js' %}"></script>
 <script src="{% static 'js/local/trade-order-export.js' %}"></script>
 {% endif %}

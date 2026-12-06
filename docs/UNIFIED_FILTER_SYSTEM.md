@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 2 — AWAITING TEST** (approved modern/readable inline UX revision implemented; local acceptance pending). Phase 1 approved; order-list pilot only. User requested replacement of side drawer and legacy-inspired appearance; revised inline UI requires local verification.
+وضعیت فعلی: **Phase 3 — IN PROGRESS**. Phase 2 accepted by user (all tests OK, explicit request to continue); order-list pilot only.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -111,8 +111,8 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 |---|---|---|
 | 0 | COMPLETED | User reported baseline Django tests OK and approved Phase 1; Node.js unavailable; residual page-specific audit and unmeasured runtime baseline carried to each migration |
 | 1 | COMPLETED | User reported all Django tests OK, offline browser 8 passed / 0 failed, and explicitly approved Phase 2 |
-| 2 | AWAITING TEST | Order list inline expandable toolbar/panel/chips/count and shared state connected; inline UX revision requires actual Local verification |
-| 3 | NOT STARTED | Quick/multi/date/search/reset/error states, request concurrency; date & combination tests |
+| 2 | COMPLETED | User reported all tests OK and approved continuation on 2026-12-06 |
+| 3 | IN PROGRESS | Essential quick/multi/date/search/reset/error states and request concurrency on order pilot |
 | 4 | NOT STARTED | DB saved filters, owner/default/pin/recent/share/state, migration and access tests |
 | 5 | NOT STARTED | Facets, dependent/column filters, clickable stats, count/query tests |
 | 6A–6K | NOT STARTED | Orders, invoices, quotations, products/inventory, inquiry, packing, GIO, accounting, scheduling, contracts, other; each separately tested and approved |
@@ -633,3 +633,11 @@ python manage.py test core.test_unified_filters order.test_unified_order_filters
 - Environment check: Chromium/Playwright installed, but git ls-remote directly from container fails to resolve github.com; GitHub connector can inspect/commit, cannot mount repository in that browser runtime. Django unavailable. No claim of ORM, full browser fixture or portal visual pass.
 - Expected offline local results: tools/test_unified_filters_browser.html 11 passed / 0 failed; tools/test_unified_order_filters_browser.html 11 passed / 0 failed with no URL query (optional deep-link mode 2 groups). These are expected results, not executed results. Actual real table, permissions, financial summary/export, calendar/theme and visual acceptance remain required.
 - Status: Phase 2 AWAITING TEST. Do not mark complete or begin Phase 3 without explicit acceptance. No main modifications or merge.
+
+
+## Phase 3 — Essential filters (2026-12-06)
+- Phase 2 accepted: user reported “all of the test were OK” and requested the next phase; no independent local test log received. Phase 3 started on c395eca49c8752495d04a764e974c59345821aac. No Phase 4 or main changes.
+- Introduce role-authorized quick status buttons from existing choices, not new business meanings. Multi-select is enabled for forecast status using a distinct validated repeated wire key forecast_statuses (OR within group, AND with other filters; missing = NULL status). Legacy scalar forecast_status unchanged and mutually exclusive with multi; reject ambiguous inputs. Date existence is separate from forecast status, using estimated_arrive_date IS NULL or NOT NULL; no_date cannot be combined with range. Bazar role denied new fields, existing row scope retained. Marked client only; legacy untouched.
+- Shared smart date presets convert to concrete inclusive ISO civil dates in Asia/Tehran. Last N includes today; next N excludes today; current week Saturday–Friday in Jalali mode, Monday–Sunday in Gregorian; current month/year are whole calendar periods, not month-to-date. Relative selections materialize at selection time and are saved as absolute bounds in URL/draw/export. Phase 4 relative saved-view semantics not implemented. Payment presets only for existing date_range mode (do not change unpaid due_until or payment-status meanings). Date presence limited to forecast; payment undated semantics require separate domain decision.
+- Reuse existing calendar conversion and one popup for both forecast and payment in the pilot (optional calendar config; standalone legacy unchanged). Direct Jalali month/year selects; native Gregorian date inputs; local preference shared in pilot; FA/EN labels, including calendar navigation. Old summary text remains unchanged. No new dependency.
+- State remains shared; draft-only checkbox/search/date changes, quick subset and grouped chip removal. Empty state, loading aria-busy, reentrant draw guard before summary/export; no global Ajax handlers. Real browser and ORM tests pending.

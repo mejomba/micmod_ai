@@ -18,7 +18,16 @@
                 <button type="button" data-payment-calendar="gregorian" aria-pressed="true">میلادی</button>
             </div>
         </div>
-        <div class="uof-fields uof-date-pair">
+        <div id="uofPaymentPresetWrap">
+            <label for="uofPaymentPreset" class="form-label" data-uof-text="date_preset">بازه‌های آماده</label>
+            <select id="uofPaymentPreset" class="form-select"><option value="" data-uof-text="custom_range">انتخاب بازه آماده</option>
+<option value="today" data-uof-text="date_today">امروز</option><option value="yesterday" data-uof-text="date_yesterday">دیروز</option>
+<option value="last7" data-uof-text="date_last7">۷ روز اخیر</option><option value="last30" data-uof-text="date_last30">۳۰ روز اخیر</option>
+<option value="week" data-uof-text="date_week">هفته جاری</option><option value="month" data-uof-text="date_month">ماه جاری</option>
+<option value="previous_month" data-uof-text="date_previous_month">ماه قبل</option><option value="year" data-uof-text="date_year">سال جاری</option>
+<option value="next3" data-uof-text="date_next3">۳ روز آینده</option><option value="next7" data-uof-text="date_next7">۷ روز آینده</option></select>
+        </div>
+        <div class="uof-fields uof-date-pair mt-2">
             <div id="tradePaymentStartWrap" class="d-none">
                 <label for="tradePaymentStart" class="form-label" data-uof-text="date_from">از تاریخ</label>
                 <input id="tradePaymentStart" type="date" class="form-control" dir="ltr" aria-label="Start date" min="1821-03-21" max="2222-03-20">

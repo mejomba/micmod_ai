@@ -26,7 +26,7 @@ const TradePaymentFilters = (() => {
         const calendar = TradePaymentCalendar.setup(() => {
             if (unified) unified.dateChanged(); else updateInputs();
             if (latestSummary) renderSummary(latestSummary);
-        });
+        }, unified && unified.calendarConfig);
         const isDated = value => ['date_range', 'due_until'].includes(value);
         function updateInputs() {
             const value = pendingMode;
@@ -155,9 +155,10 @@ const TradePaymentFilters = (() => {
                     return;
                 }
                 callback(response);
+                if (draw !== latestDraw) return; // callback may synchronously start another draw
                 renderSummary(response.payment_summary);
                 if (unified) unified.requestAccepted(draw, response);
-                if (!response.error && !response.filter_errors && response.payment_summary && !response.payment_summary.error) {
+                if (draw === latestDraw && !response.error && !response.filter_errors && response.payment_summary && !response.payment_summary.error) {
                     table.trigger('tradeExportReady', [exportSnapshot, response.payment_summary.order_count]);
                 }
             }).fail((xhr, reason) => {

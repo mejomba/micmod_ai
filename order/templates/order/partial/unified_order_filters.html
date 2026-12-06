@@ -27,6 +27,9 @@
             </button>
         </div>
     </div>
+    {% if order_list_filters %}
+    <div id="uofQuickActions" class="uof-quick-actions" aria-label="Quick filters"></div>
+    {% endif %}
     <div class="uof-applied-row">
         <span class="uof-applied-label" data-uof-text="applied">شروط فعال</span>
         <div id="uofChips" class="uof-chips" aria-label="Active filters"></div>
@@ -87,9 +90,37 @@
                 <select id="forecast-status" data-uof-field="forecast_status" class="form-select">
                     <option value="" data-key="forecast_all">همه وضعیت‌ها</option><option value="estimated" data-key="forecast_estimated">پیش‌بینی‌شده</option><option value="provisional" data-key="forecast_provisional">مشروط</option><option value="incomplete" data-key="forecast_incomplete">ناقص</option><option value="declared" data-key="forecast_declared">اعلامی</option><option value="actual" data-key="forecast_actual">رسیده</option><option value="cancelled" data-key="forecast_cancelled">لغوشده</option><option value="missing" data-key="forecast_missing">بدون پیش‌بینی</option>
                 </select>
-                <div class="uof-fields mt-2">
-                    <div><label for="forecast-from" class="form-label" data-key="forecast_from">از تاریخ میلادی</label><input id="forecast-from" data-uof-field="forecast_from" type="date" class="form-control"></div>
-                    <div><label for="forecast-to" class="form-label" data-key="forecast_to">تا تاریخ میلادی</label><input id="forecast-to" data-uof-field="forecast_to" type="date" class="form-control"></div>
+                <details id="uofForecastMulti" class="uof-multi">
+                    <summary data-uof-text="multi_status">انتخاب چند وضعیت</summary>
+                    <label class="form-label" for="uofForecastSearch" data-uof-text="search_options">جستجوی گزینه‌ها</label>
+                    <input id="uofForecastSearch" type="search" class="form-control" autocomplete="off">
+                    <div id="uofForecastChoices" class="uof-multi-choices"></div>
+                    <button id="uofForecastClear" type="button" class="uof-text-action" data-uof-text="clear_selection">پاک کردن انتخاب چندگانه</button>
+                </details>
+                <label for="uofForecastPresence" class="form-label mt-2" data-uof-text="date_presence">وجود تاریخ</label>
+                <select id="uofForecastPresence" data-uof-field="forecast_date_presence" class="form-select">
+                    <option value="" data-uof-text="any">همه</option><option value="has_date" data-uof-text="has_date">دارای تاریخ</option><option value="no_date" data-uof-text="no_date">بدون تاریخ</option>
+                </select>
+                <div id="uofForecastDates">
+                    <div class="uof-calendar-choice mt-2" role="group" aria-label="Calendar">
+                        <span data-uof-text="calendar_type">تقویم</span><div class="uof-segment">
+                            <button type="button" data-payment-calendar="jalali" aria-pressed="false">شمسی</button>
+                            <button type="button" data-payment-calendar="gregorian" aria-pressed="true">میلادی</button>
+                        </div>
+                    </div>
+                    <label for="uofForecastPreset" class="form-label" data-uof-text="date_preset">بازه‌های آماده</label>
+                    <select id="uofForecastPreset" class="form-select"><option value="" data-uof-text="custom_range">انتخاب بازه آماده</option>
+<option value="today" data-uof-text="date_today">امروز</option><option value="yesterday" data-uof-text="date_yesterday">دیروز</option>
+<option value="last7" data-uof-text="date_last7">۷ روز اخیر</option><option value="last30" data-uof-text="date_last30">۳۰ روز اخیر</option>
+<option value="week" data-uof-text="date_week">هفته جاری</option><option value="month" data-uof-text="date_month">ماه جاری</option>
+<option value="previous_month" data-uof-text="date_previous_month">ماه قبل</option><option value="year" data-uof-text="date_year">سال جاری</option>
+<option value="next3" data-uof-text="date_next3">۳ روز آینده</option><option value="next7" data-uof-text="date_next7">۷ روز آینده</option></select>
+                    <div class="uof-fields mt-2">
+                        <div><label for="forecast-from" class="form-label" data-uof-text="date_from">از تاریخ</label><input id="forecast-from" data-uof-field="forecast_from" type="date" class="form-control" dir="ltr">
+                            <button type="button" id="forecast-fromJalali" class="uof-date-button d-none" aria-label="Start date (Jalali)" aria-haspopup="dialog" aria-expanded="false"></button><small id="forecast-fromEquivalent" class="uof-date-equivalent" dir="ltr"></small></div>
+                        <div><label for="forecast-to" class="form-label" data-uof-text="date_to">تا تاریخ</label><input id="forecast-to" data-uof-field="forecast_to" type="date" class="form-control" dir="ltr">
+                            <button type="button" id="forecast-toJalali" class="uof-date-button d-none" aria-label="End date (Jalali)" aria-haspopup="dialog" aria-expanded="false"></button><small id="forecast-toEquivalent" class="uof-date-equivalent" dir="ltr"></small></div>
+                    </div>
                 </div>
             </fieldset>
             {% endif %}

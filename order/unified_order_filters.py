@@ -31,6 +31,12 @@ def _dependencies(values):
             errors["filter_value"] = "required"
     elif "filter_value" in values or "filter_stage" in values:
         errors["filter_type"] = "dependency"
+    if values.get("forecast_status") and values.get("forecast_statuses"):
+        errors["forecast_statuses"] = "conflicting_status"
+    if values.get("forecast_date_presence") == "no_date" and (
+        values.get("forecast_from") or values.get("forecast_to")
+    ):
+        errors["forecast_date_presence"] = "conflicting_dates"
     mode = values.get("payment_filter")
     if mode == "date_range" and "payment_start" not in values:
         errors["payment_start"] = "required"
@@ -53,6 +59,8 @@ def order_page(user):
     if user.base_group != "bazar":
         fields.extend((
             FieldSpec("forecast_status", "choice", "وضعیت پیش‌بینی", tuple(STATUSES)),
+            FieldSpec("forecast_statuses", "multichoice", "وضعیت‌های پیش‌بینی", tuple(STATUSES), max_values=len(STATUSES)),
+            FieldSpec("forecast_date_presence", "choice", "وجود تاریخ پیش‌بینی", ("has_date", "no_date")),
             FieldSpec("forecast_from", "date", "از تاریخ پیش‌بینی"),
             FieldSpec("forecast_to", "date", "تا تاریخ پیش‌بینی"),
         ))
@@ -92,7 +100,8 @@ def validate_order_request(user, data):
         return {"_": "unsupported_version"}
     page = order_page(user)
     keys = ("q", "filter_type", "filter_value", "filter_stage", "forecast_status",
-            "forecast_from", "forecast_to", "payment_filter", "payment_start", "payment_end")
+            "forecast_from", "forecast_to", "forecast_statuses", "forecast_date_presence",
+            "payment_filter", "payment_start", "payment_end")
     allowed = {f.key for f in page.fields}
     errors = {}
     for key in keys:

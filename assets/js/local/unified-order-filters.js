@@ -6,7 +6,7 @@
     const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
     const groups={
         q:["q"], expert:["filter_type","filter_value","filter_stage"],
-        forecast:["forecast_status","forecast_from","forecast_to"],
+        forecast:["forecast_status","forecast_statuses","forecast_date_presence","forecast_from","forecast_to"],
         payment:["payment_filter","payment_start","payment_end"]
     };
     const allKeys=Object.values(groups).flat();
@@ -19,6 +19,8 @@
         if(values.filter_type==="specific_expert"){
             if(!validId(values.filter_value))errors.filter_value="select_expert";
         }else if(values.filter_value||values.filter_stage)errors.filter_type="invalid";
+        if(values.forecast_status&&(values.forecast_statuses||[]).length)errors.forecast_statuses="conflicting_status";
+        if(values.forecast_date_presence==="no_date"&&(values.forecast_from||values.forecast_to))errors.forecast_date_presence="conflicting_dates";
         if(values.forecast_from&&values.forecast_to&&values.forecast_from>values.forecast_to)errors.forecast_to="range_error";
         const mode=values.payment_filter;
         if(mode==="date_range"&&!values.payment_start)errors.payment_start="required_date";
@@ -36,6 +38,8 @@
     Object.assign(labels.en,{filter_subtitle:"Refine the order list",applied:"Active filters",show_filters:"Show filters",hide_filters:"Collapse filters",status_choice:"Order status",payment_mode:"Payment condition",calendar_type:"Calendar",date_from:"From date",date_to:"To date",apply_hint:"Choose conditions, then apply them.",clear_draft:"Clear selections",clear_all:"Clear all"});
     Object.assign(labels.fa,{all_experts:"همه کارشناسان",search_expert:"جستجوی کارشناس",search_placeholder:"نام یا شناسه کارشناس",optional_stage:"مرحله گردش کار (اختیاری)",no_experts:"کارشناس فعالی پیدا نشد.",no_matches:"کارشناسی مطابق جستجو نیست.",expert_count:"کارشناس",expert_unknown:"کارشناس با شناسه",table_waiting:"در انتظار آماده شدن جدول…",clear_all:"پاک کردن همه"});
     Object.assign(labels.en,{all_experts:"All experts",search_expert:"Search experts",search_placeholder:"Expert name or ID",optional_stage:"Workflow stage (optional)",no_experts:"No active experts found.",no_matches:"No experts match your search.",expert_count:"experts",expert_unknown:"Expert ID",table_waiting:"Waiting for the table…",clear_all:"Clear all"});
+    Object.assign(labels.fa,{multi_status:"انتخاب چند وضعیت",search_options:"جستجوی گزینه‌ها",clear_selection:"پاک کردن انتخاب چندگانه",date_presence:"وجود تاریخ",has_date:"دارای تاریخ",no_date:"بدون تاریخ",date_preset:"بازه‌های آماده",custom_range:"انتخاب بازه آماده",date_today:"امروز",date_yesterday:"دیروز",date_last7:"۷ روز اخیر",date_last30:"۳۰ روز اخیر",date_week:"هفته جاری",date_month:"ماه جاری",date_previous_month:"ماه قبل",date_year:"سال جاری",date_next3:"۳ روز آینده",date_next7:"۷ روز آینده",conflicting_status:"انتخاب تکی و چندگانه همزمان مجاز نیست.",conflicting_dates:"بدون تاریخ با بازه تاریخ قابل ترکیب نیست.",empty_results:"هیچ سفارش منطبقی پیدا نشد",no_matches_options:"گزینه‌ای پیدا نشد"});
+    Object.assign(labels.en,{multi_status:"Select multiple statuses",search_options:"Search options",clear_selection:"Clear multiple selection",date_presence:"Date availability",has_date:"Has date",no_date:"No date",date_preset:"Date presets",custom_range:"Choose a preset",date_today:"Today",date_yesterday:"Yesterday",date_last7:"Last 7 days",date_last30:"Last 30 days",date_week:"This week",date_month:"This month",date_previous_month:"Previous month",date_year:"This year",date_next3:"Next 3 days",date_next7:"Next 7 days",conflicting_status:"Choose single or multiple statuses, not both.",conflicting_dates:"No date cannot be combined with a date range.",empty_results:"No matching orders",no_matches_options:"No matching options"});
     const qLabels={
         all:["همه","All"],active:["در جریان","Active"],cancel_request:["درخواست کنسلی","Cancellation request"],
         gio_complete:["GIO کامل","GIO complete"],gio_incomplete:["GIO ناقص","GIO incomplete"],
@@ -84,6 +88,17 @@
             initialWarning=true;
         }
         const state=api.createState(schema,initial);
+        const multiHost=el("uofForecastChoices"),multiSearch=el("uofForecastSearch");
+        const multiField=schema.fields.find(f=>f.key==="forecast_statuses");
+        const quickActions=el("uofQuickActions");
+        const calendarFields=["forecast-from","forecast-to","tradePaymentStart","tradePaymentEnd"].map(id=>({
+            input:el(id),display:el(id+"Jalali"),equivalent:el(id+"Equivalent")
+        })).filter(f=>f.input&&f.display&&f.equivalent);
+        const dateTools=root.PortalFilterDates;
+        const calendarConfig=dateTools&&calendarFields.length?{
+            fields:calendarFields,buttons:[...host.querySelectorAll("[data-payment-calendar]")],
+            language:()=>language,today:()=>dateTools.today()
+        }:undefined;
         const extraData={uf_order_version:"1"};
         adapter.inject(extraData,state.snapshot().applied);
         let calendar=null,loadedExperts=false,loadingExperts=false,expertFailed=false,ready=false,latestDraw=0,lastCount=null,pending=false,failed=false,errorKey="";
@@ -113,6 +128,37 @@
             el("uofExpertStatus").classList.toggle("uof-error-text",expertFailed);
             el("uofExpertFields").setAttribute("aria-busy",String(loadingExperts));
         }
+        function renderMulti(draft){
+            if(!multiHost||!multiField)return;
+            const selected=draft.forecast_statuses||[];
+            const query=multiSearch.value;
+            const rows=multiField.choices.map(value=>({value,label:pair(forecastLabels,value)}));
+            const matches=searchable.searchOptions(rows,query,"").visible;
+            // Keep selected options visible even when the search does not match.
+            const visible=rows.filter(row=>selected.includes(row.value)||matches.some(m=>m.value===row.value));
+            const focused=document.activeElement?.dataset?.uofMulti;
+            multiHost.replaceChildren();
+            for(const row of visible){
+                const label=document.createElement("label");label.className="uof-choice";
+                const input=document.createElement("input");input.type="checkbox";input.value=row.value;input.dataset.uofMulti=row.value;input.checked=selected.includes(row.value);
+                const span=document.createElement("span");span.textContent=row.label;label.append(input,span);multiHost.append(label);
+                if(focused===row.value)input.focus();
+            }
+            if(!visible.length){const empty=document.createElement("span");empty.textContent=t("no_matches_options");multiHost.append(empty);}
+            if(selected.length)el("uofForecastMulti").open=true;
+            el("uofForecastClear").disabled=!selected.length;
+        }
+        function renderQuick(applied){
+            if(!quickActions)return;
+            const choices=(schema.quickChoices||[]).filter(key=>["all","active","my_orders","is_force_order","cancel_request","has_error","has_customer_prepaid"].includes(key));
+            if(!quickActions.children.length){
+                for(const key of choices){const btn=document.createElement("button");btn.type="button";btn.className="uof-secondary";btn.dataset.uofQuick=key;quickActions.append(btn);}
+            }
+            for(const btn of quickActions.children){
+                const key=btn.dataset.uofQuick;
+                btn.textContent=pair(qLabels,key);btn.disabled=!ready;btn.setAttribute("aria-pressed",String((applied.q||"all")===key));
+            }
+        }
         function status(key){
             errorKey=key||"";
             el("uofStatus").textContent=errorKey?t(errorKey):(initialWarning?t("bad_url"):"");
@@ -120,12 +166,14 @@
         }
         function countResult(){
             el("uofResult").textContent=pending?t("loading"):lastCount===null?(!ready&&!failed?t("table_waiting"):"—"):
-                lastCount.toLocaleString(language==="fa"?"fa-IR":"en-US")+" "+t("results");
+                lastCount===0?t("empty_results"):lastCount.toLocaleString(language==="fa"?"fa-IR":"en-US")+" "+t("results");
+            host.setAttribute("aria-busy",String(pending));
         }
         function errors(values={}){
             const first=Object.values(values)[0];
             el("uofPanelError").textContent=first?t(labels[language][first]?first:"invalid"):"";
             controls.forEach((input,key)=>{if(own(values,key))input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");});
+            if(multiHost){if(own(values,"forecast_statuses"))multiHost.setAttribute("aria-invalid","true");else multiHost.removeAttribute("aria-invalid");}
             if(own(values,"filter_type"))el("filterType").setAttribute("aria-invalid","true");else el("filterType").removeAttribute("aria-invalid");
             if(paymentPanel){
                 [["payment_filter","uofPaymentMode"],["payment_start","tradePaymentStart"],["payment_start","tradePaymentStartJalali"],["payment_end","tradePaymentEnd"],["payment_end","tradePaymentEndJalali"]].forEach(([key,id])=>{
@@ -156,6 +204,7 @@
                 [...select.options].filter(o=>o.value).forEach(o=>{o.textContent=(o.dataset.uofTemporary?t("legacy")+": ":"")+pair(qLabels,o.value);});
             });
             [...el("stageSelect").options].filter(o=>o.value).forEach(o=>{o.textContent=language==="en"?(stageLabels[o.value]||o.value):o.value;});
+            host.querySelectorAll("[data-payment-calendar]").forEach(btn=>{btn.textContent=language==="en"?(btn.dataset.paymentCalendar==="jalali"?"Jalali":"Gregorian"):(btn.dataset.paymentCalendar==="jalali"?"شمسی":"میلادی");});
             if(paymentPanel){
                 paymentPanel.dir=host.dir;
                 [...paymentMode.options].filter(o=>o.value).forEach(o=>{o.textContent=pair(payLabels,o.value);});
@@ -181,8 +230,8 @@
                 const name=applied.filter_type==="my_orders"?t("assigned_to_me"):(expertNames.get(applied.filter_value)||applied.filter_value||t("specific_expert"));
                 chips.push(["expert",t("expert")+": "+name+(applied.filter_stage?" | "+(language==="en"?(stageLabels[applied.filter_stage]||applied.filter_stage):applied.filter_stage):"")]);
             }
-            if(applied.forecast_status||applied.forecast_from||applied.forecast_to)
-                chips.push(["forecast",t("forecast")+": "+[applied.forecast_status&&pair(forecastLabels,applied.forecast_status),applied.forecast_from,applied.forecast_to].filter(Boolean).join(" | ")]);
+            if(applied.forecast_status||(applied.forecast_statuses||[]).length||applied.forecast_date_presence||applied.forecast_from||applied.forecast_to)
+                chips.push(["forecast",t("forecast")+": "+[applied.forecast_status&&pair(forecastLabels,applied.forecast_status),...(applied.forecast_statuses||[]).map(v=>pair(forecastLabels,v)),applied.forecast_date_presence&&t(applied.forecast_date_presence),dateDisplay(applied.forecast_from),dateDisplay(applied.forecast_to)].filter(Boolean).join(" | ")]);
             if(applied.payment_filter)
                 chips.push(["payment",t("payment")+": "+[pair(payLabels,applied.payment_filter),dateDisplay(applied.payment_start),dateDisplay(applied.payment_end)].filter(Boolean).join(" | ")]);
             chips.forEach(([group,label])=>{
@@ -204,6 +253,7 @@
             const start=el("tradePaymentStart"),end=el("tradePaymentEnd");
             if(start.value!==(draft.payment_start||""))start.value=draft.payment_start||"";
             if(end.value!==(draft.payment_end||""))end.value=draft.payment_end||"";
+            if(el("uofPaymentPresetWrap"))el("uofPaymentPresetWrap").hidden=mode!=="date_range";
             paymentMode.value=mode;
             paymentMode.disabled=false;
             const hints={
@@ -235,6 +285,9 @@
                 quick.disabled=!ready;
             }
             renderExperts(draft);
+            renderMulti(draft);renderQuick(applied);
+            if(el("uofForecastDates"))el("uofForecastDates").hidden=draft.forecast_date_presence==="no_date";
+            if(calendar)calendar.sync();
             el("uofDirty").hidden=!dirty;
             el("uofApply").disabled=!ready||!dirty;
             el("uofDiscard").disabled=!dirty;
@@ -276,6 +329,7 @@
             el("uofToggleText").textContent=t(show?"hide_filters":"show_filters");
             // One visible status selector at a time: quick when collapsed, draft when expanded.
             if(quick)el("uofQuickWrap").hidden=show;
+            if(quickActions)quickActions.hidden=show;
             expertShortcut.hidden=show;
             if(show&&state.snapshot().draft.filter_type==="specific_expert")loadExperts();
             if(returnFocus)openButton.focus();
@@ -296,6 +350,11 @@
             const key=input.dataset.uofField;if(!key||!keys.has(key))return;
             errors();
             state.setDraft(key,input.value);
+            if(key==="forecast_status"&&multiField&&input.value)state.setDraft("forecast_statuses",[]);
+            if(key==="forecast_date_presence"&&input.value==="no_date"){
+                if(calendar)calendar.close();
+                state.setDraft("forecast_from","");state.setDraft("forecast_to","");
+            }
             // Expert mode radios are handled by chooseExpertMode.
         }
         function dateChanged(){
@@ -340,7 +399,7 @@
                 history.replaceState(history.state,"",url);
             }catch(_){}
         }
-        const bridge={inject,dateChanged,requestStarted,requestAccepted,requestFailed};
+        const bridge={inject,dateChanged,requestStarted,requestAccepted,requestFailed,calendarConfig};
         if(paymentPanel){
             TradeOrderExport.setup(table);
             calendar=TradePaymentFilters.setup(table,extraData,options,host.dataset.tableUrl,bridge).calendar;
@@ -355,6 +414,10 @@
                 errors();
             });
         }else{
+            if(calendarConfig){
+                calendar=TradePaymentCalendar.setup(()=>{renderChips(state.snapshot().applied);},calendarConfig);
+                const popup=el("tradePaymentCalendarPopup");if(popup)popup.classList.add("uf-order-calendar");
+            }
             options.ajax=function(data,callback){
                 const draw=Number(data.draw);
                 requestStarted(draw);
@@ -367,7 +430,7 @@
                         if(!response||Number(response.draw)!==draw||response.error){
                             requestFailed(draw);callback({draw,recordsTotal:0,recordsFiltered:0,data:[]});return;
                         }
-                        callback(response);requestAccepted(draw,response);
+                        callback(response);if(draw===latestDraw)requestAccepted(draw,response);
                     }).fail((_xhr,reason)=>{
                         if(draw!==latestDraw||reason==="abort")return;
                         requestFailed(draw);callback({draw,recordsTotal:0,recordsFiltered:0,data:[]});
@@ -375,6 +438,35 @@
             };
         }
         controls.forEach(input=>input.addEventListener("change",()=>edit(input)));
+        if(multiHost&&multiField){
+            multiHost.addEventListener("change",event=>{
+                const input=event.target;
+                if(!input.dataset.uofMulti||!multiField.choices.includes(input.value))return;
+                const current=state.snapshot().draft.forecast_statuses||[];
+                const next=input.checked?[...new Set([...current,input.value])]:current.filter(v=>v!==input.value);
+                if(next.length)state.setDraft("forecast_status","");
+                state.setDraft("forecast_statuses",next);errors();
+            });
+            multiSearch.addEventListener("input",()=>renderMulti(state.snapshot().draft));
+            el("uofForecastClear").addEventListener("click",()=>{state.setDraft("forecast_statuses",[]);multiSearch.value="";renderMulti(state.snapshot().draft);errors();});
+        }
+        function chooseRange(select,prefix){
+            if(!select.value||!dateTools)return;
+            try{
+                const [from,to]=dateTools.range(select.value,dateTools.today(),calendar?calendar.mode():"gregorian",TradePaymentCalendar);
+                state.setDraft(prefix==="forecast"?"forecast_from":"payment_start",from);
+                state.setDraft(prefix==="forecast"?"forecast_to":"payment_end",to);
+                errors();
+            }catch(_){errors({_: "invalid"});}
+            select.value="";
+        }
+        for(const [id,prefix] of [["uofForecastPreset","forecast"],["uofPaymentPreset","payment"]]){
+            const select=el(id);if(select)select.addEventListener("change",()=>chooseRange(select,prefix));
+        }
+        if(quickActions)quickActions.addEventListener("click",event=>{
+            const btn=event.target.closest("[data-uof-quick]");
+            if(btn&&(schema.quickChoices||[]).includes(btn.dataset.uofQuick))commitSubset("q",{q:btn.dataset.uofQuick});
+        });
         openButton.addEventListener("click",()=>showPanel(panel.hidden));
         expertModes.forEach(input=>input.addEventListener("change",()=>{if(input.checked)chooseExpertMode(input.value);}));
         expertSearch.addEventListener("input",()=>renderExperts(state.snapshot().draft));
