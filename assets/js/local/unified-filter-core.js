@@ -89,6 +89,24 @@
             applied=next; draft=clone(next); notify();
             return {changed,applied:clone(applied)};
         }
+        // Atomic subset commit: quick presets and grouped chips must not apply unrelated drafts.
+        function commitFields(keys, patch) {
+            const next = clone(applied);
+            for (const key of keys) {
+                if (!fields.has(key)) throw new ValidationError({[key]:"unknown_filter"});
+                delete next[key];
+                if (own(patch,key)) next[key]=patch[key];
+            }
+            const normalized=normalize(fields,next), changed=!equal(applied,normalized);
+            applied=normalized;
+            for (const key of keys) {
+                delete draft[key];
+                if (own(applied,key)) draft[key]=Array.isArray(applied[key])?applied[key].slice():applied[key];
+            }
+            draft=Object.fromEntries([...fields.keys()].filter(k=>own(draft,k)).map(k=>[k,draft[k]]));
+            notify();
+            return {changed,applied:clone(applied)};
+        }
         function removeApplied(key) {
             if (!fields.has(key)) throw new ValidationError({[key]:"unknown_filter"});
             const changed=own(applied,key);
@@ -97,7 +115,7 @@
         }
         return Object.freeze({
             schema:()=>({page,version:1,preset,fields:[...fields.values()].map(f=>({...f,choices:[...f.choices]}))}),
-            snapshot,setDraft,apply,removeApplied,
+            snapshot,setDraft,apply,removeApplied,commitFields,
             clearDraft(){draft={};return notify();},
             discard(){draft=clone(applied);return notify();},
             restore(raw){applied=normalize(fields,raw);draft=clone(applied);return notify();},

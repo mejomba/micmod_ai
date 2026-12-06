@@ -1,0 +1,99 @@
+{% load static %}
+<section id="unifiedOrderFilters" class="uof" data-table-url="{% url 'order:order.list.datatable' %}" data-experts-url="{% url 'order:expert_list_api' %}">
+    {% csrf_token %}
+    {{ order_filter_schema|json_script:"order-filter-schema" }}
+    <div class="uof-toolbar">
+        <button type="button" class="btn btn-sm btn-primary" id="uofOpen" aria-expanded="false" aria-controls="uofDrawer" disabled>
+            <i class="fas fa-filter" aria-hidden="true"></i> <span data-uof-text="filters">فیلترها</span> <span class="uof-count" id="uofCount">0</span>
+        </button>
+        {% if order_list_filters %}
+        <label class="uof-quick">
+            <span data-uof-text="quick">فیلتر سریع</span>
+            <select id="uofQuick" class="form-select form-select-sm" disabled>
+                <option value="" data-uof-text="default_mode">بدون شرط وضعیت</option>
+                {% for key, label in order_list_filters %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+            </select>
+        </label>
+        {% endif %}
+        <span id="uofDirty" class="text-warning small" hidden data-uof-text="pending">تغییرات اعمال‌نشده</span>
+        <span id="uofResult" class="uof-result" role="status" aria-live="polite">—</span>
+        <button type="button" id="uofClear" class="btn btn-sm btn-light" disabled data-uof-text="clear_all">پاک کردن فیلترها</button>
+    </div>
+    <div id="uofChips" class="uof-chips" aria-label="Active filters"></div>
+    <div id="uofStatus" class="small text-danger" role="alert"></div>
+    <button type="button" id="uofRetry" class="btn btn-sm btn-outline-primary mt-1" hidden data-uof-text="retry">تلاش مجدد</button>
+    <div id="uofBackdrop" class="uof-backdrop" hidden></div>
+    <aside id="uofDrawer" class="uof-drawer" role="dialog" aria-modal="false" aria-labelledby="uofTitle" hidden>
+        <header class="uof-drawer-header">
+            <h4 id="uofTitle" class="m-0" data-uof-text="filters">فیلترها</h4>
+            <button type="button" id="uofClose" class="btn btn-sm btn-light" aria-label="Close">×</button>
+        </header>
+        <div class="uof-drawer-body">
+            {% if order_list_filters %}
+            <fieldset class="uof-group">
+                <legend data-uof-text="order_status">وضعیت سفارش</legend>
+                <label for="uofMode" class="form-label" data-uof-text="order_status">وضعیت سفارش</label>
+                <select id="uofMode" data-uof-field="q" class="form-select form-select-sm">
+                    <option value="" data-uof-text="default_mode">بدون شرط وضعیت</option>
+                    {% for key,label in order_list_filters %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                </select>
+            </fieldset>
+            {% endif %}
+            <fieldset class="uof-group">
+                <legend data-uof-text="expert">کارشناس بازرگانی</legend>
+                <label for="filterType" class="form-label" data-uof-text="expert_mode">نوع فیلتر کارشناس</label>
+                <select id="filterType" data-uof-field="filter_type" class="form-select form-select-sm">
+                    <option value="" data-uof-text="any">همه</option>
+                    <option value="my_orders" data-uof-text="assigned_to_me">تخصیص‌یافته به من</option>
+                    <option value="specific_expert" data-uof-text="specific_expert">کارشناس خاص</option>
+                </select>
+                <div id="uofExpertFields" class="uof-fields mt-2" hidden>
+                    <div><label for="expertSelect" class="form-label" data-uof-text="expert">کارشناس بازرگانی</label>
+                        <select id="expertSelect" data-uof-field="filter_value" class="form-select form-select-sm"><option value="" data-uof-text="select_expert">انتخاب کارشناس</option></select>
+                        <button type="button" id="uofExpertRetry" class="btn btn-sm btn-light" hidden data-uof-text="retry">تلاش مجدد</button>
+                    </div>
+                    <div><label for="stageSelect" class="form-label" data-uof-text="stage">مرحله</label>
+                        <select id="stageSelect" data-uof-field="filter_stage" class="form-select form-select-sm">
+                            <option value="" data-uof-text="any">همه</option>
+                            <option value="پیش نویس">پیش نویس</option>
+                            <option value="تایید مدیر فروش">تایید مدیر فروش</option>
+                            <option value="تایید بازرگانی">تایید بازرگانی</option>
+                            <option value="تایید مهندس">تایید مهندس</option>
+                            <option value="ارسال به تامین کننده">ارسال به تامین کننده</option>
+                            <option value="تایید تامین کننده">تایید تامین کننده</option>
+                            <option value="تایید نهایی بازرگانی">تایید نهایی بازرگانی</option>
+                            <option value="پرداخت / PACKING / GIO">پرداخت / PACKING / GIO</option>
+                            <option value="مرحله نهایی">مرحله نهایی</option>
+                        </select>
+                    </div>
+                </div>
+            </fieldset>
+            {% if request.user.base_group != 'bazar' %}
+            <fieldset class="uof-group">
+                <legend data-uof-text="forecast">پیش‌بینی رسید</legend>
+                <label for="forecast-status" class="form-label" data-key="forecast_status_label">وضعیت پیش‌بینی</label>
+                <select id="forecast-status" data-uof-field="forecast_status" class="form-select form-select-sm">
+                    <option value="" data-key="forecast_all">همه وضعیت‌ها</option><option value="estimated" data-key="forecast_estimated">پیش‌بینی‌شده</option><option value="provisional" data-key="forecast_provisional">مشروط</option><option value="incomplete" data-key="forecast_incomplete">ناقص</option><option value="declared" data-key="forecast_declared">اعلامی</option><option value="actual" data-key="forecast_actual">رسیده</option><option value="cancelled" data-key="forecast_cancelled">لغوشده</option><option value="missing" data-key="forecast_missing">بدون پیش‌بینی</option>
+                </select>
+                <div class="uof-fields mt-2">
+                    <div><label for="forecast-from" class="form-label" data-key="forecast_from">از تاریخ میلادی</label><input id="forecast-from" data-uof-field="forecast_from" type="date" class="form-control form-control-sm"></div>
+                    <div><label for="forecast-to" class="form-label" data-key="forecast_to">تا تاریخ میلادی</label><input id="forecast-to" data-uof-field="forecast_to" type="date" class="form-control form-control-sm"></div>
+                </div>
+            </fieldset>
+            {% endif %}
+            {% if can_view_order_payments %}
+            <fieldset class="uof-group uof-payment">
+                <legend data-uof-text="payment">پرداخت‌ها</legend>
+                {% include 'order/partial/trade_payment_filters.html' %}
+                <button type="button" id="uofPaymentReset" class="btn btn-sm btn-light mt-2" data-uof-text="clear_payment">پاک کردن شرط پرداخت</button>
+            </fieldset>
+            {% endif %}
+            <div id="uofDrawerError" class="small text-danger" role="alert"></div>
+        </div>
+        <footer class="uof-drawer-footer">
+            <button type="button" class="btn btn-primary" id="uofApply" disabled data-uof-text="apply">اعمال فیلترها</button>
+            <button type="button" class="btn btn-light" id="uofReset" data-uof-text="clear_draft">پاک کردن</button>
+            <button type="button" class="btn btn-light" id="uofDiscard" data-uof-text="discard">لغو تغییرات</button>
+        </footer>
+    </aside>
+</section>

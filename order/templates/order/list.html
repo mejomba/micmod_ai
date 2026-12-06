@@ -18,6 +18,8 @@
     <link href="{% static 'css/local/buttons.dataTables.min.css' %}" rel="stylesheet" type="text/css" />
 
     {% if can_view_order_payments %}<link rel="stylesheet" href="{% static 'css/local/trade-payment-filters.css' %}">{% endif %}
+    <link rel="stylesheet" href="{% static 'css/local/unified-filters.css' %}">
+    <link rel="stylesheet" href="{% static 'css/local/unified-order-filters.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -27,52 +29,7 @@
 
 
 
-    {% if request.user.base_group != 'bazar' %}
-    <div class="d-flex flex-wrap align-items-end gap-2 border rounded p-3 mb-3">
-      <div><label for="forecast-status" class="form-label" data-key="forecast_status_label">وضعیت پیش‌بینی</label><select id="forecast-status" class="form-select form-select-sm">
-        <option value="" data-key="forecast_all">همه وضعیت‌ها</option><option value="estimated" data-key="forecast_estimated">پیش‌بینی‌شده</option><option value="provisional" data-key="forecast_provisional">مشروط</option><option value="incomplete" data-key="forecast_incomplete">ناقص</option><option value="declared" data-key="forecast_declared">اعلامی</option><option value="actual" data-key="forecast_actual">رسیده</option><option value="cancelled" data-key="forecast_cancelled">لغوشده</option><option value="missing" data-key="forecast_missing">بدون پیش‌بینی</option>
-      </select></div><div><label for="forecast-from" class="form-label" data-key="forecast_from">از تاریخ میلادی</label><input type="date" id="forecast-from" class="form-control form-control-sm"></div><div><label for="forecast-to" class="form-label" data-key="forecast_to">تا تاریخ میلادی</label><input type="date" id="forecast-to" class="form-control form-control-sm"></div>
-      <button type="button" class="btn btn-sm btn-light-primary" id="forecast-filter-apply" data-key="forecast_filter">فیلتر پیش‌بینی</button><button type="button" class="btn btn-sm btn-light" id="forecast-filter-clear" data-key="forecast_clear">پاک کردن</button>
-    </div>
-    {% endif %}
-    <div class="border rounded mb-5 p-3">
-    <div class="filter-box d-flex align-items-center gap-2 mb-3">
-
-  <select id="filterType" class="form-select" style="width: auto;">
-    <option value="">-----</option>
-    <option value="my_orders">سفارش‌های من</option>
-    <option value="specific_expert">سفارش‌های کارشناس خاص</option>
-  </select>
-
-    <select id="expertSelect" class="form-select d-none" style="width: auto;">
-        <option value="">-- انتخاب کارشناس --</option>
-    </select>
-
-    <select id="stageSelect" class="form-select d-none" style="width: auto;">
-    <option value="">-- انتخاب مرحله --</option>
-    <option value="پیش نویس">پیش نویس</option>
-    <option value="تایید مدیر فروش">تایید مدیر فروش</option>
-    <option value="تایید بازرگانی">تایید بازرگانی</option>
-    <option value="تایید مهندس">تایید مهندس</option>
-    <option value="ارسال به تامین کننده">ارسال به تامین کننده</option>
-    <option value="تایید تامین کننده">تایید تامین کننده</option>
-    <option value="تایید نهایی بازرگانیelled">تایید نهایی بازرگانی</option>
-    <option value="پرداخت / PACKING / GIO">پرداخت / PACKING / GIO</option>
-    <option value="مرحله نهایی">مرحله نهایی</option>
-  </select>
-
-  <button type="button" id="applyFilterBtn" class="btn btn-primary d-none">تایید</button>
-  <button type="button" id="clearFilterBtn" class="btn btn-outline-secondary d-none">حذف فیلتر</button>
-
-</div>
-        <div class="d-flex flex-wrap align-items-center gap-1">
-            {% for key, label in order_list_filters %}
-                <a href="{% url 'order:order.list' %}?q={{ key }}" class="btn btn-sm btn-bordered btn-outline-primary mx-1 mt-1 {% if request.GET.q == key %}bg-primary{% endif %}" {% if request.GET.q == key %}aria-current="true"{% endif %}>{{ label }}</a>
-            {% endfor %}
-        </div>
-
-        {% include 'order/partial/trade_payment_filters.html' %}
-    </div>
+    {% include 'order/partial/unified_order_filters.html' %}
     {% include 'order/partial/trade_payment_summary.html' %}
         <div class="main-content">
             <div class="page-content">
@@ -103,147 +60,21 @@
 <script src="{% static 'js/local/trade-payment-filters.js' %}"></script>
 <script src="{% static 'js/local/trade-order-export.js' %}"></script>
 {% endif %}
-<script language="javascript">
-let extraData = { q: null, filter_type: null, filter_value: null, filter_stage: null,
-    forecast_status: null, forecast_from: null, forecast_to: null,
-    payment_filter: '', payment_start: '', payment_end: '' };
-let expertsLoaded = false;
-
-$(document).ready(function() {
-    const url = new URL(window.location);
-    extraData.q = url.searchParams.get("q");
-
-    const tableOptions = {
-            processing: true,
-            autoWidth: false,
-            full_row_select: false,
-            scrollX: false,
-            bFilter: true,
-            dom: 'Blfrtip',
-            buttons: [
-                'copyHtml5',
-                'excelHtml5',
-                'csvHtml5',
-                'pdfHtml5'
-            ]
+<script src="{% static 'js/local/unified-filter-core.js' %}"></script>
+<script src="{% static 'js/local/unified-order-filters.js' %}"></script>
+<script>
+$(document).ready(function () {
+    const table = $('#order_list');
+    const options = {
+        processing: true, autoWidth: false, full_row_select: false, scrollX: false,
+        bFilter: true, dom: 'Blfrtip',
+        buttons: ['copyHtml5', 'excelHtml5', 'csvHtml5', 'pdfHtml5']
     };
-    if (document.getElementById('tradePaymentPanel')) {
-        TradeOrderExport.setup($('#order_list'));
-        TradePaymentFilters.setup($('#order_list'), extraData, tableOptions,
-            "{% url 'order:order.list.datatable' %}");
-    }
-    AjaxDatatableViewUtils.initialize_table(
-        $('#order_list'), "{% url 'order:order.list.datatable' %}", tableOptions, extraData
-    );
-});
-
-$('#forecast-filter-apply').on('click', function () {
-    extraData.forecast_status = $('#forecast-status').val();
-    extraData.forecast_from = $('#forecast-from').val();
-    extraData.forecast_to = $('#forecast-to').val();
-    $('#order_list').DataTable().ajax.reload();
-});
-$('#forecast-filter-clear').on('click', function () {
-    $('#forecast-status,#forecast-from,#forecast-to').val('');
-    extraData.forecast_status = extraData.forecast_from = extraData.forecast_to = null;
-    $('#order_list').DataTable().ajax.reload();
-});
-
-function loadExperts() {
-    if (expertsLoaded) return;
-
-    fetch("{% url 'order:expert_list_api' %}")
-        .then(response => response.json())
-        .then(data => {
-            const $select = $('#expertSelect');
-            $select.find('option:not(:first)').remove();
-
-            data.forEach(function (user) {
-                const fullName = `${user.username}`.trim();
-                $select.append(`<option value="${user.id}">${fullName}</option>`);
-            });
-
-            expertsLoaded = true;
-        })
-        .catch(err => console.error('خطا در دریافت لیست کارشناسان:', err));
-}
-
-$('#filterType').on('change', function () {
-    const type = $(this).val();
-
-    // ریست همه select های فرعی و دکمه تایید
-    $('#expertSelect').addClass('d-none').val('');
-    $('#stageSelect').addClass('d-none').val('');
-    $('#applyFilterBtn').addClass('d-none');
-
-    if (type === 'my_orders') {
-        $('#applyFilterBtn').removeClass('d-none');
-    } else if (type === 'specific_expert') {
-        loadExperts();
-        $('#expertSelect').removeClass('d-none');
-        $('#stageSelect').removeClass('d-none');
-        $('#applyFilterBtn').removeClass('d-none');
-    }
-});
-
-$('#applyFilterBtn').on('click', function () {
-    const type = $('#filterType').val();
-    let value = null;
-    let stage = null;
-
-    if (!type) {
-        alert('لطفا یک فیلتر انتخاب کنید');
-        return;
-    }
-
-    if (type === 'specific_expert') {
-        value = $('#expertSelect').val();
-        if (!value) {
-            alert('لطفا کارشناس را انتخاب کنید');
-            return;
-        }
-        // انتخاب مرحله اختیاریه؛ اگه می‌خواید اجباری باشه، اینجا هم چک بذارید
-        stage = $('#stageSelect').val() || null;
-    }
-
-    extraData.filter_type = type;
-    extraData.filter_value = value;
-    extraData.filter_stage = stage;
-
-    $('#clearFilterBtn').removeClass('d-none');
-    $('#order_list').DataTable().ajax.reload();
-});
-
-$('#clearFilterBtn').on('click', function () {
-    extraData.filter_type = null;
-    extraData.filter_value = null;
-    extraData.filter_stage = null;
-
-    $('#filterType').val('');
-    $('#expertSelect').addClass('d-none').val('');
-    $('#stageSelect').addClass('d-none').val('');
-    $('#applyFilterBtn').addClass('d-none');
-    $('#clearFilterBtn').addClass('d-none');
-
-    $('#order_list').DataTable().ajax.reload();
+    const root = document.getElementById('unifiedOrderFilters');
+    const pilot = PortalOrderFilters.mount(root, table, options);
+    AjaxDatatableViewUtils.initialize_table(table, root.dataset.tableUrl, options, pilot.extraData);
 });
 </script>
-    <script>
-      document.getElementById('filter-orders')?.addEventListener('change', function () {
-        const selected = this.value;
-        const url = new URL(window.location);
-
-        if (selected) {
-          url.searchParams.set('q', selected);
-        } else {
-          url.searchParams.delete('q');
-        }
-
-        window.location.href = url.toString();
-      });
-    </script>
-
-
 
     <script src="{% static 'admin/js/django_jalali.min.js' %}"></script>
 {#    <script src="/assets/plugins/custom/fullcalendar/fullcalendar.bundle.js"></script>#}

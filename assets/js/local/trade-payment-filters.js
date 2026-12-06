@@ -1,6 +1,6 @@
 /* The payment summary travels with the same server-side DataTable draw. */
 const TradePaymentFilters = (() => {
-    function setup(table, extraData, options, url) {
+    function setup(table, extraData, options, url, unified) {
         const panel = $('#tradePaymentPanel');
         const modeButtons = panel.find('[data-payment-mode]');
         const summaryPanel = $('#tradePaymentSummary');
@@ -24,7 +24,7 @@ const TradePaymentFilters = (() => {
         };
 
         const calendar = TradePaymentCalendar.setup(() => {
-            updateInputs();
+            if (unified) unified.dateChanged(); else updateInputs();
             if (latestSummary) renderSummary(latestSummary);
         });
         const isDated = value => ['date_range', 'due_until'].includes(value);
@@ -71,6 +71,7 @@ const TradePaymentFilters = (() => {
             table.DataTable().ajax.reload();
         }
 
+        if (!unified) {
         modeButtons.on('click', function () {
             pendingMode = this.dataset.paymentMode;
             calendar.close();
@@ -84,6 +85,7 @@ const TradePaymentFilters = (() => {
             apply();
         });
         table.on('init.dt', () => modeButtons.add('#tradePaymentApply, #tradePaymentClear').prop('disabled', false));
+        }
 
         function resetSummary(message) {
             latestSummary = null;
@@ -134,11 +136,12 @@ const TradePaymentFilters = (() => {
         options.ajax = function(data, callback, settings) {
             const draw = Number(data.draw);
             latestDraw = draw;
+            if (unified) unified.requestStarted(draw);
             resetSummary('در حال محاسبه خلاصه تمام نتایج…');
             table.trigger('tradeExportPending');
             data.date_from = $(this).data('date_from');
             data.date_to = $(this).data('date_to');
-            Object.assign(data, extraData);
+            if (unified) unified.inject(data); else Object.assign(data, extraData);
             const exportSnapshot = $.extend(true, {}, data);
             return $.ajax({
                 type: 'POST', url: url, data: data, dataType: 'json', cache: false,
@@ -147,21 +150,25 @@ const TradePaymentFilters = (() => {
                 if (draw !== latestDraw) return;
                 if (Number(response.draw) !== draw) {
                     resetSummary('پاسخ جدول معتبر نیست؛ دوباره تلاش کنید.');
+                    if (unified) unified.requestFailed(draw);
                     callback({draw: draw, recordsTotal: 0, recordsFiltered: 0, data: []});
                     return;
                 }
                 callback(response);
                 renderSummary(response.payment_summary);
-                if (response.payment_summary && !response.payment_summary.error) {
+                if (unified) unified.requestAccepted(draw, response);
+                if (!response.filter_errors && response.payment_summary && !response.payment_summary.error) {
                     table.trigger('tradeExportReady', [exportSnapshot, response.payment_summary.order_count]);
                 }
             }).fail((xhr, reason) => {
                 if (draw !== latestDraw || reason === 'abort') return;
                 resetSummary('خطا در دریافت نتایج و خلاصه پرداخت؛ دوباره تلاش کنید.');
+                if (unified) unified.requestFailed(draw);
                 callback({draw: draw, recordsTotal: 0, recordsFiltered: 0, data: []});
             });
         };
-        updateInputs();
+        if (!unified) updateInputs();
+        return {calendar};
     }
     return {setup};
 })();

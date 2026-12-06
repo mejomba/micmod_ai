@@ -1,0 +1,25 @@
+/* Order list pilot only. Retain the existing table, export and payment calendar. */
+.uof { border:1px solid var(--bs-border-color,#dee2e6);border-radius:.6rem;padding:.65rem .8rem;margin-block-end:1rem;background:var(--bs-body-bg,#fff);color:var(--bs-body-color,#253044); }
+.uof [hidden]{display:none!important;}
+.uof-toolbar,.uof-chips,.uof-drawer-footer{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;}
+.uof-quick{display:flex;align-items:center;gap:.4rem;margin:0;}
+.uof-quick select{max-inline-size:min(240px,55vw);}
+.uof-result{margin-inline-start:auto;font-size:.85rem;font-weight:600;}
+.uof-count{display:inline-block;min-inline-size:1.35rem;text-align:center;border:1px solid currentColor;border-radius:1rem;}
+.uof-chips:not(:empty){margin-block-start:.45rem;}
+.uof-chip{border-radius:1rem!important;max-inline-size:100%;overflow-wrap:anywhere;white-space:normal!important;}
+.uof-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:1050;}
+.uof-drawer{position:fixed;inset-block:0;inset-inline-start:0;inline-size:min(440px,100vw);z-index:1060;background:var(--bs-body-bg,#fff);color:var(--bs-body-color,#253044);box-shadow:0 0 25px rgba(0,0,0,.2);display:flex;flex-direction:column;}
+.uof-drawer-header,.uof-drawer-footer{padding:1rem;border-block-end:1px solid var(--bs-border-color,#dee2e6);display:flex;justify-content:space-between;align-items:center;flex-shrink:0;}
+.uof-drawer-footer{border-block-end:0;border-block-start:1px solid var(--bs-border-color,#dee2e6);justify-content:flex-start;}
+.uof-drawer-body{flex:1 1 auto;min-block-size:0;overflow:auto;padding:.85rem;}
+.uof-group{min-inline-size:0;border:1px solid var(--bs-border-color,#dee2e6);border-radius:.5rem;padding:.65rem;margin-block-end:.8rem;}
+.uof-group legend{float:none;width:auto;font-size:.95rem;font-weight:600;margin:0;padding:0 .25rem;}
+.uof-group .form-label{font-size:.8rem;margin-block-end:.3rem;}
+.uof-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;}
+.uof-payment #tradePaymentPanel{border:0!important;margin:0!important;padding:0!important;}
+.uof-payment #tradePaymentApply,.uof-payment #tradePaymentClear{display:none!important;}
+.uof-payment #tradePaymentPanel .tp-date-controls{flex-basis:100%;border:0;padding:0;}
+.uof [aria-invalid=true]{border-color:var(--bs-danger,#c2384a)!important;}
+.uof-status:empty{display:none;}
+@media(max-width:480px){.uof-result{margin-inline-start:0;}.uof-fields{grid-template-columns:1fr;}.uof-drawer-footer .btn{flex:1 1 auto;}}
