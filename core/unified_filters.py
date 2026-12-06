@@ -258,12 +258,22 @@ class ParameterAdapter:
         self.namespaced = legacy is None
 
     def extract(self, data):
+        multi = {f.key for f in self.page.fields if f.kind == "multichoice"}
+        aliases = {wire + "[]" for key, wire in self.mapping.items() if key in multi}
         if self.namespaced:
-            unknown = {key: "unknown_filter" for key in data
-                       if isinstance(key, str) and key.startswith("uf.") and key not in self.mapping.values()}
-            if unknown:
-                raise FilterValidationError(unknown)
-        return {key: _values(data, wire) for key, wire in self.mapping.items() if wire in data}
+            recognized = set(self.mapping.values()) | aliases
+            if any(isinstance(key, str) and key.startswith("uf.") and key not in recognized for key in data):
+                raise FilterValidationError({"_": "unknown_filter"})
+        result = {}
+        for key, wire in self.mapping.items():
+            alias = wire + "[]"
+            if alias in data:
+                if key not in multi or wire in data:
+                    raise FilterValidationError({key: "ambiguous_encoding"})
+                result[key] = _values(data, alias)
+            elif wire in data:
+                result[key] = _values(data, wire)
+        return result
 
     def validate(self, user, data):
         # Check page permission before parsing any client-controlled parameter.

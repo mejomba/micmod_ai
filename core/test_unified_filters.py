@@ -132,3 +132,12 @@ class UnifiedFilterTests(TestCase):
             FieldSpec("bad__field", "unsupported", "Bad")
         with self.assertRaises(ValueError):
             PageSpec("bad_preset", (self.page.fields[1],), lambda user: True, preset="text")
+
+    def test_jquery_multichoice_array_encoding(self):
+        adapter = ParameterAdapter(self.page)
+        self.assertEqual(adapter.validate(self.user, QueryDict("uf.types%5B%5D=a&uf.types%5B%5D=b")),
+                         {"types": ("a", "b")})
+        with self.assertRaises(FilterValidationError):
+            adapter.validate(self.user, QueryDict("uf.types=a&uf.types%5B%5D=b"))
+        with self.assertRaises(FilterValidationError):
+            ParameterAdapter(self.page, {"qty": "qty"}).validate(self.user, QueryDict("qty%5B%5D=1"))
