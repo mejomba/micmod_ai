@@ -591,7 +591,8 @@ class Item(BaseModel):
     def price(self):
         if not self.extra_data.price:
             # self.extra_data.price = self.items.filter(sku=self).filter(active=True,inquiry_type_id=1).first()
-            self.extra_data.price = self.items.filter(sku=self).filter(active=True, inquiry_type_id__in=[1, 2, 3, 6]).order_by('-last_update_date').first()
+            # self.extra_data.price = self.items.filter(sku=self).filter(active=True, inquiry_type_id__in=[1, 2, 3, 6]).order_by('-last_update_date').first()
+            self.extra_data.price = self.items.filter(sku=self).filter(active=True, inquiry_type_id__in=[1, 2, 3, 6]).order_by('-price').first()
         return self.extra_data.price
 
     @property
