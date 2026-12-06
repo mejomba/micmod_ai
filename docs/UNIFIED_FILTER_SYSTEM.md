@@ -576,3 +576,10 @@ User rejected the prior appearance and side drawer; requested a fresh user-frien
 - Final placement: filter workspace is the first section in the order list content block, above the My Orders widget and payment summary (both retained).
 - Re-fetched exact sources at e88f445e995cbfde149d6a21588d69f0c6472a0e: 10/10 isolated source/contract checks passed (script parsing, unique IDs, literal ID references, calendar API IDs, nonmodal layout/no scroll lock, payment dropdown/one apply, CSRF root, DataTables init/native exports, dependency rules, draft isolation). No real browser layout, live plugin, Django or ORM tests performed. Existing offline fixture remains 10 groups, not re-executed in a real browser here. Visual review remains required.
 - UX revision commit: e88f445e995cbfde149d6a21588d69f0c6472a0e; follow-up placement and verification recorded in Git history. Prior phase-2 drawer descriptions are historical, not the current layout.
+
+
+## Phase 2 — Approved UI/UX redesign specification (2026-12-06)
+
+- Approved requirements: [UNIFIED_FILTER_PHASE_2_UI_UX_SPEC.md](UNIFIED_FILTER_PHASE_2_UI_UX_SPEC.md).
+- Status: specification recorded; implementation of this additional revision not started. Phase 2 remains AWAITING TEST / user acceptance; do not begin Phase 3.
+- The approved specification governs the next UI/UX revision, including readability, inline layout, specific-expert selection, compatibility, regression tests and visual acceptance.
