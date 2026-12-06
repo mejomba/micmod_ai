@@ -108,6 +108,8 @@ class UnifiedFilterTests(TestCase):
         with self.assertRaises(ValueError):
             ParameterAdapter(self.page, {"mode": "draw"})
         with self.assertRaises(ValueError):
+            ParameterAdapter(self.page, {"mode": "constructor"})
+        with self.assertRaises(ValueError):
             ParameterAdapter(self.page, {"qty": "q", "mode": "q"})
 
     def test_predicates_narrow_existing_scope_only(self):

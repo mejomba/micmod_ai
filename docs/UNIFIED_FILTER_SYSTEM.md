@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 0 — AWAITING TEST (expanded static inventory and pilot contract recorded; runtime baseline and user acceptance pending; residual per-page audit gaps explicitly listed below)**. هیچ فاز توسعه عملیاتی شروع نشده است.
+وضعیت فعلی: **Phase 1 — AWAITING TEST**. Phase 0 accepted for progression by the user on 2026-12-06. Shared core added but not activated on any operational page. Browser and new Django tests are pending in the local environment.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -109,8 +109,8 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 ## Development Roadmap
 | Phase | Status | Deliverable / acceptance |
 |---|---|---|
-| 0 | AWAITING TEST | Expanded static inventory, pilot contract and risk register recorded; runtime baseline and user approval pending; residual page-level gaps listed in closure assessment |
-| 1 | NOT STARTED | Shared core, registry/state/validation/adapter, opt-in and unit tests, no regressions |
+| 0 | COMPLETED | User reported baseline Django tests OK and approved Phase 1; Node.js unavailable; residual page-specific audit and unmeasured runtime baseline carried to each migration |
+| 1 | AWAITING TEST | Standalone shared core, adapters, base UI, Django and offline browser checks added; no operational activation |
 | 2 | NOT STARTED | Order pilot toolbar/drawer/chips/count, old/new result equivalence, UI/role/table tests |
 | 3 | NOT STARTED | Quick/multi/date/search/reset/error states, request concurrency; date & combination tests |
 | 4 | NOT STARTED | DB saved filters, owner/default/pin/recent/share/state, migration and access tests |
@@ -120,7 +120,7 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | 8 | NOT STARTED | Regression/performance/security/RTL/LTR/accessibility/export review, user/dev docs, PR preparation; explicit merge approval |
 
 ## Module Implementation Status
-All modules NOT STARTED for implementation, see inventory for audit coverage. Pilot selected and expanded audit recorded in Supplements B–E; no Phase 1 implementation without user approval. Runtime verification and residual page-level gaps remain. No UI, backend, database or migration changes.
+All business-page integrations remain NOT STARTED. Phase 1 standalone files are added; no existing operational view, URL, template, layout or database altered. Pilot selected and expanded audit recorded in Supplements B–E; residual page-specific review remains before migration.
 
 ## Implementation Log
 2026-12-05: verified ranadanesh access; read main and confirmed feature branch absent; created branch at pinned SHA. Read full tree, URL configs, selected view/template/helper/form sources and requirements. Initial inventory and source risks recorded. Documentation-only commit.
@@ -477,3 +477,50 @@ Create standalone registry, typed validation, state manager and adapters with pu
 ### Implementation log / changelog continuation
 - 2026-12-05 v0.2 — supplements B–E added, detailed server contracts, source indices, permission findings, calendar/export dependencies, regression plan and pilot boundary recorded.
 - Documentation commits preceding this final update: 81b9cfa5cba584eea66ebe6fecc2729de21d570b, 3416daabe9543043fbef1f5d9c4dadb4dee4cfc4, 82d58f5b365bde06329aa5e5855129460fc9764c, ba878b5fd0beb2fa2ffab0ad4101baaaddec2a70, 8514824a8a240b113704b7374e370c82ef8b8041, c98851beaba92782ec6fb6178a21898f91d57cf8. Use Git history for current head.
+
+
+## Phase 1 — Unified Filter Core (2026-12-06)
+**Status: AWAITING TEST.** User explicitly approved this phase, reported Phase 0 Django baseline tests OK (no raw test log provided), and stated Node.js cannot be installed on their machine. The development workflow uses Django and browser verification without requiring Node.js, npm, React, Vue, new package dependencies or build tools. Existing JS baseline command not executed on user's machine; manual browser verification replaces the local Node requirement. This is not a claim that the historical JS test passed. User accepted continuing with residual audit before each page migration.
+
+### Files and behavior
+| File | Purpose |
+|---|---|
+| core/unified_filters.py | Immutable field/page definitions, explicit registry, authenticated page/field allowlists, typed validation, range check helper, canonical/legacy parameter adapter, optional trusted Q-only filtering of a caller-supplied scoped queryset |
+| core/test_unified_filters.py | Ten independent unittest methods runnable via Django test runner; invalid inputs, permission, scope composition, registry isolation, QueryDict/array encoding, range and bounds |
+| assets/js/local/unified-filter-core.js | Standalone state and URL/DataTables adapters (explicit mount/attach only) |
+| assets/js/local/unified-filter-ui.js | Opt-in base controls, labels, active chips, draft marker, Apply, clear draft, discard, field error display and teardown |
+| assets/css/local/unified-filters.css | Scoped component styles, logical CSS properties, theme tokens, responsive base layout |
+| core/templates/core/partial/unified_filters.html | Empty translated mount host, never included by any active page |
+| tools/test_unified_filters_browser.html | Offline local browser demonstration and eight automated browser test groups, including a simulated DataTables API and DOM/XSS-safe text rendering |
+| docs/UNIFIED_FILTER_SYSTEM.md | Phase log, test status, contracts and migration gate |
+
+### Contract v1 and integration boundary
+- Schema is {page, version: 1, preset, fields}; fields carry key, kind, label, choices, maxLength and maxValues. Server builds schema per request from authenticated and authorized page/field policies. Never trust a client-supplied schema, permission, ORM path or predicate. For role-dependent choices (e.g. order q), the pilot must derive an explicit role-aware choice allowlist from reviewed server policies, not blindly expose every historical q. No order registry is activated in Phase 1.
+- Supported scalar kinds: text, integer, decimal, boolean (literal true/false strings), date (strict Gregorian YYYY-MM-DD), choice and multichoice (bounded repeated strings). Blank is absence; zero and false are real values. Python converts to int, Decimal, bool, date and tuples. Decimal/ID values remain strings in JS, not JS Number. Bounds and cross-field checks are server-authoritative; ISO date syntax on both sides. Jalali display/conversion and smart ranges remain Phase 3, with existing calendar code untouched.
+- Canonical namespaced GET/POST keys uf.<field>, repeated values for multichoice, jQuery bracket-array alias accepted only for multichoice; ambiguous mixed encodings and duplicate scalars rejected. Explicit legacy mapping (e.g. mode -> q) reads only mapped parameters; frontend refuses active values without a mapping, retains unrelated URL/native table keys. No generic arbitrary request-to-ORM mapping. Unknown/forbidden values fail validation; future owning endpoint must convert FilterAccessError to 403 and FilterValidationError to 400 with a structured error response, never return an unfiltered queryset on error. No new endpoint in this phase.
+- Registry is explicit and instance-local; page/field access policy must be checked on every request. PageSpec.apply_predicates accepts only trusted nonempty Django Q predicates ANDed onto the existing scoped queryset supplied by caller; it does not replace existing scoping or enforce row authorization by itself. Complex same-related-row rules, existing order payment/forecast/business helpers should stay in dedicated adapters, not be translated blindly into generic Q predicates.
+- Browser state has applied/draft snapshots, dirty flag, apply/discard/clearDraft, restore, removeApplied and unsubscribe. Draft edits never request data. Apply commits only structurally valid values; chip removal commits only that chip, not unrelated pending edits. Server validation and request failure/retry handling must be integrated with pilot (Phase 2/3). Applied here means requested/committed filter state, not server-confirmed draw; preserve accepted-draw export semantics in pilot. No persistence yet.
+- URL adapter read/write is pure, caller controls history updates. DataTables attach adds one table-local preXhr handler, rejects duplicate attachment, injects only explicitly mapped applied values, preserves draw/start/length/search/order/columns, refresh resets page, destroy detaches only its handler. On integration remove competing writers of owned keys; ensure DataTables version, request serialization and default q/legacy missing-value semantics on actual table. Do not initialize or destroy native table; native sort/search/page and existing export stay untouched.
+- Base UI is intentionally a scoped inline expandable component, not the finished pilot drawer. Mount requires empty host and onApply callback. UI options accept translated labels and choice/error labels; base template uses Django gettext. Full FA/EN catalogs, final drawer/focus, Select2/calendar, count from server, quick presets, advanced builder, saved filters, persistence, async race/failure behavior are deferred to their original phases. No new global scripts, URL, model, migration, production view/template edit or package dependency.
+- Example use in future opt-in page (not active code): build PageSpec from current user policies, pass schema safely via Django json_script; create state, createParameterAdapter(schema, explicitLegacyMap), attachDataTables(existingTable,state,adapter,jQuery), mount(emptyHost,state,{onApply:()=>handle.refresh()}); keep first request initialization, defaults, permission checks, old q and filters, CSRF, same-draw summaries/export in the pilot integration. Destroy on teardown. Browser test fixture uses sample schema, not actual order logic.
+
+### Test results and instructions
+- Phase 0 Django tests: OK per user report; historical node test not executed, user environment lacks Node.js.
+- New standalone browser core: ten assertions executed successfully in isolated JavaScript runtime before the final mapping hardening; checked draft/apply/isolation, invalid input atomicity, date, multi-choice, independent chip removal, native table payload and clear. No DOM/browser or actual DataTables tested there. Final mapping hardening has additional test cases in offline fixture; these have not been run in a real browser.
+- New Django tests NOT RUN here: execution environment has no Django and direct repository access from container fails DNS; GitHub connector read/write is available. Tests are committed for user's configured local Django runner.
+- Offline browser test page NOT RUN here. It contains eight grouped checks; DataTables is stubbed for contract tests, not actual plugin. Open tools/test_unified_filters_browser.html from checked-out branch in Chrome/Edge/Firefox by double click (or File > Open). Expected 8 passed, 0 failed; report actual result, not expected result. No server, npm or Node installation required.
+- Local commands (directory containing manage.py):
+```bash
+python manage.py check
+python manage.py test core.test_unified_filters
+```
+- Repeat relevant existing Django baseline if desired; no model/migration changes. Manual fixture: open, edit without request, apply, remove one chip with another pending, clear and Apply, discard, check invalid date/integer, toggle RTL/LTR, narrow window, keyboard access, no console error. The preview is sample request data; no production request.
+- Performance: no measured query counts or page timing (not activated); module imports/standalone logic add no runtime page requests until explicitly wired. Measure actual order page in Phase 2 before/after. No claim of browser regression pass.
+- Phase 1 acceptance gate: local Django suite and offline browser check results, confirm no operational files changed, then explicit approval for Phase 2. Phase 2 connects order list only; do not activate other modules. Residual audit, role-specific q authorization, exact stage values and legacy default semantics, request/error/draw and export checks remain as documented.
+
+### Implementation log / changelog v0.3
+- 67ff391bd9a73352adb2793a44f434836be3f391: typed backend registry and tests.
+- f287454cef7231d215f44ef10878ac829ddbf639: frontend state and opt-in URL/DataTables adapters; jQuery array support.
+- cee27289f6e85cfe280c550887b6ab2d1988635d: scoped base UI, CSS, optional template and offline browser verification.
+- Final Phase 1 commit: stricter mapping/alias safety and this documentation; find exact commit in branch history.
+- Phase 0 closure assessment above is historical (2026-12-05); current status and decisions are in this section and the top-level status/roadmap. No main changes or merge.

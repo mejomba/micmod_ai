@@ -252,7 +252,8 @@ class ParameterAdapter:
             raise ValueError("Unknown mapped field")
         if len(set(self.mapping.values())) != len(self.mapping):
             raise ValueError("Duplicate wire key")
-        if any(not isinstance(v, str) or not v or v in NATIVE_KEYS or "[" in v or "]" in v
+        if any(not isinstance(v, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,127}", v)
+               or v in NATIVE_KEYS or v in ("constructor", "prototype")
                for v in self.mapping.values()):
             raise ValueError("Invalid wire key")
         self.namespaced = legacy is None

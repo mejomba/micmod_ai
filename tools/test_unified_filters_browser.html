@@ -40,7 +40,7 @@
         field("amount","decimal"),field("date","date"),field("types","multichoice",["a","b","c"]),
         field("text","text")
     ]};
-    const legacy = api.createParameterAdapter(schema,{mode:"q",qty:"quantity",types:"types",paid:"paid"});
+    const legacy = api.createParameterAdapter(schema,{mode:"q",qty:"quantity",types:"types",paid:"paid",amount:"amount",date:"date",text:"text"});
     test("Draft, apply and page isolation; zero and false",()=>{
         const a=api.createState(schema,{mode:"all"}),b=api.createState(schema);
         a.setDraft("qty","0");a.setDraft("paid","false");
@@ -73,12 +73,19 @@
         assert(adapter.read(params).qty==="0");
         rejects(()=>adapter.read(new URLSearchParams("uf.qty=1&uf.qty=2")),"multiple_values","qty");
         rejects(()=>adapter.read(new URLSearchParams("uf.fake=1")),"unknown_filter","uf.fake");
+        assert(adapter.read(new URLSearchParams("uf.types%5B%5D=b&uf.types%5B%5D=a")).types.join(",")==="a,b");
+        rejects(()=>adapter.read(new URLSearchParams("uf.types=a&uf.types%5B%5D=b")),"ambiguous_encoding","types");
     });
     test("Legacy adapter preserves native DataTables parameters",()=>{
         const data={draw:4,start:20,length:10,search:{value:"abc"},quantity:"old",q:"old"};
         legacy.inject(data,{qty:"0"});
         assert(data.draw===4&&data.start===20&&data.length===10&&data.search.value==="abc"&&data.quantity==="0"&&!Object.hasOwn(data,"q"));
         rejects(()=>api.createParameterAdapter(schema,{qty:"draw"}));
+        rejects(()=>api.createParameterAdapter(schema,{qty:"constructor"}));
+        const partial=api.createParameterAdapter(schema,{qty:"quantity"});
+        const untouched={draw:4,quantity:"old"};
+        rejects(()=>partial.inject(untouched,{qty:"0",paid:"false"}),"unmapped_filter","paid");
+        assert(untouched.quantity==="old");
     });
     test("Explicit DataTables attach, applied-only request, reset page, detach",()=>{
         const node={},handlers=new Map();let reload=0;

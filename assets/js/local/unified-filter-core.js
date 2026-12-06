@@ -109,13 +109,20 @@
         const map=new Map(legacy===null?[...fields.keys()].map(k=>[k,"uf."+k]):Object.entries(legacy));
         if (new Set(map.values()).size!==map.size) throw new Error("Duplicate wire key");
         map.forEach((wire,key)=>{
-            if (!fields.has(key)||typeof wire!=="string"||!wire||nativeKeys.has(wire)||/[\[\]]/.test(wire)) throw new Error("Invalid mapping");
+            if (!fields.has(key)||typeof wire!=="string"||!/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(wire)||/\s/.test(wire)||nativeKeys.has(wire)||["constructor","prototype"].includes(wire)) throw new Error("Invalid mapping");
         });
         function read(params) {
             const raw={},errors=Object.create(null);
-            if(legacy===null) for(const key of params.keys()) if(key.startsWith("uf.")&&![...map.values()].includes(key)) errors[key]="unknown_filter";
+            const recognized=new Set(map.values());
+            map.forEach((wire,key)=>{if(fields.get(key).kind==="multichoice")recognized.add(wire+"[]");});
+            if(legacy===null) for(const key of params.keys()) if(key.startsWith("uf.")&&!recognized.has(key)) errors[key]="unknown_filter";
             map.forEach((wire,key)=>{
-                const values=params.getAll(wire);
+                let values=params.getAll(wire);
+                const aliases=params.getAll(wire+"[]");
+                if(aliases.length){
+                    if(values.length||fields.get(key).kind!=="multichoice"){errors[key]="ambiguous_encoding";return;}
+                    values=aliases;
+                }
                 if(!values.length)return;
                 if(fields.get(key).kind==="multichoice") raw[key]=values.length===1&&values[0]===""?[]:values;
                 else if(values.length!==1)errors[key]="multiple_values";
@@ -124,16 +131,23 @@
             if(Object.keys(errors).length)throw new ValidationError(errors);
             return normalize(fields,raw);
         }
+        function mappedValues(applied) {
+            const values=normalize(fields,applied);
+            const errors=Object.create(null);
+            Object.keys(values).forEach(key=>{if(!map.has(key))errors[key]="unmapped_filter";});
+            if(Object.keys(errors).length)throw new ValidationError(errors);
+            return values;
+        }
         function write(params,applied) {
-            const next=new URLSearchParams(params), values=normalize(fields,applied);
+            const next=new URLSearchParams(params), values=mappedValues(applied);
             map.forEach((wire,key)=>{
-                next.delete(wire);
+                next.delete(wire);next.delete(wire+"[]");
                 if(own(values,key))(Array.isArray(values[key])?values[key]:[values[key]]).forEach(v=>next.append(wire,v));
             });
             return next;
         }
         function inject(data,applied) {
-            const values=normalize(fields,applied);
+            const values=mappedValues(applied);
             map.forEach((wire,key)=>{
                 delete data[wire];delete data[wire+"[]"];
                 if(own(values,key))data[wire]=Array.isArray(values[key])?values[key].slice():values[key];
