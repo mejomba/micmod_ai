@@ -147,3 +147,15 @@ Regression مرورگر 13C-2 (DOM named property): `python -m unittest order.br
 `python manage.py test order.test_scheduling_jit order.test_scheduling_dashboard order.test_scheduling_center_performance -v 2`
 
 تست جدید order.test_scheduling_jit (8 روش): opt-out بدون DB، vendor دیگر بدون transaction، autocommit on/off، scope تودرتو، exception پایتون، خطای واقعی SQL (22012 و outer transaction سالم)، rollback-marked scope، read-only transaction. تست نهم در dashboard: JIT off فقط workload، on در render و پس از موفقیت/400 cap؛ مقایسه panel/review/live و URL با policy غیرفعال؛ jit_scope تفصیلی. PostgreSQL واقعی الزامی، اگر GUC jit ناموجود skip و پذیرش ناقص. تست‌های P1 به تأیید کاربر رسیده‌اند؛ P2 هنوز اجرا نشده. تست‌های scope، permission، no writes، query scaling، drill-down و Excel قبلی حفظ شوند. شمارنده کل query ممکن است به اندازه ثابت overhead مدیریت GUC/savepoint افزایش یابد؛ cohort queries نباید افزایش پیدا کنند. در benchmark EXPLAIN باید با policy یکسان محاسبه و jit:false در workload نماینده، بدون SET دستی؛ rollback/opt-out و JIT معمول سایر queryها را بررسی کنید. P3 و regression/browser کامل هنوز باز.
+
+### 14A-P3 — ماتریس و پذیرش
+
+P2: تست‌ها به تأیید کاربر و benchmark خودکار گرم 649.10ms. بررسی اولین فراخوانی P3.1 به تصمیم کاربر تعویق؛ ثبت زمان نخست حفظ، فعلاً شرط عبور گرم جداست. به معنی رفع یا تأیید cold latency نیست.
+
+`python manage.py test order.test_scheduling_matrix order.test_scheduling_jit order.test_scheduling_dashboard order.test_scheduling_center_performance -v 2`
+
+هفت تست جدید matrix: پوشش 12 سناریو، forwarding به فرمان اصلی و جداسازی حساب‌ها/عدم خروج username/payload، معیار strict warm و JIT از ابتدا off، 403/400 بدون success، پارامتر نامعتبر قبل از اجرا، fail خطای غیرمنتظره و نمونه ناقص. اجرا در این محیط انجام نشده.
+
+پذیرش P3.2: روی PostgreSQL ایزوله، ماتریس 12 سناریو برای حساب دارای scope گسترده و حساب محدود با مجوز نوع سند مورد انتظار. تمام نمونه‌های بعد از اول <2000ms در سناریوهای مجاز (هدف پیشنهادی همین dataset، نه SLA)؛ قبل/حین JIT on/off، counts/size و عدم regression. 403 مورد انتظار را با نقش ثبت کنید و برای kind مجاز نمونه موفق بگیرید؛ 400 را با علت cap/فیلتر بررسی کنید. دست‌کم یک گزارش populated planned و actual برای هر kind مناسب؛ اگر milestone پیش‌فرض خالی است، milestone معتبر دارای داده انتخاب کنید. از داده ساختگی با SQL مستقیم روی production اجتناب کنید. first_ms فقط ثبت و defer؛ هیچ ادعای cold cache مستقل وجود ندارد. خروجی ماتریس و نقش/حجم داده (بدون شناسه خصوصی) در ROADMAP ثبت شود.
+
+پذیرش P3.3: کل suite مرکز و گروه‌های مرتبط طبق همین سند؛ PostgreSQL check و makemigrations --check --dry-run، browser زبان fa/en، order/packing، 7/14/30 و day/week، planned/actual/live/reviews و حالت خالی، لینک و Excel از مرکز با همان count/scope، نقش محدود و cap 400، بررسی عدم write/عدم تماس Sepidar. نتیجه واقعی و تأیید کاربر قبل از 14B؛ Release Gate کامل جدا باقی است.
