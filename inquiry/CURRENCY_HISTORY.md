@@ -22,10 +22,17 @@ its observed bounds cover the request, or the latest observation is within three
 calendar days of today and the start is covered (trailing dates remain empty).
 The default range ends yesterday. The portal uses its existing fa/en translation assets. HTTP blocks are not bypassed.
 
-Default aliases: RMB/CNY/yuan, Dollar/USD, ero/EUR/euro, Emirates Dirham/AED.
+Default aliases: RMB/CNY/yuan use the TGJU Chinese yuan remittance series
+(`transfer_cny`, https://www.tgju.org/profile/transfer_cny/history), rather than
+`price_cny`. Both HTML and the DataTables transport use the same symbol.
+Dollar/USD, ero/EUR/euro and Emirates Dirham/AED keep their existing sources.
 Extend via deployment settings, e.g. TGJU_CURRENCY_SYMBOLS = {'pound': 'price_gbp'}
-after verifying the symbol is free-market IRR per one unit. Changing a mapping
-does not mix prior symbol data into the new series.
+after verifying the symbol is IRR per one unit. If deployment settings override
+RMB/CNY/yuan, remove the old override or change it to `transfer_cny`.
+Previously stored `price_cny` rows are retained but are not used in the new
+series. Select RMB and synchronize the required date range to populate
+`transfer_cny`; no migration or deletion is necessary. CurrencyAmount and all
+four OHLC comparison options remain unchanged.
 
 TGJU public pages state restrictions on copying: confirm permission for automated
 collection/storage before deploying. Network access, date filters, returned
