@@ -23,13 +23,13 @@
 {% endblock %}
 
 {% block content %}
+    {% include 'order/partial/unified_order_filters.html' %}
     {% if request.user.base_group == 'trade' or request.user.is_superuser %}
     	<div class="my-1">{% include 'order/partial/my_orders.html' %}</div>
     {% endif %}
 
 
 
-    {% include 'order/partial/unified_order_filters.html' %}
     {% include 'order/partial/trade_payment_summary.html' %}
         <div class="main-content">
             <div class="page-content">
