@@ -24,6 +24,7 @@ from .models import Order, GIO, GIOItem, Packing, PackingItem
 from .scheduling_dashboard import Totals
 from .scheduling_profile import profile_run, phase, record_query, profile_summary
 from .management.commands.benchmark_scheduling_center import QueryMetrics
+from .scheduling_profile_detail import detail_run, detail_span, timed_iterator, detail_summary, summarize_plan
 from .scheduling_seed import seed_policy
 
 
@@ -62,6 +63,51 @@ class ProfileTests(SimpleTestCase):
         with profile_run() as new:
             record_query(1)
             self.assertEqual(new,{})
+
+    def test_detail_iterator_metrics_and_cleanup(self):
+        from django.db.models.sql.compiler import SQLCompiler
+        from django.db.backends.utils import CursorWrapper
+        compiler, cursor = SQLCompiler.as_sql, CursorWrapper.__getattr__
+        metrics = QueryMetrics()
+
+        def rows():
+            metrics(lambda *args: None, 'SELECT secret', ('private',), False, {})
+            yield ('private',)
+            yield ('hidden',)
+
+        with profile_run() as phases:
+            with detail_run(capture=True) as detail:
+                with phase('live_gio_ready'):
+                    with detail_span('build_ms'):
+                        pass
+                    self.assertEqual(list(timed_iterator(rows())), [('private',), ('hidden',)])
+                values = detail_summary(detail, phases)['live_gio_ready']
+                self.assertEqual(values['rows'], 2)
+                self.assertEqual(values['execute_calls'], 1)
+                self.assertEqual(values['sql_bytes'], len('SELECT secret'))
+                self.assertEqual(values['parameter_count'], 1)
+                self.assertNotIn('private', str(values))
+                self.assertEqual(len(detail['selects']), 1)
+            self.assertEqual(detail['selects'], {})
+        self.assertIs(SQLCompiler.as_sql, compiler)
+        self.assertIs(CursorWrapper.__getattr__, cursor)
+        with self.assertRaises(RuntimeError):
+            with detail_run():
+                raise RuntimeError('fixture')
+        self.assertIs(SQLCompiler.as_sql, compiler)
+        self.assertIs(CursorWrapper.__getattr__, cursor)
+
+    def test_estimated_plan_is_redacted(self):
+        payload = [{'Plan': {'Plan Rows': 2, 'Plan Width': 8, 'Startup Cost': 1,
+            'Total Cost': 9, 'Relation Name': 'private_table', 'Filter': 'private_value',
+            'Plans': [{'Parent Relationship': 'SubPlan', 'Index Name': 'private_index'}]},
+            'JIT': {}}]
+        result = summarize_plan(payload)
+        self.assertEqual(result['node_count'], 2)
+        self.assertEqual(result['subplan_count'], 1)
+        self.assertEqual(result['estimated_rows'], 2)
+        self.assertTrue(result['jit'])
+        self.assertNotIn('private', str(result))
 
 
 class WorkloadTotalsTests(SimpleTestCase):
@@ -269,6 +315,32 @@ class SchedulingDashboardTests(TestCase):
         self.assertEqual(self.panel(result,'planned')['url'],self.panel(baseline,'planned')['url'])
         self.assertLessEqual(sum(row['queries'] for row in stats.values()),metrics.count)
         self.assertTrue(all(row['wall_ms']>=0 for row in stats.values()))
+
+    def test_detailed_profile_preserves_report_and_query_count(self):
+        self.forecast(self.order(),1)
+        normal = QueryMetrics()
+        with connection.execute_wrapper(normal):
+            baseline = self.get()
+        measured = QueryMetrics()
+        with profile_run() as phases, detail_run() as detail:
+            with connection.execute_wrapper(measured):
+                result = self.get()
+            values = detail_summary(detail, phases)
+        self.assertEqual(result.status_code, 200)
+        for key in ('planned', 'actual'):
+            self.assertEqual(self.panel(result,key)['totals'],self.panel(baseline,key)['totals'])
+            self.assertEqual(self.panel(result,key)['url'],self.panel(baseline,key)['url'])
+        self.assertEqual(result.context['live'], baseline.context['live'])
+        self.assertEqual(result.context['reviews'], baseline.context['reviews'])
+        self.assertEqual(set(values), {'planned','actual','live_gio_ready','live_packing_ready','live_packing_partial'})
+        self.assertEqual(values['planned']['rows'], 1)
+        # Compare actual cohort queries rather than cache-dependent layout queries.
+        for key, row in values.items():
+            self.assertEqual(row['execute_calls'], phases[key]['queries'])
+            self.assertGreaterEqual(row['compile_calls'], 1)
+            self.assertGreater(row['sql_bytes'], 0)
+            self.assertGreaterEqual(row['fetch_calls'], 1)
+        self.assertLessEqual(measured.count, normal.count + 2)
 
     def test_query_count_does_not_scale_with_order_count(self):
         self.forecast(self.order(),1)

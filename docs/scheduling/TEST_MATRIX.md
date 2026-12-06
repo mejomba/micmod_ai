@@ -137,3 +137,7 @@ Regression مرورگر 13C-2 (DOM named property): `python -m unittest order.br
 ### 14A — تشخیص کارایی
 
 سه نمونه benchmark واقعی توسط کاربر ارسال شده‌اند؛ total_ms میانگین 10651.50 و db_ms میانگین 976.78. این فاصله لزوماً زمان Python نیست (fetch/SQL compilation/template/layout و غیره). `python manage.py test order.test_scheduling_dashboard order.test_scheduling_center_performance -v 2` شامل 3 تست profile جدید برای جداسازی، reset exception، شمارش و عدم ثبت payload، پوشش phaseها و حفظ drill-down. اجرای واقعی هنوز لازم است. `--report dashboard --profile` با همان کاربر/فیلتر/dataset قبلی و 3 تکرار. پس از تعیین phase غالب، تغییر محدود و benchmark قبل/بعد؛ هدف پیشنهادی total_ms معمول کمتر از 2s روی همین workload، نه SLA تأییدشده.
+
+### 14A-P1 — پذیرش تشخیص تفصیلی
+
+`python manage.py test order.test_scheduling_dashboard order.test_scheduling_center_performance -v 2`؛ سه تست اضافه: جداسازی iterator/execute/rows/SQL size، پاک شدن capture و restore hook حتی exception؛ حذف شناسه و predicate از plan؛ برابری totals، review/live و drill-down و شمارش query cohort با profile-detail، وجود compile/fetch. تست واقعی PostgreSQL هنوز اجرا نشده. ابزار اختیاری باید خروجی قدیمی را بدون flag جدید حفظ کند؛ EXPLAIN خارج نمونه، عدم چاپ SQL/params/ردیف، estimated only. دستور OPERATIONS با همان نقش/فیلتر و dataset؛ بررسی 7/14/30، order و packing و نقش محدود، scope و cap بدون regression. مقایسه زمان دقیق با --profile معمولی؛ detail overhead دارد. نتیجه قبل از P2 ثبت شود.

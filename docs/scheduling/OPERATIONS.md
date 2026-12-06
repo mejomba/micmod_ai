@@ -133,3 +133,17 @@ python manage.py benchmark_scheduling_center --report dashboard --profile --user
 ```
 
 برای مقایسه، دقیقاً query/کاربر قبلی را حفظ کنید (نمونه بالا صرفاً مثال است). هر sample علاوه بر فیلدهای قبلی، phases شامل permission، scope، planned، actual، reviews، live_*، presentation، layout و template با wall_ms/db_ms/queries دارد. wall_ms شامل ساخت Query، execute/fetch و پردازش همان مرحله است؛ db_ms فقط execute wrapper. other_ms اختلاف wall مجموع phaseها با total است؛ مجموع db_ms بخشی از wall است و جداگانه اضافه نشود. نام‌های مرحله ثابت و هیچ SQL/پارامتر/ردیف یا شناسه‌ای چاپ نمی‌شود؛ ContextVar فقط در نمونه CLI فعال و پس از نمونه reset می‌شود. بدون --profile خروجی قبلی حفظ می‌شود. --profile فقط dashboard؛ HTTP/HTML عادی تغییر نمی‌کند. نتیجه واقعی profile هنوز ثبت نشده. Read-only default DB و محدودیت اجرای محیط آزمایشی پابرجاست.
+
+### 14A-P1 — تشخیص تفصیلی cohort
+
+```bash
+python manage.py benchmark_scheduling_center --report dashboard --profile --profile-detail --username YOUR_TEST_USER --query "kind=order&horizon=30&grouping=week&lang=en" --repeat 3
+python manage.py benchmark_scheduling_center --report dashboard --profile --profile-detail --explain --username YOUR_TEST_USER --query "kind=order&horizon=30&grouping=week&lang=en" --repeat 3
+```
+
+فیلتر/کاربر/dataset دقیق گزارش قبل را جایگزین کنید. --profile-detail نیازمند --profile و --explain نیازمند --profile-detail است. فقط محیط آزمایشی ایزوله PostgreSQL؛ تراکنش READ ONLY default DB حفظ می‌شود. بدون flag جدید schema قبلی خروجی حفظ می‌شود.
+
+- details برای planned/actual و live هر kind: build_ms ساخت projection و فیلتر live (نه کل scope یا فیلتر تاریخ خارج phase)، iteration_ms مجموع next روی iterator خام شامل compile/execute/fetch/conversion، compile_ms بیرونی SQLCompiler.as_sql (nested داخل همان زمان)، execute_ms همان execute wrapper در iterator، fetch_ms فراخوانی cursor fetch شامل کار سرور/انتقال و تبدیل driver، rows تعداد ردیف برگشتی، compile_calls/execute_calls/fetch_calls، sql_bytes طول UTF-8 SQL placeholderدار و parameter_count تعداد پارامترها. orm_other_ms و aggregation_other_ms residual تقریبی‌اند (دومی شامل conversion/quantity/weight و loop overhead و کار باقیمانده phase)، نه CPU خالص. اجزا را دوباره به iteration یا wall اضافه نکنید. اگر driver داده را در execute دریافت کند در fetch تکرار نمی‌شود. سقف و chunk 500 ثابت.
+- Hookها بر پایه Django 4.2 (نسخه pin شده) و فقط برای CLI؛ ContextVar، restore در finally. ابزار overhead دارد؛ benchmark معمولی معیار latency بماند. صفر fetch/compile غیرمنتظره در cohort واقعی به معنی نیاز بررسی hook/driver است، نه اثبات نبود هزینه.
+- --explain فقط بعد از آخرین sample، خارج زمان/تعداد query گزارش؛ SQL/params همان SELECT واقعی به صورت transient در حافظه و بدون interpolation، سپس پاک می‌شوند. EXPLAIN (FORMAT JSON, ANALYZE FALSE) روی default DB، فقط cohort دارای یک execute SELECT. estimated_plans فقط node_count/subplan_count، estimated_rows/width، startup/total_cost (واحد cost نه ms)، jit و explain_wall_ms؛ خطای plan با unavailable عمومی، بدون متن خطا. این طرح تخمینی است، نه زمان واقعی PostgreSQL یا EXPLAIN ANALYZE. ابزار خودش SQL/params یا plan خام چاپ نمی‌کند؛ محیط با SQL logging خارجی غیرفعال استفاده شود. برنامه‌ریزی PostgreSQL ممکن است هزینه داشته باشد؛ فقط محیط تست.
+- هدف P1 تفکیک هزینه غالب و امکان مقایسه P2؛ خروجی واقعی و تست جدید هنوز ثبت نشده. اگر نیاز به server actual plan/buffers یا memory باشد، بررسی جداگانه روی دیتابیس آزمایشی و بدون انتشار داده؛ در این فرمان اضافه نشده است.

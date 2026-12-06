@@ -10,6 +10,7 @@ from .models import PackingItem
 from .scheduling_center import annotated_queryset, facet_conditions, workload_scope
 from .scheduling_center_trade import filter_trade
 from .scheduling_profile import phase
+from .scheduling_profile_detail import detail_span, timed_iterator
 
 MAX_DOCUMENTS = 10000
 ZERO = Decimal(0)
@@ -68,13 +69,14 @@ def measure_rows(qs,kind,capacity=None):
     Quantities/weights describe current documents, not historical event amounts.
     """
     if kind=='order':
-        qs = qs.annotate(d_item=Coalesce('item_trade_id','item_id'),
-            d_quantity=capacity if capacity is not None else order_quantity())
-        weight = ItemWeight.objects.filter(sku_id=OuterRef('d_item'),creator_user__isnull=False,
-            sku__is_deleted=False).order_by('-editor_user__groups__name','-created_date','-pk')
-        qs = qs.annotate(d_unit=Subquery(weight.values('weight')[:1]))
-        rows = qs.order_by('pk').values_list('sc_valid_day','d_quantity','d_unit')[:MAX_DOCUMENTS+1]
-        for index,(day,raw_qty,raw_unit) in enumerate(rows.iterator(chunk_size=500)):
+        with detail_span('build_ms'):
+            qs = qs.annotate(d_item=Coalesce('item_trade_id','item_id'),
+                d_quantity=capacity if capacity is not None else order_quantity())
+            weight = ItemWeight.objects.filter(sku_id=OuterRef('d_item'),creator_user__isnull=False,
+                sku__is_deleted=False).order_by('-editor_user__groups__name','-created_date','-pk')
+            qs = qs.annotate(d_unit=Subquery(weight.values('weight')[:1]))
+            rows = qs.order_by('pk').values_list('sc_valid_day','d_quantity','d_unit')[:MAX_DOCUMENTS+1]
+        for index,(day,raw_qty,raw_unit) in enumerate(timed_iterator(rows.iterator(chunk_size=500))):
             if index==MAX_DOCUMENTS:
                 raise WorkloadLimit
             qty,unit = number(raw_qty),number(raw_unit)
@@ -84,18 +86,19 @@ def measure_rows(qs,kind,capacity=None):
                 yield day,qty,qty*unit if unit is not None else None,False,unit is None
         return
 
-    lines = PackingItem.objects.filter(packing_id=OuterRef('pk'),is_deleted=False)
-    valid_qty = Q(quantity__gt=0,quantity__lt=float('inf'))
-    valid_weight = Q(net_weight_kg__gte=0,net_weight_kg__lt=float('inf'))
-    def amount(field,condition):
-        return Subquery(lines.filter(condition).order_by().values('packing_id').annotate(
-            total=Sum(field)).values('total')[:1],output_field=FloatField())
-    qs = qs.annotate(d_qty=amount('quantity',valid_qty),
-        d_weight=amount('net_weight_kg',valid_weight),
-        d_bad_qty=Exists(lines.exclude(valid_qty)),
-        d_bad_weight=Exists(lines.exclude(valid_weight)))
-    rows = qs.order_by('pk').values_list('sc_valid_day','d_qty','d_weight','d_bad_qty','d_bad_weight')[:MAX_DOCUMENTS+1]
-    for index,row in enumerate(rows.iterator(chunk_size=500)):
+    with detail_span('build_ms'):
+        lines = PackingItem.objects.filter(packing_id=OuterRef('pk'),is_deleted=False)
+        valid_qty = Q(quantity__gt=0,quantity__lt=float('inf'))
+        valid_weight = Q(net_weight_kg__gte=0,net_weight_kg__lt=float('inf'))
+        def amount(field,condition):
+            return Subquery(lines.filter(condition).order_by().values('packing_id').annotate(
+                total=Sum(field)).values('total')[:1],output_field=FloatField())
+        qs = qs.annotate(d_qty=amount('quantity',valid_qty),
+            d_weight=amount('net_weight_kg',valid_weight),
+            d_bad_qty=Exists(lines.exclude(valid_qty)),
+            d_bad_weight=Exists(lines.exclude(valid_weight)))
+        rows = qs.order_by('pk').values_list('sc_valid_day','d_qty','d_weight','d_bad_qty','d_bad_weight')[:MAX_DOCUMENTS+1]
+    for index,row in enumerate(timed_iterator(rows.iterator(chunk_size=500))):
         if index==MAX_DOCUMENTS:
             raise WorkloadLimit
         yield row
@@ -145,10 +148,11 @@ def workload(user,kind,milestone,filters,today,horizon,step):
     live = []
     for key in LIVE[kind]:
         with phase('live_'+key):
-            selected = filter_trade(active,kind,{'trade_view':key},today)
-            capacity = None
-            if kind=='order':
-                capacity = Least('selection_capacity','remaining_gio') if key=='gio_ready' else F('packing_ready_quantity')
+            with detail_span('build_ms'):
+                selected = filter_trade(active,kind,{'trade_view':key},today)
+                capacity = None
+                if kind=='order':
+                    capacity = Least('selection_capacity','remaining_gio') if key=='gio_ready' else F('packing_ready_quantity')
             totals = Totals()
             for _,qty,weight,bad_qty,bad_weight in measure_rows(selected,kind,capacity):
                 totals.add(qty,weight,bad_qty,bad_weight)

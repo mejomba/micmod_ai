@@ -36,6 +36,10 @@ def phase(name):
         _current.reset(token)
 
 
+def current_phase():
+    return _current.get()
+
+
 def record_query(seconds):
     stats,name = _active.get(),_current.get()
     if stats is not None and name is not None:
