@@ -141,3 +141,9 @@ Regression مرورگر 13C-2 (DOM named property): `python -m unittest order.br
 ### 14A-P1 — پذیرش تشخیص تفصیلی
 
 `python manage.py test order.test_scheduling_dashboard order.test_scheduling_center_performance -v 2`؛ سه تست اضافه: جداسازی iterator/execute/rows/SQL size، پاک شدن capture و restore hook حتی exception؛ حذف شناسه و predicate از plan؛ برابری totals، review/live و drill-down و شمارش query cohort با profile-detail، وجود compile/fetch. تست واقعی PostgreSQL هنوز اجرا نشده. ابزار اختیاری باید خروجی قدیمی را بدون flag جدید حفظ کند؛ EXPLAIN خارج نمونه، عدم چاپ SQL/params/ردیف، estimated only. دستور OPERATIONS با همان نقش/فیلتر و dataset؛ بررسی 7/14/30، order و packing و نقش محدود، scope و cap بدون regression. مقایسه زمان دقیق با --profile معمولی؛ detail overhead دارد. نتیجه قبل از P2 ثبت شود.
+
+### 14A-P2 — scoped PostgreSQL JIT
+
+`python manage.py test order.test_scheduling_jit order.test_scheduling_dashboard order.test_scheduling_center_performance -v 2`
+
+تست جدید order.test_scheduling_jit (8 روش): opt-out بدون DB، vendor دیگر بدون transaction، autocommit on/off، scope تودرتو، exception پایتون، خطای واقعی SQL (22012 و outer transaction سالم)، rollback-marked scope، read-only transaction. تست نهم در dashboard: JIT off فقط workload، on در render و پس از موفقیت/400 cap؛ مقایسه panel/review/live و URL با policy غیرفعال؛ jit_scope تفصیلی. PostgreSQL واقعی الزامی، اگر GUC jit ناموجود skip و پذیرش ناقص. تست‌های P1 به تأیید کاربر رسیده‌اند؛ P2 هنوز اجرا نشده. تست‌های scope، permission، no writes، query scaling، drill-down و Excel قبلی حفظ شوند. شمارنده کل query ممکن است به اندازه ثابت overhead مدیریت GUC/savepoint افزایش یابد؛ cohort queries نباید افزایش پیدا کنند. در benchmark EXPLAIN باید با policy یکسان محاسبه و jit:false در workload نماینده، بدون SET دستی؛ rollback/opt-out و JIT معمول سایر queryها را بررسی کنید. P3 و regression/browser کامل هنوز باز.

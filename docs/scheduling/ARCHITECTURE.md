@@ -132,3 +132,7 @@ Excel با SELECT مرتب‌شده و LIMIT 10001، سقف 10000 را در خو
 ## ۱۰. داشبورد عملیاتی 14A
 
 قرارداد کامل در [SCHEDULING_DASHBOARD.md](../../order/SCHEDULING_DASHBOARD.md). دامنه مستقل نوع سند/نقطه عطف و همان scope مرکز، بازه دقیق N روز شامل امروز (آینده و گذشته جدا)، گروه‌بندی هفت‌روزه از ابتدای بازه. planned فعال/معتبر/بدون صف/بدون actual و بدون ready_now observation؛ actual revision جاری با شاهد واقعی، شامل بسته غیرلغوشده. workload_scope اختیاری active/forecast در مرکز برای drill-down یکسان و saved schema 1؛ لغوشده با این دامنه رد می‌شود. وزن و مقدار سند فعلی و نه مقدار واقعی رخداد؛ ظرفیت live سفارش از همان trade، پکینگ مراحل فعلی و جمع وزن خالص ردیف‌های فعال. وزن معلوم و تعداد اسناد ناقص جدا، هیچ جمع بین milestone/kind یا کارت هم‌پوشان. projection محدود 10000 سند هر cohort، streaming 500، رد کل داشبورد در عبور سقف. 14B و 14C هنوز پیاده نشده‌اند؛ دقت باید denominator و tolerance را قبل از کدنویسی مشخص کند.
+
+### 14A-P2 — سیاست اجرای SQL
+
+JIT فقط در workload eager داشبورد روی default PostgreSQL با transaction-local GUC خاموش می‌شود؛ پیش‌فرض فعال، opt-out `SCHEDULING_DASHBOARD_DISABLE_JIT=0`. در transaction تودرتو از savepoint و restore صریح پس از موفقیت استفاده می‌شود؛ rollback در خطا تنظیم را بازمی‌گرداند. permission/form/render و مرکز/Excel و اتصال‌های دیگر خارج محدوده؛ تغییر global JIT یا isolation/snapshot یا قواعد گزارش وجود ندارد. این optimization بر اساس A/B گزارش کاربر است و بازنویسی الگوریتم ظرفیت فعلاً تعویق دارد. P3 باید کارایی را برای حجم/نقش/نوع سند مختلف اعتبارسنجی کند؛ طرح پیچیده و تخمین cardinality نادرست همچنان بدهی فنی است.

@@ -16,6 +16,8 @@ from .scheduling_center import permitted_kinds
 from .scheduling_center_trade import TRADE_VIEWS
 from .scheduling_dashboard import MAX_DOCUMENTS, WorkloadLimit, workload
 from .scheduling_profile import phase
+from .scheduling_jit import dashboard_jit_scope
+from .scheduling_profile_detail import record_jit_scope
 
 
 class DashboardFilters(forms.Form):
@@ -91,8 +93,10 @@ def scheduling_dashboard(request):
     filters = {k:clean[k] for k in ('search','transport','supplier') if clean.get(k)}
     milestone = clean['milestone']
     try:
-        result = workload(request.user,kind,milestone,filters,today,clean['horizon'],
-                          7 if clean['grouping']=='week' else 1)
+        with dashboard_jit_scope() as jit_state:
+            record_jit_scope(jit_state)
+            result = workload(request.user,kind,milestone,filters,today,clean['horizon'],
+                              7 if clean['grouping']=='week' else 1)
     except WorkloadLimit:
         ctx['limit_error'] = True
         return response(400)

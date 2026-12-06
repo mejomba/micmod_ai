@@ -60,6 +60,12 @@ def timed_iterator(iterator):
             close()
 
 
+def record_jit_scope(values):
+    state = _state.get()
+    if state is not None:
+        state['jit_scope'] = dict(values)
+
+
 def record_execute(seconds, sql, params, many):
     if not _iterating.get():
         return
@@ -89,7 +95,7 @@ def detail_run(capture=False):
     from django.db.models.sql.compiler import SQLCompiler
     from django.db.backends.utils import CursorWrapper
 
-    state = dict(metrics={}, selects={}, capture=capture)
+    state = dict(metrics={}, selects={}, capture=capture, jit_scope=None)
     original_compile = SQLCompiler.as_sql
     original_getattr = CursorWrapper.__getattr__
 

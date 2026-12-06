@@ -7,7 +7,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
-from django.db import connection
+from django.db import connection, transaction
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -341,6 +341,47 @@ class SchedulingDashboardTests(TestCase):
             self.assertGreater(row['sql_bytes'], 0)
             self.assertGreaterEqual(row['fetch_calls'], 1)
         self.assertLessEqual(measured.count, normal.count + 2)
+
+    def test_scoped_jit_is_limited_to_workload_and_preserves_totals(self):
+        from . import scheduling_dashboard_views as views
+        from .test_scheduling_jit import read_jit, set_jit
+
+        if connection.vendor != 'postgresql' or read_jit() is None:
+            self.skipTest('PostgreSQL with the jit setting is required.')
+        self.forecast(self.order(),1)
+        original_workload, original_render = views.workload, views.render
+
+        def checked_workload(*args, **kwargs):
+            self.assertEqual(read_jit(), 'off')
+            return original_workload(*args, **kwargs)
+
+        def checked_render(*args, **kwargs):
+            self.assertEqual(read_jit(), 'on')
+            return original_render(*args, **kwargs)
+
+        with transaction.atomic():
+            set_jit('on')
+            with override_settings(SCHEDULING_DASHBOARD_DISABLE_JIT=False):
+                baseline = self.get()
+            self.assertEqual(read_jit(), 'on')
+            with override_settings(SCHEDULING_DASHBOARD_DISABLE_JIT=True):
+                with patch.object(views, 'workload', side_effect=checked_workload) as workload_call, patch.object(views, 'render', side_effect=checked_render) as render_call:
+                    with profile_run(), detail_run() as detail:
+                        result = self.get()
+                        self.assertEqual(detail['jit_scope'], dict(policy_enabled=True, before='on', effective='off'))
+                    workload_call.assert_called_once()
+                    render_call.assert_called_once()
+                self.assertEqual(read_jit(), 'on')
+                with patch('order.scheduling_dashboard.MAX_DOCUMENTS', 0):
+                    with patch.object(views, 'render', side_effect=checked_render):
+                        rejected = self.client.get(self.url)
+                    self.assertEqual(rejected.status_code, 400)
+                    self.assertTrue(rejected.context['limit_error'])
+                self.assertEqual(read_jit(), 'on')
+            for key in ('planned', 'actual'):
+                self.assertEqual(self.panel(result,key), self.panel(baseline,key))
+            self.assertEqual(result.context['live'], baseline.context['live'])
+            self.assertEqual(result.context['reviews'], baseline.context['reviews'])
 
     def test_query_count_does_not_scale_with_order_count(self):
         self.forecast(self.order(),1)

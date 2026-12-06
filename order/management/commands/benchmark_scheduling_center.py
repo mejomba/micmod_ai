@@ -14,6 +14,7 @@ from order.scheduling_profile_detail import detail_run, detail_summary, record_e
 
 from order.scheduling_center_views import scheduling_center
 from order.scheduling_dashboard_views import scheduling_dashboard
+from order.scheduling_jit import dashboard_jit_scope
 
 
 class QueryMetrics:
@@ -106,8 +107,12 @@ class Command(BaseCommand):
                         sample['other_ms'] = round(max(0,elapsed-sum(row['wall_ms'] for row in profile.values())),2)
                     if detailed:
                         sample['details'] = detail_summary(detail, profile)
+                        sample['jit_scope'] = detail['jit_scope']
                     if capture:
-                        plans = explain_summary(detail, connection)
+                        # The timed report already restored its JIT setting.
+                        # Re-enter the same policy for estimated plans only.
+                        with dashboard_jit_scope():
+                            plans = explain_summary(detail, connection)
                     samples.append(sample)
         # Only numeric plan summaries, never raw filters, usernames, SQL or report cells.
         output = {'samples':samples}
