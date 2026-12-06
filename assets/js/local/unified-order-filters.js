@@ -34,6 +34,8 @@
     };
     Object.assign(labels.fa,{filter_subtitle:"شرایط نمایش سفارشات",applied:"شروط فعال",show_filters:"نمایش فیلترها",hide_filters:"جمع کردن فیلترها",status_choice:"وضعیت موردنظر",payment_mode:"شرط پرداخت",calendar_type:"تقویم",date_from:"از تاریخ",date_to:"تا تاریخ",apply_hint:"شرایط را انتخاب کنید و سپس اعمال کنید.",clear_draft:"پاک کردن انتخاب‌ها",clear_all:"پاک کردن همه"});
     Object.assign(labels.en,{filter_subtitle:"Refine the order list",applied:"Active filters",show_filters:"Show filters",hide_filters:"Collapse filters",status_choice:"Order status",payment_mode:"Payment condition",calendar_type:"Calendar",date_from:"From date",date_to:"To date",apply_hint:"Choose conditions, then apply them.",clear_draft:"Clear selections",clear_all:"Clear all"});
+    Object.assign(labels.fa,{all_experts:"همه کارشناسان",search_expert:"جستجوی کارشناس",search_placeholder:"نام یا شناسه کارشناس",optional_stage:"مرحله گردش کار (اختیاری)",no_experts:"کارشناس فعالی پیدا نشد.",no_matches:"کارشناسی مطابق جستجو نیست.",expert_count:"کارشناس",expert_unknown:"کارشناس با شناسه",table_waiting:"در انتظار آماده شدن جدول…",clear_all:"پاک کردن همه"});
+    Object.assign(labels.en,{all_experts:"All experts",search_expert:"Search experts",search_placeholder:"Expert name or ID",optional_stage:"Workflow stage (optional)",no_experts:"No active experts found.",no_matches:"No experts match your search.",expert_count:"experts",expert_unknown:"Expert ID",table_waiting:"Waiting for the table…",clear_all:"Clear all"});
     const qLabels={
         all:["همه","All"],active:["در جریان","Active"],cancel_request:["درخواست کنسلی","Cancellation request"],
         gio_complete:["GIO کامل","GIO complete"],gio_incomplete:["GIO ناقص","GIO incomplete"],
@@ -62,6 +64,10 @@
         const panel=el("uofPanel"),openButton=el("uofOpen"),quick=el("uofQuick");
         const paymentMode=el("uofPaymentMode");
         const expert=el("expertSelect"),paymentPanel=el("tradePaymentPanel");
+        const expertSearch=el("uofExpertSearch"),expertShortcut=el("uofExpertShortcut");
+        const expertModes=[...el("filterType").querySelectorAll('input[type="radio"]')];
+        const searchable=root.PortalFilterControls;
+        if(!searchable)throw new Error("Missing shared filter controls");
         let language="fa";
         try{language=(localStorage.getItem("Dason-language")||document.documentElement.lang||"fa").startsWith("fa")?"fa":"en";}catch(_){}
         const t=key=>labels[language][key]||labels.fa[key]||key;
@@ -89,19 +95,38 @@
             if(temporary)option.dataset.uofTemporary="1";
             select.append(option);
         }
+        function renderExperts(draft){
+            const specific=draft.filter_type==="specific_expert";
+            el("uofExpertFields").hidden=!specific;
+            expertModes.forEach(input=>{input.checked=input.value===(draft.filter_type||"");});
+            if(!specific)expertSearch.value="";
+            const rows=[...expertNames].map(([value,label])=>({value,label}));
+            const result=searchable.renderSearchableSelect(expert,rows,expertSearch.value,draft.filter_value||"",{
+                placeholder:t("select_expert"),missing:id=>t("expert_unknown")+" "+id
+            });
+            expertSearch.disabled=loadingExperts||!loadedExperts||!result.total;
+            expert.disabled=loadingExperts||(!loadedExperts&&!draft.filter_value)||(!result.total&&!draft.filter_value);
+            el("uofExpertRetry").hidden=!expertFailed;
+            el("uofExpertStatus").textContent=loadingExperts?t("expert_loading"):
+                expertFailed?t("experts_failed"):!loadedExperts?"":!result.total?t("no_experts"):
+                !result.matchCount?t("no_matches"):result.matchCount.toLocaleString(language==="fa"?"fa-IR":"en-US")+" "+t("expert_count");
+            el("uofExpertStatus").classList.toggle("uof-error-text",expertFailed);
+            el("uofExpertFields").setAttribute("aria-busy",String(loadingExperts));
+        }
         function status(key){
             errorKey=key||"";
             el("uofStatus").textContent=errorKey?t(errorKey):(initialWarning?t("bad_url"):"");
             el("uofRetry").hidden=!failed;
         }
         function countResult(){
-            el("uofResult").textContent=pending?t("loading"):lastCount===null?"—":
+            el("uofResult").textContent=pending?t("loading"):lastCount===null?(!ready&&!failed?t("table_waiting"):"—"):
                 lastCount.toLocaleString(language==="fa"?"fa-IR":"en-US")+" "+t("results");
         }
         function errors(values={}){
             const first=Object.values(values)[0];
             el("uofPanelError").textContent=first?t(labels[language][first]?first:"invalid"):"";
             controls.forEach((input,key)=>{if(own(values,key))input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");});
+            if(own(values,"filter_type"))el("filterType").setAttribute("aria-invalid","true");else el("filterType").removeAttribute("aria-invalid");
             if(paymentPanel){
                 [["payment_filter","uofPaymentMode"],["payment_start","tradePaymentStart"],["payment_start","tradePaymentStartJalali"],["payment_end","tradePaymentEnd"],["payment_end","tradePaymentEndJalali"]].forEach(([key,id])=>{
                     if(own(values,key))el(id).setAttribute("aria-invalid","true");else el(id).removeAttribute("aria-invalid");
@@ -113,6 +138,7 @@
             host.querySelectorAll("[data-uof-text]").forEach(node=>{node.textContent=t(node.dataset.uofText);});
             el("uofToggleText").textContent=t(panel.hidden?"show_filters":"hide_filters");
             el("uofChips").setAttribute("aria-label",t("applied"));
+            expertSearch.placeholder=t("search_placeholder");
             [quick,controls.get("q")].filter(Boolean).forEach(select=>{
                 [...select.options].filter(o=>o.value).forEach(o=>{o.textContent=(o.dataset.uofTemporary?t("legacy")+": ":"")+pair(qLabels,o.value);});
             });
@@ -166,7 +192,7 @@
             if(start.value!==(draft.payment_start||""))start.value=draft.payment_start||"";
             if(end.value!==(draft.payment_end||""))end.value=draft.payment_end||"";
             paymentMode.value=mode;
-            paymentMode.disabled=!ready;
+            paymentMode.disabled=false;
             const hints={
                 scheduled:["حداقل یک ردیف با تاریخ آینده، با هر وضعیت پرداخت.","At least one future-dated payment, any payment status."],
                 overdue:["حداقل یک ردیف پرداخت‌نشده قبل از امروز.","At least one unpaid payment before today."],
@@ -185,7 +211,7 @@
                     [...input.options].filter(o=>o.dataset.uofTemporary&&o.value!==value).forEach(o=>o.remove());
                     ensureOption(input,value,t("legacy")+": "+pair(qLabels,value),true);
                 }
-                if(key==="filter_value")ensureOption(input,value,expertNames.get(value)||value,true);
+                if(key==="filter_value")return; // populated by the shared searchable select below
                 if(key==="filter_stage")ensureOption(input,value,language==="en"?(stageLabels[value]||value):value,true);
                 if(input.value!==value)input.value=value;
             });
@@ -195,32 +221,40 @@
                 quick.value=applied.q||"";
                 quick.disabled=!ready;
             }
-            el("uofExpertFields").hidden=draft.filter_type!=="specific_expert";
+            renderExperts(draft);
             el("uofDirty").hidden=!dirty;
             el("uofApply").disabled=!ready||!dirty;
             el("uofDiscard").disabled=!dirty;
-            openButton.disabled=!ready;
+            // Editing and disclosure do not depend on a successful first table draw.
+            openButton.disabled=false;
             renderPayment(draft,applied);
             renderChips(applied);
         }
         function loadExperts(){
             if(loadedExperts||loadingExperts)return;
-            loadingExperts=true;expertFailed=false;el("uofExpertRetry").hidden=true;
-            fetch(host.dataset.expertsUrl,{credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest"}})
+            loadingExperts=true;expertFailed=false;renderExperts(state.snapshot().draft);
+            return fetch(host.dataset.expertsUrl,{credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest"}})
                 .then(response=>{if(!response.ok)throw Error("HTTP");return response.json();})
                 .then(rows=>{
                     if(!Array.isArray(rows))throw Error("Invalid experts");
+                    expertNames.clear();
                     for(const row of rows){
+                        if(!row)continue;
                         const id=String(row.id);
-                        if(validId(id)&&typeof row.username==="string")expertNames.set(id,row.username);
+                        if(validId(id)&&typeof row.username==="string"&&row.username.trim())expertNames.set(id,row.username);
                     }
-                    const value=state.snapshot().draft.filter_value||"";
-                    [...expert.options].filter(o=>o.value).forEach(o=>o.remove());
-                    expertNames.forEach((name,id)=>ensureOption(expert,id,name));
-                    ensureOption(expert,value,expertNames.get(value)||value,true);
-                    loadedExperts=true;sync(state.snapshot());
-                }).catch(()=>{expertFailed=true;el("uofExpertRetry").hidden=false;el("uofPanelError").textContent=t("experts_failed");})
-                .finally(()=>{loadingExperts=false;});
+                    loadedExperts=true;
+                }).catch(()=>{expertFailed=true;})
+                .finally(()=>{loadingExperts=false;sync(state.snapshot());});
+        }
+        function chooseExpertMode(mode){
+            if(!["","my_orders","specific_expert"].includes(mode))return;
+            errors();
+            if(state.snapshot().draft.filter_type!==mode)expertSearch.value="";
+            state.setDraft("filter_type",mode);
+            if(mode!=="specific_expert"){
+                state.setDraft("filter_value","");state.setDraft("filter_stage","");
+            }else loadExperts();
         }
         function showPanel(show,returnFocus=false){
             if(!show&&calendar)calendar.close();
@@ -229,6 +263,7 @@
             el("uofToggleText").textContent=t(show?"hide_filters":"show_filters");
             // One visible status selector at a time: quick when collapsed, draft when expanded.
             if(quick)el("uofQuickWrap").hidden=show;
+            expertShortcut.hidden=show;
             if(show&&state.snapshot().draft.filter_type==="specific_expert")loadExperts();
             if(returnFocus)openButton.focus();
         }
@@ -248,10 +283,7 @@
             const key=input.dataset.uofField;if(!key||!keys.has(key))return;
             errors();
             state.setDraft(key,input.value);
-            if(key==="filter_type"&&input.value!=="specific_expert"){
-                state.setDraft("filter_value","");state.setDraft("filter_stage","");
-            }
-            if(key==="filter_type"&&input.value==="specific_expert")loadExperts();
+            // Expert mode radios are handled by chooseExpertMode.
         }
         function dateChanged(){
             const snapshot=state.snapshot();
@@ -318,7 +350,7 @@
                     headers:{"X-CSRFToken":host.querySelector('input[name="csrfmiddlewaretoken"]').value}})
                     .done(response=>{
                         if(draw!==latestDraw)return;
-                        if(Number(response.draw)!==draw||response.error){
+                        if(!response||Number(response.draw)!==draw||response.error){
                             requestFailed(draw);callback({draw,recordsTotal:0,recordsFiltered:0,data:[]});return;
                         }
                         callback(response);requestAccepted(draw,response);
@@ -330,6 +362,12 @@
         }
         controls.forEach(input=>input.addEventListener("change",()=>edit(input)));
         openButton.addEventListener("click",()=>showPanel(panel.hidden));
+        expertModes.forEach(input=>input.addEventListener("change",()=>{if(input.checked)chooseExpertMode(input.value);}));
+        expertSearch.addEventListener("input",()=>renderExperts(state.snapshot().draft));
+        expertShortcut.addEventListener("click",()=>{
+            chooseExpertMode("specific_expert");showPanel(true);
+            const radio=expertModes.find(input=>input.value==="specific_expert");if(radio)radio.focus();
+        });
         if(quick)quick.addEventListener("change",()=>commitSubset("q",quick.value?{q:quick.value}:{}));
         el("uofChips").addEventListener("click",event=>{
             const button=event.target.closest("[data-uof-remove]");
@@ -338,8 +376,8 @@
         el("uofClear").addEventListener("click",()=>{
             errors();state.clearDraft();if(state.apply().changed)reload();
         });
-        el("uofReset").addEventListener("click",()=>{state.clearDraft();errors();});
-        el("uofDiscard").addEventListener("click",()=>{state.discard();errors();});
+        el("uofReset").addEventListener("click",()=>{expertSearch.value="";state.clearDraft();errors();});
+        el("uofDiscard").addEventListener("click",()=>{expertSearch.value="";state.discard();errors();});
         el("uofExpertRetry").addEventListener("click",loadExperts);
         el("uofRetry").addEventListener("click",reload);
         el("uofApply").addEventListener("click",()=>{
@@ -349,7 +387,12 @@
                 if(draft.payment_filter==="date_range"&&!el("tradePaymentStart").checkValidity())invalid.payment_start="invalid";
                 if(dated(draft.payment_filter)&&!el("tradePaymentEnd").checkValidity())invalid.payment_end="invalid";
             }
-            if(Object.keys(invalid).length){errors(invalid);return;}
+            if(Object.keys(invalid).length){
+                errors(invalid);
+                const first=Object.keys(invalid)[0],input=controls.get(first);
+                if(input&&!input.disabled)input.focus();
+                return;
+            }
             try{
                 const result=state.apply();errors();showPanel(false,true);
                 if(result.changed)reload();
@@ -368,8 +411,9 @@
             language=String(event.detail?.language||"fa").startsWith("fa")?"fa":"en";
             updateLabels();sync(state.snapshot());
         });
-        table.one("init.dt",()=>{ready=true;sync(state.snapshot());});
+        table.one("init.dt",()=>{ready=true;sync(state.snapshot());countResult();});
         state.subscribe(sync);updateLabels();sync(state.snapshot());showPanel(false);
+        if(state.snapshot().applied.filter_type==="specific_expert")loadExperts();
         return {extraData};
     }
     root.PortalOrderFilters=Object.freeze({mount,validateDraft});

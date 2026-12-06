@@ -19,6 +19,7 @@
 
     {% if can_view_order_payments %}<link rel="stylesheet" href="{% static 'css/local/trade-payment-filters.css' %}">{% endif %}
     <link rel="stylesheet" href="{% static 'css/local/unified-filters.css' %}">
+    <link rel="stylesheet" href="{% static 'css/local/unified-filter-workspace.css' %}">
     <link rel="stylesheet" href="{% static 'css/local/unified-order-filters.css' %}">
 {% endblock %}
 
@@ -61,6 +62,7 @@
 <script src="{% static 'js/local/trade-order-export.js' %}"></script>
 {% endif %}
 <script src="{% static 'js/local/unified-filter-core.js' %}"></script>
+<script src="{% static 'js/local/unified-filter-controls.js' %}"></script>
 <script src="{% static 'js/local/unified-order-filters.js' %}"></script>
 <script>
 $(document).ready(function () {

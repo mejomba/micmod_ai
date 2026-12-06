@@ -1,5 +1,5 @@
 {% load static %}
-<section id="unifiedOrderFilters" class="uof" data-table-url="{% url 'order:order.list.datatable' %}" data-experts-url="{% url 'order:expert_list_api' %}">
+<section id="unifiedOrderFilters" class="uof uf-workspace" data-table-url="{% url 'order:order.list.datatable' %}" data-experts-url="{% url 'order:expert_list_api' %}">
     {% csrf_token %}
     {{ order_filter_schema|json_script:"order-filter-schema" }}
     <div class="uof-toolbar">
@@ -11,12 +11,15 @@
         {% if order_list_filters %}
         <label class="uof-quick" id="uofQuickWrap">
             <span data-uof-text="quick">فیلتر سریع</span>
-            <select id="uofQuick" class="form-select form-select-sm" disabled>
+            <select id="uofQuick" class="form-select" disabled>
                 <option value="" data-uof-text="default_mode">بدون شرط وضعیت</option>
                 {% for key, label in order_list_filters %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
             </select>
         </label>
         {% endif %}
+            <button type="button" id="uofExpertShortcut" class="uof-secondary uof-expert-shortcut" aria-controls="uofPanel">
+                <i class="fas fa-user" aria-hidden="true"></i><span data-uof-text="specific_expert">کارشناس خاص</span>
+            </button>
             <button type="button" id="uofOpen" class="uof-toggle" aria-expanded="false" aria-controls="uofPanel" disabled>
                 <span id="uofToggleText">نمایش فیلترها</span>
                 <span class="uof-count" id="uofCount">0</span>
@@ -32,34 +35,37 @@
         <span id="uofResult" class="uof-result" role="status" aria-live="polite">—</span>
     </div>
     <div id="uofStatus" class="uof-error small" role="alert"></div>
-    <button type="button" id="uofRetry" class="btn btn-sm btn-outline-primary mt-1" hidden data-uof-text="retry">تلاش مجدد</button>
+    <button type="button" id="uofRetry" class="uof-secondary uof-retry" hidden data-uof-text="retry">تلاش مجدد</button>
     <div id="uofPanel" class="uof-panel" role="region" aria-labelledby="uofOpen" hidden>
         <div class="uof-panel-grid">
             {% if order_list_filters %}
             <fieldset class="uof-group">
                 <legend><i class="fas fa-layer-group" aria-hidden="true"></i> <span data-uof-text="order_status">وضعیت سفارش</span></legend>
                 <label for="uofMode" class="form-label" data-uof-text="status_choice">وضعیت موردنظر</label>
-                <select id="uofMode" data-uof-field="q" class="form-select form-select-sm">
+                <select id="uofMode" data-uof-field="q" class="form-select">
                     <option value="" data-uof-text="default_mode">بدون شرط وضعیت</option>
                     {% for key,label in order_list_filters %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
                 </select>
             </fieldset>
             {% endif %}
-            <fieldset class="uof-group">
-                <legend><i class="fas fa-user" aria-hidden="true"></i> <span data-uof-text="expert">کارشناس بازرگانی</span></legend>
-                <label for="filterType" class="form-label" data-uof-text="expert_mode">نوع فیلتر کارشناس</label>
-                <select id="filterType" data-uof-field="filter_type" class="form-select form-select-sm">
-                    <option value="" data-uof-text="any">همه</option>
-                    <option value="my_orders" data-uof-text="assigned_to_me">تخصیص‌یافته به من</option>
-                    <option value="specific_expert" data-uof-text="specific_expert">کارشناس خاص</option>
-                </select>
-                <div id="uofExpertFields" class="uof-fields mt-2" hidden>
-                    <div><label for="expertSelect" class="form-label" data-uof-text="expert">کارشناس بازرگانی</label>
-                        <select id="expertSelect" data-uof-field="filter_value" class="form-select form-select-sm"><option value="" data-uof-text="select_expert">انتخاب کارشناس</option></select>
-                        <button type="button" id="uofExpertRetry" class="btn btn-sm btn-light" hidden data-uof-text="retry">تلاش مجدد</button>
+            <fieldset class="uof-group uof-expert-group">
+                <legend id="uofExpertLegend"><i class="fas fa-user" aria-hidden="true"></i> <span data-uof-text="expert">کارشناس بازرگانی</span></legend>
+                <div id="filterType" class="uof-choice-group" role="radiogroup" aria-labelledby="uofExpertModeLabel">
+                    <span id="uofExpertModeLabel" class="uof-visually-hidden" data-uof-text="expert_mode">نوع فیلتر کارشناس</span>
+                    <label class="uof-choice"><input type="radio" name="uof-expert-mode" value="" checked><span data-uof-text="all_experts">همه کارشناسان</span></label>
+                    <label class="uof-choice"><input type="radio" name="uof-expert-mode" value="my_orders"><span data-uof-text="assigned_to_me">تخصیص‌یافته به من</span></label>
+                    <label class="uof-choice"><input type="radio" name="uof-expert-mode" value="specific_expert"><span data-uof-text="specific_expert">کارشناس خاص</span></label>
+                </div>
+                <div id="uofExpertFields" class="uof-expert-fields" hidden>
+                    <div class="uof-expert-picker">
+                        <label for="uofExpertSearch" class="form-label" data-uof-text="search_expert">جستجوی کارشناس</label>
+                        <input type="search" id="uofExpertSearch" class="form-control" autocomplete="off" aria-controls="expertSelect" aria-describedby="uofExpertStatus" placeholder="نام کارشناس">
+                        <label for="expertSelect" class="form-label uof-expert-select-label" data-uof-text="select_expert">انتخاب کارشناس</label>
+                        <select id="expertSelect" data-uof-field="filter_value" class="form-select" aria-describedby="uofExpertStatus"><option value="" data-uof-text="select_expert">انتخاب کارشناس</option></select>
+                        <div class="uof-expert-feedback"><span id="uofExpertStatus" class="uof-field-hint" role="status" aria-live="polite"></span><button type="button" id="uofExpertRetry" class="uof-text-action" hidden data-uof-text="retry">تلاش مجدد</button></div>
                     </div>
-                    <div><label for="stageSelect" class="form-label" data-uof-text="stage">مرحله</label>
-                        <select id="stageSelect" data-uof-field="filter_stage" class="form-select form-select-sm">
+                    <div><label for="stageSelect" class="form-label" data-uof-text="optional_stage">مرحله گردش کار (اختیاری)</label>
+                        <select id="stageSelect" data-uof-field="filter_stage" class="form-select">
                             <option value="" data-uof-text="any">همه</option>
                             <option value="پیش نویس">پیش نویس</option>
                             <option value="تایید مدیر فروش">تایید مدیر فروش</option>
@@ -78,12 +84,12 @@
             <fieldset class="uof-group">
                 <legend><i class="fas fa-calendar-alt" aria-hidden="true"></i> <span data-uof-text="forecast">پیش‌بینی رسید</span></legend>
                 <label for="forecast-status" class="form-label" data-key="forecast_status_label">وضعیت پیش‌بینی</label>
-                <select id="forecast-status" data-uof-field="forecast_status" class="form-select form-select-sm">
+                <select id="forecast-status" data-uof-field="forecast_status" class="form-select">
                     <option value="" data-key="forecast_all">همه وضعیت‌ها</option><option value="estimated" data-key="forecast_estimated">پیش‌بینی‌شده</option><option value="provisional" data-key="forecast_provisional">مشروط</option><option value="incomplete" data-key="forecast_incomplete">ناقص</option><option value="declared" data-key="forecast_declared">اعلامی</option><option value="actual" data-key="forecast_actual">رسیده</option><option value="cancelled" data-key="forecast_cancelled">لغوشده</option><option value="missing" data-key="forecast_missing">بدون پیش‌بینی</option>
                 </select>
                 <div class="uof-fields mt-2">
-                    <div><label for="forecast-from" class="form-label" data-key="forecast_from">از تاریخ میلادی</label><input id="forecast-from" data-uof-field="forecast_from" type="date" class="form-control form-control-sm"></div>
-                    <div><label for="forecast-to" class="form-label" data-key="forecast_to">تا تاریخ میلادی</label><input id="forecast-to" data-uof-field="forecast_to" type="date" class="form-control form-control-sm"></div>
+                    <div><label for="forecast-from" class="form-label" data-key="forecast_from">از تاریخ میلادی</label><input id="forecast-from" data-uof-field="forecast_from" type="date" class="form-control"></div>
+                    <div><label for="forecast-to" class="form-label" data-key="forecast_to">تا تاریخ میلادی</label><input id="forecast-to" data-uof-field="forecast_to" type="date" class="form-control"></div>
                 </div>
             </fieldset>
             {% endif %}
