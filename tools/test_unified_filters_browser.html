@@ -17,6 +17,7 @@
 <div id="fixture" hidden></div>
 <script src="../assets/js/local/unified-filter-core.js"></script>
 <script src="../assets/js/local/unified-filter-ui.js"></script>
+<script src="../assets/js/local/unified-filter-controls.js"></script>
 <script src="../assets/js/local/unified-order-filters.js"></script>
 <script>
 (function () {
@@ -124,6 +125,14 @@
         assert(validate({payment_filter:"overdue",payment_end:"2026-12-06"}).payment_end);
         assert(validate({forecast_from:"2026-12-07",forecast_to:"2026-12-06"}).forecast_to);
         assert(!Object.keys(validate({filter_type:"specific_expert",filter_value:"7",payment_filter:"due_until",payment_end:"2026-12-06"})).length);
+    });
+    test("Shared expert option search preserves selection and normalizes Persian/Arabic text",()=>{
+        const rows=[{value:"7",label:"علي رضایی"},{value:"8",label:"Sara"},{value:"8",label:"Duplicate"}];
+        const control=window.PortalFilterControls;
+        assert(control.searchOptions(rows,"علی","").matchCount===1);
+        const result=control.searchOptions(rows,"sara","7");
+        assert(result.total===2&&result.matchCount===1&&result.visible.map(x=>x.value).join(",")==="7,8");
+        assert(control.searchOptions(rows,"missing","7").matchCount===0);
     });
     results.textContent += "\n" + passed + " passed, " + failed + " failed. DataTables test uses a stub, not a live plugin.";
     const demo=api.createState(schema,{mode:"all"});

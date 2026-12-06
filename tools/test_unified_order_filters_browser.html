@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unified order filters: offline browser acceptance</title>
+<link rel="stylesheet" href="../assets/libs/bootstrap/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="../assets/css/local/trade-payment-filters.css">
+<link rel="stylesheet" href="../assets/css/local/unified-filter-workspace.css">
+<link rel="stylesheet" href="../assets/css/local/unified-order-filters.css">
+<style>body{padding:16px;background:#edf2f7;font-family:Arial,sans-serif;}body[data-layout-mode=dark]{background:#121c2b;color:#f4f6fb;}#results{white-space:pre-wrap;direction:ltr;unicode-bidi:plaintext;border:1px solid #9aacc4;padding:12px;border-radius:8px;background:#fff;color:#15233a;}#fixture-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}#fixture-table{width:100%;margin-top:12px;}#tradePaymentSummary{display:none;}</style>
+</head><body>
+<h1 class="h4">Order filter pilot — offline DOM and interaction checks</h1>
+<p>Production controller, shared controls, calendar and payment bridge. Template snapshot generated from the pilot partial. Expert API and DataTables transport are stubs; no server or database. Open with no query string for the main test suite.</p>
+<div id="fixture-toolbar"><button id="theme" type="button" class="btn btn-outline-secondary">Light / dark</button><button id="language" type="button" class="btn btn-outline-secondary">FA / EN</button><button id="show" type="button" class="btn btn-outline-secondary">Show filters</button></div>
+<pre id="results" role="status">Running…</pre>
+
+<section id="unifiedOrderFilters" class="uof uf-workspace" data-table-url="/stub/table/" data-experts-url="/stub/experts/">
+    <input type="hidden" name="csrfmiddlewaretoken" value="stub-token">
+    <script type="application/json" id="order-filter-schema">{"page":"order_list","version":1,"preset":"q","quickChoices":["all","active","cancel_request","gio_complete","gio_incomplete","packing_complete","packing_incomplete","payment_complete","payment_incomplete","quantity_difference","need_sale_admin_confirmation","has_error","pcb_item","back","is_sample","is_force_order","cancel_denied","cancel","has_customer_prepaid","commitment_date_difference","duplicated_codes","my_orders"],"fields":[{"key":"q","kind":"choice","label":"q","choices":["all","active","cancel_request","gio_complete","gio_incomplete","packing_complete","packing_incomplete","payment_complete","payment_incomplete","quantity_difference","need_sale_admin_confirmation","has_error","pcb_item","back","is_sample","is_force_order","cancel_denied","cancel","has_customer_prepaid","commitment_date_difference","duplicated_codes","my_orders","dependent","bazar_user","not_complete","is_wh","is_trade","has_delay"],"maxLength":120,"maxValues":30},{"key":"filter_type","kind":"choice","label":"filter_type","choices":["my_orders","specific_expert"],"maxLength":120,"maxValues":30},{"key":"filter_value","kind":"integer","label":"filter_value","choices":[],"maxLength":120,"maxValues":30},{"key":"filter_stage","kind":"choice","label":"filter_stage","choices":["پیش نویس","تایید مدیر فروش","تایید بازرگانی","تایید مهندس","ارسال به تامین کننده","تایید تامین کننده","تایید نهایی بازرگانی","پرداخت / PACKING / GIO","مرحله نهایی","تایید نهایی بازرگانیelled"],"maxLength":120,"maxValues":30},{"key":"forecast_status","kind":"choice","label":"forecast_status","choices":["estimated","provisional","incomplete","declared","actual","cancelled","missing"],"maxLength":120,"maxValues":30},{"key":"forecast_from","kind":"date","label":"forecast_from","choices":[],"maxLength":120,"maxValues":30},{"key":"forecast_to","kind":"date","label":"forecast_to","choices":[],"maxLength":120,"maxValues":30},{"key":"payment_filter","kind":"choice","label":"payment_filter","choices":["scheduled","overdue","today","due_until","date_range"],"maxLength":120,"maxValues":30},{"key":"payment_start","kind":"date","label":"payment_start","choices":[],"maxLength":120,"maxValues":30},{"key":"payment_end","kind":"date","label":"payment_end","choices":[],"maxLength":120,"maxValues":30}]}</script>
+    <div class="uof-toolbar">
+        <div class="uof-heading">
+            <span class="uof-heading-icon" aria-hidden="true"><i class="fas fa-sliders-h"></i></span>
+            <div><h3 class="uof-title" data-uof-text="filters">فیلترها</h3><span class="uof-heading-sub" data-uof-text="filter_subtitle">شرایط نمایش سفارشات</span></div>
+        </div>
+        <div class="uof-toolbar-actions">
+        
+        <label class="uof-quick" id="uofQuickWrap">
+            <span data-uof-text="quick">فیلتر سریع</span>
+            <select id="uofQuick" class="form-select" disabled>
+                <option value="" data-uof-text="default_mode">بدون شرط وضعیت</option>
+                <option value="all">همه</option><option value="active">در جریان</option><option value="cancel_request">درخواست کنسلی</option><option value="gio_complete">gio کامل</option><option value="gio_incomplete">gio ناقص</option><option value="packing_complete">packing کامل</option><option value="packing_incomplete">packing ناقص</option><option value="payment_complete">payment کامل</option><option value="payment_incomplete">payment ناقص</option><option value="quantity_difference">تغییرات تعدادی</option><option value="need_sale_admin_confirmation">نیاز به تایید مدیر فروش</option><option value="has_error">خطا دارد</option><option value="pcb_item">pcb</option><option value="back">عودتی‌ها</option><option value="is_sample">نمونه‌ها</option><option value="is_force_order">سفارش فوری</option><option value="cancel_denied">رد کنسلی</option><option value="cancel">کنسل</option><option value="has_customer_prepaid">پیش‌پرداخت</option><option value="commitment_date_difference">اختلاف تاریخ تعهد</option><option value="duplicated_codes">کد مشابه</option><option value="my_orders">سفارشات من</option>
+            </select>
+        </label>
+        
+            <button type="button" id="uofExpertShortcut" class="uof-secondary uof-expert-shortcut" aria-controls="uofPanel">
+                <i class="fas fa-user" aria-hidden="true"></i><span data-uof-text="specific_expert">کارشناس خاص</span>
+            </button>
+            <button type="button" id="uofOpen" class="uof-toggle" aria-expanded="false" aria-controls="uofPanel" disabled>
+                <span id="uofToggleText">نمایش فیلترها</span>
+                <span class="uof-count" id="uofCount">0</span>
+                <i class="fas fa-chevron-down uof-chevron" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+    <div class="uof-applied-row">
+        <span class="uof-applied-label" data-uof-text="applied">شروط فعال</span>
+        <div id="uofChips" class="uof-chips" aria-label="Active filters"></div>
+        <button type="button" id="uofClear" class="uof-text-action" disabled data-uof-text="clear_all">پاک کردن همه</button>
+        <span id="uofDirty" class="uof-dirty" hidden data-uof-text="pending">تغییرات اعمال‌نشده</span>
+        <span id="uofResult" class="uof-result" role="status" aria-live="polite">—</span>
+    </div>
+    <div id="uofStatus" class="uof-error small" role="alert"></div>
+    <button type="button" id="uofRetry" class="uof-secondary uof-retry" hidden data-uof-text="retry">تلاش مجدد</button>
+    <div id="uofPanel" class="uof-panel" role="region" aria-labelledby="uofOpen" hidden>
+        <div class="uof-panel-grid">
+            
+            <fieldset class="uof-group">
+                <legend><i class="fas fa-layer-group" aria-hidden="true"></i> <span data-uof-text="order_status">وضعیت سفارش</span></legend>
+                <label for="uofMode" class="form-label" data-uof-text="status_choice">وضعیت موردنظر</label>
+                <select id="uofMode" data-uof-field="q" class="form-select">
+                    <option value="" data-uof-text="default_mode">بدون شرط وضعیت</option>
+                    <option value="all">همه</option><option value="active">در جریان</option><option value="cancel_request">درخواست کنسلی</option><option value="gio_complete">gio کامل</option><option value="gio_incomplete">gio ناقص</option><option value="packing_complete">packing کامل</option><option value="packing_incomplete">packing ناقص</option><option value="payment_complete">payment کامل</option><option value="payment_incomplete">payment ناقص</option><option value="quantity_difference">تغییرات تعدادی</option><option value="need_sale_admin_confirmation">نیاز به تایید مدیر فروش</option><option value="has_error">خطا دارد</option><option value="pcb_item">pcb</option><option value="back">عودتی‌ها</option><option value="is_sample">نمونه‌ها</option><option value="is_force_order">سفارش فوری</option><option value="cancel_denied">رد کنسلی</option><option value="cancel">کنسل</option><option value="has_customer_prepaid">پیش‌پرداخت</option><option value="commitment_date_difference">اختلاف تاریخ تعهد</option><option value="duplicated_codes">کد مشابه</option><option value="my_orders">سفارشات من</option>
+                </select>
+            </fieldset>
+            
+            <fieldset class="uof-group uof-expert-group">
+                <legend id="uofExpertLegend"><i class="fas fa-user" aria-hidden="true"></i> <span data-uof-text="expert">کارشناس بازرگانی</span></legend>
+                <div id="filterType" class="uof-choice-group" role="radiogroup" aria-labelledby="uofExpertModeLabel">
+                    <span id="uofExpertModeLabel" class="uof-visually-hidden" data-uof-text="expert_mode">نوع فیلتر کارشناس</span>
+                    <label class="uof-choice"><input type="radio" name="uof-expert-mode" value="" checked><span data-uof-text="all_experts">همه کارشناسان</span></label>
+                    <label class="uof-choice"><input type="radio" name="uof-expert-mode" value="my_orders"><span data-uof-text="assigned_to_me">تخصیص‌یافته به من</span></label>
+                    <label class="uof-choice"><input type="radio" name="uof-expert-mode" value="specific_expert"><span data-uof-text="specific_expert">کارشناس خاص</span></label>
+                </div>
+                <div id="uofExpertFields" class="uof-expert-fields" hidden>
+                    <div class="uof-expert-picker">
+                        <label for="uofExpertSearch" class="form-label" data-uof-text="search_expert">جستجوی کارشناس</label>
+                        <input type="search" id="uofExpertSearch" class="form-control" autocomplete="off" aria-controls="expertSelect" aria-describedby="uofExpertStatus" placeholder="نام کارشناس">
+                        <label for="expertSelect" class="form-label uof-expert-select-label" data-uof-text="select_expert">انتخاب کارشناس</label>
+                        <select id="expertSelect" data-uof-field="filter_value" class="form-select" aria-describedby="uofExpertStatus"><option value="" data-uof-text="select_expert">انتخاب کارشناس</option></select>
+                        <div class="uof-expert-feedback"><span id="uofExpertStatus" class="uof-field-hint" role="status" aria-live="polite"></span><button type="button" id="uofExpertRetry" class="uof-text-action" hidden data-uof-text="retry">تلاش مجدد</button></div>
+                    </div>
+                    <div><label for="stageSelect" class="form-label" data-uof-text="optional_stage">مرحله گردش کار (اختیاری)</label>
+                        <select id="stageSelect" data-uof-field="filter_stage" class="form-select">
+                            <option value="" data-uof-text="any">همه</option>
+                            <option value="پیش نویس">پیش نویس</option>
+                            <option value="تایید مدیر فروش">تایید مدیر فروش</option>
+                            <option value="تایید بازرگانی">تایید بازرگانی</option>
+                            <option value="تایید مهندس">تایید مهندس</option>
+                            <option value="ارسال به تامین کننده">ارسال به تامین کننده</option>
+                            <option value="تایید تامین کننده">تایید تامین کننده</option>
+                            <option value="تایید نهایی بازرگانی">تایید نهایی بازرگانی</option>
+                            <option value="پرداخت / PACKING / GIO">پرداخت / PACKING / GIO</option>
+                            <option value="مرحله نهایی">مرحله نهایی</option>
+                        </select>
+                    </div>
+                </div>
+            </fieldset>
+            
+            <fieldset class="uof-group">
+                <legend><i class="fas fa-calendar-alt" aria-hidden="true"></i> <span data-uof-text="forecast">پیش‌بینی رسید</span></legend>
+                <label for="forecast-status" class="form-label" data-key="forecast_status_label">وضعیت پیش‌بینی</label>
+                <select id="forecast-status" data-uof-field="forecast_status" class="form-select">
+                    <option value="" data-key="forecast_all">همه وضعیت‌ها</option><option value="estimated" data-key="forecast_estimated">پیش‌بینی‌شده</option><option value="provisional" data-key="forecast_provisional">مشروط</option><option value="incomplete" data-key="forecast_incomplete">ناقص</option><option value="declared" data-key="forecast_declared">اعلامی</option><option value="actual" data-key="forecast_actual">رسیده</option><option value="cancelled" data-key="forecast_cancelled">لغوشده</option><option value="missing" data-key="forecast_missing">بدون پیش‌بینی</option>
+                </select>
+                <div class="uof-fields mt-2">
+                    <div><label for="forecast-from" class="form-label" data-key="forecast_from">از تاریخ میلادی</label><input id="forecast-from" data-uof-field="forecast_from" type="date" class="form-control"></div>
+                    <div><label for="forecast-to" class="form-label" data-key="forecast_to">تا تاریخ میلادی</label><input id="forecast-to" data-uof-field="forecast_to" type="date" class="form-control"></div>
+                </div>
+            </fieldset>
+            
+            
+            <fieldset class="uof-group uof-payment">
+                <legend><i class="fas fa-wallet" aria-hidden="true"></i> <span data-uof-text="payment">پرداخت‌ها</span></legend>
+                
+<div id="tradePaymentPanel" class="uof-payment-controls">
+    <input type="hidden" name="csrfmiddlewaretoken" value="stub-token">
+    <label for="uofPaymentMode" class="form-label" data-uof-text="payment_mode">شرط پرداخت</label>
+    <select id="uofPaymentMode" class="form-select" aria-describedby="tradePaymentFilterHelp">
+        <option value="" data-uof-text="any">همه</option>
+        <option value="scheduled">برنامه‌ریزی شده</option>
+        <option value="overdue">منقضی شده</option>
+        <option value="today">سررسید امروز</option>
+        <option value="due_until">تا سررسید تاریخ خاص</option>
+        <option value="date_range">بازه زمانی خاص</option>
+    </select>
+    <div id="tradePaymentDateControls" class="uof-payment-dates d-none">
+        <div class="uof-calendar-choice" role="group" aria-label="Calendar">
+            <span data-uof-text="calendar_type">تقویم</span>
+            <div class="uof-segment">
+                <button type="button" data-payment-calendar="jalali" aria-pressed="false">شمسی</button>
+                <button type="button" data-payment-calendar="gregorian" aria-pressed="true">میلادی</button>
+            </div>
+        </div>
+        <div class="uof-fields uof-date-pair">
+            <div id="tradePaymentStartWrap" class="d-none">
+                <label for="tradePaymentStart" class="form-label" data-uof-text="date_from">از تاریخ</label>
+                <input id="tradePaymentStart" type="date" class="form-control" dir="ltr" aria-label="Start date" min="1821-03-21" max="2222-03-20">
+                <button type="button" id="tradePaymentStartJalali" class="uof-date-button d-none" aria-label="Start date (Jalali)" aria-haspopup="dialog" aria-expanded="false"></button>
+                <small id="tradePaymentStartEquivalent" class="uof-date-equivalent" dir="ltr"></small>
+            </div>
+            <div id="tradePaymentEndWrap">
+                <label for="tradePaymentEnd" class="form-label" data-uof-text="date_to">تا تاریخ</label>
+                <input id="tradePaymentEnd" type="date" class="form-control" dir="ltr" aria-label="End date" min="1821-03-21" max="2222-03-20">
+                <button type="button" id="tradePaymentEndJalali" class="uof-date-button d-none" aria-label="End date (Jalali)" aria-haspopup="dialog" aria-expanded="false"></button>
+                <small id="tradePaymentEndEquivalent" class="uof-date-equivalent" dir="ltr"></small>
+            </div>
+        </div>
+    </div>
+    <p id="tradePaymentFilterHelp" class="uof-field-hint" aria-live="polite"></p>
+    <div id="tradePaymentFilterError" class="small text-danger" role="alert"></div>
+</div>
+
+            </fieldset>
+            
+        </div>
+        <div id="uofPanelError" class="uof-error small" role="alert"></div>
+        <div class="uof-panel-footer">
+            <div class="uof-footer-hint">
+                <span data-uof-text="apply_hint">شرایط را انتخاب کنید و سپس اعمال کنید.</span>
+            </div>
+            <div class="uof-footer-actions">
+                <button type="button" class="uof-text-action" id="uofDiscard" data-uof-text="discard">لغو تغییرات</button>
+                <button type="button" class="uof-secondary" id="uofReset" data-uof-text="clear_draft">پاک کردن انتخاب‌ها</button>
+                <button type="button" class="uof-primary" id="uofApply" disabled><i class="fas fa-check" aria-hidden="true"></i> <span data-uof-text="apply">اعمال فیلترها</span></button>
+            </div>
+        </div>
+    </div>
+</section>
+
+
+<section id="tradePaymentSummary" class="ff-card tp-summary mb-4" dir="rtl">
+    <div class="ff-header tp-summary-header">
+        <div class="ff-title-row">
+            <div class="ff-icon" aria-hidden="true"><i class="fas fa-wallet text-primary"></i></div>
+            <div>
+                <div class="ff-title">خلاصه پرداخت سفارش‌ها</div>
+                <div class="ff-subtitle">تمام سفارش‌های منطبق با فیلترها، در همه صفحات جدول</div>
+            </div>
+        </div>
+        <div class="ff-count-wrap"><span class="ff-count-val" id="tradePaymentOrderCount">—</span><span class="ff-count-label">سفارش منطبق</span></div>
+    </div>
+    <hr class="ff-divider mb-2">
+    <p class="ff-subtitle mb-2">جمع تمام ردیف‌های پرداخت سفارش‌های منطبق (حتی خارج از شرط تاریخ فیلتر)، به تفکیک ارز؛ مستقل از صفحه‌بندی جدول.</p>
+    <div id="tradePaymentStatus" class="small mb-2 text-muted" role="status" aria-live="polite">در حال دریافت خلاصه…</div>
+    <div id="tradePaymentTotals" class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-2 d-none">
+        <div class="col"><div class="tp-total tp-paid"><div class="tp-total-title text-success"><i class="fas fa-check-circle" aria-hidden="true"></i> کل پرداخت شده</div><div data-payment-total="paid"></div></div></div>
+        <div class="col"><div class="tp-total tp-overdue"><div class="tp-total-title text-danger"><i class="fas fa-exclamation-circle" aria-hidden="true"></i> منقضی شده و پرداخت نشده</div><div data-payment-total="overdue"></div></div></div>
+        <div class="col"><div class="tp-total tp-today"><div class="tp-total-title text-warning"><i class="fas fa-clock" aria-hidden="true"></i> سررسید امروز و پرداخت نشده</div><div data-payment-total="today"></div></div></div>
+        <div class="col"><div class="tp-total tp-scheduled"><div class="tp-total-title text-primary"><i class="fas fa-calendar-alt" aria-hidden="true"></i> برنامه‌ریزی شده و پرداخت نشده</div><div data-payment-total="scheduled"></div></div></div>
+    </div>
+    <div id="tradePaymentUndated" class="small text-warning mt-2 d-none"></div>
+</section>
+
+
+<table id="fixture-table" class="table table-bordered"><thead><tr><th>Order</th><th>Customer</th><th>Status</th></tr></thead><tbody><tr><td>TEST-001</td><td>Example</td><td>Active</td></tr></tbody></table>
+<script src="../assets/libs/jquery/dist/jquery.min.js"></script>
+<script src="../assets/js/local/unified-filter-core.js"></script>
+<script src="../assets/js/local/unified-filter-controls.js"></script>
+<script src="../assets/js/local/trade-payment-calendar.js"></script>
+<script src="../assets/js/local/trade-payment-filters.js"></script>
+<script src="../assets/js/local/trade-order-export.js"></script>
+<script src="../assets/js/local/unified-order-filters.js"></script>
+<script src="test_unified_order_filters_browser.js"></script>
+</body></html>

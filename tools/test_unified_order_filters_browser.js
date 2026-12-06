@@ -1,0 +1,134 @@
+(async function(){
+    "use strict";
+    const el=id=>document.getElementById(id), output=el("results"), rows=[];
+    let passed=0,failed=0,apiCalls=0,draw=0,reloads=0,failExpert=true,accepted=null;
+    const pending=[], requests=[], options={}, table=$("#fixture-table");
+    const names=[{id:7,username:"علی رضایی"},{id:8,username:"Sara"},{id:9,username:"<img src=x onerror=alert(1)>"}];
+    const assert=(condition,message="assertion failed")=>{if(!condition)throw Error(message);};
+    async function test(name,fn){try{await fn();rows.push("PASS "+name);passed++;}catch(e){rows.push("FAIL "+name+": "+e.message);failed++;}output.textContent=rows.join("\n");}
+    const flush=()=>new Promise(resolve=>setTimeout(resolve,0));
+    const change=(id,value)=>{const n=el(id);n.value=value;n.dispatchEvent(new Event("change",{bubbles:true}));};
+    const input=(id,value)=>{const n=el(id);n.value=value;n.dispatchEvent(new Event("input",{bubbles:true}));};
+    const selectMode=mode=>document.querySelector('input[name="uof-expert-mode"][value="'+mode+'"]').click();
+    const open=()=>{if(el("uofPanel").hidden)el("uofOpen").click();};
+    const close=()=>{if(!el("uofPanel").hidden)el("uofOpen").click();};
+    const payload=()=>requests[requests.length-1];
+    window.fetch=async url=>{
+        if(url!=="/stub/experts/")throw Error("Unexpected fetch "+url);
+        apiCalls++;
+        if(failExpert){failExpert=false;return {ok:false};}
+        return {ok:true,json:async()=>names};
+    };
+    $.ajax=spec=>{
+        const d=$.Deferred(), data=JSON.parse(JSON.stringify(spec.data));
+        requests.push(data);pending.push({data,d});return d.promise();
+    };
+    const summary=()=>({order_count:2,as_of:"2026-12-06",filter_label:"2026-12-06",totals:{paid:[],overdue:[],today:[],scheduled:[],undated:[]}});
+    const respond=(item=pending.shift(),extra={})=>{
+        assert(item,"No pending request");
+        item.d.resolve({draw:item.data.draw,recordsTotal:20,recordsFiltered:2,data:[],payment_summary:summary(),...extra});
+    };
+    function request(reset=true){options.ajax.call(table[0],{draw:++draw,start:reset?0:20,length:10,search:{value:"sample"},order:[],columns:[]},()=>{},{});}
+    table.DataTable=()=>({ajax:{reload:(_cb,reset)=>{assert(reset===true,"Apply must reset page");reloads++;request(reset);}}});
+    table.on("tradeExportPending",()=>{accepted=null;});
+    table.on("tradeExportReady",(_event,data,total)=>{accepted={data,total};});
+    try{localStorage.setItem("Dason-language","fa");localStorage.setItem("tradePaymentCalendar","gregorian");}catch(_){}
+    try{
+        const initialDeepLink=new URLSearchParams(location.search).get("filter_type")==="specific_expert";
+        const pilot=PortalOrderFilters.mount(el("unifiedOrderFilters"),table,options);
+        await test("inline panel can be opened even before table initialization",()=>{
+            assert(el("uofPanel").hidden);open();assert(!el("uofPanel").hidden&&el("uofApply").disabled);
+            assert(document.body.style.overflow!=="hidden");close();
+        });
+        request();respond();table.trigger("init.dt");
+        if(initialDeepLink){
+            await flush();await test("valid expert deep link keeps selected ID and stage",()=>{
+                open();assert(!el("uofExpertFields").hidden);
+                assert(el("expertSelect").value===new URLSearchParams(location.search).get("filter_value"));
+                assert(pilot.extraData.filter_type==="specific_expert");
+            });
+            output.textContent=rows.join("\n")+"\n"+passed+" passed, "+failed+" failed (deep-link mode; stub transport).";return;
+        }
+        await test("expert shortcut, specific mode, API failure and retry",async()=>{
+            const before=reloads;
+            el("uofExpertShortcut").click();assert(!el("uofPanel").hidden&&!el("uofExpertFields").hidden);
+            assert(document.querySelector('input[name="uof-expert-mode"][value="specific_expert"]').checked);
+            await flush();assert(apiCalls===1&&!el("uofExpertRetry").hidden);
+            el("uofExpertRetry").click();await flush();
+            assert(apiCalls===2&&el("uofExpertRetry").hidden&&!el("expertSelect").disabled);
+            assert(reloads===before,"Expert lookup must not reload the table");
+        });
+        await test("native expert search, safe option text, and selected value retention",()=>{
+            input("uofExpertSearch","علي");assert([...el("expertSelect").options].some(o=>o.value==="7"));
+            assert(![...el("expertSelect").options].some(o=>o.value==="8"));
+            change("expertSelect","7");input("uofExpertSearch","Sara");
+            assert(el("expertSelect").value==="7"&&[...el("expertSelect").options].some(o=>o.value==="8"));
+            input("uofExpertSearch","");assert(!el("expertSelect").querySelector("img"));
+            assert([...el("expertSelect").options].some(o=>o.value==="9"&&o.textContent.startsWith("<img")));
+        });
+        await test("optional stage, collapse/reopen, validation without a draw",()=>{
+            change("stageSelect","تایید بازرگانی");const before=reloads;
+            close();open();assert(el("expertSelect").value==="7"&&el("stageSelect").value==="تایید بازرگانی");
+            change("expertSelect","");el("uofApply").click();assert(reloads===before&&!el("uofPanel").hidden);
+            assert(el("expertSelect").getAttribute("aria-invalid")==="true");change("expertSelect","7");
+        });
+        await test("combined status/expert/stage/forecast/payment sends one applied request",()=>{
+            change("uofMode","active");change("forecast-status","missing");
+            change("uofPaymentMode","date_range");change("tradePaymentStart","2026-12-01");change("tradePaymentEnd","2026-12-06");
+            const before=reloads;el("uofApply").click();assert(reloads===before+1);
+            const p=payload();assert(p.filter_type==="specific_expert"&&p.filter_value==="7"&&p.filter_stage==="تایید بازرگانی");
+            assert(p.q==="active"&&p.forecast_status==="missing"&&p.payment_filter==="date_range"&&p.payment_start==="2026-12-01"&&p.payment_end==="2026-12-06");
+            assert(p.search.value==="sample"&&p.start===0&&p.uf_order_version==="1"&&accepted===null);
+            respond();assert(accepted&&accepted.data.filter_value==="7"&&accepted.total===2);
+            assert(el("uofPanel").hidden&&el("uofChips").textContent.includes("علی رضایی"));
+        });
+        await test("quick preset preserves unapplied expert edits; discard restores applied",()=>{
+            open();selectMode("my_orders");assert(el("uofExpertFields").hidden);
+            close();change("uofQuick","all");assert(payload().q==="all"&&payload().filter_value==="7");respond();
+            open();assert(document.querySelector('input[name="uof-expert-mode"][value="my_orders"]').checked);
+            el("uofDiscard").click();assert(el("expertSelect").value==="7"&&!el("uofExpertFields").hidden);
+            assert(apiCalls===2,"Expert list must be cached");
+        });
+        await test("group chip removes expert and stage only; unrelated draft stays pending",()=>{
+            change("forecast-status","actual");close();
+            el("uofChips").querySelector('[data-uof-remove="expert"]').click();
+            assert(!("filter_type" in payload())&&!("filter_value" in payload())&&!("filter_stage" in payload()));
+            assert(payload().forecast_status==="missing");respond();open();assert(el("forecast-status").value==="actual");
+            el("uofDiscard").click();
+        });
+        await test("payment calendar and dependency changes, no premature reload",()=>{
+            const before=reloads;
+            change("uofPaymentMode","due_until");assert(el("tradePaymentStartWrap").classList.contains("d-none"));
+            document.querySelector('[data-payment-calendar="jalali"]').click();
+            el("tradePaymentEndJalali").click();assert(!el("tradePaymentCalendarPopup").hidden);
+            el("tradePaymentCalendarPopup").querySelector(".tp-day").click();
+            assert(/^\d{4}-\d{2}-\d{2}$/.test(el("tradePaymentEnd").value));
+            change("uofPaymentMode","overdue");assert(el("tradePaymentDateControls").classList.contains("d-none")&&el("tradePaymentEnd").value==="");
+            assert(reloads===before);el("uofApply").click();assert(payload().payment_filter==="overdue"&&!("payment_end" in payload()));respond();
+        });
+        await test("network failure, retry and accepted export snapshot",()=>{
+            open();change("forecast-status","actual");el("uofApply").click();
+            const p=pending.shift();p.d.reject({},"error");
+            assert(!el("uofRetry").hidden&&accepted===null);el("uofRetry").click();
+            assert(payload().forecast_status==="actual");respond();assert(el("uofRetry").hidden&&accepted.data.forecast_status==="actual");
+        });
+        await test("stale response cannot replace newer accepted export snapshot",()=>{
+            change("uofQuick","active");change("uofQuick","all");
+            const old=pending.shift(),latest=pending.shift();respond(latest);respond(old);
+            assert(accepted.data.draw===latest.data.draw&&accepted.data.q==="all");
+        });
+        await test("language direction, dark theme and clear draft/all",()=>{
+            document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"en"}}));
+            assert(el("unifiedOrderFilters").dir==="ltr"&&el("uofExpertSearch").placeholder==="Expert name or ID");
+            document.body.dataset.layoutMode="dark";
+            assert(parseFloat(getComputedStyle(el("uofOpen")).fontSize)>=14&&el("uofOpen").getBoundingClientRect().height>=40);
+            open();const before=reloads;el("uofReset").click();assert(reloads===before);el("uofDiscard").click();
+            close();el("uofClear").click();assert(!("q" in payload())&&!("payment_filter" in payload())&&!("forecast_status" in payload()));respond();
+            document.body.dataset.layoutMode="light";document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"fa"}}));
+        });
+        output.textContent=rows.join("\n")+"\n"+passed+" passed, "+failed+" failed. Production DOM/controller; Expert API and DataTables stubbed.";
+        el("theme").onclick=()=>document.body.dataset.layoutMode=document.body.dataset.layoutMode==="dark"?"light":"dark";
+        el("language").onclick=()=>document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:el("unifiedOrderFilters").dir==="rtl"?"en":"fa"}}));
+        el("show").onclick=open;
+    }catch(error){output.textContent=rows.join("\n")+"\nFATAL "+error.stack;throw error;}
+})();

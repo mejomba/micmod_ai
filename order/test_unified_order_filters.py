@@ -103,3 +103,27 @@ class UnifiedOrderFilterTests(SimpleTestCase):
         for field in ('tradePaymentStart', 'tradePaymentEnd', 'tradePaymentStartJalali',
                       'tradePaymentEndJalali', 'tradePaymentFilterError'):
             self.assertEqual(html.count('id="' + field + '"'), 1)
+
+    def test_expert_is_discoverable_and_searchable_in_every_role(self):
+        from django.template.loader import render_to_string
+        from django.test import RequestFactory
+        for role, admin in [('trade', False), ('sales', False), ('bazar', False), ('mac', True)]:
+            user = self.user(role, admin)
+            request = RequestFactory().get('/order/list/')
+            request.user = user
+            html = render_to_string('order/partial/unified_order_filters.html', {
+                'order_filter_schema': schema_for_order(user),
+                'order_list_filters': visible_order_filters(user),
+                'can_view_order_payments': admin or role == 'trade',
+            }, request=request)
+            with self.subTest(role=role, admin=admin):
+                for field in ('uofExpertShortcut', 'filterType', 'uofExpertSearch',
+                              'expertSelect', 'stageSelect', 'uofExpertStatus', 'uofExpertRetry'):
+                    self.assertEqual(html.count('id="' + field + '"'), 1)
+                self.assertIn('role="radiogroup"', html)
+                self.assertEqual(html.count('name="uof-expert-mode"'), 3)
+                for mode in ('', 'my_orders', 'specific_expert'):
+                    self.assertIn('name="uof-expert-mode" value="' + mode + '"', html)
+                self.assertIn('data-uof-field="filter_value"', html)
+                self.assertIn('data-uof-field="filter_stage"', html)
+                self.assertNotIn('form-select-sm', html)
