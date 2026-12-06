@@ -90,6 +90,7 @@ TITLES = {
     'customer_owner':('مسئول فعلی گروه مشتری (نام کاربری)','Current customer-group owner (username)'),
     'gio_id':('شناسه پرتال GIO','GIO portal ID'), 'packing_id':('شناسه پرتال پکینگ','Packing portal ID'),
     'lifecycle':('وضعیت عملیاتی سفارش','Order lifecycle'),
+    'workload_scope':('دامنه داشبورد','Dashboard scope'),
     'sku':('SKU دقیق','Exact SKU'), 'category':('گروه خرید کالا','Item purchase group'),
     'trade_view':('نمای بازرگانی','Trade view'),
     'management_view':('نمای مدیریتی','Management view'),
@@ -142,6 +143,9 @@ class CenterFilters(forms.Form):
             if key == 'source':
                 options = {k:v for k,v in options.items() if k != 'none'}
             self.fields[key] = forms.ChoiceField(required=False,choices=[('', '—')]+pairs(options,fa))
+        self.fields['workload_scope'] = forms.ChoiceField(required=False,choices=[('', '—'),
+            ('active','اسناد فعال (داشبورد)' if fa else 'Active documents (dashboard)'),
+            ('forecast','پیش‌بینی معتبر آینده / گذشته (داشبورد)' if fa else 'Valid planned dates (dashboard)')])
         self.fields['trade_view'] = forms.ChoiceField(required=False,
             choices=[('', '—')]+[(key,titles[0 if fa else 1]) for key,titles in TRADE_VIEWS[kind].items()])
         self.fields['management_view'] = forms.ChoiceField(required=False,
@@ -161,6 +165,8 @@ class CenterFilters(forms.Form):
         data = super().clean()
         if data.get('date_from') and data.get('date_to') and data['date_from'] > data['date_to']:
             raise forms.ValidationError('Invalid date range / بازه تاریخ نامعتبر است')
+        if data.get('lifecycle')=='cancelled' and data.get('workload_scope'):
+            raise forms.ValidationError('Cancelled review cannot use active dashboard scope / دامنه فعال برای سفارش لغوشده نامعتبر است.')
         if data.get('lifecycle')=='cancelled' and (data.get('trade_view') or data.get('management_view') or
                 data.get('sort')=='stage_age' or set(data.get('columns') or ()) & (set(MANAGEMENT_COLUMNS)|set(CAPACITY_COLUMNS)|set(RECEIPT_COLUMNS)|{'trade_date'})):
             raise forms.ValidationError('لغوشده: نماها و ظرفیت عملیاتی قابل انتخاب نیستند. / Cancelled review excludes operational views and capacity/diagnostic columns.')

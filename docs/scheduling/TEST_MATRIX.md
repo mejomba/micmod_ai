@@ -2,7 +2,7 @@
 
 [مرجع اصلی](README.md) | [قواعد توسعه](DEVELOPMENT.md) | [عملیات و انتشار](OPERATIONS.md)
 
-این سند انتظار عملکرد هر فاز، تست‌های موجود تا 13C-1 و تست‌های جدید 13C-2 را مشخص می‌کند. وجود فایل تست دلیل اجرای موفق آن نیست. آخرین تأیید کاربر مربوط به 13C-2 است؛ تعداد پاس/اسکیپ همه مراحل به صورت log مستقل در این تغییر بررسی نشده است. هنگام هر تغییر، همین ماتریس و نتیجه واقعی در ROADMAP به‌روز شود. دستورات از پوشه دارای manage.py و با تنظیمات محیط آزمون واقعی پرتال اجرا شوند.
+این سند انتظار عملکرد هر فاز و تست‌های موجود تا 14A را مشخص می‌کند. وجود فایل تست دلیل اجرای موفق آن نیست. آخرین تأیید کاربر مربوط به تست‌های 13C-3B است؛ تعداد پاس/اسکیپ همه مراحل به صورت log مستقل در این تغییر بررسی نشده است. هنگام هر تغییر، همین ماتریس و نتیجه واقعی در ROADMAP به‌روز شود. دستورات از پوشه دارای manage.py و با تنظیمات محیط آزمون واقعی پرتال اجرا شوند.
 
 ## ۱. ماتریس قابلیت‌ها، تست‌ها و پذیرش
 
@@ -35,8 +35,10 @@
 | 13C-1 — live | fragment/full/Excel همان scope، سه تب، 400/403، no-store، lookup محدود و مجاز، stale response، فیلتر و ستون و زبان، history و fallback بدون JS | `order.test_scheduling_center_live`؛ پذیرش واقعی مرورگر جدا |
 | 13C-2 — ذخیره نماها (تأیید کاربر) | create/replace/rename/delete، هر سه kind، canonical apply و Excel، owner حتی برای superuser، CSRF/POST، revoke و scope، schema invalid، quota/name، GET بدون write | `order.test_scheduling_center_saved` (7 تست؛ پس از اصلاح 404 و DOM، موفقیت تست‌ها و رفع مشکل ذخیره توسط کاربر تأیید شد) |
 | 13C-3A — بهینه‌سازی اولیه (تأیید کاربر) | reuse count، projection بدون N+1، حد قطعی Excel، format فقط صفحه invoice، lookup کم‌هزینه‌تر، سنجش query/latency | `order.test_scheduling_center_performance` (7 تست؛ موفقیت طبق گزارش کاربر) |
-| 13C-3B — پیاده‌سازی فیلترها؛ Gate در انتظار | مشتری مستقیم/مرتبط مجاز، مالک فعلی گروه مشتری، scope GIO/Packing، lifecycle و snapshot رسید، saved view/Excel parity؛ Regression و benchmark | `order.test_scheduling_center_completion` (5 تست جدید، هنوز اجرا نشده) + suite کامل و بررسی PostgreSQL/مرورگر |
-| 14 — **برنامه‌ریزی‌شده** | داشبورد عملیاتی و مدیریتی، live vs forecast، بازه 7/14/30، count/quantity/known weight/unknown، drill-down همان دامنه، bottleneck، دقت پیش‌بینی قبل از actual | تست‌های جدید پس از طراحی؛ معیار دقیق در ROADMAP |
+| 13C-3B — موفقیت تست‌ها به تأیید کاربر؛ ممیزی عملکرد باز | مشتری مستقیم/مرتبط مجاز، مالک فعلی گروه مشتری، scope GIO/Packing، lifecycle و snapshot رسید، saved view/Excel parity؛ Regression و benchmark | `order.test_scheduling_center_completion` (5 تست؛ موفقیت تست‌ها طبق گزارش کاربر) + suite کامل و بررسی PostgreSQL/مرورگر |
+| 14A — داشبورد عملیاتی (در انتظار اجرا) | daily/weekly 7/14/30، live و planned و actual مستقل، مقدار و وزن معلوم/ناقص، scope و drill-down/Excel، cap و read-only | `order.test_scheduling_dashboard` (8 تست نوشته‌شده، اجرا نشده) |
+| 14B — برنامه‌ریزی‌شده | گلوگاه‌ها، مدت حضور و policy استاندارد، تفکیک stage/assignee/unknown | پس از طراحی |
+| 14C — برنامه‌ریزی‌شده | نخستین/آخرین forecast پیش از actual، signed variance، tolerance، backfill و denominator | پس از طراحی |
 | Release — **باقی‌مانده** | check/migrations/guards، full regression، browser، query plan، worker/beat، dry-run، backup و approval | suite کامل و بررسی‌های [OPERATIONS.md](OPERATIONS.md) |
 
 ## ۲. اجرای گروهی تست‌ها
@@ -127,3 +129,7 @@ Regression مرورگر 13C-2 (DOM named property): `python -m unittest order.br
 ### پذیرش 13C-3B
 
 `python manage.py test order.test_scheduling_center_completion -v 2`. پنج تست: مشتری و مالک فعلی؛ عدم افشای مشتری مشترک؛ دسترسی مستقل GIO/Packing؛ lifecycle و saved view؛ snapshot/queue/مقدار تغییرکرده/لغو. تست کل مرکز، سپس گروه‌های عملیات، ledger، policy، تأمین و UI از بخش ۲. مرورگر: فیلتر جدید، ستون مشتری و Snapshot، تغییر lifecycle از نماهای عملیاتی، saved view قدیم و جدید، 400 بدون JS برای ترکیب ناسازگار، AJAX و Excel. Benchmark و EXPLAIN طبق OPERATIONS؛ نتیجه واقعی قبل از عبور به 14 ثبت شود.
+
+### پذیرش 14A
+
+`python manage.py test order.test_scheduling_dashboard -v 2` سپس کل suite مرکز (47 تست مورد انتظار قبلی + 8 تست جدید). آزمون 7/14/30 دقیق، bucket آخر کوتاه، روز خالی، actual بسته، queue/unknown/overdue و ready_now، scope/MAC و packing، final_item/quantity و وزن ناقص، ظرفیت live، برابری drill-down و Excel، 400 cap بدون نتیجه ناقص، no-store و no write، رشد query. تست مرورگر: لینک از مرکز، تغییر تب و زبان، نوع نقطه عطف و بازه، جدول روزانه/هفتگی، لینک کارت‌ها و روزهای خالی، خروجی Excel از مرکز. Benchmark با --report dashboard طبق OPERATIONS روی داده آزمایشی نماینده؛ هنوز اجرا نشده است. لاگ دقیق Regression/کارایی 13C-3B نیز همچنان لازم است.

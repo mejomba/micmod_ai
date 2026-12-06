@@ -1,0 +1,57 @@
+{% extends 'partials/base.html' %}
+{% block title %}{% if fa %}داشبورد عملیاتی زمان‌بندی{% else %}Operational scheduling dashboard{% endif %}{% endblock %}
+{% block extra_css %}
+<style>
+.sd-dashboard .sd-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.75rem}
+.sd-dashboard .sd-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.75rem}
+.sd-dashboard .sd-track{width:100%;height:8px;background:var(--bs-gray-200,#e5e7eb);border-radius:8px;overflow:hidden}
+.sd-dashboard .sd-fill{height:100%;background:#4379c9;border-radius:8px}
+.sd-dashboard .sd-actual .sd-fill{background:#198754}
+.sd-dashboard th,.sd-dashboard td{vertical-align:middle;text-align:center;white-space:nowrap}
+</style>
+{% endblock %}
+{% block content %}
+<div class="sd-dashboard" dir="{% if fa %}rtl{% else %}ltr{% endif %}">
+  <div class="card p-3 mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <h2 class="mb-0">{% if fa %}داشبورد عملیاتی زمان‌بندی{% else %}Operational scheduling dashboard{% endif %}</h2>
+      <div class="d-flex gap-2"><a class="btn btn-sm btn-light" href="?{{ language_query }}">{% if fa %}English{% else %}فارسی{% endif %}</a><a class="btn btn-sm btn-light-primary" href="{{ centre_url }}">{% if fa %}مرکز زمان‌بندی{% else %}Scheduling centre{% endif %}</a></div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 my-3">{% for tab in tabs %}<a href="?{{ tab.query }}" class="btn btn-sm {% if tab.active %}btn-primary{% else %}btn-light{% endif %}">{{ tab.title }}</a>{% endfor %}</div>
+    <form method="get">
+      <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="lang" value="{% if fa %}fa{% else %}en{% endif %}">
+      {% if form.errors %}<div class="alert alert-danger">{% if fa %}فیلتر نامعتبر است.{% else %}Invalid filters.{% endif %}</div>{% endif %}
+      <div class="sd-filters">{% for field in form %}<div><label class="form-label mb-1" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}</div>
+      <button type="submit" class="btn btn-sm btn-primary mt-3">{% if fa %}اعمال فیلترها{% else %}Apply filters{% endif %}</button>
+    </form>
+  </div>
+  {% if limit_error %}<div class="alert alert-warning">{% if fa %}بیش از {{ limit }} سند در یک گروه گزارش؛ فیلترها را محدود کنید. نتیجه ناقص نمایش داده نمی‌شود.{% else %}More than {{ limit }} documents in a workload cohort. Narrow filters; no partial report is shown.{% endif %}</div>{% endif %}
+  {% if has_results %}
+  <p class="small text-muted mb-2">{% if fa %}تاریخ مبنا: {{ today_label }}. هر نقطه عطف و نوع سند مستقل است. جمع نماها به معنی حجم یکتای کل عملیات نیست. مقدار و وزن مربوط به وضعیت فعلی سند است، نه مقدار واقعی رخداد تاریخی یا موعد تحویل مشتری.{% else %}As of {{ today_label }}. Each document type and milestone is independent. Do not add across views. Quantities and weights describe current documents, not historical event quantities or customer delivery dates.{% endif %}</p>
+  {% if live %}<h3 class="fs-6 mt-3">{% if kind == 'order' %}{% if fa %}آمادگی عملیاتی اکنون{% else %}Live operational readiness{% endif %}{% else %}{% if fa %}حجم فعلی مراحل پکینگ{% else %}Current Packing stage workload{% endif %}{% endif %}</h3>
+  <div class="sd-cards mb-3" data-sd-live>{% for row in live %}
+    <a href="{{ row.url }}" class="card p-3 text-body text-decoration-none border">
+      <span class="fw-semibold">{{ row.title }}</span><strong class="fs-3">{{ row.totals.count }}</strong>
+      <span>{% if kind == 'order' %}{% if fa %}ظرفیت فعلی{% else %}Current capacity{% endif %}{% else %}{% if fa %}مقدار شناخته‌شده{% else %}Known quantity{% endif %}{% endif %}: {{ row.totals.quantity|floatformat:"-2" }}</span>
+      <small>{% if fa %}وزن شناخته‌شده (kg){% else %}Known weight (kg){% endif %}: {{ row.totals.weight|floatformat:"-3" }} · {% if fa %}وزن نامشخص{% else %}Weight unknown{% endif %}: {{ row.totals.weight_unknown }} · {% if fa %}مقدار ناقص{% else %}Quantity incomplete{% endif %}: {{ row.totals.quantity_unknown }}</small>
+    </a>
+  {% endfor %}</div>
+  <p class="small text-muted">{% if kind == 'order' %}{% if fa %}آمادگی فعلی مستقل از تاریخ پیش‌بینی است و کارت‌های GIO و پکینگ می‌توانند هم‌پوشانی داشته باشند. مجوز ثبت سند نیست.{% else %}Live readiness is independent of forecast dates. GIO and Packing cards may overlap; this is not authorization to register a document.{% endif %}{% else %}{% if fa %}مرحله فعلی پکینگ، دلیل رسید واقعی یا انتقال موفق نیست.{% else %}A current Packing stage does not prove actual receipt or successful transfer.{% endif %}{% endif %}</p>{% endif %}
+  <div class="sd-cards mb-3" data-sd-review>{% for row in reviews %}<a href="{{ row.url }}" class="card p-3 border text-body text-decoration-none"><span>{{ row.title }}</span><strong class="fs-3">{{ row.count }}</strong></a>{% endfor %}</div>
+  <p class="small text-muted">{% if fa %}کارت‌های بررسی فقط اسناد فعال هستند و ممکن است هم‌پوشانی داشته باشند؛ پیش‌بینی‌های قدیمی آمادگی فعلی، پیش‌بینی آینده محسوب نمی‌شوند.{% else %}Review cards cover active documents and may overlap. Stored live-readiness observations are not future forecasts.{% endif %}</p>
+  {% for panel in panels %}
+  <div class="card p-3 mb-3 {% if panel.key == 'actual' %}sd-actual{% endif %}" data-sd-panel="{{ panel.key }}">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><h3 class="fs-5 mb-0">{{ panel.title }}</h3><a href="{{ panel.url }}" class="btn btn-sm btn-light-primary">{% if fa %}همه اسناد{% else %}All documents{% endif %}: {{ panel.totals.count }}</a></div>
+    <div class="small text-muted mt-2">{% if fa %}مقدار شناخته‌شده{% else %}Known quantity{% endif %}: {{ panel.totals.quantity|floatformat:"-2" }} · {% if fa %}وزن شناخته‌شده (kg){% else %}Known weight (kg){% endif %}: {{ panel.totals.weight|floatformat:"-3" }} · {% if fa %}اسناد با مقدار / وزن ناقص{% else %}Documents with incomplete quantity / weight{% endif %}: {{ panel.totals.quantity_unknown }} / {{ panel.totals.weight_unknown }}</div>
+    <div class="table-responsive mt-2">
+      <table class="table table-sm table-row-bordered mb-0">
+        <thead><tr><th>{% if fa %}بازه{% else %}Period{% endif %}</th><th>{% if fa %}تعداد سند{% else %}Documents{% endif %}</th><th>{% if fa %}حجم نسبی{% else %}Relative count{% endif %}</th><th>{% if fa %}مقدار شناخته‌شده{% else %}Known quantity{% endif %}</th><th>{% if fa %}وزن شناخته‌شده (kg){% else %}Known weight (kg){% endif %}</th><th>{% if fa %}مقدار / وزن ناقص{% else %}Incomplete qty / weight{% endif %}</th></tr></thead>
+        <tbody>{% for row in panel.rows %}<tr><td><a href="{{ row.url }}">{{ row.title }}</a></td><td>{{ row.totals.count }}</td><td style="min-width:100px"><div class="sd-track" aria-hidden="true"><div class="sd-fill" style="width:{{ row.bar }}%"></div></div></td><td>{{ row.totals.quantity|floatformat:"-2" }}</td><td>{{ row.totals.weight|floatformat:"-3" }}</td><td>{{ row.totals.quantity_unknown }} / {{ row.totals.weight_unknown }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+  <p class="small text-muted">{% if fa %}وزن سفارش از وزن واحد کالای نهایی و مقدار فعلی؛ وزن پکینگ از مجموع وزن خالص ثبت‌شده ردیف‌های فعال. وزن ناقص به معنی صفر واقعی نیست. هفته‌ها از ابتدای بازه به گروه‌های هفت‌روزه تقسیم می‌شوند.{% else %}Order weight uses final-item unit weight and current quantity. Packing weight sums recorded active-line net weights. Incomplete weight is not a true zero. Weekly groups are seven-day blocks from the interval start.{% endif %}</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -114,3 +114,14 @@ python manage.py benchmark_scheduling_center --username YOUR_TEST_USER --query "
 شناسه‌ها مثال‌اند و باید با داده مجاز محیط تست جایگزین شوند. خروجی به همراه SHA، نوع نقش، حجم داده، وضعیت cache و فیلتر ثابت ثبت شود. این فرمان در 13C-3A اضافه شده و روی دیتابیس واقعی هنوز اجرا نشده؛ برای مقایسه مبنا از همان ابزار در محیط جداگانه با نسخه مبنا و dataset ثابت استفاده شود. EXPLAIN و heap profile جداگانه با بررسی عدم انتشار مقادیر خصوصی انجام شوند. این فرمان تضمین کارایی تولید نیست.
 
 13C-3B: Migration جدید ندارد. برای benchmark همان نقش و فیلترهای قبلی و نمونه query با `kind=order&lifecycle=cancelled&lang=en`، `kind=order&columns=document&columns=customers&columns=receipt_snapshot_received&lang=en` و شناسه مجاز GIO/Packing بررسی شود. ثبت latency و plan فقط روی PostgreSQL آزمایشی، بدون چاپ داده مشتری یا اجرای query write. سقف‌ها و permission سابق پابرجا هستند.
+
+## 14A — داشبورد
+
+مسیر `order:scheduling.dashboard`؛ Migration/Seed/worker ندارد. دسترسی Forecast و نوع سند همان مرکز. سقف 10000 سند برای هر cohort مقدار/وزن؛ HTTP 400 یعنی فیلتر را محدود کنید، هیچ گزارش ناقص تولید نمی‌شود. آزمون کارایی روی دیتای آزمایشی و حساب‌های مجاز با فرمان موجود (گزینه جدید --report dashboard):
+
+```bash
+python manage.py benchmark_scheduling_center --report dashboard --username YOUR_TEST_USER --query "kind=order&horizon=30&grouping=week&lang=en" --repeat 3
+python manage.py benchmark_scheduling_center --report dashboard --username YOUR_TEST_USER --query "kind=packing&horizon=14&lang=en" --repeat 3
+```
+
+خروجی فقط metrics، تراکنش READ ONLY default DB، بدون چاپ SQL/ردیف و بدون سنجش مرورگر/شبکه. در محیط ایزوله اجرا شود؛ نتیجه واقعی هنوز ثبت نشده است. مقایسه نقش محدود و admin و plan/heap مهم است؛ هزینه scope per-instance Packing باقی است. فرایند Rollback کد بدون schema جدید.

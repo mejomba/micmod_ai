@@ -6,6 +6,7 @@
       <p class="text-muted mb-0">{% if fa %}پیگیری نقاط عطف سفارش و پکینگ بر اساس پیش‌بینی ذخیره‌شده؛ نه مجوز عملیات یا موعد تحویل مشتری.{% else %}Track order and packing milestones using stored forecasts, not operational authorization or customer delivery dates.{% endif %}</p></div>
       {% if has_results %}<a data-sc-export class="btn btn-sm btn-light-success" href="?{{ export_query }}">{% if fa %}خروجی اکسل همه نتایج فیلترشده{% else %}Export all filtered rows to Excel{% endif %}</a>{% endif %}
     </div>
+    <a class="btn btn-sm btn-light-primary mt-2" href="{% url 'order:scheduling.dashboard' %}?kind={{ kind }}&amp;lang={% if fa %}fa{% else %}en{% endif %}">{% if fa %}داشبورد عملیاتی{% else %}Operational dashboard{% endif %}</a>
     <div class="d-flex flex-wrap gap-2 mt-3">
       {% for tab in tabs %}<a data-sc-tab href="?kind={{ tab.key }}&amp;lang={% if fa %}fa{% else %}en{% endif %}" class="btn btn-sm {% if tab.active %}btn-primary{% else %}btn-light{% endif %}">{{ tab.title }}</a>{% endfor %}
     </div>

@@ -14,6 +14,7 @@ from .packing_transport_schedule import PackingTransportScheduleView
 from .gio_weight_views import update_gio_weight
 from .scheduling_center_views import scheduling_center
 from .scheduling_center_saved import saved_view_action
+from .scheduling_dashboard_views import scheduling_dashboard
 
 
 router = DefaultRouter()
@@ -24,6 +25,7 @@ app_name = 'order'
 urlpatterns = [
     path('scheduling-center/', scheduling_center, name='scheduling.center'),
     path('scheduling-center/saved-views/', saved_view_action, name='scheduling.saved_views'),
+    path('scheduling-dashboard/', scheduling_dashboard, name='scheduling.dashboard'),
     path('', include(router.urls)),
     #  order
     path('view/', views.OrderView.as_view(), name='order.view'),

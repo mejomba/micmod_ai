@@ -14,7 +14,7 @@ from .scheduling_center_management import annotate_management
 from .scheduling_center_receipts import annotate_receipt_snapshot
 from .milestone_history import choices
 from .models import Order, Packing, GIO, GIOItem, PackingItem
-from .packing_transport_schedule import has_global_schedule_access, visible_schedule_packings
+from .packing_transport_schedule import STAGES, has_global_schedule_access, visible_schedule_packings
 
 VALID = ('estimated', 'provisional', 'declared')
 FACETS = ('all', 'actual', 'within3', 'within7', 'overdue', 'slipped', 'unknown', 'queued')
@@ -99,6 +99,26 @@ def document_queryset(user, kind, filters, *, packing_pk=None):
     return qs
 
 
+def workload_scope(qs,kind,milestone,mode):
+    """Same active/planned selection for dashboard and centre drill-down."""
+    if not mode:
+        return qs
+    if mode not in ('active','forecast'):
+        raise ValueError('Invalid workload scope')
+    if kind=='order':
+        qs = qs.filter(sc_closed=False,sc_cancelled=False)
+    else:
+        qs = qs.exclude(last_work_flow__current_state_name=STAGES[-1])
+    if mode=='forecast':
+        target,event = choices(kind,False)[milestone]['target']
+        observed = WorkflowForecast.objects.filter(content_type=ContentType.objects.get_for_model(qs.model),
+            object_id=OuterRef('pk'),target_stage=target,target_event=event,is_current=True,
+            context_snapshot__result__ready_now=True)
+        qs = qs.filter(sc_status__in=VALID,sc_actual_at__isnull=True,
+            sc_valid_day__isnull=False,sc_queued=False,sc_cancelled=False).filter(~Exists(observed))
+    return qs
+
+
 def annotated_queryset(user, kind, milestone, filters, *, today=None):
     today = today or timezone.localdate()
     qs = filter_trade(document_queryset(user, kind, filters), kind, filters, today)
@@ -130,7 +150,8 @@ def annotated_queryset(user, kind, milestone, filters, *, today=None):
         qs = qs.filter(sc_source=filters['source'])
     qs = attention_filter(qs, kind, filters.get('trade_view'), today)
     qs = annotate_management(qs,kind,filters,today)
-    return annotate_receipt_snapshot(qs,kind,filters)
+    qs = annotate_receipt_snapshot(qs,kind,filters)
+    return workload_scope(qs,kind,milestone,filters.get('workload_scope'))
 
 
 def facet_conditions(today):

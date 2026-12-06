@@ -28,8 +28,10 @@
 | ثبت اسناد دائمی | این مرجع و قرارداد نگهداری | فقط مستندات؛ بدون توسعه اجرایی |
 | 13C-2 | نماهای اختصاصی ذخیره‌شده | کاربر موفقیت تست‌ها و رفع ذخیره نما را تأیید کرد |
 | 13C-3A | بهینه‌سازی اولیه و ابزار Benchmark | موفقیت تست‌ها به تأیید کاربر |
-| 13C-3B | تکمیل موارد باز و Regression | فیلترها و شاخص‌ها پیاده‌سازی؛ تست و benchmark/ممیزی در انتظار |
-| 14 | داشبورد مدیریتی/عملیاتی | باقی‌مانده |
+| 13C-3B | تکمیل موارد باز و Regression | موفقیت تست‌ها تأیید کاربر؛ benchmark/ممیزی کامل باز |
+| 14A | داشبورد عملیاتی و پیش‌بینی حجم کار | پیاده‌سازی؛ در انتظار تست و پذیرش |
+| 14B | داشبورد گلوگاه‌ها و تحلیل مراحل | باقی‌مانده |
+| 14C | تحلیل دقت پیش‌بینی | باقی‌مانده |
 | Release / Merge | بررسی نهایی و Merge تأییدشده | باقی‌مانده |
 
 برای فازهای قدیمی‌تر، مستندات تخصصی لینک‌شده در README و ماتریس تست منبع تشریح جزئیات است. log دقیق اجرای مستقل/تعداد پاس همه آن مراحل در این جمع‌بندی در دست نیست؛ از بازسازی نتایج تست فرضی خودداری شده است.
@@ -75,7 +77,7 @@
 | تأمین | posted/cancelled/legacy-only و claim نامعتبر پشتیبانی فعلی نیست؛ lead بازار ساخته نشود؛ محاسبه گزارش snapshot واحد transaction-wide نیست |
 | محدودیت مقیاس | مرکز invoice و stage diagnostics 500 candidate؛ Excel پایه 10000؛ batch invoice 100؛ query plan و latency واقعی هنوز نیازمند سنجش |
 | UX | date input میلادی با label، display شمسی/ISO؛ browser acceptance کامل، race و کارایی هنوز نیازمند ثبت واقعی |
-| فروش | creator معادل sales expert نیست، direct customer-only و ستون مشتری در order scope نیازمند تکمیل/تصمیم |
+| فروش | 13C-3B مشتری مستقیم و ستون مجاز را اضافه کرد؛ مسئول فعلی CRM معادل کارشناس تاریخی سند نیست و مفهوم تاریخی نیازمند تصمیم جداست |
 | دسترسی | packing محدود از بررسی instance استفاده می‌کند؛ بهینه‌سازی نباید scope را بازتر کند |
 | انتشار | Merge، migration prod، worker/beat prod، backfill/drain prod و rollback واقعی مجاز یا انجام‌شده تلقی نشوند |
 
@@ -148,3 +150,11 @@
 - 5 تست جدید order.test_scheduling_center_completion؛ Syntax کل JS موفق، Django/PostgreSQL و مرورگر واقعی هنوز اجرا نشده؛ full regression و benchmark لازم. تغییر Migration/Seed/worker/backfill/Sepidar ندارد. README، ARCHITECTURE، TEST_MATRIX، ROADMAP، OPERATIONS، SCHEDULING_CENTER به‌روز؛ AGENTS و DEVELOPMENT بررسی شدند.
 - تصمیم‌ها: حفظ سقف 500/10000، عدم اضافه‌کردن شمارنده مستقل برای همه shortcutها قبل از اندازه‌گیری، کارشناس تاریخی سند به دلیل نبود فیلد صریح همچنان نیازمند تصمیم کسب‌وکار؛ مسئول فعلی CRM به‌طور مشخص برچسب خورد. Packing محدود همچنان از instance permission فعلی استفاده می‌کند؛ FlowAdminGroup دارای memo بازگشتی legacy است و تبدیل آن به SQL بدون اثبات هم‌ارزی و اصلاح مستقل ممکن است دسترسی را بازتر کند. این هزینه به‌عنوان مورد باز امنیت/کارایی باقی است. هیچ ادعای کاهش latency بدون اندازه‌گیری نداریم.
 - Gate قبل از 14: اجرای تست جدید و کل ماتریس، بررسی browser واقعی، benchmark/EXPLAIN روی دیتای آزمایشی نماینده و تصمیم درباره موارد باز Packing/shortcut count. در صورت شکست اصلاح همین فاز؛ فاز 14 هنوز شروع نشده.
+
+### 2026-12-06 — فاز 14A — داشبورد عملیاتی
+
+- مبنا: 313cc219861d3119e5f24a85d9d2e74795839a9d؛ backup/pre-14a-20261206-313cc21 با تطابق تأیید شد. کاربر موفقیت تست‌های 13C-3B را اعلام کرد؛ دامنه اجرای full regression و خروجی benchmark/EXPLAIN یا پذیرش مرورگر دقیق هنوز گزارش نشده، به Release Gate منتقل شد و تأییدشده تلقی نمی‌شود.
+- تقسیم 14 به A حجم عملیات، B گلوگاه، C دقت؛ معیارهای 14A در SCHEDULING_DASHBOARD.md. بازه 7/14/30 دقیق شامل امروز، گذشته و آینده مستقل؛ هفتگی بلوک 7 روزه از ابتدای بازه، نه هفته تقویمی. forecast active/fresh و نه ready_now؛ actual current revision و شامل بسته غیرلغوشده؛ unknown/queue ممکن است هم‌پوشان. Live GIO/packing capacity و مراحل Packing؛ وزن و مقدار فعلی سند، نه مقدار واقعی تاریخی/آتی رخداد. هیچ grand total چند milestone/kind/customer.
+- فایل‌های جدید: scheduling_dashboard.py، scheduling_dashboard_views.py، dashboard.html، test_scheduling_dashboard.py و SCHEDULING_DASHBOARD.md. URL و لینک مرکز، workload_scope اختیاری در مرکز، --report dashboard در benchmark موجود. مجوز موجود مرکز و scope مستقل؛ GET خواندنی، بدون Migration/Seed/worker/backfill/Sepidar. سقف cohort 10000، streaming، خطای 400 بدون partial result. رفتار قبلی مرکز و saved schema حفظ شد.
+- تست 8 مورد نوشته شده؛ Django/PostgreSQL، مرورگر و benchmark واقعی در این محیط اجرا نشده‌اند. معیار پذیرش و دستورات در TEST_MATRIX؛ وضعیت نتایج پس از گزارش کاربر ثبت شود. README، ARCHITECTURE، TEST_MATRIX، ROADMAP، OPERATIONS، SCHEDULING_CENTER و سند جدید داشبورد به‌روز؛ AGENTS و DEVELOPMENT بررسی شدند.
+- موارد باز: scope per-instance Packing، کارایی DB و browser regression قبلی، شمارنده مستقل shortcutها، کارشناس تاریخی فروش؛ این موارد حل‌شده تلقی نمی‌شوند. 14B پس از تأیید 14A، سپس 14C؛ Release Gate و Merge با تأیید صریح جداگانه.
