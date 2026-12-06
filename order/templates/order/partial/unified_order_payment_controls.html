@@ -1,0 +1,38 @@
+{# Pilot-only controls. Calendar IDs are the existing calendar API, not old UI. #}
+<div id="tradePaymentPanel" class="uof-payment-controls">
+    {% csrf_token %}
+    <label for="uofPaymentMode" class="form-label" data-uof-text="payment_mode">شرط پرداخت</label>
+    <select id="uofPaymentMode" class="form-select form-select-sm" aria-describedby="tradePaymentFilterHelp">
+        <option value="" data-uof-text="any">همه</option>
+        <option value="scheduled">برنامه‌ریزی شده</option>
+        <option value="overdue">منقضی شده</option>
+        <option value="today">سررسید امروز</option>
+        <option value="due_until">تا سررسید تاریخ خاص</option>
+        <option value="date_range">بازه زمانی خاص</option>
+    </select>
+    <div id="tradePaymentDateControls" class="uof-payment-dates d-none">
+        <div class="uof-calendar-choice" role="group" aria-label="Calendar">
+            <span data-uof-text="calendar_type">تقویم</span>
+            <div class="uof-segment">
+                <button type="button" data-payment-calendar="jalali" aria-pressed="false">شمسی</button>
+                <button type="button" data-payment-calendar="gregorian" aria-pressed="true">میلادی</button>
+            </div>
+        </div>
+        <div class="uof-fields uof-date-pair">
+            <div id="tradePaymentStartWrap" class="d-none">
+                <label for="tradePaymentStart" class="form-label" data-uof-text="date_from">از تاریخ</label>
+                <input id="tradePaymentStart" type="date" class="form-control form-control-sm" dir="ltr" aria-label="Start date" min="1821-03-21" max="2222-03-20">
+                <button type="button" id="tradePaymentStartJalali" class="uof-date-button d-none" aria-label="Start date (Jalali)" aria-haspopup="dialog" aria-expanded="false"></button>
+                <small id="tradePaymentStartEquivalent" class="uof-date-equivalent" dir="ltr"></small>
+            </div>
+            <div id="tradePaymentEndWrap">
+                <label for="tradePaymentEnd" class="form-label" data-uof-text="date_to">تا تاریخ</label>
+                <input id="tradePaymentEnd" type="date" class="form-control form-control-sm" dir="ltr" aria-label="End date" min="1821-03-21" max="2222-03-20">
+                <button type="button" id="tradePaymentEndJalali" class="uof-date-button d-none" aria-label="End date (Jalali)" aria-haspopup="dialog" aria-expanded="false"></button>
+                <small id="tradePaymentEndEquivalent" class="uof-date-equivalent" dir="ltr"></small>
+            </div>
+        </div>
+    </div>
+    <p id="tradePaymentFilterHelp" class="uof-field-hint" aria-live="polite"></p>
+    <div id="tradePaymentFilterError" class="small text-danger" role="alert"></div>
+</div>

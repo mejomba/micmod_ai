@@ -79,3 +79,27 @@ class UnifiedOrderFilterTests(SimpleTestCase):
                 self.assertEqual(html.count('id="forecast-status"'), int(role != 'bazar'))
                 self.assertEqual(html.count('id="uofQuick"'), int(bool(visible_order_filters(user))))
                 self.assertIn('value="تایید نهایی بازرگانی"', html)
+
+    def test_pilot_uses_inline_non_modal_panel_and_new_payment_selector(self):
+        from django.template.loader import render_to_string
+        from django.test import RequestFactory
+        user = self.user('trade')
+        request = RequestFactory().get('/order/list/')
+        request.user = user
+        html = render_to_string('order/partial/unified_order_filters.html', {
+            'order_filter_schema': schema_for_order(user),
+            'order_list_filters': visible_order_filters(user),
+            'can_view_order_payments': True,
+        }, request=request)
+        self.assertIn('aria-controls="uofPanel"', html)
+        self.assertIn('id="uofPanel" class="uof-panel" role="region"', html)
+        self.assertNotIn('uofBackdrop', html)
+        self.assertNotIn('aria-modal=', html)
+        self.assertNotIn('data-payment-mode=', html)
+        self.assertNotIn('id="tradePaymentApply"', html)
+        self.assertEqual(html.count('id="uofPaymentMode"'), 1)
+        for key in ('scheduled', 'overdue', 'today', 'due_until', 'date_range'):
+            self.assertIn('value="' + key + '"', html)
+        for field in ('tradePaymentStart', 'tradePaymentEnd', 'tradePaymentStartJalali',
+                      'tradePaymentEndJalali', 'tradePaymentFilterError'):
+            self.assertEqual(html.count('id="' + field + '"'), 1)

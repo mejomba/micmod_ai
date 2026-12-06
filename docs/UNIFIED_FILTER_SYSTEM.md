@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 2 — AWAITING TEST**. Phase 1 approved by user; local Django tests OK, browser fixture 8 passed / 0 failed (DataTables stub). Unified pilot activated only on order list; live browser and new ORM tests pending.
+وضعیت فعلی: **Phase 2 — AWAITING TEST** (inline UX revision requested by user). Phase 1 approved; order-list pilot only. User requested replacement of side drawer and legacy-inspired appearance; revised inline UI requires local verification.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -562,3 +562,13 @@ python manage.py test core.test_unified_filters order.test_unified_order_filters
 - Re-fetched exact committed JS sources and HTML fixture at 48749b4ebfd305ddbb68bd9241312d476d7c4830. Executed 10 isolated groups successfully (0 failed): quick q subset, grouped chip, invalid subset atomicity, required/positive 64-bit expert ID, dependent stage, required payment dates, reversed ranges, valid combined conditions, legacy adapter native parameter/marker preservation, and fixture script parse/10 groups. These are logic/syntax checks, not 10 browser/DOM tests. Parsed trade-payment script successfully. No real DataTables, database or HTTP requests were exercised.
 - Environment verification: Python Django import fails (ModuleNotFoundError); git ls-remote directly from container fails DNS for github.com. GitHub connector can read/write the repository. No local Django/ORM test execution possible here, and actual portal/browser UI not tested. No timing/query measurement claimed.
 - Phase 2 acceptance remains AWAITING TEST. User should run the documented Django commands and offline fixture (expected 10/0), then test actual order list, including all pre-existing capabilities. Explicit approval needed for Phase 3.
+
+
+## Phase 2 — Inline UX revision (2026-12-06)
+User rejected the prior appearance and side drawer; requested a fresh user-friendly filter interface at the top of the page. This supersedes the earlier drawer decision for the pilot and intended reusable visual pattern (subject to approval). Stay in Phase 2. No change to business logic, access policies, registry, request keys, model/migration, other pages or main.
+
+- Replace fixed side drawer, backdrop, body scroll lock and focus trap with non-modal inline disclosure in normal page flow, above the table; keyboard Tab follows document order, Escape within panel collapses and returns focus. No auto-close on outside click. Collapsed by default to maximize table space; Apply collapses, unsaved edits survive manual collapse/reopen. Pending indicator stays in toolbar. Quick q only visible when collapsed; full q draft control shown in expanded panel to avoid duplicate status selectors. Quick selection still applies only q.
+- New compact header, separate applied row (removable group chips, count and clear), responsive auto-fit grid, grouped fields, neutral surface/theme variables, clear action hierarchy, normal wrapping on narrow screens. New labels in Persian/English; retain existing forecast translation hooks and role visibility.
+- Replace legacy payment button strip with one select and reveal only required date inputs; new pilot-only template unified_order_payment_controls.html. Calendar retains same field IDs, date conversion and preferences, mounted once on body; preserve CSRF token within tradePaymentPanel for existing AJAX transport. Legacy standalone payment partial untouched. Existing summary/Excel code untouched. Group chips and Draft/Applied logic unchanged. Existing calendar's internal Persian labels remain until Phase 3.
+- Added one Django template regression method checking inline region/no overlay, new single payment selector, all payment choices and unique calendar IDs; not executed here. Re-run Phase 2 suite and offline fixture (expected 10/0; stub), then actual local page. Verify compact collapsed/expanded states at desktop/mobile, no body scroll lock, regular tab navigation, Escape/calendar behavior, preserved drafts on collapse, quick preset visibility, payment dropdown modes and date changes, no premature reload, Apply one request, chip removal, sales/trade/admin role visibility, summary and Excel.
+- User-facing visual acceptance remains pending; no claim of actual rendering or live table test in this environment. No move to Phase 3 until user accepts the revision.

@@ -32,6 +32,8 @@
         fa:{filters:"فیلترها",quick:"فیلتر سریع",default_mode:"بدون شرط وضعیت",pending:"تغییرات اعمال‌نشده",clear_all:"پاک کردن فیلترها",retry:"تلاش مجدد",order_status:"وضعیت سفارش",expert:"کارشناس بازرگانی",expert_mode:"نوع فیلتر کارشناس",any:"همه",assigned_to_me:"تخصیص‌یافته به من",specific_expert:"کارشناس خاص",select_expert:"انتخاب کارشناس",stage:"مرحله",forecast:"پیش‌بینی رسید",payment:"پرداخت‌ها",clear_payment:"پاک کردن شرط پرداخت",apply:"اعمال فیلترها",clear_draft:"پاک کردن",discard:"لغو تغییرات",close:"بستن",remove:"حذف",no_filters:"هیچ فیلتر فعالی وجود ندارد",loading:"در حال دریافت نتایج…",results:"سفارش منطبق",failed:"خطا در دریافت نتایج؛ فیلترهای انتخابی حفظ شده‌اند.",invalid:"مقادیر فیلتر معتبر نیستند.",range_error:"تاریخ شروع نباید بعد از تاریخ پایان باشد.",required_date:"تاریخ مورد نیاز را انتخاب کنید.",bad_url:"برخی پارامترهای لینک معتبر نبودند و اعمال نشدند.",experts_failed:"دریافت کارشناسان انجام نشد.",legacy:"فیلتر قدیمی",expert_loading:"در حال دریافت کارشناسان…",all:"همه"},
         en:{filters:"Filters",quick:"Quick filter",default_mode:"No status filter",pending:"Unapplied changes",clear_all:"Clear filters",retry:"Retry",order_status:"Order status",expert:"Trade expert",expert_mode:"Expert filter",any:"Any",assigned_to_me:"Assigned to me",specific_expert:"Specific expert",select_expert:"Select an expert",stage:"Stage",forecast:"Arrival forecast",payment:"Payments",clear_payment:"Clear payment condition",apply:"Apply filters",clear_draft:"Clear draft",discard:"Discard changes",close:"Close",remove:"Remove",no_filters:"No active filters",loading:"Loading results…",results:"matching orders",failed:"Could not load results. Selected filters were retained.",invalid:"Invalid filter values.",range_error:"The start date must not be after the end date.",required_date:"Select the required date.",bad_url:"Some link parameters were invalid and were not applied.",experts_failed:"Could not load experts.",legacy:"Legacy filter",expert_loading:"Loading experts…",all:"All"}
     };
+    Object.assign(labels.fa,{filter_subtitle:"شرایط نمایش سفارشات",applied:"شروط فعال",show_filters:"نمایش فیلترها",hide_filters:"جمع کردن فیلترها",status_choice:"وضعیت موردنظر",payment_mode:"شرط پرداخت",calendar_type:"تقویم",date_from:"از تاریخ",date_to:"تا تاریخ",apply_hint:"شرایط را انتخاب کنید و سپس اعمال کنید.",clear_draft:"پاک کردن انتخاب‌ها",clear_all:"پاک کردن همه"});
+    Object.assign(labels.en,{filter_subtitle:"Refine the order list",applied:"Active filters",show_filters:"Show filters",hide_filters:"Collapse filters",status_choice:"Order status",payment_mode:"Payment condition",calendar_type:"Calendar",date_from:"From date",date_to:"To date",apply_hint:"Choose conditions, then apply them.",clear_draft:"Clear selections",clear_all:"Clear all"});
     const qLabels={
         all:["همه","All"],active:["در جریان","Active"],cancel_request:["درخواست کنسلی","Cancellation request"],
         gio_complete:["GIO کامل","GIO complete"],gio_incomplete:["GIO ناقص","GIO incomplete"],
@@ -57,7 +59,8 @@
         const adapter=api.createParameterAdapter(schema,Object.fromEntries([...keys].map(k=>[k,k])));
         const el=id=>document.getElementById(id);
         const controls=new Map([...host.querySelectorAll("[data-uof-field]")].map(input=>[input.dataset.uofField,input]));
-        const drawer=el("uofDrawer"),backdrop=el("uofBackdrop"),openButton=el("uofOpen"),quick=el("uofQuick");
+        const panel=el("uofPanel"),openButton=el("uofOpen"),quick=el("uofQuick");
+        const paymentMode=el("uofPaymentMode");
         const expert=el("expertSelect"),paymentPanel=el("tradePaymentPanel");
         let language="fa";
         try{language=(localStorage.getItem("Dason-language")||document.documentElement.lang||"fa").startsWith("fa")?"fa":"en";}catch(_){}
@@ -77,7 +80,7 @@
         const state=api.createState(schema,initial);
         const extraData={uf_order_version:"1"};
         adapter.inject(extraData,state.snapshot().applied);
-        let calendar=null,loadedExperts=false,loadingExperts=false,expertFailed=false,ready=false,latestDraw=0,lastCount=null,pending=false,failed=false,errorKey="",savedOverflow="";
+        let calendar=null,loadedExperts=false,loadingExperts=false,expertFailed=false,ready=false,latestDraw=0,lastCount=null,pending=false,failed=false,errorKey="";
         let latestRequest={...state.snapshot().applied};
         const expertNames=new Map();
         function ensureOption(select,value,label,temporary=false){
@@ -97,10 +100,10 @@
         }
         function errors(values={}){
             const first=Object.values(values)[0];
-            el("uofDrawerError").textContent=first?t(labels[language][first]?first:"invalid"):"";
+            el("uofPanelError").textContent=first?t(labels[language][first]?first:"invalid"):"";
             controls.forEach((input,key)=>{if(own(values,key))input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");});
             if(paymentPanel){
-                [["payment_start","tradePaymentStart"],["payment_end","tradePaymentEnd"]].forEach(([key,id])=>{
+                [["payment_filter","uofPaymentMode"],["payment_start","tradePaymentStart"],["payment_start","tradePaymentStartJalali"],["payment_end","tradePaymentEnd"],["payment_end","tradePaymentEndJalali"]].forEach(([key,id])=>{
                     if(own(values,key))el(id).setAttribute("aria-invalid","true");else el(id).removeAttribute("aria-invalid");
                 });
             }
@@ -108,16 +111,20 @@
         function updateLabels(){
             host.dir=language==="fa"?"rtl":"ltr";
             host.querySelectorAll("[data-uof-text]").forEach(node=>{node.textContent=t(node.dataset.uofText);});
-            el("uofClose").setAttribute("aria-label",t("close"));
+            el("uofToggleText").textContent=t(panel.hidden?"show_filters":"hide_filters");
+            el("uofChips").setAttribute("aria-label",t("applied"));
             [quick,controls.get("q")].filter(Boolean).forEach(select=>{
                 [...select.options].filter(o=>o.value).forEach(o=>{o.textContent=(o.dataset.uofTemporary?t("legacy")+": ":"")+pair(qLabels,o.value);});
             });
             [...el("stageSelect").options].filter(o=>o.value).forEach(o=>{o.textContent=language==="en"?(stageLabels[o.value]||o.value):o.value;});
             if(paymentPanel){
                 paymentPanel.dir=host.dir;
-                paymentPanel.querySelectorAll("[data-payment-mode]").forEach(btn=>{btn.textContent=pair(payLabels,btn.dataset.paymentMode);});
+                [...paymentMode.options].filter(o=>o.value).forEach(o=>{o.textContent=pair(payLabels,o.value);});
                 paymentPanel.querySelectorAll("[data-payment-calendar]").forEach(btn=>{btn.textContent=language==="en"?(btn.dataset.paymentCalendar==="jalali"?"Jalali":"Gregorian"):(btn.dataset.paymentCalendar==="jalali"?"شمسی":"میلادی");});
-                paymentPanel.querySelector(".tp-filter-heading").textContent=t("payment");
+                [["tradePaymentStart","date_from"],["tradePaymentEnd","date_to"]].forEach(([id,key])=>{
+                    el(id).setAttribute("aria-label",t(key));
+                    el(id+"Jalali").setAttribute("aria-label",t(key)+(language==="fa"?" (شمسی)":" (Jalali)"));
+                });
             }
             status(errorKey);countResult();
         }
@@ -140,8 +147,10 @@
             if(applied.payment_filter)
                 chips.push(["payment",t("payment")+": "+[pair(payLabels,applied.payment_filter),dateDisplay(applied.payment_start),dateDisplay(applied.payment_end)].filter(Boolean).join(" | ")]);
             chips.forEach(([group,label])=>{
-                const btn=document.createElement("button");btn.type="button";btn.className="btn btn-sm btn-outline-primary uof-chip";btn.dataset.uofRemove=group;
-                btn.textContent=label+" ×";btn.setAttribute("aria-label",t("remove")+" "+label);container.append(btn);
+                const btn=document.createElement("button");btn.type="button";btn.className="uof-chip";btn.dataset.uofRemove=group;
+                const text=document.createElement("span");text.textContent=label;
+                const cross=document.createElement("span");cross.className="uof-chip-x";cross.textContent="×";cross.setAttribute("aria-hidden","true");
+                btn.append(text,cross);btn.setAttribute("aria-label",t("remove")+" "+label);container.append(btn);
             });
             if(!chips.length){const empty=document.createElement("small");empty.className="text-muted";empty.textContent=t("no_filters");container.append(empty);}
             el("uofCount").textContent=String(chips.length);
@@ -156,14 +165,8 @@
             const start=el("tradePaymentStart"),end=el("tradePaymentEnd");
             if(start.value!==(draft.payment_start||""))start.value=draft.payment_start||"";
             if(end.value!==(draft.payment_end||""))end.value=draft.payment_end||"";
-            paymentPanel.querySelectorAll("[data-payment-mode]").forEach(btn=>{
-                const selected=btn.dataset.paymentMode===mode;
-                btn.disabled=!ready;
-                btn.classList.toggle("active",selected);
-                btn.classList.toggle("bg-primary",selected);
-                btn.classList.toggle("tp-pending",selected&&mode!==applied.payment_filter);
-                btn.setAttribute("aria-pressed",String(selected));
-            });
+            paymentMode.value=mode;
+            paymentMode.disabled=!ready;
             const hints={
                 scheduled:["حداقل یک ردیف با تاریخ آینده، با هر وضعیت پرداخت.","At least one future-dated payment, any payment status."],
                 overdue:["حداقل یک ردیف پرداخت‌نشده قبل از امروز.","At least one unpaid payment before today."],
@@ -216,20 +219,18 @@
                     expertNames.forEach((name,id)=>ensureOption(expert,id,name));
                     ensureOption(expert,value,expertNames.get(value)||value,true);
                     loadedExperts=true;sync(state.snapshot());
-                }).catch(()=>{expertFailed=true;el("uofExpertRetry").hidden=false;el("uofDrawerError").textContent=t("experts_failed");})
+                }).catch(()=>{expertFailed=true;el("uofExpertRetry").hidden=false;el("uofPanelError").textContent=t("experts_failed");})
                 .finally(()=>{loadingExperts=false;});
         }
-        function showDrawer(show){
-            if(show){
-                drawer.hidden=false;backdrop.hidden=false;openButton.setAttribute("aria-expanded","true");
-                savedOverflow=document.body.style.overflow;document.body.style.overflow="hidden";
-                el("uofClose").focus();
-                if(state.snapshot().draft.filter_type==="specific_expert")loadExperts();
-            }else{
-                if(calendar)calendar.close();
-                drawer.hidden=true;backdrop.hidden=true;openButton.setAttribute("aria-expanded","false");
-                document.body.style.overflow=savedOverflow;openButton.focus();
-            }
+        function showPanel(show,returnFocus=false){
+            if(!show&&calendar)calendar.close();
+            panel.hidden=!show;
+            openButton.setAttribute("aria-expanded",String(show));
+            el("uofToggleText").textContent=t(show?"hide_filters":"show_filters");
+            // One visible status selector at a time: quick when collapsed, draft when expanded.
+            if(quick)el("uofQuickWrap").hidden=show;
+            if(show&&state.snapshot().draft.filter_type==="specific_expert")loadExperts();
+            if(returnFocus)openButton.focus();
         }
         function reload(){
             if(!ready)return;
@@ -280,7 +281,7 @@
             if(draw!==latestDraw)return;
             if(response.filter_errors||response.error||(response.payment_summary&&response.payment_summary.error)){
                 pending=false;failed=true;lastCount=null;status("invalid");countResult();
-                if(response.filter_errors)errors(response.filter_errors);
+                if(response.filter_errors){showPanel(true);errors(response.filter_errors);}
                 return;
             }
             pending=false;failed=false;
@@ -298,17 +299,14 @@
         if(paymentPanel){
             TradeOrderExport.setup(table);
             calendar=TradePaymentFilters.setup(table,extraData,options,host.dataset.tableUrl,bridge).calendar;
-            const popup=el("tradePaymentCalendarPopup");if(popup)drawer.append(popup);
-            paymentPanel.querySelectorAll("[data-payment-mode]").forEach(btn=>btn.addEventListener("click",()=>{
-                const mode=btn.dataset.paymentMode;
+            // The calendar remains attached to body, anchored to its date button.
+            paymentMode.addEventListener("change",()=>{
+                const mode=paymentMode.value;
                 if(calendar)calendar.close();
                 state.setDraft("payment_filter",mode);
                 if(mode!=="date_range")state.setDraft("payment_start","");
                 if(!dated(mode))state.setDraft("payment_end","");
                 errors();
-            }));
-            el("uofPaymentReset").addEventListener("click",()=>{
-                groups.payment.forEach(k=>state.setDraft(k,""));errors();
             });
         }else{
             options.ajax=function(data,callback){
@@ -331,9 +329,7 @@
             };
         }
         controls.forEach(input=>input.addEventListener("change",()=>edit(input)));
-        openButton.addEventListener("click",()=>showDrawer(true));
-        el("uofClose").addEventListener("click",()=>showDrawer(false));
-        backdrop.addEventListener("click",()=>showDrawer(false));
+        openButton.addEventListener("click",()=>showPanel(panel.hidden));
         if(quick)quick.addEventListener("change",()=>commitSubset("q",quick.value?{q:quick.value}:{}));
         el("uofChips").addEventListener("click",event=>{
             const button=event.target.closest("[data-uof-remove]");
@@ -355,19 +351,17 @@
             }
             if(Object.keys(invalid).length){errors(invalid);return;}
             try{
-                const result=state.apply();errors();showDrawer(false);
+                const result=state.apply();errors();showPanel(false,true);
                 if(result.changed)reload();
             }catch(error){errors(error.errors||{_:"invalid"});}
         });
-        document.addEventListener("keydown",event=>{
-            if(drawer.hidden||event.defaultPrevented)return;
-            if(event.key==="Escape"){event.preventDefault();showDrawer(false);}
-            if(event.key==="Tab"){
-                const focusable=[...drawer.querySelectorAll('button:not([disabled]),select:not([disabled]),input:not([disabled]),[tabindex="0"]')].filter(n=>n.getClientRects().length);
-                if(!focusable.length)return;
-                const first=focusable[0],last=focusable[focusable.length-1];
-                if(event.shiftKey&&(document.activeElement===first||!drawer.contains(document.activeElement))){event.preventDefault();last.focus();}
-                else if(!event.shiftKey&&(document.activeElement===last||!drawer.contains(document.activeElement))){event.preventDefault();first.focus();}
+        host.addEventListener("keydown",event=>{
+            // A non-modal region must not trap Tab or intercept other page controls.
+            // The calendar handles its own Escape while open (it lives under body).
+            if(!panel.hidden&&!event.defaultPrevented&&event.key==="Escape"){
+                const popup=el("tradePaymentCalendarPopup");
+                if(popup&&!popup.hidden)return;
+                event.preventDefault();showPanel(false,true);
             }
         });
         document.addEventListener("dason:language-changed",event=>{
@@ -375,7 +369,7 @@
             updateLabels();sync(state.snapshot());
         });
         table.one("init.dt",()=>{ready=true;sync(state.snapshot());});
-        state.subscribe(sync);updateLabels();sync(state.snapshot());
+        state.subscribe(sync);updateLabels();sync(state.snapshot());showPanel(false);
         return {extraData};
     }
     root.PortalOrderFilters=Object.freeze({mount,validateDraft});
