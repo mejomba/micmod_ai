@@ -9,6 +9,7 @@ from extra_data.models import ItemWeight
 from .models import PackingItem
 from .scheduling_center import annotated_queryset, facet_conditions, workload_scope
 from .scheduling_center_trade import filter_trade
+from .scheduling_profile import phase
 
 MAX_DOCUMENTS = 10000
 ZERO = Decimal(0)
@@ -123,30 +124,35 @@ def window(qs,kind,start,end,step):
 def workload(user,kind,milestone,filters,today,horizon,step):
     if horizon not in (7,14,30) or step not in (1,7):
         raise ValueError('Invalid horizon or grouping')
-    base = annotated_queryset(user,kind,milestone,{**filters,'columns':['document']},today=today)
-    active = workload_scope(base,kind,milestone,'active')
-    planned = workload_scope(base,kind,milestone,'forecast')
+    with phase('scope'):
+        base = annotated_queryset(user,kind,milestone,{**filters,'columns':['document']},today=today)
+        active = workload_scope(base,kind,milestone,'active')
+        planned = workload_scope(base,kind,milestone,'forecast')
     conditions = facet_conditions(today)
     future_end = today+timedelta(days=horizon-1)
     past_start = today-timedelta(days=horizon-1)
     future = planned.filter(sc_valid_day__range=(today,future_end))
     past = base.filter(conditions['actual'],sc_valid_day__range=(past_start,today))
-    planned_total,planned_rows = window(future,kind,today,future_end,step)
-    actual_total,actual_rows = window(past,kind,past_start,today,step)
+    with phase('planned'):
+        planned_total,planned_rows = window(future,kind,today,future_end,step)
+    with phase('actual'):
+        actual_total,actual_rows = window(past,kind,past_start,today,step)
     # Unknown and queue may overlap; these are not mutually exclusive totals.
-    reviews = active.aggregate(unknown=Count('pk',filter=conditions['unknown']),
-                               queued=Count('pk',filter=conditions['queued']))
-    reviews['overdue'] = planned.filter(conditions['overdue']).count()
+    with phase('reviews'):
+        reviews = active.aggregate(unknown=Count('pk',filter=conditions['unknown']),
+                                   queued=Count('pk',filter=conditions['queued']))
+        reviews['overdue'] = planned.filter(conditions['overdue']).count()
     live = []
     for key in LIVE[kind]:
-        selected = filter_trade(active,kind,{'trade_view':key},today)
-        capacity = None
-        if kind=='order':
-            capacity = Least('selection_capacity','remaining_gio') if key=='gio_ready' else F('packing_ready_quantity')
-        totals = Totals()
-        for _,qty,weight,bad_qty,bad_weight in measure_rows(selected,kind,capacity):
-            totals.add(qty,weight,bad_qty,bad_weight)
-        live.append(dict(key=key,totals=totals))
+        with phase('live_'+key):
+            selected = filter_trade(active,kind,{'trade_view':key},today)
+            capacity = None
+            if kind=='order':
+                capacity = Least('selection_capacity','remaining_gio') if key=='gio_ready' else F('packing_ready_quantity')
+            totals = Totals()
+            for _,qty,weight,bad_qty,bad_weight in measure_rows(selected,kind,capacity):
+                totals.add(qty,weight,bad_qty,bad_weight)
+            live.append(dict(key=key,totals=totals))
     return dict(planned_total=planned_total,planned_rows=planned_rows,
         actual_total=actual_total,actual_rows=actual_rows,live=live,reviews=reviews,
         future_end=future_end,past_start=past_start)

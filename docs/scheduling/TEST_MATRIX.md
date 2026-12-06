@@ -2,7 +2,7 @@
 
 [مرجع اصلی](README.md) | [قواعد توسعه](DEVELOPMENT.md) | [عملیات و انتشار](OPERATIONS.md)
 
-این سند انتظار عملکرد هر فاز و تست‌های موجود تا 14A را مشخص می‌کند. وجود فایل تست دلیل اجرای موفق آن نیست. آخرین تأیید کاربر مربوط به تست‌های 13C-3B است؛ تعداد پاس/اسکیپ همه مراحل به صورت log مستقل در این تغییر بررسی نشده است. هنگام هر تغییر، همین ماتریس و نتیجه واقعی در ROADMAP به‌روز شود. دستورات از پوشه دارای manage.py و با تنظیمات محیط آزمون واقعی پرتال اجرا شوند.
+این سند انتظار عملکرد هر فاز و تست‌های موجود تا 14A را مشخص می‌کند. وجود فایل تست دلیل اجرای موفق آن نیست. آخرین تأیید کاربر مربوط به تست‌های 14A است؛ تعداد پاس/اسکیپ همه مراحل به صورت log مستقل در این تغییر بررسی نشده است. هنگام هر تغییر، همین ماتریس و نتیجه واقعی در ROADMAP به‌روز شود. دستورات از پوشه دارای manage.py و با تنظیمات محیط آزمون واقعی پرتال اجرا شوند.
 
 ## ۱. ماتریس قابلیت‌ها، تست‌ها و پذیرش
 
@@ -36,7 +36,7 @@
 | 13C-2 — ذخیره نماها (تأیید کاربر) | create/replace/rename/delete، هر سه kind، canonical apply و Excel، owner حتی برای superuser، CSRF/POST، revoke و scope، schema invalid، quota/name، GET بدون write | `order.test_scheduling_center_saved` (7 تست؛ پس از اصلاح 404 و DOM، موفقیت تست‌ها و رفع مشکل ذخیره توسط کاربر تأیید شد) |
 | 13C-3A — بهینه‌سازی اولیه (تأیید کاربر) | reuse count، projection بدون N+1، حد قطعی Excel، format فقط صفحه invoice، lookup کم‌هزینه‌تر، سنجش query/latency | `order.test_scheduling_center_performance` (7 تست؛ موفقیت طبق گزارش کاربر) |
 | 13C-3B — موفقیت تست‌ها به تأیید کاربر؛ ممیزی عملکرد باز | مشتری مستقیم/مرتبط مجاز، مالک فعلی گروه مشتری، scope GIO/Packing، lifecycle و snapshot رسید، saved view/Excel parity؛ Regression و benchmark | `order.test_scheduling_center_completion` (5 تست؛ موفقیت تست‌ها طبق گزارش کاربر) + suite کامل و بررسی PostgreSQL/مرورگر |
-| 14A — داشبورد عملیاتی (در انتظار اجرا) | daily/weekly 7/14/30، live و planned و actual مستقل، مقدار و وزن معلوم/ناقص، scope و drill-down/Excel، cap و read-only | `order.test_scheduling_dashboard` (8 تست نوشته‌شده، اجرا نشده) |
+| 14A — داشبورد عملیاتی (تست تأیید کاربر؛ کارایی باز) | daily/weekly 7/14/30، live و planned و actual مستقل، مقدار و وزن معلوم/ناقص، scope و drill-down/Excel، cap و read-only | `order.test_scheduling_dashboard` (8 تست؛ موفقیت گزارش‌شده توسط کاربر، تعداد دقیق نامعلوم)؛ + 3 تست profile جدید (اجرا نشده) |
 | 14B — برنامه‌ریزی‌شده | گلوگاه‌ها، مدت حضور و policy استاندارد، تفکیک stage/assignee/unknown | پس از طراحی |
 | 14C — برنامه‌ریزی‌شده | نخستین/آخرین forecast پیش از actual، signed variance، tolerance، backfill و denominator | پس از طراحی |
 | Release — **باقی‌مانده** | check/migrations/guards، full regression، browser، query plan، worker/beat، dry-run، backup و approval | suite کامل و بررسی‌های [OPERATIONS.md](OPERATIONS.md) |
@@ -133,3 +133,7 @@ Regression مرورگر 13C-2 (DOM named property): `python -m unittest order.br
 ### پذیرش 14A
 
 `python manage.py test order.test_scheduling_dashboard -v 2` سپس کل suite مرکز (47 تست مورد انتظار قبلی + 8 تست جدید). آزمون 7/14/30 دقیق، bucket آخر کوتاه، روز خالی، actual بسته، queue/unknown/overdue و ready_now، scope/MAC و packing، final_item/quantity و وزن ناقص، ظرفیت live، برابری drill-down و Excel، 400 cap بدون نتیجه ناقص، no-store و no write، رشد query. تست مرورگر: لینک از مرکز، تغییر تب و زبان، نوع نقطه عطف و بازه، جدول روزانه/هفتگی، لینک کارت‌ها و روزهای خالی، خروجی Excel از مرکز. Benchmark با --report dashboard طبق OPERATIONS روی داده آزمایشی نماینده؛ هنوز اجرا نشده است. لاگ دقیق Regression/کارایی 13C-3B نیز همچنان لازم است.
+
+### 14A — تشخیص کارایی
+
+سه نمونه benchmark واقعی توسط کاربر ارسال شده‌اند؛ total_ms میانگین 10651.50 و db_ms میانگین 976.78. این فاصله لزوماً زمان Python نیست (fetch/SQL compilation/template/layout و غیره). `python manage.py test order.test_scheduling_dashboard order.test_scheduling_center_performance -v 2` شامل 3 تست profile جدید برای جداسازی، reset exception، شمارش و عدم ثبت payload، پوشش phaseها و حفظ drill-down. اجرای واقعی هنوز لازم است. `--report dashboard --profile` با همان کاربر/فیلتر/dataset قبلی و 3 تکرار. پس از تعیین phase غالب، تغییر محدود و benchmark قبل/بعد؛ هدف پیشنهادی total_ms معمول کمتر از 2s روی همین workload، نه SLA تأییدشده.

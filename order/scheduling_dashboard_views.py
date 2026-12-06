@@ -15,6 +15,7 @@ from .milestone_history import choices
 from .scheduling_center import permitted_kinds
 from .scheduling_center_trade import TRADE_VIEWS
 from .scheduling_dashboard import MAX_DOCUMENTS, WorkloadLimit, workload
+from .scheduling_profile import phase
 
 
 class DashboardFilters(forms.Form):
@@ -53,12 +54,13 @@ def centre_link(kind,milestone,fa,filters,**extra):
 @require_GET
 @never_cache
 def scheduling_dashboard(request):
-    kinds = permitted_kinds(request.user)
-    if not kinds:
-        raise PermissionDenied
-    kind = request.GET.get('kind') or kinds[0]
-    if kind not in kinds:
-        raise PermissionDenied
+    with phase('permission'):
+        kinds = permitted_kinds(request.user)
+        if not kinds:
+            raise PermissionDenied
+        kind = request.GET.get('kind') or kinds[0]
+        if kind not in kinds:
+            raise PermissionDenied
     fa = is_farsi(request)
     data = request.GET.copy()
     data.setdefault('horizon','7')
@@ -78,7 +80,10 @@ def scheduling_dashboard(request):
     ctx = dict(fa=fa,kind=kind,tabs=tabs,form=form,limit=MAX_DOCUMENTS,language_query=language.urlencode(),
                centre_url=centre_link(kind,'complete_receipt',fa,{}))
     def response(status=200):
-        return render(request,'order/scheduling/dashboard.html',KTLayout.init(ctx),status=status)
+        with phase('layout'):
+            context = KTLayout.init(ctx)
+        with phase('template'):
+            return render(request,'order/scheduling/dashboard.html',context,status=status)
     if not form.is_valid():
         return response(400)
     today = timezone.localdate()
@@ -91,30 +96,31 @@ def scheduling_dashboard(request):
     except WorkloadLimit:
         ctx['limit_error'] = True
         return response(400)
-    def link(**extra):
-        return centre_link(kind,milestone,fa,filters,**extra)
-    panels = []
-    for key,start,end,scope in (('planned',today,result['future_end'],{'workload_scope':'forecast'}),
-                                ('actual',result['past_start'],today,{'facet':'actual'})):
-        rows = result[key+'_rows']
-        peak = max((row['totals'].count for row in rows),default=0)
-        for row in rows:
-            row.update(title=display_date(row['start'],fa) if row['start']==row['end'] else
-                display_date(row['start'],fa)+' – '+display_date(row['end'],fa),
-                url=link(date_from=row['start'],date_to=row['end'],**scope),
-                bar=round(100*row['totals'].count/peak) if peak else 0)
-        panels.append(dict(key=key,title=('پیش‌بینی معتبر' if fa else 'Valid planned dates') if key=='planned'
-            else ('رخداد واقعی ثبت‌شده' if fa else 'Recorded actual events'),
-            totals=result[key+'_total'],rows=rows,url=link(date_from=start,date_to=end,**scope)))
-    for row in result['live']:
-        titles = TRADE_VIEWS[kind][row['key']]
-        row.update(title=titles[0 if fa else 1],
-            url=centre_link(kind,titles[2],fa,filters,trade_view=row['key'],workload_scope='active'))
-    reviews = []
-    for key,titles in (('overdue',('گذشته از موعد','Overdue')),('unknown',('تاریخ نامشخص','Unknown date')),
-                       ('queued',('در صف به‌روزرسانی','Refresh pending'))):
-        reviews.append(dict(key=key,title=titles[0 if fa else 1],count=result['reviews'][key],
-                            url=link(facet=key,workload_scope='forecast' if key=='overdue' else 'active')))
-    ctx.update(panels=panels,live=result['live'],reviews=reviews,has_results=True,
-               today_label=display_date(today,fa),centre_url=link())
+    with phase('presentation'):
+        def link(**extra):
+            return centre_link(kind,milestone,fa,filters,**extra)
+        panels = []
+        for key,start,end,scope in (('planned',today,result['future_end'],{'workload_scope':'forecast'}),
+                                    ('actual',result['past_start'],today,{'facet':'actual'})):
+            rows = result[key+'_rows']
+            peak = max((row['totals'].count for row in rows),default=0)
+            for row in rows:
+                row.update(title=display_date(row['start'],fa) if row['start']==row['end'] else
+                    display_date(row['start'],fa)+' – '+display_date(row['end'],fa),
+                    url=link(date_from=row['start'],date_to=row['end'],**scope),
+                    bar=round(100*row['totals'].count/peak) if peak else 0)
+            panels.append(dict(key=key,title=('پیش‌بینی معتبر' if fa else 'Valid planned dates') if key=='planned'
+                else ('رخداد واقعی ثبت‌شده' if fa else 'Recorded actual events'),
+                totals=result[key+'_total'],rows=rows,url=link(date_from=start,date_to=end,**scope)))
+        for row in result['live']:
+            titles = TRADE_VIEWS[kind][row['key']]
+            row.update(title=titles[0 if fa else 1],
+                url=centre_link(kind,titles[2],fa,filters,trade_view=row['key'],workload_scope='active'))
+        reviews = []
+        for key,titles in (('overdue',('گذشته از موعد','Overdue')),('unknown',('تاریخ نامشخص','Unknown date')),
+                           ('queued',('در صف به‌روزرسانی','Refresh pending'))):
+            reviews.append(dict(key=key,title=titles[0 if fa else 1],count=result['reviews'][key],
+                                url=link(facet=key,workload_scope='forecast' if key=='overdue' else 'active')))
+        ctx.update(panels=panels,live=result['live'],reviews=reviews,has_results=True,
+                   today_label=display_date(today,fa),centre_url=link())
     return response()

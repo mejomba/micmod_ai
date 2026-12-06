@@ -125,3 +125,11 @@ python manage.py benchmark_scheduling_center --report dashboard --username YOUR_
 ```
 
 خروجی فقط metrics، تراکنش READ ONLY default DB، بدون چاپ SQL/ردیف و بدون سنجش مرورگر/شبکه. در محیط ایزوله اجرا شود؛ نتیجه واقعی هنوز ثبت نشده است. مقایسه نقش محدود و admin و plan/heap مهم است؛ هزینه scope per-instance Packing باقی است. فرایند Rollback کد بدون schema جدید.
+
+### 14A — پروفایل اختیاری (پس از گزارش 10 ثانیه)
+
+```bash
+python manage.py benchmark_scheduling_center --report dashboard --profile --username YOUR_TEST_USER --query "kind=order&horizon=30&grouping=week&lang=en" --repeat 3
+```
+
+برای مقایسه، دقیقاً query/کاربر قبلی را حفظ کنید (نمونه بالا صرفاً مثال است). هر sample علاوه بر فیلدهای قبلی، phases شامل permission، scope، planned، actual، reviews، live_*، presentation، layout و template با wall_ms/db_ms/queries دارد. wall_ms شامل ساخت Query، execute/fetch و پردازش همان مرحله است؛ db_ms فقط execute wrapper. other_ms اختلاف wall مجموع phaseها با total است؛ مجموع db_ms بخشی از wall است و جداگانه اضافه نشود. نام‌های مرحله ثابت و هیچ SQL/پارامتر/ردیف یا شناسه‌ای چاپ نمی‌شود؛ ContextVar فقط در نمونه CLI فعال و پس از نمونه reset می‌شود. بدون --profile خروجی قبلی حفظ می‌شود. --profile فقط dashboard؛ HTTP/HTML عادی تغییر نمی‌کند. نتیجه واقعی profile هنوز ثبت نشده. Read-only default DB و محدودیت اجرای محیط آزمایشی پابرجاست.

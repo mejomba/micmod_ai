@@ -22,7 +22,46 @@ from .gio_planning import GIO_STAGE
 from .milestone_history import choices
 from .models import Order, GIO, GIOItem, Packing, PackingItem
 from .scheduling_dashboard import Totals
+from .scheduling_profile import profile_run, phase, record_query, profile_summary
+from .management.commands.benchmark_scheduling_center import QueryMetrics
 from .scheduling_seed import seed_policy
+
+
+class ProfileTests(SimpleTestCase):
+    def test_isolated_metrics_and_no_payload(self):
+        metrics = QueryMetrics()
+        with profile_run() as stats:
+            with phase('planned'):
+                metrics(lambda *args: 'result','SECRET SQL',['private'],False,{})
+            with phase('planned'):
+                record_query(.001)
+            with phase('layout'):
+                pass
+        result = profile_summary(stats)
+        self.assertEqual(result['planned']['queries'],2)
+        self.assertGreaterEqual(result['planned']['db_ms'],1)
+        self.assertEqual(result['layout']['queries'],0)
+        self.assertEqual(set(result['planned']),{'wall_ms','db_ms','queries'})
+        self.assertNotIn('private',str(result))
+        record_query(1)
+        self.assertEqual(stats['planned']['queries'],2)
+        with profile_run() as new:
+            self.assertEqual(new,{})
+            with phase('template'):
+                record_query(.002)
+        self.assertEqual(profile_summary(new)['template']['db_ms'],2)
+        self.assertNotIn('planned',new)
+
+    def test_exception_resets_phase_and_run(self):
+        with self.assertRaises(RuntimeError):
+            with profile_run() as stats:
+                with phase('planned'):
+                    raise RuntimeError('fixture')
+        record_query(1)
+        self.assertEqual(stats['planned']['queries'],0)
+        with profile_run() as new:
+            record_query(1)
+            self.assertEqual(new,{})
 
 
 class WorkloadTotalsTests(SimpleTestCase):
@@ -215,6 +254,21 @@ class SchedulingDashboardTests(TestCase):
         self.assertEqual(before,(WorkflowForecast.objects.count(),WorkflowForecastRefresh.objects.count()))
         self.client.logout()
         self.assertEqual(self.client.get(self.url).status_code,302)
+
+    def test_profile_covers_dashboard_and_preserves_drilldown(self):
+        self.forecast(self.order(),1)
+        baseline = self.get()
+        metrics = QueryMetrics()
+        with profile_run() as stats:
+            with connection.execute_wrapper(metrics):
+                result = self.get()
+        names = {'permission','scope','planned','actual','reviews','live_gio_ready',
+                 'live_packing_ready','live_packing_partial','presentation','layout','template'}
+        self.assertEqual(set(stats),names)
+        self.assertEqual(self.panel(result,'planned')['totals'],self.panel(baseline,'planned')['totals'])
+        self.assertEqual(self.panel(result,'planned')['url'],self.panel(baseline,'planned')['url'])
+        self.assertLessEqual(sum(row['queries'] for row in stats.values()),metrics.count)
+        self.assertTrue(all(row['wall_ms']>=0 for row in stats.values()))
 
     def test_query_count_does_not_scale_with_order_count(self):
         self.forecast(self.order(),1)

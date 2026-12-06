@@ -8,6 +8,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
 from django.http import QueryDict
 from django.test import RequestFactory
+from contextlib import nullcontext
+from order.scheduling_profile import profile_run, profile_summary, record_query
 
 from order.scheduling_center_views import scheduling_center
 from order.scheduling_dashboard_views import scheduling_dashboard
@@ -24,7 +26,9 @@ class QueryMetrics:
             return execute(sql,params,many,context)
         finally:
             self.count += 1
-            self.seconds += perf_counter()-start
+            elapsed = perf_counter()-start
+            self.seconds += elapsed
+            record_query(elapsed)
 
 
 class Command(BaseCommand):
@@ -35,6 +39,7 @@ class Command(BaseCommand):
         parser.add_argument('--report',choices=('centre','dashboard'),default='centre')
         parser.add_argument('--query',default='kind=order&lang=en')
         parser.add_argument('--repeat',type=int,default=3)
+        parser.add_argument('--profile',action='store_true',help='Dashboard phase wall/SQL execute timings (no report data).')
 
     def handle(self,*args,**options):
         if connection.vendor!='postgresql' or connection.in_atomic_block:
@@ -46,6 +51,9 @@ class Command(BaseCommand):
         if 'saved_view' in params:
             raise CommandError('Use explicit report criteria, not saved view IDs.')
         dashboard = options['report']=='dashboard'
+        profiling = options['profile']
+        if profiling and not dashboard:
+            raise CommandError('--profile requires --report dashboard.')
         if dashboard and any(key in params for key in ('export','lookup','_fragment')):
             raise CommandError('Dashboard accepts explicit dashboard filters only.')
         if not dashboard and params.get('export')!='xlsx' and 'lookup' not in params:
@@ -69,13 +77,19 @@ class Command(BaseCommand):
                 metrics = QueryMetrics()
                 start = perf_counter()
                 try:
-                    with connection.execute_wrapper(metrics):
-                        response = view(request)
+                    with (profile_run() if profiling else nullcontext()) as profile:
+                        with connection.execute_wrapper(metrics):
+                            response = view(request)
                 except PermissionDenied:
                     raise CommandError('User is not permitted to run the selected report.') from None
                 if response.status_code!=200:
                     raise CommandError('Report returned HTTP %s; narrow or correct filters.' % response.status_code)
-                samples.append({'queries':metrics.count,'db_ms':round(metrics.seconds*1000,2),
-                    'total_ms':round((perf_counter()-start)*1000,2),'response_bytes':len(response.content)})
+                elapsed = (perf_counter()-start)*1000
+                sample = {'queries':metrics.count,'db_ms':round(metrics.seconds*1000,2),
+                    'total_ms':round(elapsed,2),'response_bytes':len(response.content)}
+                if profiling:
+                    sample['phases'] = profile_summary(profile)
+                    sample['other_ms'] = round(max(0,elapsed-sum(row['wall_ms'] for row in profile.values())),2)
+                samples.append(sample)
         # Do not output raw filters, usernames, SQL, query plans or report cells.
         self.stdout.write(json.dumps({'samples':samples},ensure_ascii=False))

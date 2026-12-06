@@ -29,7 +29,7 @@
 | 13C-2 | نماهای اختصاصی ذخیره‌شده | کاربر موفقیت تست‌ها و رفع ذخیره نما را تأیید کرد |
 | 13C-3A | بهینه‌سازی اولیه و ابزار Benchmark | موفقیت تست‌ها به تأیید کاربر |
 | 13C-3B | تکمیل موارد باز و Regression | موفقیت تست‌ها تأیید کاربر؛ benchmark/ممیزی کامل باز |
-| 14A | داشبورد عملیاتی و پیش‌بینی حجم کار | پیاده‌سازی؛ در انتظار تست و پذیرش |
+| 14A | داشبورد عملیاتی و پیش‌بینی حجم کار | تست تأیید کاربر؛ کارایی باز (9.95–11.94s) |
 | 14B | داشبورد گلوگاه‌ها و تحلیل مراحل | باقی‌مانده |
 | 14C | تحلیل دقت پیش‌بینی | باقی‌مانده |
 | Release / Merge | بررسی نهایی و Merge تأییدشده | باقی‌مانده |
@@ -158,3 +158,10 @@
 - فایل‌های جدید: scheduling_dashboard.py، scheduling_dashboard_views.py، dashboard.html، test_scheduling_dashboard.py و SCHEDULING_DASHBOARD.md. URL و لینک مرکز، workload_scope اختیاری در مرکز، --report dashboard در benchmark موجود. مجوز موجود مرکز و scope مستقل؛ GET خواندنی، بدون Migration/Seed/worker/backfill/Sepidar. سقف cohort 10000، streaming، خطای 400 بدون partial result. رفتار قبلی مرکز و saved schema حفظ شد.
 - تست 8 مورد نوشته شده؛ Django/PostgreSQL، مرورگر و benchmark واقعی در این محیط اجرا نشده‌اند. معیار پذیرش و دستورات در TEST_MATRIX؛ وضعیت نتایج پس از گزارش کاربر ثبت شود. README، ARCHITECTURE، TEST_MATRIX، ROADMAP، OPERATIONS، SCHEDULING_CENTER و سند جدید داشبورد به‌روز؛ AGENTS و DEVELOPMENT بررسی شدند.
 - موارد باز: scope per-instance Packing، کارایی DB و browser regression قبلی، شمارنده مستقل shortcutها، کارشناس تاریخی فروش؛ این موارد حل‌شده تلقی نمی‌شوند. 14B پس از تأیید 14A، سپس 14C؛ Release Gate و Merge با تأیید صریح جداگانه.
+
+### 2026-12-06 — 14A — ثبت Benchmark و ابزار تشخیص
+
+- مبنا: 4b04adbc2601b011b1aa83b43d0717cd180a4a4d؛ backup/pre-14a-profile-20261206-4b04adb با تطابق تأیید شد. کاربر موفقیت تست‌ها را اعلام کرد (تعداد/دامنه دقیق گزارش نشده).
+- benchmark ارسالی کاربر: `{"samples":[{"queries":19,"db_ms":599.04,"total_ms":9947.3,"response_bytes":345732},{"queries":18,"db_ms":647.63,"total_ms":10062.86,"response_bytes":345732},{"queries":24,"db_ms":1683.66,"total_ms":11944.34,"response_bytes":345732}]}`. میانگین total 10651.50ms، db execute 976.78ms، queries 20.33، حجم 345732 bytes. حدود 90.8% زمان خارج از db_ms است؛ علت دقیق نامعلوم (fetch/ORM compilation/aggregation/layout/template محتمل). query، نقش، حجم dataset و cache state دقیق در گزارش ذکر نشده‌اند؛ همان شرایط برای مقایسه حفظ شود. کارایی تأیید نشده.
+- تصمیم: پیش از 14B تشخیص گلوگاه، بدون تغییر قواعد گزارش. گزینه اختیاری --profile در benchmark؛ timing ثابت permission/scope/planned/actual/reviews/live_*/presentation/layout/template و other_ms، تعداد و زمان execute هر بخش. بدون داده/SQL/پارامتر، بدون هدر عمومی؛ خروجی معمول حفظ. فایل scheduling_profile.py و نقاط اندازه‌گیری dashboard/workload/command. هیچ تغییر scope/عدد/حد/Migration/Seed/worker/backfill/Sepidar. معماری و DEVELOPMENT/AGENTS بررسی و قرارداد دامنه بدون تغییر؛ README، TEST_MATRIX، OPERATIONS، ROADMAP و SCHEDULING_DASHBOARD اصلاح شدند.
+- سه تست جدید در order.test_scheduling_dashboard، تست regression ابزار قبلی محفوظ؛ هنوز در Django/PostgreSQL اجرا نشده. اجرای profile واقعی توسط کاربر لازم است، سپس بهینه‌سازی phase غالب و اندازه‌گیری قبل/بعد. هدف پیشنهادی کمتر از 2s معمول روی همین dataset، نه SLA قطعی. 14B شروع نشده، Merge/Release مجاز نیست.
