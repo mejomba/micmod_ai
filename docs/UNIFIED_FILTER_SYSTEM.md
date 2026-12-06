@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 3 — IN PROGRESS**. Phase 2 accepted by user (all tests OK, explicit request to continue); order-list pilot only.
+وضعیت فعلی: **Phase 3 — AWAITING TEST**. Phase 2 accepted by user (all tests OK, explicit request to continue); order-list pilot only.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -112,7 +112,7 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | 0 | COMPLETED | User reported baseline Django tests OK and approved Phase 1; Node.js unavailable; residual page-specific audit and unmeasured runtime baseline carried to each migration |
 | 1 | COMPLETED | User reported all Django tests OK, offline browser 8 passed / 0 failed, and explicitly approved Phase 2 |
 | 2 | COMPLETED | User reported all tests OK and approved continuation on 2026-12-06 |
-| 3 | IN PROGRESS | Essential quick/multi/date/search/reset/error states and request concurrency on order pilot |
+| 3 | AWAITING TEST | Essential quick/multi/date/search/reset/error states and request concurrency implemented on order pilot; local regression and acceptance pending |
 | 4 | NOT STARTED | DB saved filters, owner/default/pin/recent/share/state, migration and access tests |
 | 5 | NOT STARTED | Facets, dependent/column filters, clickable stats, count/query tests |
 | 6A–6K | NOT STARTED | Orders, invoices, quotations, products/inventory, inquiry, packing, GIO, accounting, scheduling, contracts, other; each separately tested and approved |
@@ -643,3 +643,15 @@ python manage.py test core.test_unified_filters order.test_unified_order_filters
 - State remains shared; draft-only checkbox/search/date changes, quick subset and grouped chip removal. Empty state, loading aria-busy, reentrant draw guard before summary/export; no global Ajax handlers. Real browser and ORM tests pending.
 
 - Added Phase 3 backend template/validation tests and a separate ORM module using real forecast rows (estimated, actual, incomplete with null date, missing, excluded deleted/bazar); verifies OR/AND, date presence, legacy opt-in and full trade export. Browser fixture regenerated from revised pilot template; 4 additional DOM groups and 2 civil-date groups in shared fixture. Non-financial order users receive scoped calendar CSS. 
+
+### Phase 3 final verification and acceptance gate
+- 15d0b33bfa4242d0472f216dfce69e62bd18da18: Phase 3 implementation (forecast multichoice/date presence, smart dates, one shared pilot calendar, role quick actions and draw guards).
+- 2ed2aa04c243d9f61c0e84e13817f459b3c90933: regressions, role calendar CSS and updated offline fixtures.
+- Re-fetched exact code at 2ed2aa04c243d9f61c0e84e13817f459b3c90933. 20/20 isolated logic/source checks passed: syntax, inclusive recent ranges, future ranges, yesterday/year transition, Gregorian leap/nonleap boundaries, whole month/year, calendar week boundaries, Jalali Nowruz and month/year rollover, Tehran midnight, invalid date/preset, conflicting inputs, repeated/array URL encoding, mixed/invalid values, draft and grouped removal, array/native transport, template IDs/calendar contract, marked backend/null predicates, reentrant stale response guard and fixture counts. No actual DOM, live browser, DataTables, API, Django/ORM or rendered acceptance here. These are not the new offline fixture execution results.
+- Local command (existing tests retained):
+```bash
+python manage.py check
+python manage.py test core.test_unified_filters order.test_unified_order_filters order.test_unified_order_experts_orm order.test_unified_forecast_filters_orm order.test_order_list_access order.test_order_list_access_orm order.test_trade_payment_filters order.test_trade_payment_schedule order.test_trade_payment_schedule_orm order.test_trade_order_excel order.test_trade_order_excel_orm order.test_forecast_history
+```
+- Open tools/test_unified_filters_browser.html (expected 13/0) and tools/test_unified_order_filters_browser.html without query parameters (expected 15/0). API and table are stubs. Test real portal as sales, trade, superuser and bazar: multi status OR vs single, date presence vs missing forecast, combined conditions and actual row counts, date bounds and selected calendar mode, direct Jalali month/year, exactly one popup, native Gregorian picker (browser-dependent), quick choices scoped by role, preserve uncommitted changes, reset/remove, empty/loading/error/retry, stale draws, summary and full Excel same accepted filters, FA/EN and dark/light. No new Node/npm dependencies. Payment summary's legacy Persian strings remain; calendar localization and workspace labels updated. Performance not benchmarked. No new models or migrations.
+- Explicit design decisions: single vs multi is mutually exclusive; UI selection clears the other mode. Forecast group removal clears both statuses, presence, and dates. Date presets store absolute ranges rather than relative policy until saved-view Phase 4. Payment date existence is not added because existing payment-row semantics differ; payment date presets apply only to date_range. No arbitrary multi-status OR across incompatible order q/payment modes. No Phase 4 work yet. Phase 3 AWAITING TEST and explicit approval; no main modifications or merge.
