@@ -634,5 +634,10 @@
   "sac_rmb_error": "Could not load exchange rate",
   "sac_rmb_unavailable": "Exchange rate unavailable",
   "sac_rmb_recorded_date": "Rate registration date",
-  "sac_rmb_fallback": "Last valid rate before document creation date"
+  "sac_rmb_fallback": "Last valid rate before document creation date",
+  "sac_cheque_rmb_title": "RMB rate one day after cheque receipt",
+  "sac_cheque_rmb_basis": "Rate reference date",
+  "sac_cheque_rmb_missing": "Select the cheque receipt date",
+  "sac_cheque_rmb_loading": "Loading exchange rate…",
+  "sac_cheque_rmb_fallback": "Last valid rate before reference date"
 }

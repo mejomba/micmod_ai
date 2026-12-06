@@ -59,7 +59,8 @@
 {% endif %}
 {% sale_cheque_rmb_config form sac_document_type|default:"factor" as sac_cheque_config %}
 {{ sac_cheque_config|json_script:"sac-cheque-rmb-config" }}
-<link rel="stylesheet" href="{% static 'factor/css/sale_conditions.css' %}?v=rmb2">
+<link rel="stylesheet" href="{% static 'factor/css/sale_conditions.css' %}?v=rmb3">
 <script defer src="{% static 'factor/js/sale_conditions.js' %}"></script>
 <script defer src="{% static 'factor/js/sale_rmb_display.js' %}"></script>
+<script defer src="{% static 'factor/js/sale_cheque_rmb.js' %}?v=1"></script>
 {% endif %}

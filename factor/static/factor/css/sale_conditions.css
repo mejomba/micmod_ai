@@ -244,3 +244,19 @@ html[lang="en"] #sac-root .sac-rmb-strip:not([data-rmb-language]),
     grid-template-columns:repeat(2,minmax(0,1fr));
   }
 }
+
+/* Cheque rate: a compact, read-only line spanning the existing row grid. */
+#sac-root .sac-cheque-rmb {
+  grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center;
+  gap:3px 14px; min-width:0; padding:4px 8px; border-radius:5px;
+  background:#edf5f5; color:#284c68; border:1px solid #dce9e9;
+  line-height:1.45; font-size:11px;
+}
+#sac-root .sac-cheque-rmb-metric {display:inline-flex; flex-wrap:wrap; align-items:baseline; gap:4px;}
+#sac-root .sac-cheque-rmb-label {font-size:10px; color:#526b7d;}
+#sac-root .sac-cheque-rmb-rate {font-size:13px; color:#087f78; font-variant-numeric:tabular-nums; unicode-bidi:isolate;}
+#sac-root .sac-cheque-rmb-value {font-size:11px; font-variant-numeric:tabular-nums; unicode-bidi:isolate;}
+#sac-root .sac-cheque-rmb-message {font-weight:600; color:#526b7d;}
+#sac-root .sac-cheque-rmb-note {font-size:10px; color:#755014;}
+#sac-root .sac-cheque-rmb[data-rmb-status="error"] {border-color:#ecd8cd; background:#fff8f1;}
+#sac-root .sac-cheque-rmb[data-rmb-status="error"] .sac-cheque-rmb-message {color:#925016;}

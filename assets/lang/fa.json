@@ -1239,5 +1239,10 @@
   "sac_rmb_error": "خطا در دریافت نرخ ارز",
   "sac_rmb_unavailable": "نرخ ارز موجود نیست",
   "sac_rmb_recorded_date": "تاریخ ثبت نرخ",
-  "sac_rmb_fallback": "آخرین نرخ معتبر قبل از تاریخ ایجاد سند"
+  "sac_rmb_fallback": "آخرین نرخ معتبر قبل از تاریخ ایجاد سند",
+  "sac_cheque_rmb_title": "نرخ یوان یک روز بعد از وصول چک",
+  "sac_cheque_rmb_basis": "تاریخ مبنای نرخ",
+  "sac_cheque_rmb_missing": "تاریخ وصول چک را انتخاب کنید",
+  "sac_cheque_rmb_loading": "در حال دریافت نرخ ارز…",
+  "sac_cheque_rmb_fallback": "آخرین نرخ معتبر قبل از تاریخ مبنا"
 }
