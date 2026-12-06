@@ -1,5 +1,6 @@
 """Presentation-only historical rate for the existing sales editor."""
 import logging
+from datetime import date
 
 import jdatetime
 from django import template
@@ -20,7 +21,7 @@ def date_labels(day):
 
 
 @register.inclusion_tag('factor/partial/sale_document_rmb_rate.html')
-def sale_document_rmb_rate(form, document_type='factor'):
+def sale_document_rmb_rate(form, document_type='factor', created_date=None):
     # The existing editor determines visibility (including the selected sale
     # type's label). A disabled select can still show a multi-condition editor.
     # Do not independently suppress its rate merely because the PK differs.
@@ -30,7 +31,8 @@ def sale_document_rmb_rate(form, document_type='factor'):
     if instance.sale_type_id != 53 and sale_type is None:
         return {'show': False}
     try:
-        result = document_rmb_rate(instance)
+        result = (document_rmb_rate(instance, created_date=created_date)
+                  if isinstance(created_date, date) else document_rmb_rate(instance))
         # CurrencyAmount stores 4 decimal places. Preserve all meaningful digits;
         # format Decimal directly, never convert to a JavaScript Number or float.
         rate_text = format(result.rate, ',f') if result.rate is not None else '—'
@@ -54,3 +56,9 @@ def sale_document_rmb_rate(form, document_type='factor'):
             'rate_text': '—', 'requested': date_labels(None),
             'recorded': date_labels(None),
         }
+
+
+@register.simple_tag(takes_context=True)
+def sale_cheque_rmb_config(context, form, document_type='factor'):
+    from factor.cheque_rmb import editor_config
+    return editor_config(context.get('request'), form.instance, document_type)

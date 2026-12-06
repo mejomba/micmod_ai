@@ -59,11 +59,12 @@ def historical_rmb_rate(day, *, today=None):
         return replace(result, status='error')
 
 
-def document_rmb_rate(document, *, today=None):
+def document_rmb_rate(document, *, today=None, created_date=None):
     """Use only the document's own creation date; never its linked document."""
     try:
         today = today if today is not None else market_today()
-        created = getattr(document, 'created_date', None)
+        # Some legacy document views format the instance timestamp in-place.
+        created = created_date if created_date is not None else getattr(document, 'created_date', None)
         if isinstance(created, datetime):
             return historical_rmb_rate(_local_day(created), today=today)
         if isinstance(created, date):
