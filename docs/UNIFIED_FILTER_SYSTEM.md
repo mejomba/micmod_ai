@@ -556,4 +556,9 @@ python manage.py test core.test_unified_filters order.test_unified_order_filters
 - 14ab8ffd55649e52603aa7e9e9ee0635fcd69d22: pilot server contract and validation.
 - dd9f9f0f3b135686a7e25e31064a382119c37f97: drawer template/styles and shared subset state, optional payment bridge.
 - ad6f63beb85009eea4dd3175b4790a6f142c80e8: live order list controller and integration.
-- Subsequent hardening/regression/documentation commit recorded by Git history.
+- 48749b4ebfd305ddbb68bd9241312d476d7c4830: pilot hardening, nine Django regression methods, expanded offline test fixture, and phase documentation.
+
+### Phase 2 execution verification
+- Re-fetched exact committed JS sources and HTML fixture at 48749b4ebfd305ddbb68bd9241312d476d7c4830. Executed 10 isolated groups successfully (0 failed): quick q subset, grouped chip, invalid subset atomicity, required/positive 64-bit expert ID, dependent stage, required payment dates, reversed ranges, valid combined conditions, legacy adapter native parameter/marker preservation, and fixture script parse/10 groups. These are logic/syntax checks, not 10 browser/DOM tests. Parsed trade-payment script successfully. No real DataTables, database or HTTP requests were exercised.
+- Environment verification: Python Django import fails (ModuleNotFoundError); git ls-remote directly from container fails DNS for github.com. GitHub connector can read/write the repository. No local Django/ORM test execution possible here, and actual portal/browser UI not tested. No timing/query measurement claimed.
+- Phase 2 acceptance remains AWAITING TEST. User should run the documented Django commands and offline fixture (expected 10/0), then test actual order list, including all pre-existing capabilities. Explicit approval needed for Phase 3.
