@@ -1,0 +1,369 @@
+/* Order list pilot. A single shared draft/applied state owns all filter keys.
+ * The current server-side DataTable, business rules and export endpoint remain.
+ */
+(function (root) {
+    "use strict";
+    const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
+    const groups={
+        q:["q"], expert:["filter_type","filter_value","filter_stage"],
+        forecast:["forecast_status","forecast_from","forecast_to"],
+        payment:["payment_filter","payment_start","payment_end"]
+    };
+    const allKeys=Object.values(groups).flat();
+    const dated=mode=>["date_range","due_until"].includes(mode);
+    const validId=value=>typeof value==="string"&&/^[0-9]+$/.test(value)&&
+        !/^0+$/.test(value)&& (value.replace(/^0+/,"").length<19||
+            (value.replace(/^0+/,"").length===19&&value.replace(/^0+/,"")<="9223372036854775807"));
+    function validateDraft(values){
+        const errors={};
+        if(values.filter_type==="specific_expert"){
+            if(!validId(values.filter_value))errors.filter_value="select_expert";
+        }else if(values.filter_value||values.filter_stage)errors.filter_type="invalid";
+        if(values.forecast_from&&values.forecast_to&&values.forecast_from>values.forecast_to)errors.forecast_to="range_error";
+        const mode=values.payment_filter;
+        if(mode==="date_range"&&!values.payment_start)errors.payment_start="required_date";
+        if(dated(mode)&&!values.payment_end)errors.payment_end="required_date";
+        if(mode!=="date_range"&&values.payment_start)errors.payment_start="invalid";
+        if(!dated(mode)&&values.payment_end)errors.payment_end="invalid";
+        if(values.payment_start&&values.payment_end&&values.payment_start>values.payment_end)errors.payment_end="range_error";
+        return errors;
+    }
+    const labels={
+        fa:{filters:"فیلترها",quick:"فیلتر سریع",default_mode:"بدون شرط وضعیت",pending:"تغییرات اعمال‌نشده",clear_all:"پاک کردن فیلترها",retry:"تلاش مجدد",order_status:"وضعیت سفارش",expert:"کارشناس بازرگانی",expert_mode:"نوع فیلتر کارشناس",any:"همه",assigned_to_me:"تخصیص‌یافته به من",specific_expert:"کارشناس خاص",select_expert:"انتخاب کارشناس",stage:"مرحله",forecast:"پیش‌بینی رسید",payment:"پرداخت‌ها",clear_payment:"پاک کردن شرط پرداخت",apply:"اعمال فیلترها",clear_draft:"پاک کردن",discard:"لغو تغییرات",close:"بستن",remove:"حذف",no_filters:"هیچ فیلتر فعالی وجود ندارد",loading:"در حال دریافت نتایج…",results:"سفارش منطبق",failed:"خطا در دریافت نتایج؛ فیلترهای انتخابی حفظ شده‌اند.",invalid:"مقادیر فیلتر معتبر نیستند.",range_error:"تاریخ شروع نباید بعد از تاریخ پایان باشد.",required_date:"تاریخ مورد نیاز را انتخاب کنید.",bad_url:"برخی پارامترهای لینک معتبر نبودند و اعمال نشدند.",experts_failed:"دریافت کارشناسان انجام نشد.",legacy:"فیلتر قدیمی",expert_loading:"در حال دریافت کارشناسان…",all:"همه"},
+        en:{filters:"Filters",quick:"Quick filter",default_mode:"No status filter",pending:"Unapplied changes",clear_all:"Clear filters",retry:"Retry",order_status:"Order status",expert:"Trade expert",expert_mode:"Expert filter",any:"Any",assigned_to_me:"Assigned to me",specific_expert:"Specific expert",select_expert:"Select an expert",stage:"Stage",forecast:"Arrival forecast",payment:"Payments",clear_payment:"Clear payment condition",apply:"Apply filters",clear_draft:"Clear draft",discard:"Discard changes",close:"Close",remove:"Remove",no_filters:"No active filters",loading:"Loading results…",results:"matching orders",failed:"Could not load results. Selected filters were retained.",invalid:"Invalid filter values.",range_error:"The start date must not be after the end date.",required_date:"Select the required date.",bad_url:"Some link parameters were invalid and were not applied.",experts_failed:"Could not load experts.",legacy:"Legacy filter",expert_loading:"Loading experts…",all:"All"}
+    };
+    const qLabels={
+        all:["همه","All"],active:["در جریان","Active"],cancel_request:["درخواست کنسلی","Cancellation request"],
+        gio_complete:["GIO کامل","GIO complete"],gio_incomplete:["GIO ناقص","GIO incomplete"],
+        packing_complete:["Packing کامل","Packing complete"],packing_incomplete:["Packing ناقص","Packing incomplete"],
+        payment_complete:["پرداخت کامل","Payment complete"],payment_incomplete:["پرداخت ناقص","Payment incomplete"],
+        quantity_difference:["تغییرات تعدادی","Quantity difference"],need_sale_admin_confirmation:["نیاز به تایید مدیر فروش","Sales admin approval needed"],
+        has_error:["خطا دارد","Has error"],pcb_item:["PCB","PCB"],back:["عودتی‌ها","Returns"],is_sample:["نمونه‌ها","Samples"],
+        is_force_order:["سفارش فوری","Urgent order"],cancel_denied:["رد کنسلی","Cancellation denied"],cancel:["کنسل","Cancelled"],
+        has_customer_prepaid:["پیش‌پرداخت","Customer prepayment"],commitment_date_difference:["اختلاف تاریخ تعهد","Commitment date difference"],
+        duplicated_codes:["کد مشابه","Duplicate code"],my_orders:["ایجادشده توسط من","Created by me"],
+        dependent:["وابسته","Dependent"],bazar_user:["بازار","Bazar"],not_complete:["تکمیل نشده","Incomplete"],
+        is_wh:["انبار","Warehouse"],is_trade:["بازرگانی","Trade"],has_delay:["دارای تأخیر","Delayed"]
+    };
+    const forecastLabels={estimated:["پیش‌بینی‌شده","Estimated"],provisional:["مشروط","Provisional"],incomplete:["ناقص","Incomplete"],declared:["اعلامی","Declared"],actual:["رسیده","Arrived"],cancelled:["لغوشده","Cancelled"],missing:["بدون پیش‌بینی","No forecast"]};
+    const payLabels={scheduled:["برنامه‌ریزی شده","Scheduled"],overdue:["منقضی شده","Overdue"],today:["سررسید امروز","Due today"],due_until:["تا سررسید تاریخ خاص","Due through date"],date_range:["بازه زمانی خاص","Date range"]};
+    const stageLabels={"پیش نویس":"Draft","تایید مدیر فروش":"Sales admin approval","تایید بازرگانی":"Trade approval","تایید مهندس":"Engineer approval","ارسال به تامین کننده":"Sent to supplier","تایید تامین کننده":"Supplier approval","تایید نهایی بازرگانی":"Final trade approval","تایید نهایی بازرگانیelled":"Final trade approval (legacy)","پرداخت / PACKING / GIO":"Payment / PACKING / GIO","مرحله نهایی":"Final stage"};
+    function mount(host,table,options){
+        if(!host||host.dataset.uofMounted)throw new Error("Order filters already mounted or host missing");
+        host.dataset.uofMounted="1";
+        const api=root.PortalUnifiedFilters;
+        const schema=JSON.parse(document.getElementById("order-filter-schema").textContent);
+        const keys=new Set(schema.fields.map(f=>f.key));
+        const adapter=api.createParameterAdapter(schema,Object.fromEntries([...keys].map(k=>[k,k])));
+        const el=id=>document.getElementById(id);
+        const controls=new Map([...host.querySelectorAll("[data-uof-field]")].map(input=>[input.dataset.uofField,input]));
+        const drawer=el("uofDrawer"),backdrop=el("uofBackdrop"),openButton=el("uofOpen"),quick=el("uofQuick");
+        const expert=el("expertSelect"),paymentPanel=el("tradePaymentPanel");
+        let language="fa";
+        try{language=(localStorage.getItem("Dason-language")||document.documentElement.lang||"fa").startsWith("fa")?"fa":"en";}catch(_){}
+        const t=key=>labels[language][key]||labels.fa[key]||key;
+        const pair=(dict,key)=>dict[key]?dict[key][language==="fa"?0:1]:key;
+        let initial={},initialWarning=false;
+        try{
+            initial=adapter.read(new URLSearchParams(location.search));
+            if(Object.keys(validateDraft(initial)).length)throw new Error("Invalid link");
+        }catch(_){
+            const q=new URLSearchParams(location.search).get("q");
+            initial=q&&schema.fields.find(f=>f.key==="q").choices.includes(q)?{q}:{};
+            initialWarning=true;
+        }
+        const state=api.createState(schema,initial);
+        const extraData={uf_order_version:"1"};
+        adapter.inject(extraData,state.snapshot().applied);
+        let calendar=null,loadedExperts=false,loadingExperts=false,expertFailed=false,ready=false,latestDraw=0,lastCount=null,pending=false,failed=false,errorKey="",savedOverflow="";
+        let latestRequest={...state.snapshot().applied};
+        const expertNames=new Map();
+        function ensureOption(select,value,label,temporary=false){
+            if(!select||!value||[...select.options].some(o=>o.value===value))return;
+            const option=document.createElement("option");option.value=value;option.textContent=label;
+            if(temporary)option.dataset.uofTemporary="1";
+            select.append(option);
+        }
+        function status(key){
+            errorKey=key||"";
+            el("uofStatus").textContent=errorKey?t(errorKey):(initialWarning?t("bad_url"):"");
+            el("uofRetry").hidden=!failed;
+        }
+        function countResult(){
+            el("uofResult").textContent=pending?t("loading"):lastCount===null?"—":
+                lastCount.toLocaleString(language==="fa"?"fa-IR":"en-US")+" "+t("results");
+        }
+        function errors(values={}){
+            const first=Object.values(values)[0];
+            el("uofDrawerError").textContent=first?t(labels[language][first]?first:"invalid"):"";
+            controls.forEach((input,key)=>{if(own(values,key))input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");});
+            if(paymentPanel){
+                [["payment_start","tradePaymentStart"],["payment_end","tradePaymentEnd"]].forEach(([key,id])=>{
+                    if(own(values,key))el(id).setAttribute("aria-invalid","true");else el(id).removeAttribute("aria-invalid");
+                });
+            }
+        }
+        function updateLabels(){
+            host.dir=language==="fa"?"rtl":"ltr";
+            host.querySelectorAll("[data-uof-text]").forEach(node=>{node.textContent=t(node.dataset.uofText);});
+            el("uofClose").setAttribute("aria-label",t("close"));
+            [quick,controls.get("q")].filter(Boolean).forEach(select=>{
+                [...select.options].filter(o=>o.value).forEach(o=>{o.textContent=(o.dataset.uofTemporary?t("legacy")+": ":"")+pair(qLabels,o.value);});
+            });
+            [...el("stageSelect").options].filter(o=>o.value).forEach(o=>{o.textContent=language==="en"?(stageLabels[o.value]||o.value):o.value;});
+            if(paymentPanel){
+                paymentPanel.dir=host.dir;
+                paymentPanel.querySelectorAll("[data-payment-mode]").forEach(btn=>{btn.textContent=pair(payLabels,btn.dataset.paymentMode);});
+                paymentPanel.querySelectorAll("[data-payment-calendar]").forEach(btn=>{btn.textContent=language==="en"?(btn.dataset.paymentCalendar==="jalali"?"Jalali":"Gregorian"):(btn.dataset.paymentCalendar==="jalali"?"شمسی":"میلادی");});
+                paymentPanel.querySelector(".tp-filter-heading").textContent=t("payment");
+            }
+            status(errorKey);countResult();
+        }
+        function dateDisplay(value){
+            if(!value)return "";
+            // Payment calendar keeps its existing dual-date display; chip wire values remain ISO.
+            return value;
+        }
+        function renderChips(applied){
+            const container=el("uofChips");container.replaceChildren();
+            const chips=[];
+            if(applied.q&&applied.q!=="all")chips.push(["q",t("order_status")+": "+pair(qLabels,applied.q)]);
+            if(applied.filter_type){
+                const name=applied.filter_type==="my_orders"?t("assigned_to_me"):(expertNames.get(applied.filter_value)||applied.filter_value||t("specific_expert"));
+                chips.push(["expert",t("expert")+": "+name+(applied.filter_stage?" | "+(language==="en"?(stageLabels[applied.filter_stage]||applied.filter_stage):applied.filter_stage):"")]);
+            }
+            if(applied.forecast_status||applied.forecast_from||applied.forecast_to)
+                chips.push(["forecast",t("forecast")+": "+[applied.forecast_status&&pair(forecastLabels,applied.forecast_status),applied.forecast_from,applied.forecast_to].filter(Boolean).join(" | ")]);
+            if(applied.payment_filter)
+                chips.push(["payment",t("payment")+": "+[pair(payLabels,applied.payment_filter),dateDisplay(applied.payment_start),dateDisplay(applied.payment_end)].filter(Boolean).join(" | ")]);
+            chips.forEach(([group,label])=>{
+                const btn=document.createElement("button");btn.type="button";btn.className="btn btn-sm btn-outline-primary uof-chip";btn.dataset.uofRemove=group;
+                btn.textContent=label+" ×";btn.setAttribute("aria-label",t("remove")+" "+label);container.append(btn);
+            });
+            if(!chips.length){const empty=document.createElement("small");empty.className="text-muted";empty.textContent=t("no_filters");container.append(empty);}
+            el("uofCount").textContent=String(chips.length);
+            el("uofClear").disabled=!ready||!Object.keys(applied).length;
+        }
+        function renderPayment(draft,applied){
+            if(!paymentPanel)return;
+            const mode=draft.payment_filter||"";
+            el("tradePaymentDateControls").classList.toggle("d-none",!dated(mode));
+            el("tradePaymentStartWrap").classList.toggle("d-none",mode!=="date_range");
+            el("tradePaymentEndWrap").classList.toggle("d-none",!dated(mode));
+            const start=el("tradePaymentStart"),end=el("tradePaymentEnd");
+            if(start.value!==(draft.payment_start||""))start.value=draft.payment_start||"";
+            if(end.value!==(draft.payment_end||""))end.value=draft.payment_end||"";
+            paymentPanel.querySelectorAll("[data-payment-mode]").forEach(btn=>{
+                const selected=btn.dataset.paymentMode===mode;
+                btn.disabled=!ready;
+                btn.classList.toggle("active",selected);
+                btn.classList.toggle("bg-primary",selected);
+                btn.classList.toggle("tp-pending",selected&&mode!==applied.payment_filter);
+                btn.setAttribute("aria-pressed",String(selected));
+            });
+            const hints={
+                scheduled:["حداقل یک ردیف با تاریخ آینده، با هر وضعیت پرداخت.","At least one future-dated payment, any payment status."],
+                overdue:["حداقل یک ردیف پرداخت‌نشده قبل از امروز.","At least one unpaid payment before today."],
+                today:["حداقل یک ردیف با سررسید امروز، با هر وضعیت پرداخت.","At least one payment due today, any payment status."],
+                due_until:["سررسیدهای پرداخت‌نشده تا تاریخ انتخابی، شامل خود تاریخ.","Unpaid payments through the selected date, inclusive."],
+                date_range:["سررسید بین دو تاریخ، شامل ابتدا و انتها، با هر وضعیت پرداخت.","Payments within the inclusive date range, any payment status."]
+            };
+            el("tradePaymentFilterHelp").textContent=mode?pair(hints,mode):"";
+            if(calendar)calendar.sync();
+        }
+        function sync(snapshot){
+            const {draft,applied,dirty}=snapshot;
+            controls.forEach((input,key)=>{
+                const value=draft[key]||"";
+                if(key==="q")ensureOption(input,value,t("legacy")+": "+pair(qLabels,value),true);
+                if(key==="filter_value")ensureOption(input,value,expertNames.get(value)||value,true);
+                if(key==="filter_stage")ensureOption(input,value,language==="en"?(stageLabels[value]||value):value,true);
+                if(input.value!==value)input.value=value;
+            });
+            if(quick){
+                ensureOption(quick,applied.q,t("legacy")+": "+pair(qLabels,applied.q),true);
+                quick.value=applied.q||"";
+                quick.disabled=!ready;
+            }
+            el("uofExpertFields").hidden=draft.filter_type!=="specific_expert";
+            el("uofDirty").hidden=!dirty;
+            el("uofApply").disabled=!ready||!dirty;
+            el("uofDiscard").disabled=!dirty;
+            openButton.disabled=!ready;
+            renderPayment(draft,applied);
+            renderChips(applied);
+        }
+        function loadExperts(){
+            if(loadedExperts||loadingExperts)return;
+            loadingExperts=true;expertFailed=false;el("uofExpertRetry").hidden=true;
+            fetch(host.dataset.expertsUrl,{credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest"}})
+                .then(response=>{if(!response.ok)throw Error("HTTP");return response.json();})
+                .then(rows=>{
+                    if(!Array.isArray(rows))throw Error("Invalid experts");
+                    for(const row of rows){
+                        const id=String(row.id);
+                        if(validId(id)&&typeof row.username==="string")expertNames.set(id,row.username);
+                    }
+                    const value=state.snapshot().draft.filter_value||"";
+                    [...expert.options].filter(o=>o.value).forEach(o=>o.remove());
+                    expertNames.forEach((name,id)=>ensureOption(expert,id,name));
+                    ensureOption(expert,value,expertNames.get(value)||value,true);
+                    loadedExperts=true;sync(state.snapshot());
+                }).catch(()=>{expertFailed=true;el("uofExpertRetry").hidden=false;el("uofDrawerError").textContent=t("experts_failed");})
+                .finally(()=>{loadingExperts=false;});
+        }
+        function showDrawer(show){
+            if(show){
+                drawer.hidden=false;backdrop.hidden=false;openButton.setAttribute("aria-expanded","true");
+                savedOverflow=document.body.style.overflow;document.body.style.overflow="hidden";
+                el("uofClose").focus();
+                if(state.snapshot().draft.filter_type==="specific_expert")loadExperts();
+            }else{
+                if(calendar)calendar.close();
+                drawer.hidden=true;backdrop.hidden=true;openButton.setAttribute("aria-expanded","false");
+                document.body.style.overflow=savedOverflow;openButton.focus();
+            }
+        }
+        function reload(){
+            if(!ready)return;
+            initialWarning=false;
+            adapter.inject(extraData,state.snapshot().applied);
+            table.DataTable().ajax.reload(null,true);
+        }
+        function commitSubset(group,patch){
+            errors();
+            const fields=groups[group].filter(k=>keys.has(k));
+            const result=state.commitFields(fields,patch);
+            if(result.changed)reload();
+        }
+        function edit(input){
+            const key=input.dataset.uofField;if(!key||!keys.has(key))return;
+            errors();
+            state.setDraft(key,input.value);
+            if(key==="filter_type"&&input.value!=="specific_expert"){
+                state.setDraft("filter_value","");state.setDraft("filter_stage","");
+            }
+            if(key==="filter_type"&&input.value==="specific_expert")loadExperts();
+        }
+        function dateChanged(){
+            const snapshot=state.snapshot();
+            if(!paymentPanel)return;
+            const mode=snapshot.draft.payment_filter;
+            const start=el("tradePaymentStart").value,end=el("tradePaymentEnd").value;
+            if(mode==="date_range")state.setDraft("payment_start",start);
+            if(dated(mode))state.setDraft("payment_end",end);
+            errors();
+        }
+        function inject(data){
+            // The library may have copied the first extraData object. Remove all
+            // owned keys before applying the current authoritative state.
+            allKeys.forEach(k=>{delete data[k];delete data[k+"[]"];});
+            adapter.inject(data,state.snapshot().applied);data.uf_order_version="1";
+        }
+        function requestStarted(draw){
+            latestDraw=draw;latestRequest=state.snapshot().applied;
+            pending=true;failed=false;lastCount=null;status("");countResult();
+        }
+        function requestFailed(draw){
+            if(draw!==latestDraw)return;
+            pending=false;failed=true;lastCount=null;status("failed");countResult();
+        }
+        function requestAccepted(draw,response){
+            if(draw!==latestDraw)return;
+            if(response.filter_errors||response.error||(response.payment_summary&&response.payment_summary.error)){
+                pending=false;failed=true;lastCount=null;status("invalid");countResult();
+                if(response.filter_errors)errors(response.filter_errors);
+                return;
+            }
+            pending=false;failed=false;
+            const count=Number(response.recordsFiltered);
+            lastCount=Number.isFinite(count)&&count>=0?count:null;
+            status("");countResult();
+            try{
+                const url=new URL(location.href);
+                allKeys.forEach(k=>{url.searchParams.delete(k);url.searchParams.delete(k+"[]");});
+                url.search=adapter.write(url.searchParams,latestRequest).toString();
+                history.replaceState(history.state,"",url);
+            }catch(_){}
+        }
+        const bridge={inject,dateChanged,requestStarted,requestAccepted,requestFailed};
+        if(paymentPanel){
+            TradeOrderExport.setup(table);
+            calendar=TradePaymentFilters.setup(table,extraData,options,host.dataset.tableUrl,bridge).calendar;
+            const popup=el("tradePaymentCalendarPopup");if(popup)drawer.append(popup);
+            paymentPanel.querySelectorAll("[data-payment-mode]").forEach(btn=>btn.addEventListener("click",()=>{
+                const mode=btn.dataset.paymentMode;
+                if(calendar)calendar.close();
+                state.setDraft("payment_filter",mode);
+                if(mode!=="date_range")state.setDraft("payment_start","");
+                if(!dated(mode))state.setDraft("payment_end","");
+                errors();
+            }));
+            el("uofPaymentReset").addEventListener("click",()=>{
+                groups.payment.forEach(k=>state.setDraft(k,""));errors();
+            });
+        }else{
+            options.ajax=function(data,callback){
+                const draw=Number(data.draw);
+                requestStarted(draw);
+                data.date_from=$(this).data("date_from");data.date_to=$(this).data("date_to");
+                inject(data);
+                return $.ajax({type:"POST",url:host.dataset.tableUrl,data,dataType:"json",cache:false,
+                    headers:{"X-CSRFToken":host.querySelector('input[name="csrfmiddlewaretoken"]').value}})
+                    .done(response=>{
+                        if(draw!==latestDraw)return;
+                        if(Number(response.draw)!==draw||response.error){
+                            requestFailed(draw);callback({draw,recordsTotal:0,recordsFiltered:0,data:[]});return;
+                        }
+                        callback(response);requestAccepted(draw,response);
+                    }).fail((_xhr,reason)=>{
+                        if(draw!==latestDraw||reason==="abort")return;
+                        requestFailed(draw);callback({draw,recordsTotal:0,recordsFiltered:0,data:[]});
+                    });
+            };
+        }
+        controls.forEach(input=>input.addEventListener("change",()=>edit(input)));
+        openButton.addEventListener("click",()=>showDrawer(true));
+        el("uofClose").addEventListener("click",()=>showDrawer(false));
+        backdrop.addEventListener("click",()=>showDrawer(false));
+        if(quick)quick.addEventListener("change",()=>commitSubset("q",quick.value?{q:quick.value}:{}));
+        el("uofChips").addEventListener("click",event=>{
+            const button=event.target.closest("[data-uof-remove]");
+            if(button&&groups[button.dataset.uofRemove]){commitSubset(button.dataset.uofRemove,{});openButton.focus();}
+        });
+        el("uofClear").addEventListener("click",()=>{
+            errors();state.clearDraft();if(state.apply().changed)reload();
+        });
+        el("uofReset").addEventListener("click",()=>{state.clearDraft();errors();});
+        el("uofDiscard").addEventListener("click",()=>{state.discard();errors();});
+        el("uofExpertRetry").addEventListener("click",loadExperts);
+        el("uofRetry").addEventListener("click",reload);
+        el("uofApply").addEventListener("click",()=>{
+            const draft=state.snapshot().draft,invalid=validateDraft(draft);
+            if(Object.keys(invalid).length){errors(invalid);return;}
+            try{
+                const result=state.apply();errors();showDrawer(false);
+                if(result.changed)reload();
+            }catch(error){errors(error.errors||{_:"invalid"});}
+        });
+        document.addEventListener("keydown",event=>{
+            if(drawer.hidden||event.defaultPrevented)return;
+            if(event.key==="Escape"){event.preventDefault();showDrawer(false);}
+            if(event.key==="Tab"){
+                const focusable=[...drawer.querySelectorAll('button:not([disabled]),select:not([disabled]),input:not([disabled]),[tabindex="0"]')].filter(n=>n.getClientRects().length);
+                if(!focusable.length)return;
+                const first=focusable[0],last=focusable[focusable.length-1];
+                if(event.shiftKey&&(document.activeElement===first||!drawer.contains(document.activeElement))){event.preventDefault();last.focus();}
+                else if(!event.shiftKey&&(document.activeElement===last||!drawer.contains(document.activeElement))){event.preventDefault();first.focus();}
+            }
+        });
+        document.addEventListener("dason:language-changed",event=>{
+            language=String(event.detail?.language||"fa").startsWith("fa")?"fa":"en";
+            updateLabels();sync(state.snapshot());
+        });
+        table.one("init.dt",()=>{ready=true;sync(state.snapshot());});
+        state.subscribe(sync);updateLabels();sync(state.snapshot());
+        return {extraData};
+    }
+    root.PortalOrderFilters=Object.freeze({mount,validateDraft});
+})(window);
