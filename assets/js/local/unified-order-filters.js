@@ -128,6 +128,7 @@
             el("uofExpertStatus").classList.toggle("uof-error-text",expertFailed);
             el("uofExpertFields").setAttribute("aria-busy",String(loadingExperts));
         }
+        let hadMultiSelection=false;
         function renderMulti(draft){
             if(!multiHost||!multiField)return;
             const selected=draft.forecast_statuses||[];
@@ -145,7 +146,8 @@
                 if(focused===row.value)input.focus();
             }
             if(!visible.length){const empty=document.createElement("span");empty.textContent=t("no_matches_options");multiHost.append(empty);}
-            if(selected.length)el("uofForecastMulti").open=true;
+            if(selected.length&&!hadMultiSelection)el("uofForecastMulti").open=true;
+            hadMultiSelection=!!selected.length;
             el("uofForecastClear").disabled=!selected.length;
         }
         function renderQuick(applied){
@@ -452,7 +454,10 @@
         }
         function chooseRange(select,prefix){
             if(!select.value||!dateTools)return;
+            if(prefix==="payment"&&state.snapshot().draft.payment_filter!=="date_range"){select.value="";return;}
+            if(prefix==="forecast"&&state.snapshot().draft.forecast_date_presence==="no_date"){select.value="";return;}
             try{
+                if(calendar)calendar.close();
                 const [from,to]=dateTools.range(select.value,dateTools.today(),calendar?calendar.mode():"gregorian",TradePaymentCalendar);
                 state.setDraft(prefix==="forecast"?"forecast_from":"payment_start",from);
                 state.setDraft(prefix==="forecast"?"forecast_to":"payment_end",to);
@@ -480,10 +485,10 @@
             if(button&&groups[button.dataset.uofRemove]){commitSubset(button.dataset.uofRemove,{});openButton.focus();}
         });
         el("uofClear").addEventListener("click",()=>{
-            errors();state.clearDraft();if(state.apply().changed)reload();
+            errors();expertSearch.value="";if(multiSearch)multiSearch.value="";state.clearDraft();if(state.apply().changed)reload();
         });
-        el("uofReset").addEventListener("click",()=>{expertSearch.value="";state.clearDraft();errors();});
-        el("uofDiscard").addEventListener("click",()=>{expertSearch.value="";state.discard();errors();});
+        el("uofReset").addEventListener("click",()=>{expertSearch.value="";if(multiSearch)multiSearch.value="";state.clearDraft();errors();});
+        el("uofDiscard").addEventListener("click",()=>{expertSearch.value="";if(multiSearch)multiSearch.value="";state.discard();errors();});
         el("uofExpertRetry").addEventListener("click",loadExperts);
         el("uofRetry").addEventListener("click",reload);
         el("uofApply").addEventListener("click",()=>{

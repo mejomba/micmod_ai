@@ -127,3 +127,40 @@ class UnifiedOrderFilterTests(SimpleTestCase):
                 self.assertIn('data-uof-field="filter_value"', html)
                 self.assertIn('data-uof-field="filter_stage"', html)
                 self.assertNotIn('form-select-sm', html)
+
+    def test_phase3_multichoice_validation_and_role_scope(self):
+        for query in (
+            "forecast_statuses=estimated&forecast_statuses=missing",
+            "forecast_statuses%5B%5D=actual&forecast_statuses%5B%5D=missing",
+            "forecast_date_presence=has_date&forecast_from=2026-12-01",
+        ):
+            self.assertEqual(self.errors(query, "trade"), {})
+        for query, key in (
+            ("forecast_statuses=bogus", "forecast_statuses"),
+            ("forecast_status=actual&forecast_statuses=estimated", "forecast_statuses"),
+            ("forecast_statuses=actual&forecast_statuses%5B%5D=estimated", "forecast_statuses"),
+            ("forecast_date_presence=no_date&forecast_to=2026-12-06", "forecast_date_presence"),
+            ("forecast_date_presence=bogus", "forecast_date_presence"),
+        ):
+            self.assertIn(key, self.errors(query, "trade"))
+        for query, key in (
+            ("forecast_statuses=actual", "forecast_statuses"),
+            ("forecast_date_presence=has_date", "forecast_date_presence"),
+        ):
+            self.assertIn(key, self.errors(query, "bazar"))
+
+    def test_phase3_date_and_multi_controls_respect_role(self):
+        from django.template.loader import render_to_string
+        from django.test import RequestFactory
+        for role in ("trade", "sales", "bazar"):
+            user = self.user(role)
+            request = RequestFactory().get("/order/list/")
+            request.user = user
+            html = render_to_string("order/partial/unified_order_filters.html", {
+                "order_filter_schema": schema_for_order(user),
+                "order_list_filters": visible_order_filters(user),
+                "can_view_order_payments": role == "trade",
+            }, request=request)
+            for id_ in ("uofForecastMulti", "uofForecastPresence", "uofForecastPreset", "forecast-fromJalali", "forecast-toJalali"):
+                self.assertEqual(html.count('id="' + id_ + '"'), int(role != "bazar"))
+            self.assertEqual(html.count('id="uofPaymentPreset"'), int(role == "trade"))

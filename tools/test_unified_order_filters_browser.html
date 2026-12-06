@@ -14,7 +14,7 @@
 
 <section id="unifiedOrderFilters" class="uof uf-workspace" data-table-url="/stub/table/" data-experts-url="/stub/experts/">
     <input type="hidden" name="csrfmiddlewaretoken" value="stub-token">
-    <script type="application/json" id="order-filter-schema">{"page":"order_list","version":1,"preset":"q","quickChoices":["all","active","cancel_request","gio_complete","gio_incomplete","packing_complete","packing_incomplete","payment_complete","payment_incomplete","quantity_difference","need_sale_admin_confirmation","has_error","pcb_item","back","is_sample","is_force_order","cancel_denied","cancel","has_customer_prepaid","commitment_date_difference","duplicated_codes","my_orders"],"fields":[{"key":"q","kind":"choice","label":"q","choices":["all","active","cancel_request","gio_complete","gio_incomplete","packing_complete","packing_incomplete","payment_complete","payment_incomplete","quantity_difference","need_sale_admin_confirmation","has_error","pcb_item","back","is_sample","is_force_order","cancel_denied","cancel","has_customer_prepaid","commitment_date_difference","duplicated_codes","my_orders","dependent","bazar_user","not_complete","is_wh","is_trade","has_delay"],"maxLength":120,"maxValues":30},{"key":"filter_type","kind":"choice","label":"filter_type","choices":["my_orders","specific_expert"],"maxLength":120,"maxValues":30},{"key":"filter_value","kind":"integer","label":"filter_value","choices":[],"maxLength":120,"maxValues":30},{"key":"filter_stage","kind":"choice","label":"filter_stage","choices":["پیش نویس","تایید مدیر فروش","تایید بازرگانی","تایید مهندس","ارسال به تامین کننده","تایید تامین کننده","تایید نهایی بازرگانی","پرداخت / PACKING / GIO","مرحله نهایی","تایید نهایی بازرگانیelled"],"maxLength":120,"maxValues":30},{"key":"forecast_status","kind":"choice","label":"forecast_status","choices":["estimated","provisional","incomplete","declared","actual","cancelled","missing"],"maxLength":120,"maxValues":30},{"key":"forecast_from","kind":"date","label":"forecast_from","choices":[],"maxLength":120,"maxValues":30},{"key":"forecast_to","kind":"date","label":"forecast_to","choices":[],"maxLength":120,"maxValues":30},{"key":"payment_filter","kind":"choice","label":"payment_filter","choices":["scheduled","overdue","today","due_until","date_range"],"maxLength":120,"maxValues":30},{"key":"payment_start","kind":"date","label":"payment_start","choices":[],"maxLength":120,"maxValues":30},{"key":"payment_end","kind":"date","label":"payment_end","choices":[],"maxLength":120,"maxValues":30}]}</script>
+    <script type="application/json" id="order-filter-schema">{"page":"order_list","version":1,"preset":"q","quickChoices":["all","active","cancel_request","gio_complete","gio_incomplete","packing_complete","packing_incomplete","payment_complete","payment_incomplete","quantity_difference","need_sale_admin_confirmation","has_error","pcb_item","back","is_sample","is_force_order","cancel_denied","cancel","has_customer_prepaid","commitment_date_difference","duplicated_codes","my_orders"],"fields":[{"key":"q","kind":"choice","label":"q","choices":["all","active","cancel_request","gio_complete","gio_incomplete","packing_complete","packing_incomplete","payment_complete","payment_incomplete","quantity_difference","need_sale_admin_confirmation","has_error","pcb_item","back","is_sample","is_force_order","cancel_denied","cancel","has_customer_prepaid","commitment_date_difference","duplicated_codes","my_orders","dependent","bazar_user","not_complete","is_wh","is_trade","has_delay"],"maxLength":120,"maxValues":30},{"key":"filter_type","kind":"choice","label":"filter_type","choices":["my_orders","specific_expert"],"maxLength":120,"maxValues":30},{"key":"filter_value","kind":"integer","label":"filter_value","choices":[],"maxLength":120,"maxValues":30},{"key":"filter_stage","kind":"choice","label":"filter_stage","choices":["پیش نویس","تایید مدیر فروش","تایید بازرگانی","تایید مهندس","ارسال به تامین کننده","تایید تامین کننده","تایید نهایی بازرگانی","پرداخت / PACKING / GIO","مرحله نهایی","تایید نهایی بازرگانیelled"],"maxLength":120,"maxValues":30},{"key":"forecast_status","kind":"choice","label":"forecast_status","choices":["estimated","provisional","incomplete","declared","actual","cancelled","missing"],"maxLength":120,"maxValues":30},{"key":"forecast_statuses","kind":"multichoice","label":"Forecast statuses","choices":["estimated","provisional","incomplete","declared","actual","cancelled","missing"],"maxLength":120,"maxValues":7},{"key":"forecast_date_presence","kind":"choice","label":"Date presence","choices":["has_date","no_date"],"maxLength":120,"maxValues":30},{"key":"forecast_from","kind":"date","label":"forecast_from","choices":[],"maxLength":120,"maxValues":30},{"key":"forecast_to","kind":"date","label":"forecast_to","choices":[],"maxLength":120,"maxValues":30},{"key":"payment_filter","kind":"choice","label":"payment_filter","choices":["scheduled","overdue","today","due_until","date_range"],"maxLength":120,"maxValues":30},{"key":"payment_start","kind":"date","label":"payment_start","choices":[],"maxLength":120,"maxValues":30},{"key":"payment_end","kind":"date","label":"payment_end","choices":[],"maxLength":120,"maxValues":30}]}</script>
     <div class="uof-toolbar">
         <div class="uof-heading">
             <span class="uof-heading-icon" aria-hidden="true"><i class="fas fa-sliders-h"></i></span>
@@ -40,6 +40,9 @@
             </button>
         </div>
     </div>
+    
+    <div id="uofQuickActions" class="uof-quick-actions" aria-label="Quick filters"></div>
+    
     <div class="uof-applied-row">
         <span class="uof-applied-label" data-uof-text="applied">شروط فعال</span>
         <div id="uofChips" class="uof-chips" aria-label="Active filters"></div>
@@ -100,9 +103,37 @@
                 <select id="forecast-status" data-uof-field="forecast_status" class="form-select">
                     <option value="" data-key="forecast_all">همه وضعیت‌ها</option><option value="estimated" data-key="forecast_estimated">پیش‌بینی‌شده</option><option value="provisional" data-key="forecast_provisional">مشروط</option><option value="incomplete" data-key="forecast_incomplete">ناقص</option><option value="declared" data-key="forecast_declared">اعلامی</option><option value="actual" data-key="forecast_actual">رسیده</option><option value="cancelled" data-key="forecast_cancelled">لغوشده</option><option value="missing" data-key="forecast_missing">بدون پیش‌بینی</option>
                 </select>
-                <div class="uof-fields mt-2">
-                    <div><label for="forecast-from" class="form-label" data-key="forecast_from">از تاریخ میلادی</label><input id="forecast-from" data-uof-field="forecast_from" type="date" class="form-control"></div>
-                    <div><label for="forecast-to" class="form-label" data-key="forecast_to">تا تاریخ میلادی</label><input id="forecast-to" data-uof-field="forecast_to" type="date" class="form-control"></div>
+                <details id="uofForecastMulti" class="uof-multi">
+                    <summary data-uof-text="multi_status">انتخاب چند وضعیت</summary>
+                    <label class="form-label" for="uofForecastSearch" data-uof-text="search_options">جستجوی گزینه‌ها</label>
+                    <input id="uofForecastSearch" type="search" class="form-control" autocomplete="off">
+                    <div id="uofForecastChoices" class="uof-multi-choices"></div>
+                    <button id="uofForecastClear" type="button" class="uof-text-action" data-uof-text="clear_selection">پاک کردن انتخاب چندگانه</button>
+                </details>
+                <label for="uofForecastPresence" class="form-label mt-2" data-uof-text="date_presence">وجود تاریخ</label>
+                <select id="uofForecastPresence" data-uof-field="forecast_date_presence" class="form-select">
+                    <option value="" data-uof-text="any">همه</option><option value="has_date" data-uof-text="has_date">دارای تاریخ</option><option value="no_date" data-uof-text="no_date">بدون تاریخ</option>
+                </select>
+                <div id="uofForecastDates">
+                    <div class="uof-calendar-choice mt-2" role="group" aria-label="Calendar">
+                        <span data-uof-text="calendar_type">تقویم</span><div class="uof-segment">
+                            <button type="button" data-payment-calendar="jalali" aria-pressed="false">شمسی</button>
+                            <button type="button" data-payment-calendar="gregorian" aria-pressed="true">میلادی</button>
+                        </div>
+                    </div>
+                    <label for="uofForecastPreset" class="form-label" data-uof-text="date_preset">بازه‌های آماده</label>
+                    <select id="uofForecastPreset" class="form-select"><option value="" data-uof-text="custom_range">انتخاب بازه آماده</option>
+<option value="today" data-uof-text="date_today">امروز</option><option value="yesterday" data-uof-text="date_yesterday">دیروز</option>
+<option value="last7" data-uof-text="date_last7">۷ روز اخیر</option><option value="last30" data-uof-text="date_last30">۳۰ روز اخیر</option>
+<option value="week" data-uof-text="date_week">هفته جاری</option><option value="month" data-uof-text="date_month">ماه جاری</option>
+<option value="previous_month" data-uof-text="date_previous_month">ماه قبل</option><option value="year" data-uof-text="date_year">سال جاری</option>
+<option value="next3" data-uof-text="date_next3">۳ روز آینده</option><option value="next7" data-uof-text="date_next7">۷ روز آینده</option></select>
+                    <div class="uof-fields mt-2">
+                        <div><label for="forecast-from" class="form-label" data-uof-text="date_from">از تاریخ</label><input id="forecast-from" data-uof-field="forecast_from" type="date" class="form-control" dir="ltr">
+                            <button type="button" id="forecast-fromJalali" class="uof-date-button d-none" aria-label="Start date (Jalali)" aria-haspopup="dialog" aria-expanded="false"></button><small id="forecast-fromEquivalent" class="uof-date-equivalent" dir="ltr"></small></div>
+                        <div><label for="forecast-to" class="form-label" data-uof-text="date_to">تا تاریخ</label><input id="forecast-to" data-uof-field="forecast_to" type="date" class="form-control" dir="ltr">
+                            <button type="button" id="forecast-toJalali" class="uof-date-button d-none" aria-label="End date (Jalali)" aria-haspopup="dialog" aria-expanded="false"></button><small id="forecast-toEquivalent" class="uof-date-equivalent" dir="ltr"></small></div>
+                    </div>
                 </div>
             </fieldset>
             
@@ -129,7 +160,16 @@
                 <button type="button" data-payment-calendar="gregorian" aria-pressed="true">میلادی</button>
             </div>
         </div>
-        <div class="uof-fields uof-date-pair">
+        <div id="uofPaymentPresetWrap">
+            <label for="uofPaymentPreset" class="form-label" data-uof-text="date_preset">بازه‌های آماده</label>
+            <select id="uofPaymentPreset" class="form-select"><option value="" data-uof-text="custom_range">انتخاب بازه آماده</option>
+<option value="today" data-uof-text="date_today">امروز</option><option value="yesterday" data-uof-text="date_yesterday">دیروز</option>
+<option value="last7" data-uof-text="date_last7">۷ روز اخیر</option><option value="last30" data-uof-text="date_last30">۳۰ روز اخیر</option>
+<option value="week" data-uof-text="date_week">هفته جاری</option><option value="month" data-uof-text="date_month">ماه جاری</option>
+<option value="previous_month" data-uof-text="date_previous_month">ماه قبل</option><option value="year" data-uof-text="date_year">سال جاری</option>
+<option value="next3" data-uof-text="date_next3">۳ روز آینده</option><option value="next7" data-uof-text="date_next7">۷ روز آینده</option></select>
+        </div>
+        <div class="uof-fields uof-date-pair mt-2">
             <div id="tradePaymentStartWrap" class="d-none">
                 <label for="tradePaymentStart" class="form-label" data-uof-text="date_from">از تاریخ</label>
                 <input id="tradePaymentStart" type="date" class="form-control" dir="ltr" aria-label="Start date" min="1821-03-21" max="2222-03-20">
@@ -195,6 +235,7 @@
 <script src="../assets/js/local/unified-filter-core.js"></script>
 <script src="../assets/js/local/unified-filter-controls.js"></script>
 <script src="../assets/js/local/trade-payment-calendar.js"></script>
+<script src="../assets/js/local/unified-filter-dates.js"></script>
 <script src="../assets/js/local/trade-payment-filters.js"></script>
 <script src="../assets/js/local/trade-order-export.js"></script>
 <script src="../assets/js/local/unified-order-filters.js"></script>

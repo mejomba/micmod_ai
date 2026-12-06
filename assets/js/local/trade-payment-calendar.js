@@ -99,6 +99,7 @@ function toJalaali(a,i,d){return"[object Date]"===Object.prototype.toString.call
         function render() {
             popup.replaceChildren();
             popup.setAttribute('aria-label',localized('تقویم شمسی','Jalali calendar'));
+            // Keep Saturday-first grid in both languages; labels remain localized.
             const header = document.createElement('div'); header.className='tp-calendar-head';
             add(header,'»',localized('سال قبل','Previous year'),()=>shift(-12));
             add(header,'›',localized('ماه قبل','Previous month'),()=>shift(-1));

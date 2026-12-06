@@ -127,6 +127,55 @@
             close();el("uofClear").click();assert(!("q" in payload())&&!("payment_filter" in payload())&&!("forecast_status" in payload()));respond();
             document.body.dataset.layoutMode="light";document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"fa"}}));
         });
+        await test("multi status search, OR payload, single/multi exclusion and independent group reset",()=>{
+            open();const before=reloads;
+            el("uofForecastMulti").open=true;
+            const toggle=value=>el("uofForecastChoices").querySelector('[data-uof-multi="'+value+'"]').click();
+            toggle("estimated");toggle("missing");
+            input("uofForecastSearch","no-such-option");
+            assert(el("uofForecastChoices").querySelector('[data-uof-multi="estimated"]').checked);
+            assert(el("uofForecastChoices").querySelector('[data-uof-multi="missing"]').checked);
+            assert(el("forecast-status").value===""&&reloads===before);
+            el("uofApply").click();assert(reloads===before+1);
+            assert(payload().forecast_statuses.join(",")==="estimated,missing"&&!("forecast_status" in payload()));
+            respond();assert(accepted.data.forecast_statuses.length===2);
+            open();change("forecast-status","actual");el("uofApply").click();
+            assert(payload().forecast_status==="actual"&&!("forecast_statuses" in payload()));respond();
+        });
+        await test("forecast presets and no-date clear dependent range",()=>{
+            open();const before=reloads;
+            change("uofForecastPreset","last7");
+            const expected=PortalFilterDates.range("last7",PortalFilterDates.today());
+            assert(el("forecast-from").value===expected[0]&&el("forecast-to").value===expected[1]&&reloads===before);
+            change("uofForecastPresence","no_date");
+            assert(el("uofForecastDates").hidden&&el("forecast-from").value===""&&el("forecast-to").value==="");
+            el("uofApply").click();assert(payload().forecast_date_presence==="no_date"&&!("forecast_from" in payload()));respond();
+        });
+        await test("one dual calendar with direct month/year selection, payment presets",()=>{
+            open();change("uofForecastPresence","has_date");
+            document.querySelector('[data-payment-calendar="jalali"]').click();
+            el("forecast-fromJalali").click();const popup=el("tradePaymentCalendarPopup");
+            assert(!popup.hidden&&popup.querySelectorAll("select").length===2);
+            const year=popup.querySelectorAll("select")[1];year.value="1405";year.dispatchEvent(new Event("change",{bubbles:true}));
+            const month=popup.querySelector("select");month.value="1";month.dispatchEvent(new Event("change",{bubbles:true}));
+            popup.querySelector(".tp-day").click();assert(el("forecast-from").value===TradePaymentCalendar.iso(1405,1,1));
+            change("uofPaymentMode","date_range");change("uofPaymentPreset","next3");
+            const expected=PortalFilterDates.range("next3",PortalFilterDates.today());
+            assert(el("tradePaymentStart").value===expected[0]&&el("tradePaymentEnd").value===expected[1]);
+            assert(document.querySelectorAll("#tradePaymentCalendarPopup").length===1);
+            el("uofApply").click();assert(payload().payment_start===expected[0]&&payload().forecast_date_presence==="has_date");respond();
+        });
+        await test("quick role buttons preserve drafts; empty results and filter group removal",()=>{
+            open();change("forecast-status","missing");close();
+            const btn=el("uofQuickActions").querySelector('[data-uof-quick="active"]');btn.click();
+            assert(payload().q==="active"&&payload().forecast_status==="actual");
+            respond(undefined,{recordsFiltered:0,payment_summary:{...summary(),order_count:0}});
+            assert(el("uofResult").textContent.includes("هیچ"));
+            open();assert(el("forecast-status").value==="missing");close();
+            el("uofChips").querySelector('[data-uof-remove="forecast"]').click();
+            for(const key of ["forecast_status","forecast_statuses","forecast_date_presence","forecast_from","forecast_to"])assert(!(key in payload()));
+            respond();
+        });
         output.textContent=rows.join("\n")+"\n"+passed+" passed, "+failed+" failed. Production DOM/controller; Expert API and DataTables stubbed.";
         el("theme").onclick=()=>document.body.dataset.layoutMode=document.body.dataset.layoutMode==="dark"?"light":"dark";
         el("language").onclick=()=>document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:el("unifiedOrderFilters").dir==="rtl"?"en":"fa"}}));

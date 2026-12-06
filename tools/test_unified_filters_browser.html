@@ -18,6 +18,8 @@
 <script src="../assets/js/local/unified-filter-core.js"></script>
 <script src="../assets/js/local/unified-filter-ui.js"></script>
 <script src="../assets/js/local/unified-filter-controls.js"></script>
+<script src="../assets/js/local/trade-payment-calendar.js"></script>
+<script src="../assets/js/local/unified-filter-dates.js"></script>
 <script src="../assets/js/local/unified-order-filters.js"></script>
 <script>
 (function () {
@@ -133,6 +135,19 @@
         const result=control.searchOptions(rows,"sara","7");
         assert(result.total===2&&result.matchCount===1&&result.visible.map(x=>x.value).join(",")==="7,8");
         assert(control.searchOptions(rows,"missing","7").matchCount===0);
+    });
+    test("Civil date presets across leap day and Tehran midnight",()=>{
+        const d=PortalFilterDates;
+        assert(d.range("last7","2026-12-06").join(",")==="2026-11-30,2026-12-06");
+        assert(d.range("next3","2024-02-28").join(",")==="2024-02-29,2024-03-02");
+        assert(d.range("previous_month","2024-03-01").join(",")==="2024-02-01,2024-02-29");
+        assert(d.today(new Date("2026-12-05T21:00:00Z"))==="2026-12-06");
+    });
+    test("Jalali month and year boundaries use existing conversion",()=>{
+        const d=PortalFilterDates,c=TradePaymentCalendar,first=c.iso(1405,1,1);
+        assert(d.range("month",first,"jalali",c).join(",")===[first,d.shift(c.iso(1405,2,1),-1)].join(","));
+        assert(d.range("year",first,"jalali",c).join(",")===[first,d.shift(c.iso(1406,1,1),-1)].join(","));
+        assert(d.range("week","2026-12-06","jalali",c).join(",")==="2026-12-05,2026-12-11");
     });
     results.textContent += "\n" + passed + " passed, " + failed + " failed. DataTables test uses a stub, not a live plugin.";
     const demo=api.createState(schema,{mode:"all"});
