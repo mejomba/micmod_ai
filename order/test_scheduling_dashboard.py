@@ -383,6 +383,128 @@ class SchedulingDashboardTests(TestCase):
             self.assertEqual(result.context['live'], baseline.context['live'])
             self.assertEqual(result.context['reviews'], baseline.context['reviews'])
 
+    def assert_acceptance_export(self, row, expected_documents):
+        export = self.client.get(row['url']+'&export=xlsx&columns=document')
+        self.assertEqual(export.status_code, 200)
+        self.assertEqual(export['Content-Type'],
+                         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        with BytesIO(export.content) as stream:
+            workbook = load_workbook(stream, read_only=True)
+            try:
+                values = list(workbook.active.values)
+            finally:
+                workbook.close()
+        self.assertEqual(len(values[0]), 1)
+        self.assertCountEqual([value[0] for value in values[1:]], expected_documents)
+
+    def assert_acceptance_windows(self, kind, planned, actual, document_field, transport):
+        # Both sets include an out-of-window fixture (day 30 / -30).
+        # Validate bucket membership, not only total counts.
+        for horizon in (7, 14, 30):
+            expected = {
+                'planned': [(day, obj) for day, obj in planned if 0 <= day < horizon],
+                'actual': [(day, obj) for day, obj in actual if -horizon < day <= 0],
+            }
+            for grouping, step, lang in (('day', 1, 'en'), ('week', 7, 'fa')):
+                with self.subTest(kind=kind, horizon=horizon, grouping=grouping, lang=lang):
+                    response = self.get(kind=kind, horizon=horizon, grouping=grouping,
+                                        transport=transport, lang=lang)
+                    self.assertContains(response, 'dir="rtl"' if lang == 'fa' else 'dir="ltr"')
+                    for key in ('planned', 'actual'):
+                        panel = self.panel(response, key)
+                        entries = expected[key]
+                        start = self.today if key == 'planned' else self.today-timedelta(days=horizon-1)
+                        end = start+timedelta(days=horizon-1)
+                        counts = [0]*((horizon+step-1)//step)
+                        for day, obj in entries:
+                            counts[((self.today+timedelta(days=day))-start).days//step] += 1
+                        self.assertEqual(panel['totals'].count, len(entries))
+                        self.assertEqual([r['totals'].count for r in panel['rows']], counts)
+                        self.assertEqual(panel['rows'][0]['start'], start)
+                        self.assertEqual(panel['rows'][-1]['end'], end)
+                        self.assertEqual(sum(r['totals'].quantity for r in panel['rows']),
+                                         panel['totals'].quantity)
+                        self.assertEqual(sum(r['totals'].weight for r in panel['rows']),
+                                         panel['totals'].weight)
+                        centre = self.drill(panel, len(entries))
+                        self.assertCountEqual([obj.pk for obj in centre.context['page'].object_list],
+                                              [obj.pk for _, obj in entries])
+                        # Exercise the actual export for both languages at the
+                        # largest horizon, including exact authorized document IDs.
+                        if horizon == 30:
+                            self.assert_acceptance_export(
+                                panel, [getattr(obj, document_field) or str(obj.pk) for _, obj in entries])
+
+    def test_acceptance_order_populated_matrix_and_scope(self):
+        planned, actual = [], []
+        for days, entries, observed in (
+                ((0, 6, 13, 29, 30), planned, False),
+                ((0, -6, -13, -29, -30), actual, True)):
+            for day in days:
+                obj = self.order(transportation_method='air')
+                self.forecast(obj, day, actual=observed)
+                entries.append((day, obj))
+        hidden = self.order(creator_user=self.admin, transportation_method='air')
+        wrong_transport = self.order(transportation_method='sea')
+        self.forecast(hidden, 2)
+        self.forecast(wrong_transport, 2)
+        self.assert_acceptance_windows('order', planned, actual, 'order_number', 'air')
+
+    def test_acceptance_packing_populated_matrix_and_scope(self):
+        self.grant('order.view_packing')
+        group,_ = Group.objects.get_or_create(name=Packing.VIEW_ONLY_GROUP)
+        self.viewer.groups.add(group)
+        planned, actual = [], []
+        for days, entries, observed in (
+                ((0, 6, 13, 29, 30), planned, False),
+                ((0, -6, -13, -29, -30), actual, True)):
+            for day in days:
+                obj = Packing.objects.create(shipment_type='sea',
+                    packing_number='ACCEPT-%s-%s' % ('A' if observed else 'P', abs(day)))
+                PackingItem.objects.create(packing=obj, quantity=10, net_weight_kg=2)
+                self.forecast(obj, day, actual=observed)
+                entries.append((day, obj))
+        wrong_transport = Packing.objects.create(shipment_type='air', packing_number='ACCEPT-AIR')
+        removed = Packing.objects.create(shipment_type='sea', packing_number='ACCEPT-DELETED')
+        self.forecast(wrong_transport, 2)
+        self.forecast(removed, 2)
+        Packing.objects.filter(pk=removed.pk).update(is_deleted=True)
+        self.assert_acceptance_windows('packing', planned, actual, 'packing_number', 'sea')
+
+    def test_acceptance_live_and_review_exports(self):
+        # Compare actual exported membership to the already scoped centre
+        # list, including empty cohorts. Existing tests assert exact live
+        # capacities/review membership; these assertions add export parity.
+        waiting = self.order()
+        self.stage(waiting, GIO_STAGE)
+        self.forecast(self.order(), -1)
+        self.order()  # missing forecast
+        response = self.get()
+        for row in response.context['live'] + response.context['reviews']:
+            count = row['totals'].count if 'totals' in row else row['count']
+            with self.subTest(kind='order', cohort=row['key']):
+                centre = self.drill(row, count)
+                documents = [obj.document_number or str(obj.pk)
+                             for obj in centre.context['page'].object_list]
+                self.assert_acceptance_export(row, documents)
+        self.grant('order.view_packing')
+        group,_ = Group.objects.get_or_create(name=Packing.VIEW_ONLY_GROUP)
+        self.viewer.groups.add(group)
+        packing = Packing.objects.create(shipment_type='sea', packing_number='ACCEPT-LIVE')
+        self.stage(packing, 'حمل')
+        self.forecast(packing, -1)
+        PackingItem.objects.create(packing=packing, quantity=10, net_weight_kg=2)
+        response = self.get(kind='packing')
+        self.assertEqual(next(row['totals'].count for row in response.context['live']
+                              if row['key']=='shipping'), 1)
+        for row in response.context['live'] + response.context['reviews']:
+            count = row['totals'].count if 'totals' in row else row['count']
+            with self.subTest(kind='packing', cohort=row['key']):
+                centre = self.drill(row, count)
+                documents = [obj.document_number or str(obj.pk)
+                             for obj in centre.context['page'].object_list]
+                self.assert_acceptance_export(row, documents)
+
     def test_query_count_does_not_scale_with_order_count(self):
         self.forecast(self.order(),1)
         self.get()
