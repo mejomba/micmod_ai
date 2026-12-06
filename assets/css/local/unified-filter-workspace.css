@@ -54,7 +54,7 @@ body[data-layout-mode="dark"] .uf-workspace,[data-bs-theme="dark"] .uf-workspace
 .uf-workspace .form-label{display:block;font-size:14px;font-weight:500;line-height:1.45;color:var(--uf-muted);margin-block-end:6px;}
 .uf-workspace :is(.form-select,.form-control,.uof-date-button){min-block-size:44px;max-inline-size:100%;font-size:14px;line-height:1.5;border:1px solid var(--uf-line);border-radius:9px;background-color:var(--uf-surface);color:var(--uf-ink);box-shadow:none;}
 .uf-workspace .form-control{padding:8px 12px;}
-.uf-workspace .form-select{padding-block:8px;}
+.uf-workspace .form-select{appearance:auto;-webkit-appearance:menulist;background-image:none;padding:8px 12px;}
 .uf-workspace .form-control::placeholder{color:var(--uf-muted);opacity:1;}
 .uf-workspace .form-select option{background:var(--uf-surface);color:var(--uf-ink);}
 .uf-workspace .uof-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,148px),1fr));gap:12px;align-items:start;}

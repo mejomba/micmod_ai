@@ -139,6 +139,19 @@
             el("uofToggleText").textContent=t(panel.hidden?"show_filters":"hide_filters");
             el("uofChips").setAttribute("aria-label",t("applied"));
             expertSearch.placeholder=t("search_placeholder");
+            const forecast=el("forecast-status");
+            if(forecast){
+                const translations={
+                    forecast_status_label:["وضعیت پیش‌بینی","Forecast status"],
+                    forecast_all:["همه وضعیت‌ها","All statuses"],
+                    forecast_from:["از تاریخ میلادی","From (Gregorian)"],
+                    forecast_to:["تا تاریخ میلادی","To (Gregorian)"]
+                };
+                host.querySelectorAll("[data-key]").forEach(node=>{
+                    const key=node.dataset.key;if(translations[key])node.textContent=pair(translations,key);
+                });
+                [...forecast.options].filter(o=>o.value).forEach(o=>{o.textContent=pair(forecastLabels,o.value);});
+            }
             [quick,controls.get("q")].filter(Boolean).forEach(select=>{
                 [...select.options].filter(o=>o.value).forEach(o=>{o.textContent=(o.dataset.uofTemporary?t("legacy")+": ":"")+pair(qLabels,o.value);});
             });
@@ -331,6 +344,7 @@
         if(paymentPanel){
             TradeOrderExport.setup(table);
             calendar=TradePaymentFilters.setup(table,extraData,options,host.dataset.tableUrl,bridge).calendar;
+            const popup=el("tradePaymentCalendarPopup");if(popup)popup.classList.add("uf-order-calendar");
             // The calendar remains attached to body, anchored to its date button.
             paymentMode.addEventListener("change",()=>{
                 const mode=paymentMode.value;

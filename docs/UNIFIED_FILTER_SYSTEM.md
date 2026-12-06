@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 2 — AWAITING TEST** (inline UX revision requested by user). Phase 1 approved; order-list pilot only. User requested replacement of side drawer and legacy-inspired appearance; revised inline UI requires local verification.
+وضعیت فعلی: **Phase 2 — AWAITING TEST** (approved modern/readable inline UX revision implemented; local acceptance pending). Phase 1 approved; order-list pilot only. User requested replacement of side drawer and legacy-inspired appearance; revised inline UI requires local verification.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -581,5 +581,48 @@ User rejected the prior appearance and side drawer; requested a fresh user-frien
 ## Phase 2 — Approved UI/UX redesign specification (2026-12-06)
 
 - Approved requirements: [UNIFIED_FILTER_PHASE_2_UI_UX_SPEC.md](UNIFIED_FILTER_PHASE_2_UI_UX_SPEC.md).
-- Status: specification recorded; implementation of this additional revision not started. Phase 2 remains AWAITING TEST / user acceptance; do not begin Phase 3.
+- Status: approved specification implemented in the additional UX revision; Phase 2 remains AWAITING TEST / user acceptance; do not begin Phase 3.
 - The approved specification governs the next UI/UX revision, including readability, inline layout, specific-expert selection, compatibility, regression tests and visual acceptance.
+
+
+## Phase 2 — Modern readable workspace and specific-expert correction (2026-12-06)
+
+Scope: [approved specification](UNIFIED_FILTER_PHASE_2_UI_UX_SPEC.md). Only order-list pilot; no changes to business QuerySet, permissions, registry, workflow rules, payment/forecast calculations, XLSX generator, URLs, database, migrations or main.
+
+### Diagnosis
+Source audit at ea4a567ad060313177ae3a446904fc86336fa3b8: specific_expert existed as the third option of the nested filterType select. The actual picker and stage were hidden until a change event; API fetch was lazy and feedback was in a shared error box, with no search/loading/no-results state. The whole disclosure was disabled until DataTables init. These are concrete discoverability and availability weaknesses; source alone does not reproduce the user's reported disappearance, and the live portal/API was not accessible to verify an exact runtime cause. No evidence that the registry, legacy predicate or API removed the capability. Existing API returns active users whose base_group is trade (existing group precedence); unchanged.
+
+### Design and behavior decisions
+- Clear top-of-page non-modal disclosure. Shared opt-in `uf-workspace` design layer: 18px title, 16px groups, 14px labels/inputs/actions, 44px main controls, 13px chips/hints, 8–24px spacing. Explicit pixel values avoid small portal rem base and Bootstrap small controls. Flat responsive grid without nested bordered cards, restrained accents, dark tokens for both data-layout-mode and data-bs-theme, focus outlines and reduced motion. Order-specific expert/calendar CSS separate. No other module activated.
+- Specific expert shortcut always visible when collapsed. Three explicit native radio choices inside panel (all, assigned to me, specific expert); no ambiguous hidden mode select. Open/edit even before table init; table-changing actions wait for ready. Searchable native select via reusable PortalFilterControls (local substring/token search with Persian/Arabic character normalization, safe text, retain selected option while searching, deduplicate IDs). Chosen native controls over Select2 to avoid plugin lifecycle/overlay conflicts and new dependencies. Same filter_type/filter_value/filter_stage wire fields, same validation and queryset.
+- Lazy cached existing expert API; load on specific choice or valid restored expert deep link. Inline loading, empty, no matches, failure and retry; search is UI-only, no table request. API response does not overwrite draft; optional stage; dependent keys cleared when switching mode. Retain legacy valid ID if absent in active API results (display ID fallback); do not change legacy row-scope rules. Restore selected value/label after collapse, discard and URL load.
+- Existing one Apply, clear/reset/discard, quick subset and grouped chip semantics preserved; same payment bridge, dual-calendar IDs/CSRF, accepted draw/Excel and stale guard. Nontrade now guards null response. No extra DB queries introduced by UI logic; existing API implementation unchanged. First-load deep link may perform one existing expert GET for resolving label.
+- Forecast controls translate in the workspace on language change, retaining existing data-key hooks. Anchored payment calendar uses pilot-only larger text/day controls and dark styling; calendar conversion and other pages unchanged. Prior calendar/summary internal Persian strings are not fully translated in this revision.
+
+### Capability comparison (source-level; real portal acceptance pending)
+| Previous capability | Revised pilot |
+|---|---|
+| Role-specific status q + quick | Existing role options and legacy q adapter; same predicates |
+| Created by me (q=my_orders) | Explicit label; same creator filter |
+| Assigned to me (filter_type=my_orders) | Native radio; same trade_user filter |
+| Specific expert and optional stage | Visible shortcut, explicit radio, searchable API options, retry; same IDs and stage keys |
+| Forecast status and from/to | Same fields and role conditions |
+| Payment modes and dual dates | Same five modes, dependent controls, existing calendar |
+| Native search/sort/column filters/page/length/row details | Existing DataTables initialization retained |
+| My Orders widget, payment summary, normal/Trade Excel | Existing includes and accepted-draw transport retained |
+| Legacy URL and role scope | Same schema/adapter and marked validation; unchanged unmarked requests |
+| Apply/clear/discard/quick/chips/error retry | Same shared state; improved presentation and expert feedback |
+| FA/EN, RTL/LTR, light/dark | New workspace labels and scoped theme tokens; pre-existing calendar/summary text retained |
+
+### Tests and acceptance
+- order/test_unified_order_filters.py: added template test for shortcut/radio/search/optional-stage controls and role rendering.
+- order/test_unified_order_experts_orm.py: four tests for existing active-trade API and precedence, old/new PK/number equivalence for expert/stage/forecast and creator vs assignee, marked dedicated Excel and missing expert rejection.
+- tools/test_unified_filters_browser.html: shared search regression added (expected 11 groups; existing stub).
+- tools/test_unified_order_filters_browser.html + .js: offline DOM fixture derived from pilot templates, uses production JS/core/controls/calendar/payment bridge, bundled jQuery/Bootstrap, simulated expert API and table transport. Main suite exercises panel before init, shortcut/failed API/retry, search/text safety, stage and collapse, combined Apply, quick/discard, chip dependency, dual dates, error/retry, stale draw and language/theme/clear (expected 11 groups). Open directly with no query for main suite; optional query filter_type=specific_expert&filter_value=7&filter_stage=... for deep-link check. No real DataTables server/DB. Verify actual page before approval.
+- Local run:
+```bash
+python manage.py check
+python manage.py test core.test_unified_filters order.test_unified_order_filters order.test_unified_order_experts_orm order.test_order_list_access order.test_order_list_access_orm order.test_trade_payment_filters order.test_trade_payment_schedule order.test_trade_payment_schedule_orm order.test_trade_order_excel order.test_trade_order_excel_orm order.test_forecast_history
+```
+- Browser/visual manual: desktop/laptop/mobile, both directions/themes, collapsed/expanded, multiple chips, specific expert with search and stage, dates and popup, API failure and retry, compare actual filtered rows, same accepted draw count/summary/XLSX, one POST per Apply, no new requests during draft, keyboard focus, no clipping. Compare query counts/latency on same fixtures; no performance measurement here.
+- Implementation commit 7f1c5f15da0cb8c600773b91616b527a24ff6c56; tests e9b0ccd95ac7b33a55f90cda30525e1d8f8da48a; subsequent hardening/verification in Git history. Do not start Phase 3 without explicit user acceptance.

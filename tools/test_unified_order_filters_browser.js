@@ -120,6 +120,7 @@
         await test("language direction, dark theme and clear draft/all",()=>{
             document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"en"}}));
             assert(el("unifiedOrderFilters").dir==="ltr"&&el("uofExpertSearch").placeholder==="Expert name or ID");
+            assert([...el("forecast-status").options].find(o=>o.value==="missing").textContent==="No forecast");
             document.body.dataset.layoutMode="dark";
             assert(parseFloat(getComputedStyle(el("uofOpen")).fontSize)>=14&&el("uofOpen").getBoundingClientRect().height>=40);
             open();const before=reloads;el("uofReset").click();assert(reloads===before);el("uofDiscard").click();

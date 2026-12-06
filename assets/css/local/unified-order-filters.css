@@ -18,3 +18,17 @@
 .uof.uf-workspace .uof-date-button{inline-size:100%;min-inline-size:0;padding-inline:8px;}
 .uof.uf-workspace .uof-date-equivalent{display:block;color:var(--uf-muted);font-size:13px;line-height:1.5;text-align:center;}
 .uof.uf-workspace .uof-date-equivalent:empty,.uof.uf-workspace #tradePaymentFilterError:empty{display:none;}
+
+/* Anchored popup belongs to this pilot only; preserve the original calendar JS. */
+.tp-calendar-popup.uf-order-calendar{font-size:14px;line-height:1.55;color:#17243a;background:#fff;border-color:#d8e0ea;width:min(350px,calc(100vw - 16px));}
+.tp-calendar-popup.uf-order-calendar .tp-day{min-height:36px;font-size:14px;}
+.tp-calendar-popup.uf-order-calendar .tp-calendar-head button,
+.tp-calendar-popup.uf-order-calendar .tp-calendar-foot button{font-size:13px;min-height:34px;}
+body[data-layout-mode="dark"] .uf-order-calendar,
+[data-bs-theme="dark"] .uf-order-calendar{color:#f2f5fb;background:#202b3d;border-color:#46556b;color-scheme:dark;}
+body[data-layout-mode="dark"] .uf-order-calendar .tp-calendar-head button,
+body[data-layout-mode="dark"] .uf-order-calendar .tp-calendar-foot button,
+[data-bs-theme="dark"] .uf-order-calendar .tp-calendar-head button,
+[data-bs-theme="dark"] .uf-order-calendar .tp-calendar-foot button{background:#304564;color:#f2f5fb;border-color:#46556b;}
+body[data-layout-mode="dark"] .uf-order-calendar small,
+[data-bs-theme="dark"] .uf-order-calendar small{color:#becadb!important;}
