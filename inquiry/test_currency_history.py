@@ -32,7 +32,12 @@ class TGJUParserTests(SimpleTestCase):
 
     @override_settings(TGJU_CURRENCY_SYMBOLS={'test': 'price_gbp', 'bad': 'https://example.com'})
     def test_mapping(self):
-        self.assertEqual(symbol_for(Currency(title_en='RMB')), 'price_cny')
+        for alias in ('RMB', 'CNY', 'yuan'):
+            with self.subTest(alias=alias):
+                self.assertEqual(symbol_for(Currency(title_en=alias)), 'transfer_cny')
+        self.assertEqual(symbol_for(Currency(title_en='USD')), 'price_dollar_rl')
+        self.assertEqual(symbol_for(Currency(title_en='EUR')), 'price_eur')
+        self.assertEqual(symbol_for(Currency(title_en='AED')), 'price_aed')
         self.assertEqual(symbol_for(Currency(title_en='test')), 'price_gbp')
         self.assertIsNone(symbol_for(Currency(title_en='bad')))
 
@@ -40,7 +45,7 @@ class TGJUParserTests(SimpleTestCase):
 class CurrencyHistoryTests(TestCase):
     def setUp(self):
         self.currency = Currency.objects.create(title='Yuan', title_en='RMB')
-        self.symbol = 'price_cny'
+        self.symbol = 'transfer_cny'
 
     def rate(self, closing, high='200'):
         return DailyRate(DAY, Decimal('100'), Decimal('90'), Decimal(high), Decimal(closing))
@@ -60,6 +65,19 @@ class CurrencyHistoryTests(TestCase):
         self.assertEqual(MarketCurrencyDailyRate.objects.get().high, Decimal('210'))
         self.assertEqual(compare_history(self.currency, self.symbol, DAY, DAY)['rows'][0]['market'], Decimal('210'))
         self.assertFalse(CurrencyAmount.objects.filter(currency=self.currency).exists())
+
+    @patch('inquiry.currency_history.fetch_history')
+    def test_remittance_does_not_reuse_or_overwrite_cash_history(self, fetch):
+        old = MarketCurrencyDailyRate.objects.create(currency=self.currency, symbol='price_cny', day=DAY,
+                                                     opening=100, low=90, high=130, closing=100)
+        self.assertIsNone(compare_history(self.currency, self.symbol, DAY, DAY)['rows'][0]['market'])
+        fetch.return_value = [self.rate('120')]
+        self.assertEqual(sync_history(self.currency, self.symbol, DAY, DAY, 'missing')['created'], 1)
+        fetch.assert_called_once_with('transfer_cny', DAY, DAY)
+        self.assertEqual(compare_history(self.currency, self.symbol, DAY, DAY)['rows'][0]['market'], Decimal('200'))
+        old.refresh_from_db()
+        self.assertEqual(old.high, Decimal('130'))
+        self.assertEqual(MarketCurrencyDailyRate.objects.count(), 2)
 
     @patch('inquiry.currency_history.fetch_history', side_effect=HistoryError('unavailable'))
     def test_failure_does_not_change_storage(self, fetch):
@@ -161,8 +179,13 @@ class TGJUFetchTests(SimpleTestCase):
             self.response(payload={'data': [ROW], 'recordsFiltered': 2}),
             self.response(payload={'data': [older], 'recordsFiltered': 2}),
         ]
-        rows = fetch_history('price_cny', date(2026, 11, 29), DAY)
+        rows = fetch_history('transfer_cny', date(2026, 11, 29), DAY)
         self.assertEqual([r.day for r in rows], [date(2026, 11, 29), DAY])
+        archive = 'https://www.tgju.org/profile/transfer_cny/history'
+        self.assertEqual(client.get.call_args_list[0].args[0], archive)
+        for call in client.get.call_args_list[1:]:
+            self.assertEqual(call.args[0], 'https://api.tgju.org/v1/market/indicator/summary-table-data/transfer_cny')
+            self.assertEqual(call.kwargs['headers']['Referer'], archive)
         params = client.get.call_args_list[2].kwargs['params']
         self.assertEqual(params['start'], 1)
         self.assertEqual(params['from'], '1405/09/08')
@@ -173,15 +196,22 @@ class TGJUFetchTests(SimpleTestCase):
         client = session.return_value.__enter__.return_value
         client.get.return_value = self.response(status=403)
         with self.assertRaises(HistoryError):
-            fetch_history('price_cny', DAY, DAY)
+            fetch_history('transfer_cny', DAY, DAY)
         self.assertEqual(client.get.call_count, 1)
+
+    @patch('inquiry.tgju_history.requests.Session')
+    def test_invalid_symbol_does_not_make_network_request(self, session):
+        for symbol in ('transfer_cny/../price_cny', 'transfer_other', 'https://example.com', None):
+            with self.subTest(symbol=symbol), self.assertRaises(HistoryError):
+                fetch_history(symbol, DAY, DAY)
+        session.assert_not_called()
 
     @patch('inquiry.tgju_history.requests.Session')
     def test_html_short_range_no_ajax(self, session):
         client = session.return_value.__enter__.return_value
         client.get.return_value = self.response(html='<table class="history-table"><tr>' +
             ''.join('<td>%s</td>' % cell for cell in ROW) + '</tr></table>')
-        self.assertEqual(fetch_history('price_cny', DAY, DAY)[0].closing, Decimal('448400'))
+        self.assertEqual(fetch_history('transfer_cny', DAY, DAY)[0].closing, Decimal('448400'))
         self.assertEqual(client.get.call_count, 1)
 
 
@@ -249,7 +279,7 @@ class CurrencyHistoryViewTests(TestCase):
     @patch('inquiry.currency_history_views.render')
     def test_comparison_preserves_range_without_sync(self, render, sync, today):
         from .currency_history_views import currency_history_view
-        MarketCurrencyDailyRate.objects.create(currency=self.currency, symbol='price_cny', day=DAY,
+        MarketCurrencyDailyRate.objects.create(currency=self.currency, symbol='transfer_cny', day=DAY,
                                                 opening=100, low=90, high=200, closing=120)
         request = self.factory.get('/currency_amount/history/', self.values)
         request.user = self.user
@@ -265,6 +295,8 @@ class CurrencyHistoryViewTests(TestCase):
         self.assertEqual(context['rows'][-1]['market'], Decimal('120'))
         self.assertEqual(context['sync_fields']['market_rate'], 'closing')
         self.assertEqual(context['market_rate_label_key'], 'currency_history_market_rate_closing')
+        self.assertEqual(context['symbol'], 'transfer_cny')
+        self.assertEqual(context['source_url'], 'https://www.tgju.org/profile/transfer_cny/history')
 
     @patch('inquiry.currency_history_views.market_today', return_value=DAY)
     @patch('inquiry.currency_history_views.cache.add', return_value=True)
@@ -280,7 +312,7 @@ class CurrencyHistoryViewTests(TestCase):
         self.assertEqual(response.status_code, 302)
         query = parse_qs(urlsplit(response.url).query)
         self.assertEqual(query, {key: [str(value)] for key, value in self.values.items()})
-        sync.assert_called_once_with(self.currency, 'price_cny', date(2026, 11, 29), DAY, 'refresh')
+        sync.assert_called_once_with(self.currency, 'transfer_cny', date(2026, 11, 29), DAY, 'refresh')
         self.assertFalse(CurrencyAmount.objects.filter(currency=self.currency).exists())
 
 
