@@ -1,0 +1,18 @@
+{% load i18n %}
+{# Explicit opt-in mount host. The owning page loads the core/UI/CSS assets once,
+   passes permission-filtered schema and translated choice labels, and mounts it.
+   Do not include this in a global layout. #}
+<section data-unified-filter-root
+         aria-label="{% trans 'Filters' %}"
+         data-uf-filters="{% trans 'Filters' %}"
+         data-uf-apply="{% trans 'Apply' %}"
+         data-uf-reset="{% trans 'Clear draft' %}"
+         data-uf-discard="{% trans 'Discard' %}"
+         data-uf-pending="{% trans 'Unapplied changes' %}"
+         data-uf-empty="{% trans 'No active filters' %}"
+         data-uf-any="{% trans 'Any' %}"
+         data-uf-yes="{% trans 'Yes' %}"
+         data-uf-no="{% trans 'No' %}"
+         data-uf-remove="{% trans 'Remove' %}"
+         data-uf-invalid="{% trans 'Check the filter values.' %}"
+         data-uf-failed="{% trans 'Unable to apply filters.' %}"></section>

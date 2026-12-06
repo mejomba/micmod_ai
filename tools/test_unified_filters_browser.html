@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unified Filter Core — isolated browser verification</title>
+<link rel="stylesheet" href="../assets/css/local/unified-filters.css">
+<style>body{font:16px system-ui,sans-serif;max-width:920px;margin:2rem auto;padding:0 1rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}button{margin:.25rem}</style>
+</head>
+<body>
+<h1>Unified Filter Core — Phase 1</h1>
+<p>Offline fixture; no portal API, database or Node.js. Automated checks appear below. This is not the actual orders page.</p>
+<p>Manual: change draft inputs, confirm no applied request until Apply; discard and clear; remove one chip while another draft is pending; switch direction and resize the browser. Try invalid dates or integer text. The request preview is local only.</p>
+<button type="button" id="direction">Toggle RTL / LTR</button>
+<section id="demo"></section>
+<h2>Applied request preview</h2><pre id="preview"></pre>
+<h2>Browser checks</h2><pre id="results" role="status"></pre>
+<div id="fixture" hidden></div>
+<script src="../assets/js/local/unified-filter-core.js"></script>
+<script src="../assets/js/local/unified-filter-ui.js"></script>
+<script>
+(function () {
+    "use strict";
+    const results = document.getElementById("results");
+    const api = window.PortalUnifiedFilters, ui = window.PortalUnifiedFilterUI;
+    let passed=0, failed=0;
+    function test(name, fn) {
+        try { fn(); passed++; results.textContent += "PASS " + name + "\n"; }
+        catch (e) { failed++; results.textContent += "FAIL " + name + ": " + e.message + "\n"; }
+    }
+    function assert(value) { if (!value) throw new Error("Assertion failed"); }
+    function rejects(fn, code, key) {
+        let err;
+        try { fn(); } catch (e) { err=e; }
+        assert(err && (!code || (err.errors && err.errors[key]===code)));
+    }
+    if (!api || !ui) { results.textContent="FAIL: local JS assets did not load. Check checkout paths."; return; }
+    const field = (key, kind, choices=[]) => ({key,kind,choices,label:key,maxLength:120,maxValues:3});
+    const schema = {page:"example_orders",version:1,preset:"mode",fields:[
+        field("mode","choice",["all","active"]),field("qty","integer"),field("paid","boolean"),
+        field("amount","decimal"),field("date","date"),field("types","multichoice",["a","b","c"]),
+        field("text","text")
+    ]};
+    const legacy = api.createParameterAdapter(schema,{mode:"q",qty:"quantity",types:"types",paid:"paid"});
+    test("Draft, apply and page isolation; zero and false",()=>{
+        const a=api.createState(schema,{mode:"all"}),b=api.createState(schema);
+        a.setDraft("qty","0");a.setDraft("paid","false");
+        assert(a.snapshot().dirty&&!a.snapshot().applied.qty);
+        assert(a.apply().changed&&a.snapshot().applied.qty==="0"&&a.snapshot().applied.paid==="false");
+        assert(!b.snapshot().dirty&&!b.snapshot().applied.qty&&!a.apply().changed);
+    });
+    test("Invalid values leave applied state intact",()=>{
+        const a=api.createState(schema,{qty:"0"});
+        a.setDraft("qty","2.5");rejects(()=>a.apply(),"integer","qty");
+        a.discard();a.setDraft("date","2025-02-29");rejects(()=>a.apply(),"date","date");
+        assert(a.snapshot().applied.qty==="0");a.discard();assert(!a.snapshot().dirty);
+    });
+    test("Multi choice, leap date, exact decimal, defensive copies",()=>{
+        const a=api.createState(schema);
+        a.setDraft("types",["b","a","b"]);a.setDraft("date","2024-02-29");a.setDraft("amount","0.123456789123456789");a.apply();
+        const snapshot=a.snapshot();snapshot.applied.types.push("c");
+        assert(a.snapshot().applied.types.join(",")==="a,b"&&a.snapshot().applied.amount==="0.123456789123456789");
+    });
+    test("Chip removal never commits other drafts; reset requires Apply",()=>{
+        const a=api.createState(schema,{qty:"1",paid:"false"});
+        a.setDraft("qty","2");a.removeApplied("paid");
+        assert(a.snapshot().applied.qty==="1"&&a.snapshot().draft.qty==="2"&&!a.snapshot().applied.paid);
+        a.clearDraft();assert(a.snapshot().applied.qty==="1");a.apply();assert(!Object.keys(a.snapshot().applied).length);
+    });
+    test("URL roundtrip preserves unrelated and repeated multi values",()=>{
+        const adapter=api.createParameterAdapter(schema);
+        const params=adapter.write(new URLSearchParams("other=ok&uf.qty=8"),{qty:"0",types:["a","b"]});
+        assert(params.get("other")==="ok"&&params.getAll("uf.types").length===2);
+        assert(adapter.read(params).qty==="0");
+        rejects(()=>adapter.read(new URLSearchParams("uf.qty=1&uf.qty=2")),"multiple_values","qty");
+        rejects(()=>adapter.read(new URLSearchParams("uf.fake=1")),"unknown_filter","uf.fake");
+    });
+    test("Legacy adapter preserves native DataTables parameters",()=>{
+        const data={draw:4,start:20,length:10,search:{value:"abc"},quantity:"old",q:"old"};
+        legacy.inject(data,{qty:"0"});
+        assert(data.draw===4&&data.start===20&&data.length===10&&data.search.value==="abc"&&data.quantity==="0"&&!Object.hasOwn(data,"q"));
+        rejects(()=>api.createParameterAdapter(schema,{qty:"draw"}));
+    });
+    test("Explicit DataTables attach, applied-only request, reset page, detach",()=>{
+        const node={},handlers=new Map();let reload=0;
+        const target={on:(e,h)=>handlers.set(e,h),off:(e,h)=>{assert(handlers.get(e)===h);handlers.delete(e);}};
+        const table={table:()=>({node:()=>node}),ajax:{reload:(cb,reset)=>{assert(reset===true);reload++;}}};
+        const a=api.createState(schema,{qty:"0"}),h=api.attachDataTables(table,a,legacy,()=>target);
+        rejects(()=>api.attachDataTables(table,a,legacy,()=>target));
+        a.setDraft("qty","4");const data={draw:1};[...handlers.values()][0](null,null,data);
+        assert(data.quantity==="0");a.apply();h.refresh();assert(reload===1);
+        h.destroy();h.refresh();assert(!handlers.size&&reload===1);
+    });
+    test("UI mount, apply, inert chip text, remove, teardown",()=>{
+        const host=document.getElementById("fixture"),a=api.createState(schema);
+        const requests=[];const handle=ui.mount(host,a,{onApply:v=>requests.push(v)});
+        const input=host.querySelector('[data-uf-field="text"]');
+        input.value="<img src=x onerror=alert(1)>";input.dispatchEvent(new Event("input",{bubbles:true}));
+        assert(!requests.length);host.querySelector('[data-uf-action="apply"]').click();
+        assert(requests.length===1&&!host.querySelector("img"));
+        host.querySelector('[data-uf-action="remove"]').click();assert(requests.length===2&&!Object.keys(requests[1]).length);
+        handle.destroy();assert(!host.childElementCount);
+    });
+    results.textContent += "\n" + passed + " passed, " + failed + " failed. DataTables test uses a stub, not a live plugin.";
+    const demo=api.createState(schema,{mode:"all"});
+    ui.mount(document.getElementById("demo"),demo,{onApply:applied=>{
+        document.getElementById("preview").textContent=JSON.stringify(legacy.inject({draw:1,start:0},applied),null,2);
+    }});
+    document.getElementById("preview").textContent=JSON.stringify(legacy.inject({draw:1,start:0},demo.snapshot().applied),null,2);
+    document.getElementById("direction").onclick=()=>{document.documentElement.dir=document.documentElement.dir==="rtl"?"ltr":"rtl";};
+})();
+</script>
+</body></html>

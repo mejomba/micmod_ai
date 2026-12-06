@@ -1,0 +1,45 @@
+/* Scope all styles to the explicit host component; no global overrides. */
+.uf-core {
+    --uf-border: var(--bs-border-color, #dfe3e9);
+    --uf-surface: var(--bs-body-bg, #fff);
+    --uf-text: var(--bs-body-color, #253044);
+    --uf-accent: var(--bs-primary, #2670d8);
+    --uf-danger: var(--bs-danger, #c2384a);
+    color: var(--uf-text);
+    background: var(--uf-surface);
+    border: 1px solid var(--uf-border);
+    border-radius: .6rem;
+    padding: .65rem;
+    font: inherit;
+    min-inline-size: 0;
+}
+.uf-core [hidden] { display: none !important; }
+.uf-core .uf-toolbar, .uf-core .uf-chips, .uf-core .uf-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .45rem;
+}
+.uf-core .uf-toolbar { margin-block-end: .45rem; }
+.uf-core .uf-chips { min-inline-size: 0; flex: 1 1 12rem; }
+.uf-core .uf-chip { max-inline-size: 100%; overflow-wrap: anywhere; border-radius: 2rem; }
+.uf-core .uf-summary { cursor: pointer; font-weight: 600; padding: .35rem; }
+.uf-core .uf-count { display: inline-block; min-inline-size: 1.5rem; text-align: center; border: 1px solid var(--uf-border); border-radius: 2rem; }
+.uf-core .uf-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: .6rem; padding-block: .6rem; }
+.uf-core .uf-field { min-inline-size: 0; }
+.uf-core .uf-label { display: block; font-weight: 500; margin-block-end: .25rem; }
+.uf-core .uf-input, .uf-core .uf-button {
+    font: inherit; color: inherit; background: var(--uf-surface);
+    border: 1px solid var(--uf-border); border-radius: .35rem;
+    padding: .4rem .65rem;
+}
+.uf-core .uf-input { inline-size: 100%; box-sizing: border-box; }
+.uf-core .uf-button { cursor: pointer; }
+.uf-core .uf-button[data-uf-action="apply"] { border-color: var(--uf-accent); font-weight: 600; }
+.uf-core .uf-button:disabled { opacity: .5; cursor: default; }
+.uf-core :focus-visible { outline: 2px solid var(--uf-accent); outline-offset: 2px; }
+.uf-core .uf-field-error, .uf-core .uf-status { color: var(--uf-danger); font-size: .9em; }
+.uf-core [aria-invalid="true"] { border-color: var(--uf-danger); }
+.uf-core .uf-pending { font-size: .9em; font-weight: 600; }
+.uf-core .uf-empty { opacity: .75; }
+.uf-core .uf-actions { border-block-start: 1px solid var(--uf-border); padding-block-start: .5rem; }
