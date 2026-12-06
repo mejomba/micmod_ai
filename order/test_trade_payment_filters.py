@@ -185,3 +185,43 @@ class TradePaymentFiltersTests(TestCase):
             response = view.get_response_dict(view.request, Paginator(qs, 1), 1, 0)
         self.assertEqual(response['payment_summary']['order_count'], 3)
         self.assertEqual(self.amounts(response['payment_summary'], 'scheduled'), {'RMB': 86})
+
+    def test_unified_pilot_preserves_legacy_payment_and_forecast_results(self):
+        for mode, params in [
+            ('', {}), ('scheduled', {}), ('overdue', {}), ('today', {}),
+            ('due_until', {'payment_end': '2026-11-28'}),
+            ('date_range', {'payment_start': '2026-11-29', 'payment_end': '2026-11-30'}),
+            ('scheduled', {'forecast_status': 'missing'}),
+        ]:
+            with self.subTest(mode=mode, params=params):
+                old = self.trade_view(mode, **params)
+                new = self.trade_view(mode, uf_order_version='1', **params)
+                new.request.user.is_authenticated = True
+                with patch('order.views.timezone.localdate', return_value=TODAY):
+                    old_qs = old.get_initial_queryset(old.request).filter(pk__in=self.ids)
+                    new_qs = new.get_initial_queryset(new.request).filter(pk__in=self.ids)
+                    self.assertFalse(new.unified_filter_errors)
+                    self.assertEqual(list(old_qs.order_by('pk').values_list('pk', flat=True)),
+                                     list(new_qs.order_by('pk').values_list('pk', flat=True)))
+                    self.assertEqual(payment_totals(old_qs, TODAY), payment_totals(new_qs, TODAY))
+
+    def test_unified_invalid_filter_fails_closed_for_table(self):
+        view = self.trade_view('date_range', uf_order_version='1', payment_end='2026-11-28')
+        view.request.user.is_authenticated = True
+        qs = view.get_initial_queryset(view.request)
+        self.assertEqual(qs.count(), 0)
+        with patch.object(AjaxDatatableView, 'get_response_dict', return_value={'draw': 1, 'data': []}):
+            response = view.get_response_dict(view.request, Paginator(qs, 10), 1, 0)
+        self.assertIn('payment_start', response['filter_errors'])
+        self.assertTrue(response['payment_summary']['error'])
+
+    def test_unified_forbidden_payment_filter_has_no_financial_summary(self):
+        view = self.trade_view('scheduled', uf_order_version='1')
+        view.request.user.base_group = 'sales'
+        view.request.user.is_authenticated = True
+        qs = view.get_initial_queryset(view.request)
+        self.assertEqual(qs.count(), 0)
+        with patch.object(AjaxDatatableView, 'get_response_dict', return_value={'draw': 1, 'data': []}):
+            response = view.get_response_dict(view.request, Paginator(qs, 10), 1, 0)
+        self.assertIn('payment_filter', response['filter_errors'])
+        self.assertNotIn('payment_summary', response)

@@ -17,6 +17,7 @@
 <div id="fixture" hidden></div>
 <script src="../assets/js/local/unified-filter-core.js"></script>
 <script src="../assets/js/local/unified-filter-ui.js"></script>
+<script src="../assets/js/local/unified-order-filters.js"></script>
 <script>
 (function () {
     "use strict";
@@ -106,6 +107,23 @@
         assert(requests.length===1&&!host.querySelector("img"));
         host.querySelector('[data-uf-action="remove"]').click();assert(requests.length===2&&!Object.keys(requests[1]).length);
         handle.destroy();assert(!host.childElementCount);
+    });
+    test("Pilot grouped chip and quick preset commit only owned fields",()=>{
+        const a=api.createState(schema,{mode:"all",qty:"1",paid:"false"});
+        a.setDraft("qty","2");
+        assert(a.commitFields(["mode"],{mode:"active"}).changed);
+        assert(a.snapshot().applied.mode==="active"&&a.snapshot().applied.qty==="1"&&a.snapshot().draft.qty==="2");
+        a.commitFields(["qty","paid"],{});
+        assert(!a.snapshot().applied.qty&&!a.snapshot().draft.qty&&!a.snapshot().applied.paid);
+    });
+    test("Pilot dependency and date range validation",()=>{
+        const validate=window.PortalOrderFilters.validateDraft;
+        assert(validate({filter_type:"specific_expert"}).filter_value);
+        assert(validate({filter_type:"specific_expert",filter_value:"9223372036854775808"}).filter_value);
+        assert(validate({payment_filter:"date_range",payment_end:"2026-12-06"}).payment_start);
+        assert(validate({payment_filter:"overdue",payment_end:"2026-12-06"}).payment_end);
+        assert(validate({forecast_from:"2026-12-07",forecast_to:"2026-12-06"}).forecast_to);
+        assert(!Object.keys(validate({filter_type:"specific_expert",filter_value:"7",payment_filter:"due_until",payment_end:"2026-12-06"})).length);
     });
     results.textContent += "\n" + passed + " passed, " + failed + " failed. DataTables test uses a stub, not a live plugin.";
     const demo=api.createState(schema,{mode:"all"});

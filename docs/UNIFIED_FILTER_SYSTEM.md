@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 1 — AWAITING TEST**. Phase 0 accepted for progression by the user on 2026-12-06. Shared core added but not activated on any operational page. Browser and new Django tests are pending in the local environment.
+وضعیت فعلی: **Phase 2 — AWAITING TEST**. Phase 1 approved by user; local Django tests OK, browser fixture 8 passed / 0 failed (DataTables stub). Unified pilot activated only on order list; live browser and new ORM tests pending.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -110,8 +110,8 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | Phase | Status | Deliverable / acceptance |
 |---|---|---|
 | 0 | COMPLETED | User reported baseline Django tests OK and approved Phase 1; Node.js unavailable; residual page-specific audit and unmeasured runtime baseline carried to each migration |
-| 1 | AWAITING TEST | Standalone shared core, adapters, base UI, Django and offline browser checks added; no operational activation |
-| 2 | NOT STARTED | Order pilot toolbar/drawer/chips/count, old/new result equivalence, UI/role/table tests |
+| 1 | COMPLETED | User reported all Django tests OK, offline browser 8 passed / 0 failed, and explicitly approved Phase 2 |
+| 2 | AWAITING TEST | Order list toolbar/drawer/chips/count and shared state connected; new contract and ORM/browser checks added; actual Local verification pending |
 | 3 | NOT STARTED | Quick/multi/date/search/reset/error states, request concurrency; date & combination tests |
 | 4 | NOT STARTED | DB saved filters, owner/default/pin/recent/share/state, migration and access tests |
 | 5 | NOT STARTED | Facets, dependent/column filters, clickable stats, count/query tests |
@@ -120,7 +120,7 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | 8 | NOT STARTED | Regression/performance/security/RTL/LTR/accessibility/export review, user/dev docs, PR preparation; explicit merge approval |
 
 ## Module Implementation Status
-All business-page integrations remain NOT STARTED. Phase 1 standalone files are added; no existing operational view, URL, template, layout or database altered. Pilot selected and expanded audit recorded in Supplements B–E; residual page-specific review remains before migration.
+Only Order list is activated in Phase 2 (AWAITING TEST). Other business-page integrations NOT STARTED. No URL, model, migration, global layout, or database change. Residual page-specific review remains before each migration.
 
 ## Implementation Log
 2026-12-05: verified ranadanesh access; read main and confirmed feature branch absent; created branch at pinned SHA. Read full tree, URL configs, selected view/template/helper/form sources and requirements. Initial inventory and source risks recorded. Documentation-only commit.
@@ -524,3 +524,36 @@ python manage.py test core.test_unified_filters
 - cee27289f6e85cfe280c550887b6ab2d1988635d: scoped base UI, CSS, optional template and offline browser verification.
 - 71b31c4e48b9d65bd2b15d34dc0e5274bab6ebaa: stricter mapping/alias safety and phase documentation. Follow-up documentation records the final isolated JS checks; use branch history for the latest SHA.
 - Phase 0 closure assessment above is historical (2026-12-05); current status and decisions are in this section and the top-level status/roadmap. No main changes or merge.
+
+
+## Phase 2 — Order List pilot (2026-12-06)
+**Status: AWAITING TEST.** User confirmed Phase 1 backend tests all OK and offline browser 8 passed, 0 failed (stub DataTables) and explicitly approved continuing original roadmap. No Node/npm dependency. Database models/saved filters remain Phase 4.
+
+### Implementation and scope
+- Order list only: /order/list/, existing /order/list/datatable/ and /order/list/trade-excel/ endpoints. Existing order table initialization, native global/column search, pagination, sorting, length menu, row detail, standard export buttons, trade export panel and My Orders widget retained. No route changes.
+- order/unified_order_filters.py: PageSpec/registry/legacy ParameterAdapter; schema exposed through json_script; quick q options use existing visible_order_filters; legacy q allowlist contains existing hidden/deep-link modes to preserve previous results in existing row scope. Distinguish q=my_orders (created by me) and filter_type=my_orders (assigned to me). Existing server role scope and q predicates are unchanged. Stage typo in old UI verified against order/scheduling_rules.py final_trade_approval; corrected option value to actual "تایید نهایی بازرگانی", retain old literal as accepted legacy value (old link semantics unchanged).
+- order/views.py: attach schema to list context; new UI marks payload uf_order_version=1. Validate new payload before existing business logic (strict date/ID/choice/range/dependency, reject payment for nontrade/nonsuperuser and forecast for bazar UI). On invalid marked payload use scoped empty queryset and filter_errors in draw response; dedicated Excel rejects with 400. Existing non-marked clients preserve previous behavior; this is not a global authorization remediation. No new queryset predicates for valid payloads, and no new DB model.
+- order/templates/order/list.html: remove competing old filter event handlers, include new partial, one DataTable initialization. New drawer groups status, expert/stage, forecast dates and existing payment mode/calendar controls. Single Apply; quick q changes just q; grouped chips remove only group; clear/reset/discard distinct; active group count and server recordsFiltered count; responsive side drawer, logical direction, focus return/keyboard trap, legacy q deep links, URL replacement after accepted draw. URL restores valid filter keys only, no persistent saved state yet. Invalid links show notice; preserve valid q when possible. Native table search/sort/length not persisted yet (future original phase). The old summary and export remain.
+- assets/js/local/unified-filter-core.js: atomic commitFields for quick presets/grouped chip removal preserving other drafts. assets/js/local/unified-order-filters.js: schema-driven state, adapter owns legacy request keys, dependent controls, lazy existing expert API (cached in page; safe text options), role-aware controls, filter count, same draw response/error handling and retry. Existing DataTable initializes once; no preXhr competing writer. Nontrade uses same POST/CSRF/draw contract as existing trade; both send one reload on Apply and reset page. On network failure, applied selection/draft retained, show retry; table is empty on failed draw as existing trade behavior. URL does not claim unaccepted draw.
+- assets/js/local/trade-payment-filters.js: optional bridge for new state; existing standalone mode preserved; when bridge active legacy payment button handlers disabled, existing dual calendar and summary renderer reused. Keep accepted payload snapshot for trade export, reject stale/error/invalid draw. Payment popup moved into drawer to participate in focus management; no second calendar. No changes to payment computation, forecast service or XLSX generation.
+- assets/css/local/unified-order-filters.css: page-scoped responsive toolbar/drawer/chips, theme tokens; no global layout modifications. New UI FA/EN via local labels and Dason language event; forecast labels retain data-key. Existing summary/calendar strings retain prior translations (some Persian); complete shared date controls and translation refinement remain Phase 3.
+- No new global dependencies, URLs, migrations, data writes, main changes or merge.
+
+### Regression / test gate
+- New order/test_unified_order_filters.py: six methods (role schema, legacy q, combined filters, invalid/dependent fields, forbidden fields, version/auth, template visibility).
+- Extended order/test_trade_payment_filters.py with three ORM regression methods comparing marked/legacy PK sets and payment totals, invalid request fail closed and unauthorized financial fields. Existing tests retained.
+- Browser fixture tools/test_unified_filters_browser.html extended with grouped commit and dependency checks; expected 10 passed, 0 failed, DataTables still stubbed.
+- Run from directory containing manage.py:
+```bash
+python manage.py check
+python manage.py test core.test_unified_filters order.test_unified_order_filters order.test_order_list_access order.test_order_list_access_orm order.test_trade_payment_filters order.test_trade_payment_schedule order.test_trade_payment_schedule_orm order.test_forecast_history
+```
+- No Django runtime available in assistant environment; new ORM/Django tests NOT RUN here. Actual browser/portal integration not verified here. User's Phase 1 results are not Phase 2 results.
+- Open offline fixture in browser (no Node), then actual /order/list/ for sales, trade, superuser, mac and bazar. Compare pre/post PKs/counts under each visible q and legacy q link. Verify q=my_orders vs assigned_to_me, expert selection/stage, forecast/missing, combined payment dates, role restrictions, stale request/failure/retry, reset to original default, pagination reset, native search/sort/page size, row detail, existing My Orders refresh, summary and Excel row counts from same accepted full draw. Use Network: one DataTable POST on Apply (expert lookup and My Orders separate); no table request during draft; inspect payload marker and old keys; verify CSRF. Check both RTL/LTR, keyboard Escape, calendar popup and mobile. Compare actual query count/timing on same dataset before/after; not measured here.
+- Phase 2 must pass new/local regression and manual live table testing before approval for Phase 3. No implementation of saved filters/models or other modules.
+
+### Implementation log / changelog v0.4
+- 14ab8ffd55649e52603aa7e9e9ee0635fcd69d22: pilot server contract and validation.
+- dd9f9f0f3b135686a7e25e31064a382119c37f97: drawer template/styles and shared subset state, optional payment bridge.
+- ad6f63beb85009eea4dd3175b4790a6f142c80e8: live order list controller and integration.
+- Subsequent hardening/regression/documentation commit recorded by Git history.

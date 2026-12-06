@@ -148,7 +148,7 @@ const TradePaymentFilters = (() => {
                 headers: {'X-CSRFToken': panel.find('input[name="csrfmiddlewaretoken"]').val()}
             }).done(response => {
                 if (draw !== latestDraw) return;
-                if (Number(response.draw) !== draw) {
+                if (!response || Number(response.draw) !== draw || (unified && response.error)) {
                     resetSummary('پاسخ جدول معتبر نیست؛ دوباره تلاش کنید.');
                     if (unified) unified.requestFailed(draw);
                     callback({draw: draw, recordsTotal: 0, recordsFiltered: 0, data: []});
@@ -157,7 +157,7 @@ const TradePaymentFilters = (() => {
                 callback(response);
                 renderSummary(response.payment_summary);
                 if (unified) unified.requestAccepted(draw, response);
-                if (!response.filter_errors && response.payment_summary && !response.payment_summary.error) {
+                if (!response.error && !response.filter_errors && response.payment_summary && !response.payment_summary.error) {
                     table.trigger('tradeExportReady', [exportSnapshot, response.payment_summary.order_count]);
                 }
             }).fail((xhr, reason) => {

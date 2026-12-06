@@ -65,7 +65,9 @@
         const pair=(dict,key)=>dict[key]?dict[key][language==="fa"?0:1]:key;
         let initial={},initialWarning=false;
         try{
-            initial=adapter.read(new URLSearchParams(location.search));
+            const params=new URLSearchParams(location.search);
+            if(allKeys.some(k=>!keys.has(k)&&(params.has(k)||params.has(k+"[]"))))throw new Error("Forbidden link field");
+            initial=adapter.read(params);
             if(Object.keys(validateDraft(initial)).length)throw new Error("Invalid link");
         }catch(_){
             const q=new URLSearchParams(location.search).get("q");
@@ -122,7 +124,8 @@
         function dateDisplay(value){
             if(!value)return "";
             // Payment calendar keeps its existing dual-date display; chip wire values remain ISO.
-            return value;
+            const formatted=calendar&&calendar.mode()==="jalali"?TradePaymentCalendar.format(value):"";
+            return formatted||value;
         }
         function renderChips(applied){
             const container=el("uofChips");container.replaceChildren();
@@ -175,12 +178,16 @@
             const {draft,applied,dirty}=snapshot;
             controls.forEach((input,key)=>{
                 const value=draft[key]||"";
-                if(key==="q")ensureOption(input,value,t("legacy")+": "+pair(qLabels,value),true);
+                if(key==="q"){
+                    [...input.options].filter(o=>o.dataset.uofTemporary&&o.value!==value).forEach(o=>o.remove());
+                    ensureOption(input,value,t("legacy")+": "+pair(qLabels,value),true);
+                }
                 if(key==="filter_value")ensureOption(input,value,expertNames.get(value)||value,true);
                 if(key==="filter_stage")ensureOption(input,value,language==="en"?(stageLabels[value]||value):value,true);
                 if(input.value!==value)input.value=value;
             });
             if(quick){
+                [...quick.options].filter(o=>o.dataset.uofTemporary&&o.value!==applied.q).forEach(o=>o.remove());
                 ensureOption(quick,applied.q,t("legacy")+": "+pair(qLabels,applied.q),true);
                 quick.value=applied.q||"";
                 quick.disabled=!ready;
@@ -250,8 +257,9 @@
             if(!paymentPanel)return;
             const mode=snapshot.draft.payment_filter;
             const start=el("tradePaymentStart").value,end=el("tradePaymentEnd").value;
-            if(mode==="date_range")state.setDraft("payment_start",start);
-            if(dated(mode))state.setDraft("payment_end",end);
+            if(mode==="date_range"&&start!==(snapshot.draft.payment_start||""))state.setDraft("payment_start",start);
+            if(dated(mode)&&end!==(snapshot.draft.payment_end||""))state.setDraft("payment_end",end);
+            renderChips(state.snapshot().applied);
             errors();
         }
         function inject(data){
@@ -340,6 +348,11 @@
         el("uofRetry").addEventListener("click",reload);
         el("uofApply").addEventListener("click",()=>{
             const draft=state.snapshot().draft,invalid=validateDraft(draft);
+            for(const [key,input] of controls)if(input.type==="date"&&!input.checkValidity())invalid[key]="invalid";
+            if(paymentPanel){
+                if(draft.payment_filter==="date_range"&&!el("tradePaymentStart").checkValidity())invalid.payment_start="invalid";
+                if(dated(draft.payment_filter)&&!el("tradePaymentEnd").checkValidity())invalid.payment_end="invalid";
+            }
             if(Object.keys(invalid).length){errors(invalid);return;}
             try{
                 const result=state.apply();errors();showDrawer(false);

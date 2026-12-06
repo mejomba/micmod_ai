@@ -58,3 +58,24 @@ class UnifiedOrderFilterTests(SimpleTestCase):
         self.assertIn("_", validate_order_request(user, QueryDict("uf_order_version=1&uf_order_version=1")))
         user.is_authenticated = False
         self.assertEqual(validate_order_request(user, QueryDict("uf_order_version=1")), {"_": "forbidden"})
+
+    def test_pilot_template_role_visibility_and_unique_controls(self):
+        from django.template.loader import render_to_string
+        from django.test import RequestFactory
+        from .order_list_access import can_view_order_payments
+        for role, admin in [('trade', False), ('sales', False), ('sales', True), ('bazar', False)]:
+            user = self.user(role, admin)
+            request = RequestFactory().get('/order/list/')
+            request.user = user
+            html = render_to_string('order/partial/unified_order_filters.html', {
+                'order_filter_schema': schema_for_order(user),
+                'order_list_filters': visible_order_filters(user),
+                'can_view_order_payments': can_view_order_payments(user),
+            }, request=request)
+            with self.subTest(role=role, admin=admin):
+                self.assertEqual(html.count('id="uofApply"'), 1)
+                self.assertEqual(html.count('id="order-filter-schema"'), 1)
+                self.assertEqual(html.count('id="tradePaymentPanel"'), int(admin or role == 'trade'))
+                self.assertEqual(html.count('id="forecast-status"'), int(role != 'bazar'))
+                self.assertEqual(html.count('id="uofQuick"'), int(bool(visible_order_filters(user))))
+                self.assertIn('value="تایید نهایی بازرگانی"', html)
