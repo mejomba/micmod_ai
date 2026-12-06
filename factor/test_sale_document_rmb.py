@@ -85,6 +85,17 @@ class SaleDocumentRMBRenderTests(SimpleTestCase):
                     self.assertEqual(parsed, CONDITIONS)
                     self.assertEqual(form.instance.sale_type_multi_condition, CONDITIONS)
 
+    def test_original_timestamp_survives_legacy_view_formatting(self):
+        form = self.make_form()
+        form.instance.created_date = '05/09/09-12:00'
+        result = HistoricalRMBRate(DAY, DAY, Decimal('185000'), 'available')
+        with patch(LOOKUP, return_value=result) as lookup:
+            html = render_to_string(EDITOR, {'form': form, 'sac_document_type': 'quotation',
+                                             'sac_created_date': DAY})
+            lookup.assert_called_once_with(form.instance, created_date=DAY)
+        self.assertIn('185,000', html)
+        self.assertEqual(form.instance.created_date, '05/09/09-12:00')
+
     def test_fallback_keeps_both_dates_and_no_editable_controls(self):
         rate = HistoricalRMBRate(DAY, date(2026, 11, 28), Decimal('182000'), 'fallback')
         form = self.make_form()
