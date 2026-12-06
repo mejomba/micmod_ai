@@ -1,0 +1,60 @@
+from types import SimpleNamespace
+from django.http import QueryDict
+from django.test import SimpleTestCase
+
+from .order_list_access import visible_order_filters
+from .unified_order_filters import LEGACY_Q, schema_for_order, validate_order_request
+
+
+class UnifiedOrderFilterTests(SimpleTestCase):
+    def user(self, role="sales", admin=False):
+        return SimpleNamespace(base_group=role, is_superuser=admin, is_authenticated=True)
+
+    def errors(self, query="", role="sales", admin=False):
+        return validate_order_request(self.user(role, admin), QueryDict("uf_order_version=1&" + query))
+
+    def test_role_schema_and_quick_choices(self):
+        for role in ("sales", "trade", "mac", "bazar", "accounting"):
+            for admin in (False, True):
+                user = self.user(role, admin)
+                schema = schema_for_order(user)
+                keys = {f["key"] for f in schema["fields"]}
+                self.assertEqual(schema["quickChoices"], [k for k, _ in visible_order_filters(user)])
+                self.assertEqual("payment_filter" in keys, admin or role == "trade")
+                self.assertEqual("forecast_status" in keys, role != "bazar")
+
+    def test_legacy_q_and_combined_filters(self):
+        for mode in LEGACY_Q:
+            self.assertEqual(self.errors("q=" + mode), {})
+        self.assertEqual(self.errors("q=my_orders&filter_type=my_orders"), {})
+        self.assertEqual(self.errors("q=active&filter_type=specific_expert&filter_value=7&forecast_status=missing&payment_filter=due_until&payment_end=2026-12-06", "trade"), {})
+
+    def test_invalid_values_and_dependencies(self):
+        cases = [
+            ("q=unknown", "q"), ("q=active&q=all", "q"),
+            ("filter_type=specific_expert", "filter_value"),
+            ("filter_type=specific_expert&filter_value=-1", "filter_value"),
+            ("filter_type=my_orders&filter_value=7", "filter_type"),
+            ("forecast_from=2026-12-07&forecast_to=2026-12-06", "forecast_to"),
+            ("forecast_from=2026-02-29", "forecast_from"),
+            ("payment_filter=date_range&payment_end=2026-12-06", "payment_start"),
+            ("payment_filter=overdue&payment_end=2026-12-06", "payment_end"),
+            ("payment_filter=date_range&payment_start=2026-12-07&payment_end=2026-12-06", "payment_end"),
+        ]
+        for query, key in cases:
+            with self.subTest(query=query):
+                self.assertIn(key, self.errors(query, "trade"))
+
+    def test_forbidden_fields_and_native_params(self):
+        self.assertIn("payment_filter", self.errors("payment_filter=scheduled"))
+        self.assertIn("forecast_status", self.errors("forecast_status=missing", "bazar"))
+        self.assertEqual(self.errors("draw=2&start=0&length=20&search%5Bvalue%5D=abc&export_fields%5B%5D=sku"), {})
+        self.assertIn("_", self.errors("uf.bad=1"))
+
+    def test_legacy_and_version(self):
+        user = self.user()
+        self.assertEqual(validate_order_request(user, QueryDict("q=old_unknown")), {})
+        self.assertIn("_", validate_order_request(user, QueryDict("uf_order_version=2")))
+        self.assertIn("_", validate_order_request(user, QueryDict("uf_order_version=1&uf_order_version=1")))
+        user.is_authenticated = False
+        self.assertEqual(validate_order_request(user, QueryDict("uf_order_version=1")), {"_": "forbidden"})

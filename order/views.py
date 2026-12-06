@@ -59,6 +59,7 @@ from .trade_payment_schedule import render_payment_links, render_payment_schedul
 from .trade_payment_filters import apply_payment_filter, payment_totals, PAYMENT_FILTERS
 from .trade_order_excel import EXPORT_FIELDS, PAYMENT_KEYS, selected_fields, build_order_export
 from .order_list_access import can_view_order_payments, visible_order_filters
+from .unified_order_filters import schema_for_order, validate_order_request
 from .packing_error_messages import packing_error_payload
 from .packing_change_history import build_packing_change_history
 from .packing_workflow_timeline import build_packing_workflow_timeline
@@ -663,6 +664,7 @@ class OrderListView(LoginRequiredMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['order_list_filters'] = visible_order_filters(self.request.user)
+        context['order_filter_schema'] = schema_for_order(self.request.user)
         context['can_view_order_payments'] = can_view_order_payments(self.request.user)
         if context['can_view_order_payments']:
             context['trade_export_fields'] = EXPORT_FIELDS
@@ -783,10 +785,12 @@ class OrderDataTableListView(AjaxDatatableView):
             cnt__gt=1
         ).values_list('item', flat=True)
 
-        q = request.POST.get('q')
-        filter_value = request.POST.get('filter_value')
-        filter_type = request.POST.get('filter_type')
-        filter_stage = request.POST.get('filter_stage')
+        self.unified_filter_errors = validate_order_request(request.user, request.POST)
+        filter_data = {} if self.unified_filter_errors else request.POST
+        q = filter_data.get('q')
+        filter_value = filter_data.get('filter_value')
+        filter_type = filter_data.get('filter_type')
+        filter_stage = filter_data.get('filter_stage')
         user_group = request.user.base_group
 
         if self.request.user.is_superuser:
@@ -1000,13 +1004,13 @@ class OrderDataTableListView(AjaxDatatableView):
         #     )
 
         if can_view_order_payments(request.user):
-            self.payment_filter_mode = request.POST.get('payment_filter', '')
+            self.payment_filter_mode = filter_data.get('payment_filter', '')
             self.payment_filter_error = ''
             self.payment_summary_date = timezone.localdate()
             try:
                 qs = apply_payment_filter(
                     qs, self.payment_filter_mode,
-                    request.POST.get('payment_start'), request.POST.get('payment_end'),
+                    filter_data.get('payment_start'), filter_data.get('payment_end'),
                     self.payment_summary_date,
                 )
             except ValueError as exc:
@@ -1024,10 +1028,17 @@ class OrderDataTableListView(AjaxDatatableView):
                 )
             )
         from .forecast_presentation import annotate_order_forecasts, filter_order_forecasts
-        return filter_order_forecasts(annotate_order_forecasts(qs.distinct()), request.POST)
+        if self.unified_filter_errors:
+            qs = qs.none()
+        return filter_order_forecasts(annotate_order_forecasts(qs.distinct()), filter_data)
 
     def get_response_dict(self, request, paginator, draw_idx, start_pos):
         response = super().get_response_dict(request, paginator, draw_idx, start_pos)
+        if getattr(self, 'unified_filter_errors', None):
+            response['filter_errors'] = self.unified_filter_errors
+            if can_view_order_payments(request.user):
+                response['payment_summary'] = {'error': 'پارامترهای فیلتر معتبر نیستند.'}
+            return response
         if can_view_order_payments(request.user):
             # The library's paginator.object_list is the fully filtered, unsliced queryset
             # (including global and column searches).
@@ -1460,6 +1471,8 @@ def trade_order_excel(request):
         view.initialize(request)
         params = view.read_parameters(request.POST)
         qs = view.get_initial_queryset(request)
+        if getattr(view, 'unified_filter_errors', None):
+            return JsonResponse({'error': 'پارامترهای فیلتر معتبر نیستند.', 'filter_errors': view.unified_filter_errors}, status=400)
         if view.payment_filter_error:
             raise ValueError(view.payment_filter_error)
         qs = view.prepare_queryset(params, qs)
