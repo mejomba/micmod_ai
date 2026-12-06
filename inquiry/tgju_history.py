@@ -12,7 +12,7 @@ import requests
 from django.conf import settings
 
 DEFAULT_SYMBOLS = {
-    'rmb': 'price_cny', 'cny': 'price_cny', 'yuan': 'price_cny',
+    'rmb': 'transfer_cny', 'cny': 'transfer_cny', 'yuan': 'transfer_cny',
     'dollar': 'price_dollar_rl', 'usd': 'price_dollar_rl',
     'ero': 'price_eur', 'eur': 'price_eur', 'euro': 'price_eur',
     'emirates dirham': 'price_aed', 'aed': 'price_aed',
@@ -26,12 +26,17 @@ class HistoryError(Exception):
     pass
 
 
+def valid_symbol(symbol):
+    # The yuan remittance series is distinct from the cash-market price series.
+    return isinstance(symbol, str) and bool(re.fullmatch(r'(?:price_[a-z0-9_]{1,60}|transfer_cny)', symbol))
+
+
 def symbol_for(currency):
     mapping = dict(DEFAULT_SYMBOLS)
     mapping.update({str(k).strip().lower(): v for k, v in
                     getattr(settings, 'TGJU_CURRENCY_SYMBOLS', {}).items()})
     symbol = mapping.get(currency.title_en.strip().lower())
-    return symbol if isinstance(symbol, str) and re.fullmatch(r'price_[a-z0-9_]{1,60}', symbol) else None
+    return symbol if valid_symbol(symbol) else None
 
 
 def normalize(value):
@@ -158,7 +163,7 @@ def fetch_history(symbol, start, end):
     The HTML archive covers recent days. Older windows use the public website's
     DataTables transport (not a subscribed API). No authentication bypass.
     """
-    if not re.fullmatch(r'price_[a-z0-9_]{1,60}', symbol or '') or start > end:
+    if not valid_symbol(symbol) or start > end:
         raise HistoryError('Invalid history request')
     if (end - start).days > 1826:
         raise HistoryError('History range is limited to five years')
