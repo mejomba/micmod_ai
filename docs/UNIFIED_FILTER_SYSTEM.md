@@ -486,7 +486,7 @@ Create standalone registry, typed validation, state manager and adapters with pu
 | File | Purpose |
 |---|---|
 | core/unified_filters.py | Immutable field/page definitions, explicit registry, authenticated page/field allowlists, typed validation, range check helper, canonical/legacy parameter adapter, optional trusted Q-only filtering of a caller-supplied scoped queryset |
-| core/test_unified_filters.py | Ten independent unittest methods runnable via Django test runner; invalid inputs, permission, scope composition, registry isolation, QueryDict/array encoding, range and bounds |
+| core/test_unified_filters.py | Eleven independent unittest methods runnable via Django test runner; invalid inputs, permission, scope composition, registry isolation, QueryDict/array encoding, range and bounds |
 | assets/js/local/unified-filter-core.js | Standalone state and URL/DataTables adapters (explicit mount/attach only) |
 | assets/js/local/unified-filter-ui.js | Opt-in base controls, labels, active chips, draft marker, Apply, clear draft, discard, field error display and teardown |
 | assets/css/local/unified-filters.css | Scoped component styles, logical CSS properties, theme tokens, responsive base layout |
@@ -506,7 +506,7 @@ Create standalone registry, typed validation, state manager and adapters with pu
 
 ### Test results and instructions
 - Phase 0 Django tests: OK per user report; historical node test not executed, user environment lacks Node.js.
-- New standalone browser core: ten assertions executed successfully in isolated JavaScript runtime before the final mapping hardening; checked draft/apply/isolation, invalid input atomicity, date, multi-choice, independent chip removal, native table payload and clear. No DOM/browser or actual DataTables tested there. Final mapping hardening has additional test cases in offline fixture; these have not been run in a real browser.
+- Standalone browser core: initial ten assertions passed before mapping hardening. Re-fetched and executed the exact final JS core from commit 71b31c4e48b9d65bd2b15d34dc0e5274bab6ebaa: 10 test groups passed, 0 failed in isolated JavaScript runtime. Coverage: draft/apply isolation, false/zero, invalid atomicity, leap dates, decimal precision and defensive copies, chip removal, unknown fields, URL roundtrip, multichoice array alias/duplicate scalar/mixed encoding, unmapped active input and reserved mapping guard, DataTables native keys and attach/reload/detach. URLSearchParams and DataTables were simulated; no browser DOM or live plugin tested. The offline fixture still needs local browser execution.
 - New Django tests NOT RUN here: execution environment has no Django and direct repository access from container fails DNS; GitHub connector read/write is available. Tests are committed for user's configured local Django runner.
 - Offline browser test page NOT RUN here. It contains eight grouped checks; DataTables is stubbed for contract tests, not actual plugin. Open tools/test_unified_filters_browser.html from checked-out branch in Chrome/Edge/Firefox by double click (or File > Open). Expected 8 passed, 0 failed; report actual result, not expected result. No server, npm or Node installation required.
 - Local commands (directory containing manage.py):
@@ -522,5 +522,5 @@ python manage.py test core.test_unified_filters
 - 67ff391bd9a73352adb2793a44f434836be3f391: typed backend registry and tests.
 - f287454cef7231d215f44ef10878ac829ddbf639: frontend state and opt-in URL/DataTables adapters; jQuery array support.
 - cee27289f6e85cfe280c550887b6ab2d1988635d: scoped base UI, CSS, optional template and offline browser verification.
-- Final Phase 1 commit: stricter mapping/alias safety and this documentation; find exact commit in branch history.
+- 71b31c4e48b9d65bd2b15d34dc0e5274bab6ebaa: stricter mapping/alias safety and phase documentation. Follow-up documentation records the final isolated JS checks; use branch history for the latest SHA.
 - Phase 0 closure assessment above is historical (2026-12-05); current status and decisions are in this section and the top-level status/roadmap. No main changes or merge.
