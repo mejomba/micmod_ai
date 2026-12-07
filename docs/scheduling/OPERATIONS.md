@@ -173,3 +173,7 @@ python manage.py benchmark_scheduling_matrix --username YOUR_TEST_USER --kind pa
 ### 14A-P3.3 — پذیرش نهایی 14A
 
 به [ACCEPTANCE_14A.md](ACCEPTANCE_14A.md) مراجعه کنید: check، makemigrations --check --dry-run (بدون ایجاد یا اجرای migration)، suite مرکز/داشبورد، matrix واقعی با حساب مناسب، B01..B09 مرورگر و Excel و فرم ثبت نتیجه. P3.2 تست به تأیید کاربر، خروجی matrix هنوز دریافت نشده؛ P3.3 فقط تست‌های تکمیلی و مستندات و هنوز اجرا نشده. هیچ تغییر اجرایی یا استقرار لازم نیست. first-request به تصمیم کاربر تعویق؛ scope JIT بدون تغییر. روی محیط ایزوله اجرا شود. پس از تأیید 14A، 14B آغاز می‌شود؛ Merge نهایی جدا و نیازمند Release Gate.
+
+### 2026-12-07 — توقف توسعه و بازبینی صف Order
+
+کاربر تست‌های P3.3 را تأیید و توسعه را متوقف کرده است. اولویت فعلی [درک و بررسی صف سفارش‌ها](REVIEW_ORDER_FORECAST_QUEUE.md) است. دستور audit خواندنی نقطه شروع است، اما شمارش کلی forecast به معنی coverage سفارش نیست. قبل از هر enqueue/backfill/drain دامنه و روش پردازش با کاربر تأیید شود؛ --sweep/--backfill فعلی هر دو kind را enqueue و سپس drain می‌کند، --limit فقط drain/preview را محدود می‌کند نه enqueue. تابع enqueue_sweep فیلتر workflow_key دارد اما فرمان عمومی فعلی ندارد. هیچ write، تغییر worker/beat، policy، migration یا Sepidar در مرحله مستندسازی انجام نشده است. توقف توسعه کد به معنی توقف سرویس فعال نیست.

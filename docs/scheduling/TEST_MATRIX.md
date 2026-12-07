@@ -163,3 +163,7 @@ P2: تست‌ها به تأیید کاربر و benchmark خودکار گرم 64
 ### 14A-P3.3 — بسته پذیرش
 
 تست‌های P3.2 به تأیید کاربر رسیده‌اند؛ JSON benchmark ماتریس هنوز دریافت نشده. سه تست جدید در SchedulingDashboardTests (test_acceptance_order_populated_matrix_and_scope، test_acceptance_packing_populated_matrix_and_scope، test_acceptance_live_and_review_exports) با fixture populated برای بازه 7/14/30، grouping day/week، دو زبان، شمارش bucket/panel و مقدار/وزن، مرز گذشته/آینده، scope/transport، exact IDs در centre و exact document membership در Excel، کارت live/review و empty. اجرا نشده‌اند؛ تست‌های قدیمی حفظ شده‌اند. دستور کامل suite مرکز و check/migration dry-run، B01..B09 مرورگر و ثبت شواهد در [ACCEPTANCE_14A.md](ACCEPTANCE_14A.md). P3.1 deferred-by-user؛ معیار warm مستقل. نتیجه واقعی و تأیید نهایی 14A پیش از 14B؛ Release Gate جدا.
+
+### 2026-12-07 — وضعیت تست و بازبینی
+
+تست‌های P3.3 طبق گزارش کاربر موفق؛ تعداد و skip دقیق، matrix، browser و check/migration dry-run اعلام نشده. توسعه متوقف و اولویت بازبینی [صف سفارش‌ها](REVIEW_ORDER_FORECAST_QUEUE.md) است. تست‌های پیشین حفظ؛ صحت پوشش داده واقعی و eligibility مستقل از پاس‌شدن تست‌ها باید اندازه‌گیری شود. این تغییر فقط مستندات است؛ تست جدید یا اجرای تست در محیط دستیار ندارد.
