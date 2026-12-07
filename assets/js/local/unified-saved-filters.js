@@ -7,28 +7,34 @@
     const dtName=c=>c.sName||(typeof c.mData==="string"?c.mData:"");
     function captureNative(data){
         const cols=Array.isArray(data.columns)?data.columns:[], order=[], columns={};
+        const named=name=>/^[a-zA-Z][a-zA-Z0-9_]{0,127}$/.test(name);
         for(const row of Array.isArray(data.order)?data.order:[]){
             const col=cols[Number(row.column)],name=safeName(col);
-            if(name&&["asc","desc"].includes(row.dir)&&!order.some(o=>o[0]===name))order.push([name,row.dir]);
+            if(!named(name)||!["asc","desc"].includes(row.dir)||order.some(o=>o[0]===name))throw Error("incompatible_table");
+            order.push([name,row.dir]);
         }
         for(const col of cols){
             const name=safeName(col),value=col.search?.value;
-            if(name&&typeof value==="string"&&value)columns[name]=value;
+            if(typeof value==="string"&&value){
+                if(!named(name)||Object.prototype.hasOwnProperty.call(columns,name))throw Error("incompatible_table");
+                columns[name]=value;
+            }
         }
         const length=Number(data.length),start=Number(data.start);
-        return {search:String(data.search?.value||""),order,length:sizes.includes(length)?length:10,
-            start:length===-1?0:Number.isInteger(start)&&start>=0?start:0,columns};
+        if(!sizes.includes(length)||!Number.isInteger(start)||start<0||start>100000||(length!==-1&&start%length))throw Error("incompatible_table");
+        return {search:String(data.search?.value||""),order,length,start:length===-1?0:start,columns};
     }
     function mapNative(native,columns){
-        const byName=new Map(columns.map((c,i)=>[dtName(c),i]).filter(([name])=>name));
+        const byName=new Map(),duplicates=new Set();
+        columns.forEach((c,i)=>{const name=dtName(c);if(!name)return;if(byName.has(name))duplicates.add(name);byName.set(name,i);});
         const order=native.order.map(([name,dir])=>{
             const index=byName.get(name);
-            if(index===undefined||columns[index].bSortable===false)throw Error("incompatible_table");
+            if(index===undefined||duplicates.has(name)||columns[index].bSortable===false)throw Error("incompatible_table");
             return [index,dir];
         });
         for(const name of Object.keys(native.columns)){
             const index=byName.get(name);
-            if(index===undefined||columns[index].bSearchable===false)throw Error("incompatible_table");
+            if(index===undefined||duplicates.has(name)||columns[index].bSearchable===false)throw Error("incompatible_table");
         }
         return {order,searches:columns.map(c=>native.columns[dtName(c)]||"")};
     }
@@ -56,7 +62,7 @@
         try{lang=(localStorage.getItem("Dason-language")||lang).startsWith("fa")?"fa":"en";}catch(_){}
         const t=k=>labels[lang][k]||labels[lang].failed;
         let views=[],recent=[],initial=null,available=false,busy=false,accepted=null,ready=false,handle=null,selected="",current="",lastMessage="",error=false;
-        let timer=null,queued=null,writing=false,lastRemember="",generation=0,choiceSignature="";
+        let timer=null,queued=null,writing=false,lastRemember="",choiceSignature="",firstDraw=true;
         const relativeChecks={};
         function message(key,bad=false){lastMessage=key;error=bad;el("ufsStatus").textContent=key?t(key):"";el("ufsStatus").classList.toggle("uof-error-text",bad);}
         async function send(payload){
@@ -109,14 +115,14 @@
             el("ufsCreate").disabled=!enabled||!accepted;el("ufsUpdate").disabled=!enabled||!accepted||!own;
             el("ufsRename").disabled=!enabled||!own;el("ufsDelete").disabled=!enabled||!own;el("ufsShare").disabled=!enabled||!own;
             el("ufsRetry").hidden=available;el("ufsRetry").disabled=busy;
-            el("ufsCurrent").textContent=current==="last"?t("last"):current==="default"?t("default_loaded"):"";
+            el("ufsCurrent").textContent=!available&&!busy?t("failed"):current==="last"?t("last"):current==="default"?t("default_loaded"):current||"";
         }
         function renderRelative(){
-            const target=el("ufsRelative");target.replaceChildren();
+            const target=el("ufsRelative"),previous=Object.fromEntries(Object.entries(relativeChecks).map(([k,input])=>[k,input.checked]));target.replaceChildren();
             for(const key of Object.keys(relativeChecks))delete relativeChecks[key];
             for(const group of Object.keys(accepted?.relative||{})){
                 const label=document.createElement("label");label.className="uof-choice";
-                const input=document.createElement("input");input.type="checkbox";input.checked=true;
+                const input=document.createElement("input");input.type="checkbox";input.checked=previous[group]??true;
                 const span=document.createElement("span");span.textContent=t("relative_"+group);label.append(input,span);target.append(label);relativeChecks[group]=input;
             }
         }
@@ -135,6 +141,7 @@
             try{const data=await send();absorb(data);available=true;
                 if(startup)initial=data.initial||null;
                 message(data.initial?.warning?"warning":"");
+                if(!startup&&queued)setTimeout(flush,0);
             }catch(_){available=false;message("failed",true);}
             finally{busy=false;renderList(true);}
         }
@@ -142,16 +149,18 @@
             if(busy||!available)return;
             busy=true;message("loading");renderList();
             try{const result=await send({action,...payload});absorb(result);if(result.id)selected=result.id;
-                if(apply)await apply(result);
+                if(apply&&await apply(result)===false){message("");return;}
                 message("success");renderList(true);
             }catch(e){message(labels[lang][e.message]?e.message:"failed",true);}
             finally{busy=false;renderList();}
         }
         async function load(id){
             if(!ready||!handle)return;
+            const confirmed=handle.dirty();
+            if(confirmed&&!root.confirm(t("confirm_load")))return;
             await action("load",{id},result=>{
-                if(handle.dirty()&&!root.confirm(t("confirm_load")))return;
-                handle.restore(result.state);current="";renderList();
+                if(!confirmed&&handle.dirty()&&!root.confirm(t("confirm_load")))return false;
+                handle.restore(result.state);current=views.find(v=>v.id===id)?.name||"";renderList();
             });
         }
         function remember(state){
@@ -184,21 +193,25 @@
             initial,
             connect(value){handle=value;},
             initialized(){ready=true;renderList();},
-            useInitial(options,source){
+            useInitial(options,source,onIncompatible){
                 if(!initial?.state)return;
                 current=source;
+                if(source==="default"&&initial.id){selected=initial.id;renderList(true);}
                 options.stateSave=true;options.stateDuration=0;
                 options.stateSaveCallback=()=>{}; // no DataTables localStorage cross-user state
                 options.stateLoadCallback=settings=>{
                     try{return makeTableState(initial.state.native,settings.aoColumns,source==="default"?0:initial.state.native.start);}
-                    catch(_){message("incompatible_table",true);return null;}
+                    catch(_){current="";onIncompatible?.();message("incompatible_table",true);return null;}
                 };
                 renderList();
             },
-            pending(){accepted=null;generation++;renderRelative();renderList();},
+            pending(){accepted=null;if(!firstDraw)current="";renderRelative();renderList();},
             accepted(filters,data,relative){
-                accepted={filters:copy(filters),native:captureNative(data),relative:copy(relative)};
-                renderRelative();renderList();remember(accepted);
+                firstDraw=false;
+                try{
+                    accepted={filters:copy(filters),native:captureNative(data),relative:copy(relative)};
+                    renderRelative();renderList();remember(accepted);
+                }catch(_){accepted=null;renderRelative();renderList();message("incompatible_table",true);}
             },
         };
     }

@@ -96,7 +96,12 @@
                 api.createState(schema,candidate.filters);
                 if(Object.keys(validateDraft(candidate.filters)).length)throw Error("Invalid saved state");
                 initial=candidate.filters;initialSaved=candidate;
-                saved.useInitial(options,saved.initial.source);
+                saved.useInitial(options,saved.initial.source,()=>{
+                    // If the actual browser table cannot map native columns, do not
+                    // apply the saved filter with silently dropped column conditions.
+                    state.restore({});relativeCandidates.forecast.clear();relativeCandidates.payment.clear();
+                    adapter.inject(extraData,state.snapshot().applied);
+                });
             }catch(_){initialWarning=true;}
         }
         const state=api.createState(schema,initial);
@@ -132,7 +137,7 @@
         const extraData={uf_order_version:"1"};
         adapter.inject(extraData,state.snapshot().applied);
         let calendar=null,loadedExperts=false,loadingExperts=false,expertFailed=false,ready=false,latestDraw=0,lastCount=null,pending=false,failed=false,errorKey="";
-        let latestRequest={...state.snapshot().applied},latestNative=null,latestPolicies={};
+        let latestRequest={...state.snapshot().applied},latestNative=null,latestPolicies={},resetPageOnInit=false,correctedPage=false;
         const expertNames=new Map();
         function ensureOption(select,value,label,temporary=false){
             if(!select||!value||[...select.options].some(o=>o.value===value))return;
@@ -426,7 +431,16 @@
             const count=Number(response.recordsFiltered);
             lastCount=Number.isFinite(count)&&count>=0?count:null;
             status("");countResult();
-            if(saved&&latestNative)saved.accepted(latestRequest,latestNative,latestPolicies);
+            if(saved&&latestNative){
+                const start=Number(latestNative.start);
+                if(lastCount!==null&&start>0&&start>=lastCount&&!correctedPage){
+                    correctedPage=true;
+                    if(ready)table.DataTable().page("first").draw("page");else resetPageOnInit=true;
+                    return;
+                }
+                if(start===0)correctedPage=false;
+                saved.accepted(latestRequest,latestNative,latestPolicies);
+            }
             try{
                 const url=new URL(location.href);
                 allKeys.forEach(k=>{url.searchParams.delete(k);url.searchParams.delete(k+"[]");});
@@ -571,7 +585,10 @@
                 dt.draw(); // one draw, page reset when applying a saved view
             }
         });
-        table.one("init.dt",()=>{ready=true;sync(state.snapshot());countResult();if(saved)saved.initialized();});
+        table.one("init.dt",()=>{
+            ready=true;sync(state.snapshot());countResult();if(saved)saved.initialized();
+            if(resetPageOnInit){resetPageOnInit=false;table.DataTable().page("first").draw("page");}
+        });
         state.subscribe(sync);updateLabels();sync(state.snapshot());showPanel(false);
         if(state.snapshot().applied.filter_type==="specific_expert")loadExperts();
         return {extraData};

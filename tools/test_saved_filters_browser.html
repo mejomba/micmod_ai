@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saved filter manager offline tests</title>
+<link rel="stylesheet" href="../assets/libs/bootstrap/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="../assets/css/local/unified-filter-workspace.css">
+</head><body style="padding:16px"><h1 class="h4">Saved filter manager — API stub</h1>
+<p>Real manager and markup; no Django, database or live table. This fixture uses fake saved-view responses.</p>
+<pre id="results" role="status">Running…</pre>
+<section id="host" class="uf-workspace"><input type="hidden" name="csrfmiddlewaretoken" value="stub">
+<div id="uofSaved" class="uof-saved" data-url="/stub/saved/">
+    <div class="uof-saved-top">
+        <button type="button" class="uof-secondary" id="ufsToggle" aria-expanded="false" aria-controls="ufsPanel">
+            <i class="fas fa-bookmark" aria-hidden="true"></i><span data-ufs-text="title">فیلترهای ذخیره‌شده</span>
+        </button>
+        <div id="ufsPinned" class="uof-saved-pinned" aria-label="Pinned views"></div>
+        <span id="ufsCurrent" class="uof-field-hint" aria-live="polite"></span>
+    </div>
+    <div id="ufsPanel" class="uof-saved-panel" hidden>
+        <div class="uof-saved-grid">
+            <div>
+                <label for="ufsSelect" class="form-label" data-ufs-text="choose">انتخاب فیلتر ذخیره‌شده</label>
+                <select id="ufsSelect" class="form-select"></select>
+                <div class="uof-saved-actions">
+                    <button id="ufsLoad" type="button" class="uof-primary" data-ufs-text="load">اعمال فیلتر</button>
+                    <button id="ufsDuplicate" type="button" class="uof-secondary" data-ufs-text="duplicate">ایجاد نسخه شخصی</button>
+                </div>
+            </div>
+            <div>
+                <label for="ufsName" class="form-label" data-ufs-text="name">نام فیلتر</label>
+                <input id="ufsName" type="text" maxlength="120" class="form-control" autocomplete="off">
+                <div id="ufsRelative" class="uof-saved-relative"></div>
+                <div class="uof-saved-actions">
+                    <button id="ufsCreate" type="button" class="uof-primary" data-ufs-text="create">ذخیره فیلتر فعلی</button>
+                    <button id="ufsUpdate" type="button" class="uof-secondary" data-ufs-text="update">به‌روزرسانی با فیلتر فعلی</button>
+                    <button id="ufsRename" type="button" class="uof-text-action" data-ufs-text="rename">تغییر نام</button>
+                </div>
+                <p class="uof-field-hint" data-ufs-text="save_hint">فقط آخرین نتیجه معتبر جدول ذخیره می‌شود؛ انتخاب‌های اعمال‌نشده ذخیره نمی‌شوند.</p>
+            </div>
+        </div>
+        <div id="ufsManage" hidden>
+            <div class="uof-saved-actions">
+                <button id="ufsDefault" type="button" class="uof-secondary" aria-pressed="false" data-ufs-text="default">پیش‌فرض</button>
+                <button id="ufsFavorite" type="button" class="uof-secondary" aria-pressed="false" data-ufs-text="favorite">علاقه‌مندی</button>
+                <button id="ufsPin" type="button" class="uof-secondary" aria-pressed="false" data-ufs-text="pin">سنجاق</button>
+                <button id="ufsDelete" type="button" class="uof-text-action uof-saved-delete" data-ufs-text="delete">حذف</button>
+            </div>
+            <label for="ufsRecipients" class="form-label mt-2" data-ufs-text="share_label">اشتراک با نام‌های کاربری (جداشده با کاما)</label>
+            <input id="ufsRecipients" class="form-control" type="text" maxlength="3020" autocomplete="off">
+            <div class="uof-saved-actions">
+                <button id="ufsShare" type="button" class="uof-secondary" data-ufs-text="share">ثبت اشتراک‌گذاری</button>
+                <span class="uof-field-hint" data-ufs-text="share_hint">خالی کردن فهرست، دسترسی گیرندگان را لغو می‌کند.</span>
+            </div>
+        </div>
+        <div id="ufsRecent" class="uof-saved-pinned"></div>
+        <p id="ufsStatus" class="uof-field-hint" role="status" aria-live="polite"></p>
+        <button id="ufsRetry" type="button" class="uof-secondary" hidden data-ufs-text="retry">تلاش مجدد</button>
+    </div>
+</div>
+
+</section>
+<script src="../assets/js/local/unified-saved-filters.js"></script>
+<script src="test_saved_filters_browser.js"></script>
+</body></html>

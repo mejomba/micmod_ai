@@ -104,7 +104,7 @@ def validate_state(page, user, raw, *, resolve=False, today=None):
     user = policy_user(user)
     filters = validate_filters(page, user, raw["filters"])
     native = validate_native(raw["native"])
-    columns = native_columns(user)
+    columns = native_columns(user) if native["order"] or native["columns"] else {}
     if any(name not in columns or not columns[name].get("orderable", True) for name, _ in native["order"]):
         invalid("forbidden_sort")
     if any(name not in columns or not columns[name].get("searchable", True) for name in native["columns"]):
@@ -118,8 +118,8 @@ def validate_state(page, user, raw, *, resolve=False, today=None):
         start, end = RELATIVE_FIELDS[group]
         if start not in filters or end not in filters or (group == "payment" and filters.get("payment_filter") != "date_range"):
             invalid("invalid_date_policy")
+        low, high = date_range(policy["preset"], today or portal_today(), policy["calendar"])
         if resolve:
-            low, high = date_range(policy["preset"], today or portal_today(), policy["calendar"])
             filters.update({start: low.isoformat(), end: high.isoformat()})
     if resolve:
         filters = validate_filters(page, user, filters)

@@ -3,6 +3,8 @@
     const el=id=>document.getElementById(id), output=el("results"), rows=[];
     let passed=0,failed=0,apiCalls=0,draw=0,reloads=0,failExpert=true,accepted=null;
     const pending=[], requests=[], options={}, table=$("#fixture-table");
+    let restoredNative={search:"sample",order:[],length:10,start:0,columns:{}},savedAccepted=null,savedHandle=null;
+    const saved={initial:null,connect(handle){savedHandle=handle;},initialized(){},pending(){savedAccepted=null;},accepted(filters,data,relative){savedAccepted={filters:JSON.parse(JSON.stringify(filters)),native:PortalSavedFilters.captureNative(data),relative};}};
     const names=[{id:7,username:"علی رضایی"},{id:8,username:"Sara"},{id:9,username:"<img src=x onerror=alert(1)>"}];
     const assert=(condition,message="assertion failed")=>{if(!condition)throw Error(message);};
     async function test(name,fn){try{await fn();rows.push("PASS "+name);passed++;}catch(e){rows.push("FAIL "+name+": "+e.message);failed++;}output.textContent=rows.join("\n");}
@@ -28,14 +30,26 @@
         assert(item,"No pending request");
         item.d.resolve({draw:item.data.draw,recordsTotal:20,recordsFiltered:2,data:[],payment_summary:summary(),...extra});
     };
-    function request(reset=true){options.ajax.call(table[0],{draw:++draw,start:reset?0:20,length:10,search:{value:"sample"},order:[],columns:[]},()=>{},{});}
-    table.DataTable=()=>({ajax:{reload:(_cb,reset)=>{assert(reset===true,"Apply must reset page");reloads++;request(reset);}}});
+    function request(reset=true){
+        const cols=[{name:"order_number",search:{value:restoredNative.columns.order_number||""}}];
+        options.ajax.call(table[0],{draw:++draw,start:reset?0:20,length:restoredNative.length,search:{value:restoredNative.search},order:restoredNative.order.map(([_name,dir])=>({column:0,dir})),columns:cols},()=>{},{});
+    }
+    const dt={
+        ajax:{reload:(_cb,reset)=>{assert(reset===true,"Apply must reset page");reloads++;request(reset);}},
+        settings:()=>[{aoColumns:[{sName:"order_number",bSearchable:true,bSortable:true}]}],
+        search(value){restoredNative.search=value;return dt;},
+        columns(){return {every(fn){fn.call({search(value){restoredNative.columns.order_number=value;}},0);}};},
+        order(order){restoredNative.order=order.map(([_i,dir])=>["order_number",dir]);return dt;},
+        page:{len(value){restoredNative.length=value;return dt;}},
+        draw(){reloads++;request();return dt;}
+    };
+    table.DataTable=()=>dt;
     table.on("tradeExportPending",()=>{accepted=null;});
     table.on("tradeExportReady",(_event,data,total)=>{accepted={data,total};});
     try{localStorage.setItem("Dason-language","fa");localStorage.setItem("tradePaymentCalendar","gregorian");}catch(_){}
     try{
         const initialDeepLink=new URLSearchParams(location.search).get("filter_type")==="specific_expert";
-        const pilot=PortalOrderFilters.mount(el("unifiedOrderFilters"),table,options);
+        const pilot=PortalOrderFilters.mount(el("unifiedOrderFilters"),table,options,saved);
         await test("inline panel can be opened even before table initialization",()=>{
             assert(el("uofPanel").hidden);open();assert(!el("uofPanel").hidden&&el("uofApply").disabled);
             assert(document.body.style.overflow!=="hidden");close();
@@ -175,6 +189,22 @@
             el("uofChips").querySelector('[data-uof-remove="forecast"]').click();
             for(const key of ["forecast_status","forecast_statuses","forecast_date_presence","forecast_from","forecast_to"])assert(!(key in payload()));
             respond();
+        });
+        await test("saved view restoration uses one draw, stable native settings and accepted filters only",()=>{
+            const before=reloads;
+            savedHandle.restore({filters:{q:"active",forecast_statuses:["actual","missing"]},native:{search:"UF",order:[["order_number","desc"]],length:20,start:40,columns:{order_number:"A"}},relative:{}});
+            assert(reloads===before+1&&savedAccepted===null);
+            assert(payload().search.value==="UF"&&payload().length===20&&payload().start===0&&payload().order[0].dir==="desc"&&payload().columns[0].search.value==="A");
+            assert(payload().forecast_statuses.join(",")==="actual,missing");respond();
+            assert(savedAccepted.filters.q==="active"&&savedAccepted.native.order[0][0]==="order_number");
+            open();change("forecast-status","missing");
+            assert(savedAccepted.filters.forecast_statuses.length===2);el("uofDiscard").click();close();
+        });
+        await test("relative preset policy is captured with accepted bounds, not draft",()=>{
+            open();change("uofForecastPreset","last7");assert(!savedAccepted.relative.forecast);
+            el("uofApply").click();respond();
+            assert(savedAccepted.relative.forecast.preset==="last7");
+            assert(savedAccepted.filters.forecast_from===PortalFilterDates.range("last7",PortalFilterDates.today())[0]);
         });
         output.textContent=rows.join("\n")+"\n"+passed+" passed, "+failed+" failed. Production DOM/controller; Expert API and DataTables stubbed.";
         el("theme").onclick=()=>document.body.dataset.layoutMode=document.body.dataset.layoutMode==="dark"?"light":"dark";

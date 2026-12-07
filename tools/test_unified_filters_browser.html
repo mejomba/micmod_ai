@@ -20,6 +20,7 @@
 <script src="../assets/js/local/unified-filter-controls.js"></script>
 <script src="../assets/js/local/trade-payment-calendar.js"></script>
 <script src="../assets/js/local/unified-filter-dates.js"></script>
+<script src="../assets/js/local/unified-saved-filters.js"></script>
 <script src="../assets/js/local/unified-order-filters.js"></script>
 <script>
 (function () {
@@ -148,6 +149,19 @@
         assert(d.range("month",first,"jalali",c).join(",")===[first,d.shift(c.iso(1405,2,1),-1)].join(","));
         assert(d.range("year",first,"jalali",c).join(",")===[first,d.shift(c.iso(1406,1,1),-1)].join(","));
         assert(d.range("week","2026-12-06","jalali",c).join(",")==="2026-12-05,2026-12-11");
+    });
+    test("Saved native state captures stable names and restores changed column ordering",()=>{
+        const s=PortalSavedFilters;
+        const native=s.captureNative({start:40,length:20,search:{value:"abc"},columns:[{name:"id",search:{value:""}},{name:"order_number",search:{value:"UF"}}],order:[{column:1,dir:"desc"}]});
+        assert(native.start===40&&native.order[0][0]==="order_number"&&native.columns.order_number==="UF");
+        const restored=s.makeTableState(native,[{sName:"order_number",bSortable:true,bSearchable:true,bVisible:true},{sName:"id",bVisible:false}]);
+        assert(restored.start===40&&restored.order[0][0]===0&&restored.columns[0].search.search==="UF"&&restored.columns[1].visible===false);
+    });
+    test("Saved native state refuses removed or unsearchable columns",()=>{
+        const s=PortalSavedFilters,native={search:"",order:[["order_number","asc"]],length:20,start:0,columns:{id:"7"}};
+        let rejected=0;
+        for(const cols of [[{sName:"order_number"}],[{sName:"order_number"},{sName:"id",bSearchable:false}],[{sName:"order_number",bSortable:false},{sName:"id"}]])try{s.mapNative(native,cols)}catch(_){rejected++;}
+        assert(rejected===3);
     });
     results.textContent += "\n" + passed + " passed, " + failed + " failed. DataTables test uses a stub, not a live plugin.";
     const demo=api.createState(schema,{mode:"all"});

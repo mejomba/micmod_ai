@@ -53,10 +53,10 @@ def page_state(user, page):
     return SavedFilterPageState.objects.get_or_create(owner=user, page=page)[0]
 
 
-def catalog(user, page):
+def catalog(user, page, policy=None):
     rows = SavedFilter.objects.filter(Q(owner=user) | Q(recipients=user), page=page).distinct().prefetch_related("recipients").order_by("-is_pinned", "-is_favorite", "name", "pk")
     own, shared = [], []
-    policy = policy_user(user)
+    policy = policy or policy_user(user)
     for row in rows:
         item = metadata(row, policy, page)
         if item:
@@ -67,8 +67,8 @@ def catalog(user, page):
     return {"views": own + shared, "recent": [x["id"] for x in recent]}
 
 
-def initial_state(user, page):
-    policy = policy_user(user)
+def initial_state(user, page, policy=None):
+    policy = policy or policy_user(user)
     default = SavedFilter.objects.filter(owner=user, page=page, is_default=True).first()
     warning = False
     if default:
@@ -110,11 +110,12 @@ def new_row(user, page, name, state):
 def saved_filter_api(request, page):
     user = request.user
     try:
-        page_spec(page, user)
+        policy = policy_user(user) if user.is_authenticated and user.is_active else user
+        page_spec(page, policy)
     except (PermissionDenied, PermissionError):
         return response({"error": "forbidden"}, 403)
     if request.method == "GET":
-        return response({**catalog(user, page), "initial": initial_state(user, page), "version": SCHEMA_VERSION})
+        return response({**catalog(user, page, policy), "initial": initial_state(user, page, policy), "version": SCHEMA_VERSION})
     try:
         if len(request.body) > MAX_BODY:
             raise ValueError("payload_too_large")
@@ -125,7 +126,7 @@ def saved_filter_api(request, page):
         with transaction.atomic():
             get_user_model().objects.select_for_update().get(pk=user.pk)
             if action == "remember":
-                state = validate_state(page, user, data.get("state"))
+                state = validate_state(page, policy, data.get("state"))
                 state["relative"] = {}
                 pref = page_state(user, page)
                 if pref.state != state or pref.schema_version != SCHEMA_VERSION:
@@ -133,25 +134,25 @@ def saved_filter_api(request, page):
                     pref.save(update_fields=["state", "schema_version", "updated_at"])
                 return response({"ok": True})
             if action == "create":
-                state = validate_state(page, user, data.get("state"))
+                state = validate_state(page, policy, data.get("state"))
                 row = new_row(user, page, data.get("name"), state)
             elif action in ("load", "duplicate"):
                 source = get_row(user, page, data.get("id"))
-                state = resolve_saved(page, user, source)
+                state = resolve_saved(page, policy, source)
                 if action == "load":
                     pref = page_state(user, page)
                     old = pref.recent_ids if isinstance(pref.recent_ids, list) else []
                     pref.recent_ids = [str(source.pk)] + [x for x in old if x != str(source.pk)][:9]
                     pref.save(update_fields=["recent_ids", "updated_at"])
-                    return response({"state": state, "id": str(source.pk), **catalog(user, page)})
+                    return response({"state": state, "id": str(source.pk), **catalog(user, page, policy)})
                 row = new_row(user, page, data.get("name"), state)
             elif action in ("update", "rename", "delete", "default", "favorite", "pin", "share"):
                 row = get_row(user, page, data.get("id"), owned=True)
                 if action == "delete":
                     row.delete()
-                    return response(catalog(user, page))
+                    return response(catalog(user, page, policy))
                 if action == "update":
-                    state = validate_state(page, user, data.get("state"))
+                    state = validate_state(page, policy, data.get("state"))
                     for recipient in row.recipients.all():
                         validate_state(page, recipient, state, resolve=True)
                     row.state, row.schema_version = state, SCHEMA_VERSION
@@ -163,7 +164,7 @@ def saved_filter_api(request, page):
                 elif action == "share":
                     recipients = validate_recipients(row.state, user, page, data.get("recipients"))
                     if recipients:
-                        resolve_saved(page, user, row)
+                        resolve_saved(page, policy, row)
                     row.recipients.set(recipients)
                 else:
                     flag = {"default": "is_default", "favorite": "is_favorite", "pin": "is_pinned"}[action]
@@ -171,14 +172,14 @@ def saved_filter_api(request, page):
                     if type(enabled) is not bool:
                         raise ValueError("invalid_flag")
                     if enabled:
-                        resolve_saved(page, user, row)
+                        resolve_saved(page, policy, row)
                     if action == "default" and enabled:
                         SavedFilter.objects.filter(owner=user, page=page, is_default=True).exclude(pk=row.pk).update(is_default=False)
                     setattr(row, flag, enabled)
                     row.save(update_fields=[flag, "updated_at"])
             else:
                 raise ValueError("unknown_action")
-            return response({"id": str(row.pk), **catalog(user, page)})
+            return response({"id": str(row.pk), **catalog(user, page, policy)})
     except SavedFilter.DoesNotExist:
         return response({"error": "not_found"}, 404)
     except (PermissionDenied, FilterAccessError):
