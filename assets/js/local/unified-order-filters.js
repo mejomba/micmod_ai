@@ -143,7 +143,7 @@
         let latestRequest={...state.snapshot().applied},latestNative=null,latestPolicies={},resetPageOnInit=false,correctedPage=false;
         const expertNames=new Map();
         const facets=root.PortalOrderFacets;
-        let facetView={phase:"idle",result:null},acceptedFilters=null,acceptedNative=null,facetPreview=false;
+        let facetView={phase:"idle",result:null},acceptedFilters=null,acceptedNative=null,facetPreview=false,facetUnavailable=false;
         const facetController=facets?.create({
             send:async(payload,signal)=>{
                 const response=await fetch(host.dataset.facetsUrl,{method:"POST",credentials:"same-origin",signal,
@@ -158,8 +158,9 @@
             if(!facetController)return;
             const snapshot=state.snapshot();
             if(!acceptedNative||!acceptedFilters||facets.signature(snapshot.applied)!==facets.signature(acceptedFilters)){
-                facetController.clear();return;
+                facetUnavailable=false;facetController.clear();renderFacetCounts();return;
             }
+            facetUnavailable=false;
             const expanded=!panel.hidden;
             let filters=expanded?{...snapshot.draft}:acceptedFilters;
             facetPreview=expanded&&snapshot.dirty;
@@ -169,11 +170,13 @@
                 filters={...filters};delete filters.filter_type;delete filters.filter_value;delete filters.filter_stage;
                 facetPreview=true;
             }
-            if(Object.keys(validateDraft(filters)).length){facetController.clear();return;}
+            if(Object.keys(validateDraft(filters)).length){facetController.clear();renderFacetCounts();return;}
             try{
                 api.createState(schema,filters);
-                facetController.update(facets.payloadFor(schema,filters,acceptedNative,expanded,
-                    expanded?expertSearch.value:""));
+                const payload=facets.payloadFor(schema,filters,acceptedNative,expanded,
+                    expanded?expertSearch.value:"");
+                facetUnavailable=!payload&&!!filters.q&&filters.q!=="all"&&!(schema.quickChoices||[]).includes(filters.q);
+                facetController.update(payload);
             }catch(_){facetController.clear();}
             renderFacetCounts();
         }
@@ -223,7 +226,8 @@
             if(info){
                 let message=facetView.phase==="loading"?t("facet_loading"):
                     facetView.phase==="error"?t("facet_error"):
-                    facetView.phase==="ready"?t(facetPreview?"facet_preview":"facet_ready"):"";
+                    facetView.phase==="ready"?t(facetPreview?"facet_preview":"facet_ready")+" — "+t("facet_hint"):
+                    facetUnavailable?t("facet_error"):"";
                 if(expertResult?.has_more)message+=" "+t("facet_more");
                 if(expertResult?.selected_unavailable)message+=" "+t("facet_unavailable");
                 info.textContent=message;
@@ -232,7 +236,10 @@
             if(retry)retry.hidden=facetView.phase!=="error";
         }
         function quickCommit(group,patch){
-            if(state.snapshot().dirty&&!root.confirm(t("facet_dirty"))){sync(state.snapshot());return;}
+            const snapshot=state.snapshot();
+            const subset=values=>Object.fromEntries(groups[group].filter(k=>own(values,k)).map(k=>[k,values[k]]));
+            if(JSON.stringify(subset(snapshot.draft))!==JSON.stringify(subset(snapshot.applied))&&
+                !root.confirm(t("facet_dirty"))){sync(snapshot);return;}
             commitSubset(group,patch);
         }
         function ensureOption(select,value,label,temporary=false){
