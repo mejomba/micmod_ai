@@ -42,6 +42,8 @@
     Object.assign(labels.en,{multi_status:"Select multiple statuses",search_options:"Search options",clear_selection:"Clear multiple selection",date_presence:"Date availability",has_date:"Has date",no_date:"No date",date_preset:"Date presets",custom_range:"Choose a preset",date_today:"Today",date_yesterday:"Yesterday",date_last7:"Last 7 days",date_last30:"Last 30 days",date_week:"This week",date_month:"This month",date_previous_month:"Previous month",date_year:"This year",date_next3:"Next 3 days",date_next7:"Next 7 days",conflicting_status:"Choose single or multiple statuses, not both.",conflicting_dates:"No date cannot be combined with a date range.",empty_results:"No matching orders",no_matches_options:"No matching options"});
     Object.assign(labels.fa,{facet_loading:"در حال محاسبه تعداد سفارشات…",facet_ready:"تعداد سفارشات با حفظ سایر شروط",facet_preview:"پیش‌نمایش تعداد بر اساس انتخاب‌های فعلی",facet_error:"شمارنده‌ها در دسترس نیستند.",facet_more:"تعداد کارشناسان محدود به نتایج جستجو است؛ جستجو را دقیق‌تر کنید.",facet_unavailable:"کارشناس منتخب خارج از فهرست شمارنده‌هاست؛ انتخاب حفظ شد.",facet_payment:"تعداد سفارشات بر اساس شرط پرداخت",facet_dirty:"انتخاب‌های اعمال‌نشده این گروه جایگزین شوند؟",facet_hint:"عددها تعداد سفارش هستند، نه ردیف پرداخت. گزینه بدون عدد یعنی شمارش نشده است."});
     Object.assign(labels.en,{facet_loading:"Calculating order counts…",facet_ready:"Order counts with other conditions retained",facet_preview:"Preview counts for current selections",facet_error:"Counts are unavailable.",facet_more:"Expert counts are limited; refine the search.",facet_unavailable:"Selected expert is outside the count catalog; selection retained.",facet_payment:"Orders by payment condition",facet_dirty:"Replace unapplied selections in this group?",facet_hint:"Counts represent orders, not payment rows. An option without a number has not been counted."});
+    Object.assign(labels.fa,{clear_all_confirm:"همه شروط فعال و تغییرات اعمال‌نشده پاک شوند؟"});
+    Object.assign(labels.en,{clear_all_confirm:"Clear all active filters and unapplied changes?"});
     const qLabels={
         all:["همه","All"],active:["در جریان","Active"],cancel_request:["درخواست کنسلی","Cancellation request"],
         gio_complete:["GIO کامل","GIO complete"],gio_incomplete:["GIO ناقص","GIO incomplete"],
@@ -143,6 +145,7 @@
         let latestRequest={...state.snapshot().applied},latestNative=null,latestPolicies={},resetPageOnInit=false,correctedPage=false;
         const expertNames=new Map();
         const facets=root.PortalOrderFacets;
+        const nativeFilters=facets&&root.PortalOrderNativeFilters?.create(table,facets.nativeSearch);
         let facetView={phase:"idle",result:null},acceptedFilters=null,acceptedNative=null,facetPreview=false,facetUnavailable=false;
         const facetController=facets?.create({
             send:async(payload,signal)=>{
@@ -375,15 +378,25 @@
                 chips.push(["forecast",t("forecast")+": "+[applied.forecast_status&&pair(forecastLabels,applied.forecast_status),...(applied.forecast_statuses||[]).map(v=>pair(forecastLabels,v)),applied.forecast_date_presence&&t(applied.forecast_date_presence),dateDisplay(applied.forecast_from),dateDisplay(applied.forecast_to)].filter(Boolean).join(" | ")]);
             if(applied.payment_filter)
                 chips.push(["payment",t("payment")+": "+[pair(payLabels,applied.payment_filter),dateDisplay(applied.payment_start),dateDisplay(applied.payment_end)].filter(Boolean).join(" | ")]);
+            const nativeChips=nativeFilters?.chips(language)||[];
             chips.forEach(([group,label])=>{
                 const btn=document.createElement("button");btn.type="button";btn.className="uof-chip";btn.dataset.uofRemove=group;
                 const text=document.createElement("span");text.textContent=label;
                 const cross=document.createElement("span");cross.className="uof-chip-x";cross.textContent="×";cross.setAttribute("aria-hidden","true");
                 btn.append(text,cross);btn.setAttribute("aria-label",t("remove")+" "+label);container.append(btn);
             });
-            if(!chips.length){const empty=document.createElement("small");empty.className="text-muted";empty.textContent=t("no_filters");container.append(empty);}
-            el("uofCount").textContent=String(chips.length);
-            el("uofClear").disabled=!ready||!Object.keys(applied).length;
+            for(const chip of nativeChips){
+                const btn=document.createElement("button");btn.type="button";btn.className="uof-chip uof-native-chip";
+                btn.dataset.uofNativeRemove=chip.kind;btn.dataset.uofNativeName=chip.name;
+                const text=document.createElement("span");text.textContent=chip.label+": "+chip.value;
+                const cross=document.createElement("span");cross.className="uof-chip-x";cross.textContent="×";cross.setAttribute("aria-hidden","true");
+                btn.append(text,cross);btn.setAttribute("aria-label",t("remove")+" "+text.textContent);
+                btn.disabled=!ready;container.append(btn);
+            }
+            const total=chips.length+nativeChips.length;
+            if(!total){const empty=document.createElement("small");empty.className="text-muted";empty.textContent=t("no_filters");container.append(empty);}
+            el("uofCount").textContent=String(total);
+            el("uofClear").disabled=!ready||(!Object.keys(applied).length&&!nativeChips.length);
         }
         function renderPayment(draft,applied){
             if(!paymentPanel)return;
@@ -517,6 +530,11 @@
             allKeys.forEach(k=>{delete data[k];delete data[k+"[]"];});
             adapter.inject(data,state.snapshot().applied);data.uf_order_version="1";
             latestNative=JSON.parse(JSON.stringify(data));
+            if(nativeFilters){
+                nativeFilters.capture(latestNative);
+                nativeFilters.sync(false,language);
+                renderChips(state.snapshot().applied);
+            }
             if(facetController&&acceptedNative){
                 try{
                     if(facets.signature(facets.nativeSearch(data))!==facets.signature(acceptedNative)){
@@ -660,11 +678,23 @@
          expertSearch.addEventListener("input",()=>{renderExperts(state.snapshot().draft);refreshFacets();renderFacetCounts();});
          if(quick)quick.addEventListener("change",()=>quickCommit("q",quick.value?{q:quick.value}:{}));
         el("uofChips").addEventListener("click",event=>{
+            const nativeButton=event.target.closest("[data-uof-native-remove]");
+            if(nativeButton&&ready&&nativeFilters){
+                if(nativeFilters.remove(nativeButton.dataset.uofNativeRemove,nativeButton.dataset.uofNativeName)){
+                    reload();nativeFilters.sync(true,language);openButton.focus();
+                }
+                return;
+            }
             const button=event.target.closest("[data-uof-remove]");
             if(button&&groups[button.dataset.uofRemove]){commitSubset(button.dataset.uofRemove,{});openButton.focus();}
         });
         el("uofClear").addEventListener("click",()=>{
-            errors();expertSearch.value="";if(multiSearch)multiSearch.value="";state.clearDraft();if(state.apply().changed)reload();
+            if(!ready)return;
+            if(state.snapshot().dirty&&!root.confirm(t("clear_all_confirm")))return;
+            errors();expertSearch.value="";if(multiSearch)multiSearch.value="";
+            state.clearDraft();const businessChanged=state.apply().changed;
+            const nativeChanged=nativeFilters?.clearAll()||false;
+            if(businessChanged||nativeChanged){reload();nativeFilters?.sync(true,language);}
         });
         el("uofReset").addEventListener("click",()=>{expertSearch.value="";if(multiSearch)multiSearch.value="";state.clearDraft();errors();});
         el("uofDiscard").addEventListener("click",()=>{expertSearch.value="";if(multiSearch)multiSearch.value="";state.discard();errors();});
@@ -699,7 +729,7 @@
         });
         document.addEventListener("dason:language-changed",event=>{
             language=String(event.detail?.language||"fa").startsWith("fa")?"fa":"en";
-            updateLabels();sync(state.snapshot());
+            updateLabels();sync(state.snapshot());nativeFilters?.sync(false,language);
         });
         if(saved)saved.connect({
             dirty:()=>state.snapshot().dirty,
@@ -713,10 +743,11 @@
                 state.restore(definition.filters);errors();showPanel(false);
                 if(definition.filters.filter_type==="specific_expert")loadExperts();
                 dt.draw(); // one draw, page reset when applying a saved view
+                nativeFilters?.sync(true,language);
             }
         });
         table.one("init.dt",()=>{
-            ready=true;sync(state.snapshot());countResult();if(saved)saved.initialized();
+            ready=true;sync(state.snapshot());nativeFilters?.sync(true,language);countResult();if(saved)saved.initialized();
             if(resetPageOnInit){resetPageOnInit=false;table.DataTable().page("first").draw("page");}
         });
         compactSelects=root.PortalOrderCompactSelects?.mount(host)||null;
