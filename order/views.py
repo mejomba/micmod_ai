@@ -775,22 +775,22 @@ class OrderDataTableListView(AjaxDatatableView):
         )
 
     def get_initial_queryset(self, request=None):
+        """Keep DataTables and export on the same validated predicate pipeline."""
         OrderDataTableListView.initial_order = [["created_date", "des"], ]
-
-        duplicate_codes = Order.objects.values(
-            'item'
-        ).annotate(
-            cnt=Count('id')
-        ).filter(
-            cnt__gt=1
-        ).values_list('item', flat=True)
 
         self.unified_filter_errors = validate_order_request(request.user, request.POST)
         filter_data = {} if self.unified_filter_errors else request.POST
-        q = filter_data.get('q')
-        filter_value = filter_data.get('filter_value')
-        filter_type = filter_data.get('filter_type')
-        filter_stage = filter_data.get('filter_stage')
+        qs = self._order_scope(request)
+        qs = self._apply_order_preset(qs, request, filter_data.get('q'))
+        qs = self._apply_order_expert(qs, request, filter_data)
+        qs = self._apply_order_payment(qs, request, filter_data)
+        from .forecast_presentation import annotate_order_forecasts, filter_order_forecasts
+        if self.unified_filter_errors:
+            qs = qs.none()
+        return filter_order_forecasts(annotate_order_forecasts(qs.distinct()), filter_data)
+
+    def _order_scope(self, request):
+        """Existing row visibility; never start an alternate query from all orders."""
         user_group = request.user.base_group
 
         if self.request.user.is_superuser:
@@ -811,6 +811,17 @@ class OrderDataTableListView(AjaxDatatableView):
 
         else:
             qs = self.model.objects.all()
+        return qs
+
+    def _apply_order_preset(self, qs, request, q):
+        """Original q branches, including their annotations and ordering."""
+        duplicate_codes = Order.objects.values(
+            'item'
+        ).annotate(
+            cnt=Count('id')
+        ).filter(
+            cnt__gt=1
+        ).values_list('item', flat=True)
 
         if q == 'all':
             pass
@@ -963,46 +974,22 @@ class OrderDataTableListView(AjaxDatatableView):
                 output_field=DurationField()))
         elif q == 'my_orders':
             qs = qs.filter(creator_user=request.user)
+        return qs
 
+    def _apply_order_expert(self, qs, request, filter_data):
+        filter_value = filter_data.get('filter_value')
+        filter_type = filter_data.get('filter_type')
+        filter_stage = filter_data.get('filter_stage')
         if filter_type == 'my_orders':
             qs = qs.filter(trade_user=request.user)
         if filter_type == 'specific_expert':
             if filter_stage:
                 qs = qs.filter(trade_user_id=filter_value, last_work_flow__current_state_name=filter_stage)
             qs = qs.filter(trade_user_id=filter_value)
+        return qs
 
-
-        # if user_group == 'trade':
-        #     qs = qs.filter(is_bazar=False, sales_admin_cancel=False)
-        #
-        # elif user_group == 'sales':
-        #     qs = qs.filter(
-        #         is_deleted=False,
-        #         cancel=False,
-        #         is_bazar=False, sales_admin_cancel=False
-        #     ).filter(
-        #         ~Q(order_title__icontains='خودکار')
-        #     )
-        #
-        # if request.user.groups.filter(name='mac').exists():
-        #
-        #     qs = qs.filter(
-        #         is_deleted=False,
-        #         apply_mac=True, sales_admin_cancel=False
-        #     )
-        #
-        # elif request.user.groups.filter(name='trade_user').exists():
-        #
-        #     qs = qs.filter(
-        #         is_deleted=False,
-        #         cancel=False,
-        #         is_bazar=False, sales_admin_cancel=False
-        #     ).filter(
-        #         ~Q(order_title__icontains='خودکار')
-        #     ).filter(
-        #         ~Q(last_work_flow__current_state_name='پیش نویس')
-        #     )
-
+    def _apply_order_payment(self, qs, request, filter_data):
+        """Keep the original payment predicate and presentation metadata together."""
         if can_view_order_payments(request.user):
             self.payment_filter_mode = filter_data.get('payment_filter', '')
             self.payment_filter_error = ''
@@ -1027,10 +1014,7 @@ class OrderDataTableListView(AjaxDatatableView):
                     to_attr='list_payment_items',
                 )
             )
-        from .forecast_presentation import annotate_order_forecasts, filter_order_forecasts
-        if self.unified_filter_errors:
-            qs = qs.none()
-        return filter_order_forecasts(annotate_order_forecasts(qs.distinct()), filter_data)
+        return qs
 
     def get_response_dict(self, request, paginator, draw_idx, start_pos):
         response = super().get_response_dict(request, paginator, draw_idx, start_pos)
