@@ -32,7 +32,11 @@
         <tr>
             <td>{{ d.creator_user }}</td>
             <td>{{ d.quantity|floatformat:'-2g' }}</td>
-            <td>{{ d.factor }}</td>
+            <td>{{ d.factor }}
+            {% if d.is_reserve %}
+            <span class="badge badge-light-info">رزرو</span>
+            {% endif %}
+            </td>
 {#            <td>{{ d.row_index }}</td>#}
         </tr>
     {% endfor %}

@@ -1215,3 +1215,102 @@ def qty_str(reqeust, sepidar_id_0, *args, **kwargs):
     qty_dict["data"] = i.qty_str()
     html = render_to_string("extra_data/partials/qty_str.html", context=qty_dict)
     return JsonResponse({'res': html})
+
+
+from io import BytesIO
+
+from django.contrib.auth.decorators import login_required
+from django.http import HttpResponse
+from openpyxl import Workbook
+
+from extra_data.models import Item
+from order.models import OrderOrder
+
+
+@login_required
+def export_negative_portal_reserve(request):
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Negative Free Quantity'
+    ws.sheet_view.rightToLeft = True
+
+    ws.append([
+        'SKU',
+        'Part Number',
+        'کد انبار',
+        'نام انبار',
+        'موجودی سپیدار',
+        'رزرو پرتال',
+        'موجودی آزاد',
+    ])
+
+    items = Item.objects.exclude(sku__isnull=True).exclude(
+        sku=''
+    ).order_by('sku')
+
+    rows = []
+
+    for item in items.iterator(chunk_size=500):
+
+        qty_dict = item.free_qty_dict()
+
+        if not isinstance(qty_dict, dict):
+            continue
+
+        for wh_code, quantities in qty_dict.items():
+
+            free = quantities['free']
+            sepidar = quantities['sepidar']
+
+            if free < 0:
+                rows.append([
+                    item.sku,
+                    item.part_number,
+                    int(wh_code),
+                    OrderOrder.sepidar_wh_map.get(
+                        int(wh_code), '-'
+                    ),
+                    sepidar,
+                    sepidar - free,
+                    free,
+                ])
+
+    rows.sort(key=lambda row: row[-1])
+
+    for row in rows:
+        ws.append(row)
+
+    ws.freeze_panes = 'C2'
+    ws.auto_filter.ref = ws.dimensions
+
+    widths = {
+        'A': 15,
+        'B': 45,
+        'C': 15,
+        'D': 35,
+        'E': 20,
+        'F': 20,
+        'G': 20,
+    }
+
+    for column, width in widths.items():
+        ws.column_dimensions[column].width = width
+
+    output = BytesIO()
+    wb.save(output)
+    output.seek(0)
+
+    response = HttpResponse(
+        output.getvalue(),
+        content_type=(
+            'application/vnd.openxmlformats-'
+            'officedocument.spreadsheetml.sheet'
+        ),
+    )
+
+    response['Content-Disposition'] = (
+        'attachment; filename="negative_portal_reserve.xlsx"'
+    )
+
+    return response
