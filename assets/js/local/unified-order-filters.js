@@ -191,9 +191,12 @@
             const withCount=(label,count)=>Number.isSafeInteger(count)&&count>=0?
                 label+" ("+count.toLocaleString(locale)+")":label;
             const count=(group,value)=>facets.count(result,group,value);
+            // Avoid unnecessary option mutation/MutationObserver work on
+            // pagination, language/state sync and unchanged count responses.
+            const setText=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
             const decorate=(select,group,label)=>{
                 if(!select)return;
-                for(const option of select.options)if(option.value)option.textContent=withCount(label(option),count(group,option.value));
+                for(const option of select.options)if(option.value)setText(option,withCount(label(option),count(group,option.value)));
             };
             const qLabel=o=>(o.dataset.uofTemporary?t("legacy")+": ":"")+pair(qLabels,o.value);
             decorate(quick,"q",qLabel);decorate(controls.get("q"),"q",qLabel);
@@ -205,16 +208,16 @@
             const expertResult=result?.facets?.expert;
             for(const option of expertMode.options){
                 const mode=option.value;
-                option.textContent=withCount(t(mode==="my_orders"?"assigned_to_me":mode==="specific_expert"?"specific_expert":"all_experts"),
-                    mode==="my_orders"?expertResult?.assigned_to_me_count:mode===""?expertResult?.all_count:undefined);
+                setText(option,withCount(t(mode==="my_orders"?"assigned_to_me":mode==="specific_expert"?"specific_expert":"all_experts"),
+                    mode==="my_orders"?expertResult?.assigned_to_me_count:mode===""?expertResult?.all_count:undefined));
             }
             if(multiHost)for(const input of multiHost.querySelectorAll("[data-uof-multi]")){
                 const span=input.parentElement.querySelector("span");
-                if(span)span.textContent=withCount(pair(forecastLabels,input.value),count("forecast_status",input.value));
+                if(span)setText(span,withCount(pair(forecastLabels,input.value),count("forecast_status",input.value)));
             }
             if(quickActions)for(const btn of quickActions.children){
                 const key=btn.dataset.uofQuick;
-                btn.textContent=withCount(pair(qLabels,key),count("q",key));
+                setText(btn,withCount(pair(qLabels,key),count("q",key)));
             }
             const paymentActions=el("uofPaymentFacetActions");
             if(paymentActions){
@@ -222,7 +225,7 @@
                 const applied=state.snapshot().applied;
                 for(const btn of paymentActions.querySelectorAll("[data-uof-payment-facet]")){
                     const mode=btn.dataset.uofPaymentFacet;
-                    btn.textContent=withCount(pair(payLabels,mode),count("payment",mode));
+                    setText(btn,withCount(pair(payLabels,mode),count("payment",mode)));
                     btn.disabled=!ready;btn.setAttribute("aria-pressed",String(applied.payment_filter===mode));
                 }
             }
@@ -234,15 +237,15 @@
                     facetUnavailable?t("facet_error"):"";
                 if(expertResult?.has_more)message+=" "+t("facet_more");
                 if(expertResult?.selected_unavailable)message+=" "+t("facet_unavailable");
-                info.textContent=message;
+                setText(info,message);
                 info.classList.toggle("uof-error-text",facetView.phase==="error");
             }
             if(retry)retry.hidden=facetView.phase!=="error";
             if(refresh)refresh.hidden=facetView.phase!=="ready";
             if(stamp){
                 stamp.hidden=facetView.phase!=="ready"||!Number.isFinite(facetView.receivedAt);
-                stamp.textContent=stamp.hidden?"":t("facet_received")+": "+
-                    new Date(facetView.receivedAt).toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+                setText(stamp,stamp.hidden?"":t("facet_received")+": "+
+                    new Date(facetView.receivedAt).toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit",second:"2-digit"}));
             }
             compactSelects?.refresh();
         }
@@ -458,7 +461,7 @@
             renderPayment(draft,applied);
             renderChips(applied);
             refreshFacets();
-            renderFacetCounts();
+            if(!facetController)renderFacetCounts();
         }
         function loadExperts(){
             if(loadedExperts||loadingExperts)return;
