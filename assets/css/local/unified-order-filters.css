@@ -55,7 +55,7 @@ body[data-layout-mode="dark"] .uf-order-calendar small,
 .uof.uf-workspace .uof-quick>label{margin:0;flex:none;}
 .uof.uf-workspace .uof-select-trigger.form-select{display:flex;align-items:center;justify-content:space-between;gap:8px;inline-size:100%;text-align:start;appearance:none;-webkit-appearance:none;background-image:none;cursor:pointer;padding:7px 12px;}
 .uof.uf-workspace .uof-select-value{min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;}
-.uof.uf-workspace .uof-select-arrow{flex:none;inline-size:8px;block-size:8px;border-inline-end:1.6px solid currentColor;border-block-end:1.6px solid currentColor;transform:rotate(45deg);margin:0 3px 4px;}
+.uof.uf-workspace .uof-select-arrow{flex:none;inline-size:8px;block-size:8px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg);margin:0 3px 4px;}
 .uof.uf-workspace .uof-select-open .uof-select-trigger{border-color:var(--uf-accent);}
 .uof.uf-workspace .uof-select-open .uof-select-arrow{transform:rotate(225deg);margin-block:4px 0;}
 .uof.uf-workspace .uof-select-options{position:absolute;z-index:1050;inset-inline:0;inset-block-start:calc(100% + 5px);box-sizing:border-box;max-block-size:var(--uof-options-height,224px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding:4px;border:1px solid var(--uf-line);border-radius:11px;background:var(--uf-surface);color:var(--uf-ink);box-shadow:0 8px 22px rgba(15,23,42,.14);}
