@@ -70,8 +70,8 @@
         const panel=el("uofPanel"),openButton=el("uofOpen"),quick=el("uofQuick");
         const paymentMode=el("uofPaymentMode");
         const expert=el("expertSelect"),paymentPanel=el("tradePaymentPanel");
-        const expertSearch=el("uofExpertSearch"),expertShortcut=el("uofExpertShortcut");
-        const expertModes=[...el("filterType").querySelectorAll('input[type="radio"]')];
+        const expertSearch=el("uofExpertSearch"),expertMode=el("uofExpertMode");
+        let compactSelects=null;
         const searchable=root.PortalFilterControls;
         if(!searchable)throw new Error("Missing shared filter controls");
         let language="fa";
@@ -181,7 +181,7 @@
             renderFacetCounts();
         }
         function renderFacetCounts(){
-            if(!facets)return;
+            if(!facets){compactSelects?.refresh();return;}
             const result=facetView.result,locale=language==="fa"?"fa-IR":"en-US";
             const withCount=(label,count)=>Number.isSafeInteger(count)&&count>=0?
                 label+" ("+count.toLocaleString(locale)+")":label;
@@ -198,11 +198,10 @@
             decorate(paymentMode,"payment",o=>pair(payLabels,o.value));
             decorate(expert,"expert",o=>expertNames.get(o.value)||t("expert_unknown")+" "+o.value);
             const expertResult=result?.facets?.expert;
-            for(const input of expertModes){
-                const span=input.parentElement.querySelector("span");
-                if(span&&input.value!=="specific_expert")span.textContent=withCount(
-                    t(input.value==="my_orders"?"assigned_to_me":"all_experts"),
-                    input.value==="my_orders"?expertResult?.assigned_to_me_count:expertResult?.all_count);
+            for(const option of expertMode.options){
+                const mode=option.value;
+                option.textContent=withCount(t(mode==="my_orders"?"assigned_to_me":mode==="specific_expert"?"specific_expert":"all_experts"),
+                    mode==="my_orders"?expertResult?.assigned_to_me_count:mode===""?expertResult?.all_count:undefined);
             }
             if(multiHost)for(const input of multiHost.querySelectorAll("[data-uof-multi]")){
                 const span=input.parentElement.querySelector("span");
@@ -234,6 +233,7 @@
                 info.classList.toggle("uof-error-text",facetView.phase==="error");
             }
             if(retry)retry.hidden=facetView.phase!=="error";
+            compactSelects?.refresh();
         }
         function quickCommit(group,patch){
             const snapshot=state.snapshot();
@@ -251,7 +251,7 @@
         function renderExperts(draft){
             const specific=draft.filter_type==="specific_expert";
             el("uofExpertFields").hidden=!specific;
-            expertModes.forEach(input=>{input.checked=input.value===(draft.filter_type||"");});
+            expertMode.value=draft.filter_type||"";
             if(!specific)expertSearch.value="";
             const rows=[...expertNames].map(([value,label])=>({value,label}));
             const result=searchable.renderSearchableSelect(expert,rows,expertSearch.value,draft.filter_value||"",{
@@ -265,6 +265,7 @@
                 !result.matchCount?t("no_matches"):result.matchCount.toLocaleString(language==="fa"?"fa-IR":"en-US")+" "+t("expert_count");
             el("uofExpertStatus").classList.toggle("uof-error-text",expertFailed);
             el("uofExpertFields").setAttribute("aria-busy",String(loadingExperts));
+            compactSelects?.refresh();
         }
         let hadMultiSelection=false;
         function renderMulti(draft){
@@ -314,7 +315,7 @@
             el("uofPanelError").textContent=first?t(labels[language][first]?first:"invalid"):"";
             controls.forEach((input,key)=>{if(own(values,key))input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");});
             if(multiHost){if(own(values,"forecast_statuses"))multiHost.setAttribute("aria-invalid","true");else multiHost.removeAttribute("aria-invalid");}
-            if(own(values,"filter_type"))el("filterType").setAttribute("aria-invalid","true");else el("filterType").removeAttribute("aria-invalid");
+            // Expert mode is a regular data-uof-field, handled above.
             if(paymentPanel){
                 [["payment_filter","uofPaymentMode"],["payment_start","tradePaymentStart"],["payment_start","tradePaymentStartJalali"],["payment_end","tradePaymentEnd"],["payment_end","tradePaymentEndJalali"]].forEach(([key,id])=>{
                     if(own(values,key))el(id).setAttribute("aria-invalid","true");else el(id).removeAttribute("aria-invalid");
@@ -465,6 +466,7 @@
             }else loadExperts();
         }
         function showPanel(show,returnFocus=false){
+            compactSelects?.close();
             if(!show&&calendar)calendar.close();
             panel.hidden=!show;
             openButton.setAttribute("aria-expanded",String(show));
@@ -472,8 +474,7 @@
             // One visible status selector at a time: quick when collapsed, draft when expanded.
             if(quick)el("uofQuickWrap").hidden=show;
             if(quickActions)quickActions.hidden=show;
-            expertShortcut.hidden=show;
-            if(show&&state.snapshot().draft.filter_type==="specific_expert")loadExperts();
+             if(show&&state.snapshot().draft.filter_type==="specific_expert")loadExperts();
             refreshFacets();
             if(returnFocus)openButton.focus();
         }
@@ -491,6 +492,7 @@
         }
         function edit(input){
             const key=input.dataset.uofField;if(!key||!keys.has(key))return;
+            if(key==="filter_type"){chooseExpertMode(input.value);return;}
             errors();
             state.setDraft(key,input.value);
             if(key==="forecast_status"&&multiField&&input.value)state.setDraft("forecast_statuses",[]);
@@ -498,8 +500,7 @@
                 if(calendar)calendar.close();
                 state.setDraft("forecast_from","");state.setDraft("forecast_to","");
             }
-            // Expert mode radios are handled by chooseExpertMode.
-        }
+         }
         function dateChanged(){
             const snapshot=state.snapshot();
             if(!paymentPanel)return;
@@ -656,13 +657,8 @@
         });
         el("uofFacetRetry")?.addEventListener("click",()=>facetController?.retry());
         openButton.addEventListener("click",()=>showPanel(panel.hidden));
-        expertModes.forEach(input=>input.addEventListener("change",()=>{if(input.checked)chooseExpertMode(input.value);}));
-        expertSearch.addEventListener("input",()=>{renderExperts(state.snapshot().draft);refreshFacets();renderFacetCounts();});
-        expertShortcut.addEventListener("click",()=>{
-            chooseExpertMode("specific_expert");showPanel(true);
-            const radio=expertModes.find(input=>input.value==="specific_expert");if(radio)radio.focus();
-        });
-        if(quick)quick.addEventListener("change",()=>quickCommit("q",quick.value?{q:quick.value}:{}));
+         expertSearch.addEventListener("input",()=>{renderExperts(state.snapshot().draft);refreshFacets();renderFacetCounts();});
+         if(quick)quick.addEventListener("change",()=>quickCommit("q",quick.value?{q:quick.value}:{}));
         el("uofChips").addEventListener("click",event=>{
             const button=event.target.closest("[data-uof-remove]");
             if(button&&groups[button.dataset.uofRemove]){commitSubset(button.dataset.uofRemove,{});openButton.focus();}
@@ -684,7 +680,7 @@
             if(Object.keys(invalid).length){
                 errors(invalid);
                 const first=Object.keys(invalid)[0],input=controls.get(first);
-                if(input&&!input.disabled)input.focus();
+                if(input&&!input.disabled){if(compactSelects)compactSelects.focus(input);else input.focus();}
                 return;
             }
             try{
@@ -723,6 +719,7 @@
             ready=true;sync(state.snapshot());countResult();if(saved)saved.initialized();
             if(resetPageOnInit){resetPageOnInit=false;table.DataTable().page("first").draw("page");}
         });
+        compactSelects=root.PortalOrderCompactSelects?.mount(host)||null;
         state.subscribe(sync);updateLabels();sync(state.snapshot());showPanel(false);
         if(state.snapshot().applied.filter_type==="specific_expert")loadExperts();
         return {extraData};
