@@ -67,3 +67,14 @@ body[data-layout-mode="dark"] .uf-order-calendar small,
 .uof.uf-workspace .uof-select-option[aria-disabled=true]{opacity:.5;cursor:default;}
 .uof.uf-workspace .uof-multi-choices{max-block-size:200px;overflow-y:auto;overscroll-behavior:contain;border-radius:9px;}
 @media(max-width:640px){.uof.uf-workspace .uof-quick>.uof-select-shell{flex:1;inline-size:100%;min-inline-size:0;}}
+
+/* Phase 5D: native search state outside the workspace (order table only).
+   No global DataTables styles or layout changes. */
+.uof.uf-workspace .uof-native-chip{border-style:solid;border-color:var(--uf-accent);background:var(--uf-surface);text-align:start;}
+.uof.uf-workspace .uof-native-chip>span:first-child{min-inline-size:0;overflow-wrap:anywhere;white-space:normal;}
+.uof-native-table,.uof-native-table-body{--uof-native-accent:#2859ba;--uof-native-bg:#eaf1ff;--uof-native-ink:#17243a;}
+body[data-layout-mode="dark"] :is(.uof-native-table,.uof-native-table-body),
+[data-bs-theme="dark"] :is(.uof-native-table,.uof-native-table-body){--uof-native-accent:#a7c4ff;--uof-native-bg:#304564;--uof-native-ink:#f2f5fb;}
+:is(.uof-native-table,.uof-native-table-body) .uof-native-active{border-color:var(--uof-native-accent)!important;background-color:var(--uof-native-bg)!important;color:var(--uof-native-ink)!important;box-shadow:inset 0 0 0 1px var(--uof-native-accent);}
+.uof-native-table-body th.uof-native-active-heading{box-shadow:inset 0 -3px 0 var(--uof-native-accent);}
+.uof-native-table-body th.uof-native-active-cell{background-color:var(--uof-native-bg);}
