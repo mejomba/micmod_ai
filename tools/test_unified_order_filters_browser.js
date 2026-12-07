@@ -61,20 +61,33 @@
         assert(item,"No pending request");
         item.d.resolve({draw:item.data.draw,recordsTotal:20,recordsFiltered:2,data:[],payment_summary:summary(),...extra});
     };
+    const dtColumns=[
+        {sName:"order_number",bSearchable:true,bSortable:true,nTh:el("fixture-order-heading")},
+        {sName:"id",bSearchable:true,bSortable:true,bVisible:false},
+        {sName:"order_title",bSearchable:true,bSortable:false,nTh:el("fixture-title-heading")},
+        {sName:"work_day",bSearchable:false,bSortable:false,nTh:el("fixture-work-heading")}
+    ];
     function request(reset=true){
-        const cols=[{name:"order_number",search:{value:restoredNative.columns.order_number||""}}];
-        options.ajax.call(table[0],{draw:++draw,start:reset?0:20,length:restoredNative.length,search:{value:restoredNative.search},order:restoredNative.order.map(([_name,dir])=>({column:0,dir})),columns:cols},()=>{},{});
+        const cols=dtColumns.map(c=>({name:c.sName,searchable:c.bSearchable,orderable:c.bSortable,search:{value:restoredNative.columns[c.sName]||""}}));
+        options.ajax.call(table[0],{draw:++draw,start:reset?0:20,length:restoredNative.length,search:{value:restoredNative.search},order:restoredNative.order.map(([name,dir])=>({column:dtColumns.findIndex(c=>c.sName===name),dir})),columns:cols},()=>{},{});
     }
     const dt={
         ajax:{reload:(_cb,reset)=>{assert(reset===true,"Apply must reset page");reloads++;request(reset);}},
-        settings:()=>[{aoColumns:[{sName:"order_number",bSearchable:true,bSortable:true}]}],
-        search(value){restoredNative.search=value;return dt;},
-        columns(){return {every(fn){fn.call({search(value){restoredNative.columns.order_number=value;}},0);}};},
-        order(order){restoredNative.order=order.map(([_i,dir])=>["order_number",dir]);return dt;},
+        settings:()=>[{aoColumns:dtColumns}],
+        search(value){if(value===undefined)return restoredNative.search;restoredNative.search=value;return dt;},
+        column(index){const name=dtColumns[index].sName;return {search(value){if(value===undefined)return restoredNative.columns[name]||"";restoredNative.columns[name]=value;return this;}};},
+        columns(){return {every(fn){dtColumns.forEach((_c,index)=>fn.call(dt.column(index),index));}};},
+        order(order){restoredNative.order=order.map(([i,dir])=>[dtColumns[i].sName,dir]);return dt;},
         page:{len(value){restoredNative.length=value;return dt;}},
         draw(){reloads++;request();return dt;}
     };
     table.DataTable=()=>dt;
+    // Simulate the unchanged native library handler (v4.4.5: data-index,
+    // column.search(value).draw()). No new filtering logic in the fixture.
+    for(const input of table[0].querySelectorAll(".datatable-column-filter-row input[data-index]")){
+        input.addEventListener("change",()=>{const c=dt.column(Number(input.dataset.index));if(c.search()!==input.value){c.search(input.value);dt.draw();}});
+    }
+    el("fixture-global").addEventListener("change",()=>{if(dt.search()!==el("fixture-global").value){dt.search(el("fixture-global").value);dt.draw();}});
     table.on("tradeExportPending",()=>{accepted=null;});
     table.on("tradeExportReady",(_event,data,total)=>{accepted={data,total};});
     try{localStorage.setItem("Dason-language","fa");localStorage.setItem("tradePaymentCalendar","gregorian");}catch(_){}
@@ -310,6 +323,63 @@
             open();selectMode("my_orders");assert(el("uofExpertFields").hidden&&!el("uofPanel").hidden);
             el("uofApply").click();assert(reloads===before+2&&payload().filter_type==="my_orders");
             assert(!("filter_value" in payload())&&!("filter_stage" in payload()));respond();
+        });
+        const nativeChip=(kind,name="")=>[...el("uofChips").querySelectorAll("[data-uof-native-remove]")]
+            .find(btn=>btn.dataset.uofNativeRemove===kind&&btn.dataset.uofNativeName===name);
+        await test("native header searches and global search share chips and facet snapshot",async()=>{
+            const before=reloads;
+            change("fixture-order-search","UF5D");respond();
+            change("fixture-title-search","<img src=x onerror=alert(1)>");respond();
+            change("fixture-global","native");respond();
+            assert(reloads===before+3&&payload().columns[2].search.value.includes("<img"));
+            assert(nativeChip("global")&&nativeChip("column","order_number")&&nativeChip("column","order_title"));
+            assert(nativeChip("column","order_title").textContent.includes("<img")&&!nativeChip("column","order_title").querySelector("img"));
+            assert(el("fixture-title-search").classList.contains("uof-native-active"));
+            assert(el("fixture-title-heading").classList.contains("uof-native-active-heading"));
+            assert(!el("fixture-work-heading").classList.contains("uof-native-active-heading"));
+            assert(Number(el("uofCount").textContent)===el("uofChips").querySelectorAll("button").length);
+            await facetWait();const p=facetCalls.at(-1);
+            assert(p.native.search==="native"&&p.native.columns.order_number==="UF5D"&&p.native.columns.order_title.includes("<img"));
+            assert(savedAccepted.native.columns.order_title.includes("<img")&&accepted.data.columns[2].search.value.includes("<img"));
+        });
+        await test("remove one column or global chip, preserve other searches and draft, exactly one draw",async()=>{
+            open();change("forecast-status","missing");
+            const before=reloads;nativeChip("column","order_title").click();
+            assert(reloads===before+1&&payload().start===0&&payload().columns[2].search.value==="");
+            assert(payload().columns[0].search.value==="UF5D"&&payload().search.value==="native"&&el("forecast-status").value==="missing");
+            assert(el("fixture-title-search").value===""&&!el("fixture-title-heading").classList.contains("uof-native-active-heading"));
+            respond();assert(!nativeChip("column","order_title")&&!savedAccepted.native.columns.order_title);
+            nativeChip("global").click();assert(reloads===before+2&&payload().search.value===""&&payload().columns[0].search.value==="UF5D");
+            respond();assert(el("fixture-global").value===""&&!nativeChip("global"));
+            el("uofDiscard").click();close();await facetWait();
+            assert(facetCalls.at(-1).native.search===""&&facetCalls.at(-1).native.columns.order_number==="UF5D");
+        });
+        await test("saved restoration synchronizes native controls, language and all-filter clear in one draw",()=>{
+            const before=reloads;
+            savedHandle.restore({filters:{q:"active"},native:{search:"restored",order:[["order_number","desc"]],length:20,start:0,columns:{id:"7",order_title:"beta"}},relative:{}});
+            assert(reloads===before+1&&el("fixture-global").value==="restored"&&el("fixture-title-search").value==="beta");
+            respond();assert(nativeChip("column","id")&&nativeChip("column","order_title")&&!nativeChip("column","order_number"));
+            document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"en"}}));
+            assert(nativeChip("column","order_title").textContent.includes("Order title")&&nativeChip("global").textContent.includes("Global search"));
+            open();change("forecast-status","missing");
+            const oldConfirm=window.confirm;let prompted=false;
+            try{window.confirm=()=>{prompted=true;return false;};el("uofClear").click();assert(prompted&&reloads===before+1);
+                window.confirm=()=>true;el("uofClear").click();
+            }finally{window.confirm=oldConfirm;}
+            assert(reloads===before+2&&payload().start===0&&payload().length===20&&payload().order[0].dir==="desc");
+            assert(!("q" in payload())&&!payload().search.value&&payload().columns.every(c=>!c.search.value));
+            assert(!el("fixture-global").value&&!el("fixture-title-search").value&&!el("fixture-title-heading").classList.contains("uof-native-active-heading"));
+            respond();assert(el("uofCount").textContent==="0"&&el("uofClear").disabled&&Object.keys(savedAccepted.native.columns).length===0);
+            document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"fa"}}));close();
+        });
+        await test("failed or stale native draw never saves the wrong state; retry preserves requested search",()=>{
+            change("fixture-title-search","old");change("fixture-title-search","latest");
+            const old=pending.shift(),latest=pending.shift();respond(latest);respond(old);
+            assert(nativeChip("column","order_title").textContent.includes("latest")&&savedAccepted.native.columns.order_title==="latest");
+            change("fixture-title-search","retry");const failed=pending.shift();failed.d.reject({},"error");
+            assert(nativeChip("column","order_title").textContent.includes("retry")&&savedAccepted===null&&accepted===null);
+            el("uofRetry").click();assert(payload().columns[2].search.value==="retry");
+            respond();assert(savedAccepted.native.columns.order_title==="retry"&&accepted.data.columns[2].search.value==="retry");
         });
         output.textContent=rows.join("\n")+"\n"+passed+" passed, "+failed+" failed. Production DOM/controller; Expert/facet APIs and DataTables stubbed.";
         el("theme").onclick=()=>document.body.dataset.layoutMode=document.body.dataset.layoutMode==="dark"?"light":"dark";
