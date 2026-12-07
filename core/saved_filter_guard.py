@@ -12,6 +12,14 @@ def guard_saved_model(model):
 
 
 def public_model(*args, **kwargs):
+    # Deny private labels before model lookup, including auto-created through
+    # table names which need not be resolvable via every registry implementation.
+    app = kwargs.get("app_label", args[0] if args else None)
+    name = kwargs.get("model_name", args[1] if len(args) > 1 else None)
+    if isinstance(app, str):
+        label = app + "." + name if isinstance(name, str) else app
+        if label.lower() in PRIVATE_LABELS:
+            raise PermissionDenied("Saved filters require the owner-scoped API.")
     return guard_saved_model(apps.get_model(*args, **kwargs))
 
 

@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 4 — IN PROGRESS**. Phase 2 accepted by user (all tests OK, explicit request to continue); order-list pilot only.
+وضعیت فعلی: **Phase 4 — AWAITING TEST**. Phase 2 accepted by user (all tests OK, explicit request to continue); order-list pilot only.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -113,7 +113,7 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | 1 | COMPLETED | User reported all Django tests OK, offline browser 8 passed / 0 failed, and explicitly approved Phase 2 |
 | 2 | COMPLETED | User reported all tests OK and approved continuation on 2026-12-06 |
 | 3 | COMPLETED | User reported 84/84 Django tests in 8.185s, browser tests PASS, approved continuation on 2026-12-07 |
-| 4 | IN PROGRESS | Versioned DB saved views, owner/default/pin/recent/share/state; order-list pilot only |
+| 4 | AWAITING TEST | Versioned DB saved views, owner/default/pin/recent/share/state; order-list pilot implemented; migration, local regression and acceptance pending |
 | 5 | NOT STARTED | Facets, dependent/column filters, clickable stats, count/query tests |
 | 6A–6K | NOT STARTED | Orders, invoices, quotations, products/inventory, inquiry, packing, GIO, accounting, scheduling, contracts, other; each separately tested and approved |
 | 7 | NOT STARTED | Advanced typed operators + AND/OR/negation/nesting, org presets, security/complexity tests |
@@ -667,3 +667,21 @@ Phase 3 accepted: 84 tests OK in 8.185 seconds; user subsequently reported brows
 - Hardened native restoration: no silent dropped column search/sort if browser columns differ; fallback to original unfiltered page instead of partially applying incompatible startup definition. Validate native columns against actual role-specific order definitions. Clamp a stale restored page to first page on an accepted draw if it no longer exists. Saved manager remembers only accepted snapshots, disables saving during pending/failing draws, and permits fixed vs relative policy. Existing browser fixture tests real order controller with simulated saved manager and native table API; separate saved-manager fixture with mock API. 
 
 - Privacy hardening: new private models and auto-through table excluded from existing dynamic core model-name routes (generic Excel, Select2, delete, forms, comments/payment/changelog lookup); guard related ORM paths for generic Excel/query construction; no reverse public accessor on accounts.User, no default CRUD permissions. This is a narrow protection for the newly added models, not a general remediation of existing generic route security. Test direct legacy bypass attempts and null-byte invalid inputs. Browser history entry marks the portal's own accepted URL; on refresh use last concrete native state only when validated filters match it. Explicit external links or uf_restore bypass automatic restore; default wins on clean entry. Sharing copies and recipient's already-applied personal state are independent of later revocation. No actual order rows are stored in the new tables.
+
+
+### Phase 4 verification and acceptance gate
+- Commits: c61c198c695f0f3c71f3b0d59a139b0160e0f35f (models, migration, API and date policies); 9ba109dab1a174e162f5de85388a26af9c6676c9 (inline manager, native state restoration and role validation); 91868843c8103fb2c0afc01b6088301c906fd472 (backend and offline tests, fallback, page correction); 4dc5e7ee20100dcc0ff039bbdd37c3d1e557ed6d (generic route guard, private reverse relations, refresh precedence); final guard pre-lookup and documentation in subsequent commit.
+- Re-fetched exact sources at 4dc5e7ee20100dcc0ff039bbdd37c3d1e557ed6d. 25/25 independent checks passed: JS syntax, native capture/order mapping, page reset, incompatible/duplicate/unnamed columns, length and start, default/link/history priority, one native apply without draw, model/migration source consistency, ownership/transaction/CSRF source contract, role-aware validation, legacy route guard, fixture count/IDs and accepted-draw hook, production saved manager with simulated DOM/API (create fixed or relative, load, pin/favorite/default, share/revoke, pending and debounce, update/duplicate/rename/delete, dirty cancellation, mutation error/retry, bootstrap failure/retry). These checks are not execution of Django, migrations, real DataTables, PostgreSQL, actual Chromium fixtures or a live visual acceptance. Final pre-lookup private label check reviewed separately and added one regression method.
+- No Django or jdatetime installed in the assistant runtime; direct checkout unavailable in prior phases. No actual migration applied. New model definitions and migration 0011 reviewed for field and constraint consistency, but run migration checks locally. No new Python or frontend dependency.
+- Local sequence (on development DB, verify target DB before running migrate; no automatic production migration):
+```bash
+git checkout feature/unified-filter-system
+git pull origin feature/unified-filter-system
+python manage.py makemigrations core --check --dry-run
+python manage.py showmigrations core
+python manage.py migrate core
+python manage.py check
+python manage.py test core.test_unified_filters core.test_saved_filters order.test_unified_order_filters order.test_unified_order_experts_orm order.test_unified_forecast_filters_orm order.test_order_list_access order.test_order_list_access_orm order.test_trade_payment_filters order.test_trade_payment_schedule order.test_trade_payment_schedule_orm order.test_trade_order_excel order.test_trade_order_excel_orm order.test_forecast_history
+```
+- 14 new backend test methods in core.test_saved_filters. Expected browser fixture counts (not run in actual browser here): tools/test_unified_filters_browser.html 16/0, tools/test_unified_order_filters_browser.html 17/0 (no query), tools/test_saved_filters_browser.html 5/0. Stub API/DataTables. Real portal check two accounts and an incompatible role; create/update/rename/duplicate/delete, default one per page, pin/favorite, recent, share and revoke, receiver copy and no owner mutation, role change/invalid version, CSRF, direct generic route denial, absolute and relative date reload after day boundary, actual native search/column search/order/page/length UI and request payload, refresh and clean-entry precedence, explicit deep link (including uf_restore), out-of-range restored page, one table draw per saved apply, accepted summary/export matches, pending draft/failed draw not saved, API unavailable fallback, RTL/LTR/dark/light/mobile. No performance benchmark; debounce reduces writes but bootstrap GET and remember POST add non-table traffic.
+- Decisions: share by exact active username, no public or role-wide share, max 50 own/page and 20 recipients/view; only current visible presets can be persisted (legacy URL semantics unchanged). Named view definition v1, no automatic upgrade of incompatible schema; fixed or relative date policies with original calendar, evaluated in server Tehran civil time when applied. Default and explicit apply reset page; last concrete state restores page when possible. Last accepted settings persisted after debounce; browser close before flush may lose latest state; multiple tabs are last-writer-wins. Revoking a share removes access to source, not a recipient's already-copied independent definition or already-applied personal state. No generic access to private models added; narrowly guarded existing core dynamic endpoints, no broad security audit/remediation for other generic models. No Phase 5, no merge/main changes. Phase 4 AWAITING TEST and explicit approval.

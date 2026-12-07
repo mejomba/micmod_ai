@@ -198,3 +198,13 @@ class SavedFilterApiTests(TestCase):
         self.assertEqual(data["source"], "default")
         self.assertEqual(data["last"]["filters"], {"q":"active"})
         self.assertEqual(data["last"]["native"]["start"], 40)
+
+    def test_generic_model_guard_preserves_other_models(self):
+        from django.core.exceptions import PermissionDenied
+        from core.saved_filter_guard import public_model, guard_saved_model_path
+        from order.models import Order
+        self.assertIs(public_model("order", "Order"), Order)
+        self.assertIsNone(guard_saved_model_path(Order, "trade_user__username"))
+        for model in ("core.SavedFilter", "core.SavedFilterPageState", "core.SavedFilter_recipients"):
+            with self.assertRaises(PermissionDenied):
+                public_model(model)
