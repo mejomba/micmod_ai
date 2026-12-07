@@ -107,7 +107,7 @@
             refreshOne(entry);
             if(entry.wrap.getClientRects().length&&!entry.button.disabled)entry.button.focus({preventScroll:true});
         }
-        for(const select of host.querySelectorAll("select.form-select")){
+        for(const select of host.querySelectorAll("#uofQuick, #uofPanel select.form-select")){
             if(!select.id||select.multiple||select.size>1||select.dataset.uofCompact)continue;
             const wrap=make("div","uof-select-shell");
             const button=make("button","uof-select-trigger form-select");button.type="button";
@@ -177,7 +177,7 @@
         root.addEventListener("resize",()=>{if(opened)position(opened);});
         doc.addEventListener("scroll",event=>{if(opened&&!opened.list.contains(event.target))position(opened);},true);
         return {refresh(){for(const entry of entries.values())refreshOne(entry);},close,
-            focus(select){const entry=entries.get(select);if(entry)entry.button.focus();else select?.focus();}};
+            focus(select){const entry=entries.get(select);if(entry){refreshOne(entry);entry.button.focus();}else select?.focus();}};
     }
     root.PortalOrderCompactSelects=Object.freeze({mount});
 })(window);
