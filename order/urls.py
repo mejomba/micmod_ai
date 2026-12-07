@@ -12,6 +12,7 @@ from .select2 import order_select2_search
 from .packing_sepidar_views import packing_sepidar_preview, packing_sepidar_send
 from .packing_transport_schedule import PackingTransportScheduleView
 from .gio_weight_views import update_gio_weight
+from .order_facet_views import order_facets_api
 
 
 router = DefaultRouter()
@@ -36,6 +37,7 @@ urlpatterns = [
     path('list/action/', views.OrderAction.as_view(), name='order.list.action'),
     path('list/datatable/', views.OrderDataTableListView.as_view(), name='order.list.datatable'),
     path('list/trade-excel/', views.trade_order_excel, name='order.list.trade_excel'),
+    path('list/facets/', order_facets_api, name='order.list.facets'),
     path('bazar/list/datatable/buy_factor/', views.BazarOrderForBuyFactorDataTableListView.as_view(), name='bazar.order.for.buyfactor.list.datatable'),
     path('bazar/list/datatable/', views.BazarOrderDataTableListView.as_view(), name='bazar.order.list.datatable'),
     path('new_bazar/list/datatable/', views.NewBazarOrderDataTableListView.as_view(), name='new_bazar_order.list.datatable'),
