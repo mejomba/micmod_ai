@@ -1367,7 +1367,7 @@ class OrderDataTableListView(AjaxDatatableView):
                 {'name': 'total_price', 'orderable': False, 'searchable': False, 'visible': True, 'title': 'مبلغ کل', },
                 {'name': 'is_kasri', 'orderable': True, 'searchable': True, 'visible': True, 'title': 'کسری انبار', },
                 {'name': 'is_force_order', 'orderable': True, 'searchable': True, 'visible': True, 'title': 'force', },
-                {'name': 'work_day', 'visible': True, 'title': 'روز کاری', 'searchable': False, 'orderable': False},,
+                {'name': 'work_day', 'visible': True, 'title': 'روز کاری', 'searchable': False, 'orderable': False},
                 {'name': 'delay_reason__description', 'visible': True, 'title': 'دلیل تاخیر', 'lookup_field': '__icontains' },
             ]
         elif self.request.user.base_group == 'mac':
