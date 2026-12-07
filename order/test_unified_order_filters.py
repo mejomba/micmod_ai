@@ -164,3 +164,27 @@ class UnifiedOrderFilterTests(SimpleTestCase):
             for id_ in ("uofForecastMulti", "uofForecastPresence", "uofForecastPreset", "forecast-fromJalali", "forecast-toJalali"):
                 self.assertEqual(html.count('id="' + id_ + '"'), int(role != "bazar"))
             self.assertEqual(html.count('id="uofPaymentPreset"'), int(role == "trade"))
+
+    def test_phase5c_facet_controls_follow_role_visibility(self):
+        from django.template.loader import render_to_string
+        from django.test import RequestFactory
+        from django.urls import reverse
+        from .order_list_access import can_view_order_payments
+        for role, admin in (("trade", False), ("sales", False), ("bazar", False),
+                            ("mac", True), ("sales", True)):
+            user = self.user(role, admin)
+            request = RequestFactory().get("/order/list/")
+            request.user = user
+            html = render_to_string("order/partial/unified_order_filters.html", {
+                "order_filter_schema": schema_for_order(user),
+                "order_list_filters": visible_order_filters(user),
+                "can_view_order_payments": can_view_order_payments(user),
+            }, request=request)
+            with self.subTest(role=role, admin=admin):
+                self.assertIn('data-facets-url="' + reverse("order:order.list.facets") + '"', html)
+                self.assertEqual(html.count('id="uofFacetStatus"'), 1)
+                self.assertEqual(html.count('id="uofFacetRetry"'), 1)
+                self.assertEqual(html.count('id="uofPaymentFacetActions"'), int(admin or role == "trade"))
+                for mode in ("scheduled", "overdue", "today"):
+                    self.assertEqual(html.count('data-uof-payment-facet="' + mode + '"'),
+                                     int(admin or role == "trade"))
