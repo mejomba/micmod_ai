@@ -118,3 +118,45 @@ def validate_order_request(user, data):
     except FilterAccessError:
         return {"_": "forbidden"}
     return {}
+
+# Server-owned exclusion groups for future facets. Never accept arbitrary
+# field names or remove a predicate before validating the complete payload.
+_FACET_EXCLUSIONS = {
+    "q": ("q",),
+    "expert": ("filter_type", "filter_value", "filter_stage"),
+    "stage": ("filter_stage",),
+    "forecast_status": ("forecast_status", "forecast_statuses"),
+    "forecast_date_presence": ("forecast_date_presence",),
+    "payment": ("payment_filter", "payment_start", "payment_end"),
+}
+
+
+def project_order_filter_data(user, data, group):
+    """Build a validated, independent QueryDict for a self-excluding facet.
+
+    Internal only: the caller must authorize the requested facet/values and
+    use the existing order view's scope and native search preparation.
+    Preserve every native DataTables key and repeated value. No ORM access,
+    mutation of the input, or legacy/unmarked request bypass.
+    """
+    if not getattr(user, "is_authenticated", False):
+        raise FilterAccessError("Authentication required")
+    if group not in _FACET_EXCLUSIONS:
+        raise FilterValidationError({"_": "unknown_facet"})
+    if MARKER not in data:
+        raise FilterValidationError({"_": "unsupported_version"})
+    errors = validate_order_request(user, data)
+    if errors:
+        raise FilterValidationError(errors)
+    keys = _FACET_EXCLUSIONS[group]
+    allowed = {f.key for f in order_page(user).fields}
+    if not set(keys).issubset(allowed):
+        raise FilterAccessError("Facet unavailable")
+    projected = data.copy()
+    for key in keys:
+        projected.pop(key, None)
+        projected.pop(key + "[]", None)
+    errors = validate_order_request(user, projected)
+    if errors:
+        raise FilterValidationError(errors)
+    return projected
