@@ -8,11 +8,11 @@
 <style>body{padding:16px;background:#edf2f7;font-family:Arial,sans-serif;}body[data-layout-mode=dark]{background:#121c2b;color:#f4f6fb;}#results{white-space:pre-wrap;direction:ltr;unicode-bidi:plaintext;border:1px solid #9aacc4;padding:12px;border-radius:8px;background:#fff;color:#15233a;}#fixture-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}#fixture-table{width:100%;margin-top:12px;}#tradePaymentSummary{display:none;}</style>
 </head><body>
 <h1 class="h4">Order filter pilot — offline DOM and interaction checks</h1>
-<p>Production controller, shared controls, calendar and payment bridge. Template snapshot generated from the pilot partial. Expert API and DataTables transport are stubs; no server or database. Open with no query string for the main test suite.</p>
+<p>Production controller, shared controls, calendar and payment bridge. Template snapshot generated from the pilot partial. Expert API, facet API and DataTables transport are stubs; no server or database. Open with no query string for the main test suite.</p>
 <div id="fixture-toolbar"><button id="theme" type="button" class="btn btn-outline-secondary">Light / dark</button><button id="language" type="button" class="btn btn-outline-secondary">FA / EN</button><button id="show" type="button" class="btn btn-outline-secondary">Show filters</button></div>
 <pre id="results" role="status">Running…</pre>
 
-<section id="unifiedOrderFilters" class="uof uf-workspace" data-table-url="/stub/table/" data-experts-url="/stub/experts/">
+<section id="unifiedOrderFilters" class="uof uf-workspace" data-table-url="/stub/table/" data-experts-url="/stub/experts/" data-facets-url="/stub/facets/">
     <input type="hidden" name="csrfmiddlewaretoken" value="stub-token">
     <script type="application/json" id="order-filter-schema">{"page":"order_list","version":1,"preset":"q","quickChoices":["all","active","cancel_request","gio_complete","gio_incomplete","packing_complete","packing_incomplete","payment_complete","payment_incomplete","quantity_difference","need_sale_admin_confirmation","has_error","pcb_item","back","is_sample","is_force_order","cancel_denied","cancel","has_customer_prepaid","commitment_date_difference","duplicated_codes","my_orders"],"fields":[{"key":"q","kind":"choice","label":"q","choices":["all","active","cancel_request","gio_complete","gio_incomplete","packing_complete","packing_incomplete","payment_complete","payment_incomplete","quantity_difference","need_sale_admin_confirmation","has_error","pcb_item","back","is_sample","is_force_order","cancel_denied","cancel","has_customer_prepaid","commitment_date_difference","duplicated_codes","my_orders","dependent","bazar_user","not_complete","is_wh","is_trade","has_delay"],"maxLength":120,"maxValues":30},{"key":"filter_type","kind":"choice","label":"filter_type","choices":["my_orders","specific_expert"],"maxLength":120,"maxValues":30},{"key":"filter_value","kind":"integer","label":"filter_value","choices":[],"maxLength":120,"maxValues":30},{"key":"filter_stage","kind":"choice","label":"filter_stage","choices":["پیش نویس","تایید مدیر فروش","تایید بازرگانی","تایید مهندس","ارسال به تامین کننده","تایید تامین کننده","تایید نهایی بازرگانی","پرداخت / PACKING / GIO","مرحله نهایی","تایید نهایی بازرگانیelled"],"maxLength":120,"maxValues":30},{"key":"forecast_status","kind":"choice","label":"forecast_status","choices":["estimated","provisional","incomplete","declared","actual","cancelled","missing"],"maxLength":120,"maxValues":30},{"key":"forecast_statuses","kind":"multichoice","label":"Forecast statuses","choices":["estimated","provisional","incomplete","declared","actual","cancelled","missing"],"maxLength":120,"maxValues":7},{"key":"forecast_date_presence","kind":"choice","label":"Date presence","choices":["has_date","no_date"],"maxLength":120,"maxValues":30},{"key":"forecast_from","kind":"date","label":"forecast_from","choices":[],"maxLength":120,"maxValues":30},{"key":"forecast_to","kind":"date","label":"forecast_to","choices":[],"maxLength":120,"maxValues":30},{"key":"payment_filter","kind":"choice","label":"payment_filter","choices":["scheduled","overdue","today","due_until","date_range"],"maxLength":120,"maxValues":30},{"key":"payment_start","kind":"date","label":"payment_start","choices":[],"maxLength":120,"maxValues":30},{"key":"payment_end","kind":"date","label":"payment_end","choices":[],"maxLength":120,"maxValues":30}]}</script>
     <div class="uof-toolbar">
@@ -43,6 +43,16 @@
     
     <div id="uofQuickActions" class="uof-quick-actions" aria-label="Quick filters"></div>
     
+    <div id="uofPaymentFacetActions" class="uof-quick-actions uof-facet-payment" aria-label="Orders by payment condition">
+        <span class="uof-field-hint" data-uof-text="facet_payment">تعداد سفارشات بر اساس شرط پرداخت</span>
+        <button type="button" class="uof-secondary" data-uof-payment-facet="scheduled" disabled>برنامه‌ریزی شده</button>
+        <button type="button" class="uof-secondary" data-uof-payment-facet="overdue" disabled>منقضی شده</button>
+        <button type="button" class="uof-secondary" data-uof-payment-facet="today" disabled>سررسید امروز</button>
+    </div>
+    <div class="uof-facet-feedback">
+        <span id="uofFacetStatus" class="uof-field-hint" role="status" aria-live="polite"></span>
+        <button type="button" id="uofFacetRetry" class="uof-text-action" hidden data-uof-text="retry">تلاش مجدد</button>
+    </div>
     <div class="uof-applied-row">
         <span class="uof-applied-label" data-uof-text="applied">شروط فعال</span>
         <div id="uofChips" class="uof-chips" aria-label="Active filters"></div>
@@ -239,6 +249,7 @@
 <script src="../assets/js/local/trade-payment-filters.js"></script>
 <script src="../assets/js/local/trade-order-export.js"></script>
 <script src="../assets/js/local/unified-saved-filters.js"></script>
+<script src="../assets/js/local/unified-order-facets.js"></script>
 <script src="../assets/js/local/unified-order-filters.js"></script>
 <script src="test_unified_order_filters_browser.js"></script>
 </body></html>
