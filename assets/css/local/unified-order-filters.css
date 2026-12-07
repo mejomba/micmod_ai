@@ -9,7 +9,6 @@
 .uof.uf-workspace .uof-expert-select-label{margin-block-start:8px;}
 .uof.uf-workspace .uof-expert-feedback{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
 .uof.uf-workspace .uof-expert-feedback .uof-text-action{min-block-size:36px;}
-.uof.uf-workspace .uof-expert-shortcut{white-space:normal;}
 .uof.uf-workspace .uof-payment-dates{margin-block-start:12px;}
 .uof.uf-workspace .uof-calendar-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-block-end:10px;font-size:14px;color:var(--uf-muted);}
 .uof.uf-workspace .uof-segment{display:inline-flex;border:1px solid var(--uf-line);border-radius:9px;background:var(--uf-surface);padding:3px;gap:3px;}
@@ -48,3 +47,23 @@ body[data-layout-mode="dark"] .uf-order-calendar small,
 .uof.uf-workspace .uof-facet-feedback{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 20px 6px;}
 .uof.uf-workspace .uof-facet-feedback:has(#uofFacetStatus:empty):has(#uofFacetRetry[hidden]){display:none;}
 .uof.uf-workspace .uof-facet-feedback .uof-field-hint{margin:0;}
+
+/* Compact select-only combobox: original native select remains the value source.
+   Keep the open popup out of the grid's normal flow; cap its scrollable height. */
+.uof.uf-workspace .uof-select-shell{position:relative;min-inline-size:0;inline-size:100%;}
+.uof.uf-workspace .uof-quick>.uof-select-shell{inline-size:clamp(150px,17vw,240px);}
+.uof.uf-workspace .uof-quick>label{margin:0;flex:none;}
+.uof.uf-workspace .uof-select-trigger.form-select{display:flex;align-items:center;justify-content:space-between;gap:8px;inline-size:100%;text-align:start;appearance:none;-webkit-appearance:none;background-image:none;cursor:pointer;padding:7px 12px;}
+.uof.uf-workspace .uof-select-value{min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;}
+.uof.uf-workspace .uof-select-arrow{flex:none;inline-size:8px;block-size:8px;border-inline-end:1.6px solid currentColor;border-block-end:1.6px solid currentColor;transform:rotate(45deg);margin:0 3px 4px;}
+.uof.uf-workspace .uof-select-open .uof-select-trigger{border-color:var(--uf-accent);}
+.uof.uf-workspace .uof-select-open .uof-select-arrow{transform:rotate(225deg);margin-block:4px 0;}
+.uof.uf-workspace .uof-select-options{position:absolute;z-index:1050;inset-inline:0;inset-block-start:calc(100% + 5px);box-sizing:border-box;max-block-size:var(--uof-options-height,224px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding:4px;border:1px solid var(--uf-line);border-radius:11px;background:var(--uf-surface);color:var(--uf-ink);box-shadow:0 8px 22px rgba(15,23,42,.14);}
+.uof.uf-workspace .uof-select-up .uof-select-options{inset-block-start:auto;inset-block-end:calc(100% + 5px);}
+.uof.uf-workspace .uof-select-option{position:relative;box-sizing:border-box;min-block-size:34px;padding:7px 28px 7px 9px;padding-inline:9px 28px;display:flex;align-items:center;font-size:13px;line-height:1.45;border-radius:6px;cursor:pointer;overflow-wrap:anywhere;}
+.uof.uf-workspace .uof-select-option:is(:hover,.is-active):not([aria-disabled=true]){background:var(--uf-panel);color:var(--uf-accent);}
+.uof.uf-workspace .uof-select-option[aria-selected=true]{background:var(--uf-selected);color:var(--uf-accent);font-weight:600;}
+.uof.uf-workspace .uof-select-option[aria-selected=true]::after{content:"✓";position:absolute;inset-inline-end:9px;top:50%;transform:translateY(-50%);}
+.uof.uf-workspace .uof-select-option[aria-disabled=true]{opacity:.5;cursor:default;}
+.uof.uf-workspace .uof-multi-choices{max-block-size:200px;overflow-y:auto;overscroll-behavior:contain;border-radius:9px;}
+@media(max-width:640px){.uof.uf-workspace .uof-quick>.uof-select-shell{flex:1;inline-size:100%;min-inline-size:0;}}
