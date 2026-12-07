@@ -14,7 +14,8 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from order.models import Order, OrderPaymentItem
+from core.filter_facets import count_members, facet_members, grouped_counts
+from order.models import GIO, GIOItem, Order, OrderPaymentItem
 from order.order_facet_views import order_facets_api
 from order.scheduling_rules import TARGET
 from workflow.models import WorkFlow
@@ -249,3 +250,40 @@ class OrderFacetApiTests(TestCase):
         self.assertTrue(result["has_more"])
         self.assertLessEqual(len(expanded), len(initial) + 2)
         self.assertEqual(result["all_count"], 56)
+
+    def test_distinct_members_do_not_multiply_joined_orders(self):
+        qs = Order.objects.filter(pk=self.ids[0], order_payment_items__is_deleted=False)
+        self.assertEqual(qs.count(), 3)
+        self.assertEqual(count_members(qs), 1)
+        self.assertEqual(grouped_counts(facet_members(qs), "trade_user_id"),
+                         {self.trade.pk: 1})
+        with self.assertRaises(ValueError):
+            count_members(qs[:1])
+
+    def test_active_heavy_q_retains_having_and_scope(self):
+        # Heavy alternatives remain deferred, but an active existing q still
+        # filters the other facets exactly as it filters the order table.
+        workflow = WorkFlow.objects.bulk_create([
+            WorkFlow(current_state_name="پرداخت / PACKING / GIO", to_user=self.trade),
+        ])[0]
+        Order.objects.filter(pk__in=self.ids[:2]).update(last_work_flow=workflow, quantity=10)
+        gio = GIO.objects.bulk_create([GIO(gio_date=date(2026, 12, 7))])[0]
+        GIOItem.objects.bulk_create([
+            GIOItem(order_id=self.ids[0], gio=gio, quantity=6),
+            GIOItem(order_id=self.ids[0], gio=gio, quantity=4),
+            GIOItem(order_id=self.ids[1], gio=gio, quantity=2),
+            GIOItem(order_id=self.ids[1], gio=gio, quantity=100, is_deleted=True),
+        ])
+        for preset, status in [("gio_complete", "estimated"), ("gio_incomplete", "incomplete")]:
+            with self.subTest(preset=preset):
+                result = self.post(self.payload({"q": preset}, ["forecast_status", "q"])).json()
+                self.assertEqual(result["matched_count"], 1)
+                self.assertEqual(self.counts(result, "forecast_status")[status], 1)
+                self.assertEqual(sum(self.counts(result, "forecast_status").values()), 1)
+                self.assertEqual(self.counts(result, "q")["all"], 4)
+
+    def test_unavailable_response_never_reports_false_zero(self):
+        from django.core.exceptions import FieldError
+        with patch("order.order_facet_views.OrderFacetEngine.run", side_effect=FieldError("internal detail")):
+            response = self.post(self.payload(), 503)
+        self.assertEqual(response.json(), {"error": "facet_unavailable"})
