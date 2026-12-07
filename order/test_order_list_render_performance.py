@@ -16,6 +16,7 @@ from accounts.extra_models import Profile
 from comments.models import Comments
 from extra_data.models import Brand, Customer, Item, ItemWeight, PurchaseGroup
 from micmod_base.base import Currency
+from micmod_base.models import Month, Quotation, QuotationItem, SaleType
 from order.models import GIO, GIOItem, Order, OrderPaymentItem, Packing, PackingItem
 from order.views import OrderDataTableListView
 from tools.benchmark_order_filter_http import scenario_config, table_payload
@@ -48,6 +49,20 @@ class OrderListRenderPerformanceTests(TestCase):
             Customer(title="UF5E customer", sepidar_party_id=987654)
         ])[0]
         currency = Currency.objects.create(title="UF5E Yuan", title_en="RMB")
+        quoted_customer = Customer.objects.bulk_create([
+            Customer(title="UF5E quotation customer", sepidar_party_id=987655)
+        ])[0]
+        month = Month.objects.bulk_create([Month(title="UF5E month", month=1)])[0]
+        sale_type = SaleType.objects.bulk_create([
+            SaleType(number=1, title="UF5E sale", month=month, currency=currency)
+        ])[0]
+        quotation = Quotation.objects.bulk_create([
+            Quotation(customer_party_id=quoted_customer, request_date=date(2026, 12, 1),
+                      sale_type=sale_type)
+        ])[0]
+        qi = QuotationItem.objects.bulk_create([
+            QuotationItem(quotation=quotation, goods_code="UF5E-1", goods_code_fk=item)
+        ])[0]
         wf = WorkFlow.objects.bulk_create([
             WorkFlow(current_state_name="پرداخت / PACKING / GIO", to_user=cls.trade)
         ])[0]
@@ -55,7 +70,8 @@ class OrderListRenderPerformanceTests(TestCase):
             Order(order_number="UF5E-%02d" % i, order_title="UF5E test",
                   item=item, item_trade=trade_item, customer_party_id=customer,
                   creator_user=cls.sales, trade_user=cls.trade, last_work_flow=wf,
-                  currency=currency, quantity=10, quantity_trade=8, quantity_mac=6,
+                  currency=currency, qi=qi if i == 0 else None,
+                  quantity=10, quantity_trade=8, quantity_mac=6,
                   price_trade=20, price_mac=30, price=40, apply_mac=True, is_bazar=(i == 3))
             for i in range(4)
         ])
@@ -118,6 +134,8 @@ class OrderListRenderPerformanceTests(TestCase):
         self.assertEqual(actual["recordsFiltered"], 3)
         self.assertEqual(len(actual["data"]), 3)
         self.assertIn("UF5E replacement", actual["data"][0]["item_trade__part_number"])
+        self.assertIn("UF5E quotation customer", actual["data"][0]["customer_party_id"])
+        self.assertIn("UF5E customer", actual["data"][1]["customer_party_id"])
         self.assertIn("UF5E error", actual["data"][0]["comments"])
         self.assertNotIn("UF5E normal", actual["data"][0]["comments"])
         self.assertNotIn("UF5E deleted", actual["data"][1]["comments"])
