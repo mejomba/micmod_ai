@@ -7,7 +7,7 @@ from time import perf_counter
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import RequestFactory
-from django.test.utils import CaptureQueriesContext
+from tools.benchmark_sql_counter import SQLCounter
 
 from order.order_facets import OrderFacetEngine
 
@@ -24,13 +24,13 @@ def run(username, groups=None, filters=None, native=None, repeats=10):
         request = RequestFactory().post("/order/list/facets/", data=json.dumps(payload),
                                         content_type="application/json")
         request.user = user
-        with CaptureQueriesContext(connection) as queries:
+        counter = SQLCounter()
+        with connection.execute_wrapper(counter):
             started = perf_counter()
             result = OrderFacetEngine(request, payload).run()
             size = len(json.dumps(result, ensure_ascii=False).encode("utf-8"))
             elapsed = (perf_counter() - started) * 1000
-        samples.append({"queries": len(queries),
-                        "db_ms": round(sum(float(q["time"]) for q in queries) * 1000, 3),
+        samples.append({**counter.metrics(),
                         "total_ms": round(elapsed, 3),
                         "response_bytes": size,
                         "matched_count": result["matched_count"]})

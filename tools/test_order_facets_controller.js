@@ -1,12 +1,8 @@
-/* Run with Node 18+: node tools/test_order_facets_controller.js
-   Deterministic fake clock + mock transport; no network or DOM. */
+/* Browser-only deterministic test, no Node.js or network. */
+(function(){
 "use strict";
-const assert=require("node:assert/strict");
-const {readFileSync}=require("node:fs");
-const path=require("node:path");
-const source=readFileSync(path.join(__dirname,"../assets/js/local/unified-order-facets.js"),"utf8");
-const root={setTimeout,clearTimeout};
-const api=new Function("window",source+"\nreturn window.PortalOrderFacets;")(root);
+const api=window.PortalOrderFacets;
+const assert={equal(actual,expected){if(actual!==expected)throw Error("Expected "+expected+", got "+actual);}};
 async function run(){
     let clock=0,id=0,timers=new Map(),requests=[],events=[];
     const controller=api.create({
@@ -49,6 +45,7 @@ async function run(){
     controller.refresh();await advance(350);controller.clear();assert.equal(requests[4].signal.aborted,true);
     requests[4].resolve(response(100));await advance(20000);
     assert.equal(last().phase,"idle");assert.equal(last().receivedAt,null);assert.equal(timers.size,0);
-    console.log("PASS facet controller: debounce, same-state dedup, refresh, timeout, late response, retry, supersession, zero, clear and no polling");
+    document.getElementById("results").textContent="PASS facet controller: debounce, same-state dedup, refresh, timeout, late response, retry, supersession, zero, clear and no polling";
 }
-run().catch(error=>{console.error(error);process.exitCode=1;});
+run().catch(error=>{document.getElementById("results").textContent="FAIL: "+error.message;console.error(error);});
+})();

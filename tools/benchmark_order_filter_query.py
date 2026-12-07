@@ -12,7 +12,7 @@ from django.contrib.auth import get_user_model
 from django.db import connection
 from django.http import QueryDict
 from django.test import RequestFactory
-from django.test.utils import CaptureQueriesContext
+from tools.benchmark_sql_counter import SQLCounter
 
 DEFAULT_PAYLOAD = (
     "uf_order_version=1&q=all&draw=1&start=0&length=20"
@@ -46,7 +46,8 @@ def run(username, payload=DEFAULT_PAYLOAD, repeats=8):
         request.user = user
         view = OrderDataTableListView()
         view.setup(request)
-        with CaptureQueriesContext(connection) as queries:
+        counter = SQLCounter()
+        with connection.execute_wrapper(counter):
             started = perf_counter()
             view.initialize(request)
             params = view.read_parameters(request.POST)
@@ -61,8 +62,7 @@ def run(username, payload=DEFAULT_PAYLOAD, repeats=8):
             page_count = len(list(qs.values_list("pk", flat=True)[:20]))
             total_ms = (perf_counter() - started) * 1000
         samples.append({
-            "queries": len(queries),
-            "db_ms": round(sum(float(q["time"]) for q in queries) * 1000, 3),
+            **counter.metrics(),
             "total_ms": round(total_ms, 3),
             "matching": matching,
             "sample_page_size": page_count,

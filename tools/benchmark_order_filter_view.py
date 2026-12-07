@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import RequestFactory
-from django.test.utils import CaptureQueriesContext
+from tools.benchmark_sql_counter import SQLCounter
 from django.urls import resolve, reverse
 
 from tools.benchmark_order_filter_http import (
@@ -19,7 +19,7 @@ from tools.benchmark_order_filter_http import (
 )
 
 
-def run(username, scenario=None, repeats=10, table_only=False):
+def run(username, scenario=None, repeats=10, table_only=False, profile=False):
     if type(repeats) is not int or not 2 <= repeats <= 50:
         raise ValueError("repeats must be between 2 and 50")
     cfg = scenario_config(scenario)
@@ -43,7 +43,8 @@ def run(username, scenario=None, repeats=10, table_only=False):
 
     def execute(url, data, kind, draw=None):
         req, match = request(url, data, kind == "facet")
-        with CaptureQueriesContext(connection) as queries:
+        counter = SQLCounter(profile=profile)
+        with connection.execute_wrapper(counter):
             started = perf_counter()
             response = match.func(req, *match.args, **match.kwargs)
             if response.status_code != 200:
@@ -51,12 +52,13 @@ def run(username, scenario=None, repeats=10, table_only=False):
             content = response.content
             result = json.loads(content)
             elapsed = (perf_counter() - started) * 1000
-        sample = {"queries": len(queries),
-                  "db_ms": round(sum(float(q["time"]) for q in queries) * 1000, 3),
+        sample = {**counter.metrics(),
                   "total_ms": round(elapsed, 3), "response_bytes": len(content),
                   "matched_count": measure_result(result, kind, draw)}
         if kind == "table":
             sample["page_rows"] = len(result["data"])
+        if profile:
+            sample["top_sql_sites"] = counter.profile_rows()
         return sample
 
     req, match = request(table_url, {"action": "initialize", "uf_order_version": "1"})
@@ -67,7 +69,8 @@ def run(username, scenario=None, repeats=10, table_only=False):
     table = [execute(table_url, table_payload(cfg, definitions, draw), "table", draw)
              for draw in range(1, repeats + 1)]
     report = {"scope": "direct view dispatch + JSON decode + SQL instrumentation, no HTTP/auth middleware",
-              "table": sample_summary(table)}
+              "sql_measurement": "execute_wrapper, default DB, execute/executemany wall time (not fetch time)",
+              "callsite_profiling": profile, "table": sample_summary(table)}
     if facet_url:
         payload = {"version": 1, **{k: cfg[k] for k in ("filters", "native", "groups")}}
         facets = [execute(facet_url, payload, "facet") for _ in range(repeats)]

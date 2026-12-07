@@ -96,5 +96,31 @@ class OrderFilterHTTPBenchmarkTests(unittest.TestCase):
         self.assertNotIn("token", str(report))
 
 
+
+class SQLCounterTests(unittest.TestCase):
+    def test_counts_beyond_django_log_limit_without_retaining_sql(self):
+        from tools.benchmark_sql_counter import SQLCounter
+        counter = SQLCounter()
+        for i in range(9100):
+            self.assertEqual(counter(lambda *args: 7, "private SQL", ("secret",), False, {}), 7)
+        self.assertEqual(counter.metrics()["queries"], 9100)
+        self.assertGreaterEqual(counter.metrics()["db_ms"], 0)
+        self.assertEqual(counter.profile_rows(), [])
+        self.assertNotIn("secret", str(vars(counter)))
+
+    def test_profile_and_failed_execute(self):
+        from tools.benchmark_sql_counter import SQLCounter
+        counter = SQLCounter(profile=True)
+        def fail(*args):
+            raise RuntimeError("failed")
+        with patch.object(SQLCounter, "callsite", return_value="order/views.py:example:1"):
+            with self.assertRaises(RuntimeError):
+                counter(fail, "private", None, False, {})
+            counter(lambda *args: None, "private", None, True, {})
+        self.assertEqual(counter.metrics()["queries"], 2)
+        self.assertEqual(counter.profile_rows()[0]["queries"], 2)
+        self.assertEqual(counter.profile_rows()[0]["site"], "order/views.py:example:1")
+
+
 if __name__ == "__main__":
     unittest.main()
