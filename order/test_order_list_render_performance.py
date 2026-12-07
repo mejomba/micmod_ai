@@ -18,7 +18,7 @@ from comments.models import Comments
 from extra_data.models import Brand, Customer, Item, ItemWeight, PurchaseGroup
 from micmod_base.base import Currency
 from micmod_base.models import Month, Quotation, QuotationItem, SaleType
-from order.models import GIO, GIOItem, Order, OrderPaymentItem, Packing, PackingItem
+from order.models import GIO, GIOItem, Order, OrderOrder, OrderPaymentItem, Packing, PackingItem
 from order.views import OrderDataTableListView
 from tools.benchmark_order_filter_http import scenario_config, table_payload
 from workflow.models import WorkFlow
@@ -185,3 +185,78 @@ class OrderListRenderPerformanceTests(TestCase):
         self.assertEqual(paginator.object_list.query.deferred_loading, queryset.query.deferred_loading)
         large = Paginator(queryset, 100).page(1)
         self.assertIs(view._prepare_list_page(large, policy_user(self.trade)), large)
+
+    def test_pass2_full_response_and_query_reduction_against_pass1(self):
+        payload = self.wire(self.trade)
+        with patch("order.order_list_render.hydrate_order_list_metrics"):
+            before, queries_before = self.render(self.trade, payload)
+        after, queries_after = self.render(self.trade, payload)
+        self.assertEqual(after, before)
+        self.assertLess(queries_after, queries_before, (queries_before, queries_after))
+
+    def test_batch_metrics_match_original_properties_and_active_managers(self):
+        from order.order_list_render import (
+            hydrate_order_list_metrics, list_total_weight, list_arrival_flags,
+            list_has_packing, list_has_gio,
+        )
+
+        a, b, c, bazar = self.ids
+        # Fractional warehouse receipt, no receipt, and a cancelled order
+        # supplied from warehouse / dependent order. Keep the public model
+        # property as the oracle (not a copied expected calculation).
+        PackingItem.objects.filter(order_id=a).update(wh_receipt_quantity=5.9)
+        PackingItem.objects.filter(order_id=b).update(is_deleted=True)
+        GIOItem.objects.filter(order_id=b).update(is_deleted=True)
+        Order.objects.filter(pk=c).update(cancel=True)
+        OrderOrder.objects.bulk_create([
+            OrderOrder(order_base_id=c, sepidar_wh_code=2, quantity=2),
+            OrderOrder(order_base_id=c, order_rel_id=a, quantity=4),
+        ])
+        # Deleted packing with a large quantity must not change arrival.
+        PackingItem.objects.bulk_create([
+            PackingItem(order_id=a, packing_id=self.packing_id, quantity=100,
+                        wh_receipt_quantity=100, is_deleted=True),
+        ])
+        # Missing trade replacement weight falls back to original item only
+        # when the replacement itself is absent, not when it has no weight.
+        Order.objects.filter(pk=b).update(item_trade=None)
+        a_obj = Order.objects.get(pk=a)
+        ItemWeight.objects.bulk_create([
+            ItemWeight(sku_id=a_obj.item_id, weight=1.25, creator_user=self.sales, editor_user=self.sales),
+            ItemWeight(sku_id=a_obj.item_trade_id, weight=999, creator_user=None, editor_user=self.trade),
+            ItemWeight(sku_id=a_obj.item_trade_id, weight=999, creator_user=self.trade, editor_user=self.trade,
+                       is_deleted=True),
+            ItemWeight(sku_id=a_obj.item_trade_id, weight=1.5, creator_user=self.sales, editor_user=self.sales),
+        ])
+        # Test all rows, including cancelled/bazar outside the trade scope.
+        rows = list(Order.objects.filter(pk__in=self.ids).select_related("item", "item_trade"))
+        expected = {o.pk: (o.final_total_weight, (o.is_all_arrival is True, o.is_partial_arrival),
+                           o.packing_item_order.exists(), o.gio_items.exists()) for o in rows}
+        with CaptureQueriesContext(connection) as captured:
+            hydrate_order_list_metrics(rows, "default")
+        self.assertLessEqual(len(captured), 3)
+        for o in rows:
+            with self.subTest(order=o.pk):
+                self.assertEqual((list_total_weight(o), list_arrival_flags(o),
+                                  list_has_packing(o), list_has_gio(o)), expected[o.pk])
+        self.assertFalse(hasattr(next(o for o in rows if o.pk == c), "_list_arrival_flags"))
+        self.assertEqual(expected[a][1], (False, True))
+        self.assertEqual(expected[b][1:], ((False, False), False, False))
+        self.assertEqual(expected[bazar][1], (True, False))
+        self.assertEqual(expected[a][0], 15)
+        self.assertEqual(expected[b][0], 7.5)
+
+    def test_empty_and_zero_quantity_keep_fallback_without_batch_queries_for_empty(self):
+        from order.order_list_render import hydrate_order_list_metrics, list_arrival_flags, list_total_weight
+        with self.assertNumQueries(0):
+            hydrate_order_list_metrics([], "default")
+        pk = self.ids[0]
+        Order.objects.filter(pk=pk).update(quantity=0, quantity_trade=0, quantity_mac=0,
+                                           item_trade=None)
+        PackingItem.objects.filter(order_id=pk).update(is_deleted=True)
+        row = Order.objects.get(pk=pk)
+        expected = (row.is_all_arrival is True, row.is_partial_arrival)
+        hydrate_order_list_metrics([row], "default")
+        self.assertFalse(hasattr(row, "_list_arrival_flags"))
+        self.assertEqual(list_arrival_flags(row), expected)
+        self.assertEqual(list_total_weight(row), 0)

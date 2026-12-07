@@ -1075,6 +1075,14 @@ class OrderDataTableListView(AjaxDatatableView):
         self._list_row_policy = policy_user(request.user)
         try:
             page = self._prepare_list_page(qs, self._list_row_policy)
+            if page is not qs:
+                # The queryset is already sliced by the library paginator.
+                # Materialize once; retain all prefetches from pass 1.
+                from .order_list_render import hydrate_order_list_metrics
+                using = page.db
+                rows = list(page)
+                hydrate_order_list_metrics(rows, using)
+                page = rows
             return super().prepare_results(request, page)
         finally:
             del self._list_row_policy
@@ -1150,7 +1158,10 @@ class OrderDataTableListView(AjaxDatatableView):
                                 )
                                 for x in obj.order_payment_items.select_related('payment').all()
                             ])
-        row['weight'] = f'{parse_number(obj.final_total_weight):,}'
+        from .order_list_render import (
+            list_total_weight, list_arrival_flags, list_has_packing, list_has_gio,
+        )
+        row['weight'] = f'{parse_number(list_total_weight(obj)):,}'
         row['item__purchase_group'] = obj.final_purchase_group
         row['work_day'] = obj.trade_work_day
 
@@ -1159,14 +1170,15 @@ class OrderDataTableListView(AjaxDatatableView):
         row['commitment_date_difference'] = obj.commitment_date_difference if obj.commitment_date_difference else '-'
 
         try:
+            all_arrived, partial_arrived = list_arrival_flags(obj)
             status_rules = [
                 (obj.sales_admin_cancel, '❌'),
                 (obj.last_work_flow.current_state_name == 'مرحله نهایی' if obj.last_work_flow else '-', '✅'),
                 (bool(error_comments), '🚨'),
-                (obj.is_all_arrival is True, '🟥'),
-                (obj.is_partial_arrival, '🟧'),
-                (obj.packing_item_order.exists(), '🚢'),
-                (obj.gio_items.exists(), '🀄'),
+                (all_arrived, '🟥'),
+                (partial_arrived, '🟧'),
+                (list_has_packing(obj), '🚢'),
+                (list_has_gio(obj), '🀄'),
                 (obj.has_customer_prepaid, '💴'),
                 (obj.last_work_flow.current_state_name == 'تایید نهایی بازرگانی' if obj.last_work_flow else '-', '🟩'),
                 (obj.last_work_flow.current_state_name == 'تایید تامین کننده' if obj.last_work_flow else '-',  '🟦'),
@@ -1295,7 +1307,9 @@ class OrderDataTableListView(AjaxDatatableView):
         )
 
     def get_column_defs(self, request):
-        if self.request.user.base_group == 'bazar':
+        from core.saved_filters import policy_user
+        policy = policy_user(getattr(self, '_order_filter_policy', request.user))
+        if policy.base_group == 'bazar':
             self.column_defs = [
                 AjaxDatatableView.render_row_tools_column_def(),
                 {'name': 'id', 'title': "شناسه", 'orderable': True, 'visible': True, },
@@ -1311,7 +1325,7 @@ class OrderDataTableListView(AjaxDatatableView):
                 {'name': 'trade_user', 'title': 'trade_user', 'visible': True, 'orderable': True,
                  'lookup_field': '__username__icontains'},
             ]
-        elif self.request.user.base_group == 'sales':
+        elif policy.base_group == 'sales':
             self.column_defs = [
                 AjaxDatatableView.render_row_tools_column_def(),
                 {'name': 'id', 'title': "id", 'orderable': True, 'visible': True, },
@@ -1398,7 +1412,7 @@ class OrderDataTableListView(AjaxDatatableView):
                     _sales_named["packing"],
                 ]
             )
-        elif self.request.user.base_group == 'trade':
+        elif policy.base_group == 'trade':
             self.column_defs = [
                 AjaxDatatableView.render_row_tools_column_def(),
                 {'name': 'id', 'title': "id", 'orderable': True, 'visible': False, },
@@ -1445,7 +1459,7 @@ class OrderDataTableListView(AjaxDatatableView):
                 {'name': 'work_day', 'visible': True, 'title': 'روز کاری', 'searchable': False, 'orderable': False},
                 {'name': 'delay_reason__description', 'visible': True, 'title': 'دلیل تاخیر', 'lookup_field': '__icontains' },
             ]
-        elif self.request.user.base_group == 'mac':
+        elif policy.base_group == 'mac':
             self.column_defs = [
                 AjaxDatatableView.render_row_tools_column_def(),
                 {'name': 'id', 'title': _("id"), 'orderable': True, 'visible': True, },
@@ -1491,7 +1505,7 @@ class OrderDataTableListView(AjaxDatatableView):
                 ])
             else:
                 columns.append(column)
-        if request.user.base_group != 'bazar' and not any(c.get('name')=='estimated_arrive_date' for c in columns):
+        if policy.base_group != 'bazar' and not any(c.get('name')=='estimated_arrive_date' for c in columns):
             columns.extend([
                 {'name':'estimated_arrive_date','title':'پیش‌بینی رسید کامل' if fa else 'Complete arrival','visible':True,'orderable':True,'searchable':False},
                 {'name':'forecast_source_code','title':'منبع پیش‌بینی' if fa else 'Forecast source','visible':True,'orderable':True,'searchable':False},
@@ -1500,7 +1514,7 @@ class OrderDataTableListView(AjaxDatatableView):
             ])
         self.column_defs = columns
         # Keep the base group's layout; add financial columns once for non-trade superusers.
-        if can_view_order_payments(request.user) and request.user.base_group != 'trade':
+        if can_view_order_payments(policy) and policy.base_group != 'trade':
             existing_names = {column['name'] for column in self.column_defs}
             payment_columns = [
                 dict(name='payment', orderable=False, searchable=False, visible=True, title='پرداخت'),
