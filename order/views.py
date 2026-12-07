@@ -1020,6 +1020,70 @@ class OrderDataTableListView(AjaxDatatableView):
             )
         return qs
 
+    def _prepare_list_page(self, page, policy):
+        """Hydrate only the already-selected page, not the filtered population.
+
+        AjaxDatatable's only() projection is based on visible column definitions,
+        but our row formatter and model properties read additional fields.
+        Clearing that projection on the bounded page avoids deferred-field SQL.
+        Keep the paginator's original queryset for counts/payment summary.
+        """
+        from django.core.paginator import Page
+        from django.db.models import QuerySet
+        from comments.models import Comments
+
+        if (not isinstance(page, Page) or not isinstance(page.object_list, QuerySet)
+                or page.paginator.per_page > 50):
+            return page
+        qs = page.object_list.defer(None).select_related(
+            'item__brand', 'item__purchase_group',
+            'item_trade__brand', 'item_trade__purchase_group',
+            'customer_party_id', 'qi__quotation__customer_party_id',
+            'last_work_flow', 'creator_user__profile', 'trade_user__profile',
+        )
+        engineer = WorkFlow.objects.filter(current_state_name='تایید مهندس')
+        if not engineer.ordered:
+            engineer = engineer.order_by('pk')
+        qs = qs.prefetch_related(
+            Prefetch('comments', queryset=Comments.objects.filter(comment_title='R'),
+                     to_attr='_list_error_comments'),
+            Prefetch('workflows', queryset=engineer, to_attr='_list_engineer_workflows'),
+        )
+        if policy.base_group == 'trade':
+            qs = qs.prefetch_related(
+                'delay_reason',
+                Prefetch('workflows', queryset=WorkFlow.objects.filter(
+                    state='تایید مدیر فروش', wf_status=3).order_by('id'),
+                    to_attr='_list_trade_workflows'),
+            )
+        if policy.base_group in ('trade', 'mac'):
+            # Preserve the exact existing related-manager query for links.
+            # Do not replace receipt aggregates or status existence checks.
+            qs = qs.prefetch_related(
+                Prefetch('gio_items', queryset=GIOItem.objects.select_related('gio'),
+                         to_attr='_list_gio_links'),
+                Prefetch('packing_item_order', queryset=PackingItem.objects.select_related('packing'),
+                         to_attr='_list_packing_links'),
+            )
+        return qs
+
+    def prepare_results(self, request, qs):
+        from core.saved_filters import policy_user
+
+        # A fresh, server-owned snapshot for this view invocation only. Actual
+        # request.user remains untouched for ORM scope and all FK predicates.
+        self._list_row_policy = policy_user(request.user)
+        try:
+            page = self._prepare_list_page(qs, self._list_row_policy)
+            return super().prepare_results(request, page)
+        finally:
+            del self._list_row_policy
+
+    @staticmethod
+    def _list_related(obj, attribute, fallback):
+        rows = getattr(obj, attribute, None)
+        return rows if rows is not None else fallback()
+
     def get_response_dict(self, request, paginator, draw_idx, start_pos):
         response = super().get_response_dict(request, paginator, draw_idx, start_pos)
         if getattr(self, 'unified_filter_errors', None):
@@ -1051,7 +1115,9 @@ class OrderDataTableListView(AjaxDatatableView):
             row['customer_party_id'] = ''
         row['qi__quotation__id'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi else ""
         row['item_trade__part_number'] = f'<span>{obj.item_trade.part_number}</span>' if obj.item_trade else ""
-        o = obj.workflows.filter(current_state_name='تایید مهندس').first()
+        row_policy = getattr(self, '_list_row_policy', self.request.user)
+        workflows = getattr(obj, '_list_engineer_workflows', None)
+        o = (workflows[0] if workflows else None) if workflows is not None else obj.workflows.filter(current_state_name='تایید مهندس').first()
         row['co_conf'] = f'<span>{o.created_date.strftime("%Y-%b-%d %H:%m")}</span>' if o else ""
 
         if obj.cancel or obj.sales_admin_cancel:
@@ -1071,8 +1137,11 @@ class OrderDataTableListView(AjaxDatatableView):
         row['qi__quotation'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi else ""
         from .forecast_presentation import order_forecast_cells, is_farsi
         row.update(order_forecast_cells(obj, is_farsi(self.request)))
-        row['comments'] = '<hr>'.join([f"{x.comment_content} <br> ({x.elapsed_time})" for x in obj.comments.filter(comment_title='R')])  # "R" is order error from trade user
-        if not can_view_order_payments(self.request.user):
+        # Reuse the same filtered rows for the text and the error icon.
+        error_comments = self._list_related(obj, '_list_error_comments',
+                                            lambda: list(obj.comments.filter(comment_title='R')))
+        row['comments'] = '<hr>'.join([f"{x.comment_content} <br> ({x.elapsed_time})" for x in error_comments])
+        if not can_view_order_payments(row_policy):
             row['payment'] = '<hr>'.join([
                                 (
                                     f"<a target='_blank' href='{reverse_lazy('order:order.payment.update', kwargs={'pk': x.payment.pk})}'>{x.total_amount} {x.payment.currency}</a>"
@@ -1093,7 +1162,7 @@ class OrderDataTableListView(AjaxDatatableView):
             status_rules = [
                 (obj.sales_admin_cancel, '❌'),
                 (obj.last_work_flow.current_state_name == 'مرحله نهایی' if obj.last_work_flow else '-', '✅'),
-                (obj.comments.filter(comment_title='R').exists(), '🚨'),
+                (bool(error_comments), '🚨'),
                 (obj.is_all_arrival is True, '🟥'),
                 (obj.is_partial_arrival, '🟧'),
                 (obj.packing_item_order.exists(), '🚢'),
@@ -1114,14 +1183,14 @@ class OrderDataTableListView(AjaxDatatableView):
             ''
         )
 
-        base_group = self.request.user.base_group
+        base_group = row_policy.base_group
         if base_group == 'trade':
             self.customize_row_trade(row, obj)
         elif base_group == 'sales':
             self.customize_row_sales(row, obj)
         elif base_group == 'mac':
             self.customize_row_mac(row, obj)
-        if base_group != 'trade' and can_view_order_payments(self.request.user):
+        if base_group != 'trade' and can_view_order_payments(row_policy):
             self.customize_payment_columns(row, obj)
 
         # row['edit'] = mark_safe(f"""
@@ -1145,15 +1214,17 @@ class OrderDataTableListView(AjaxDatatableView):
         self.customize_payment_columns(row, obj)
         row['delay_reason__description'] = [d.description for d in obj.delay_reason.all()]
         try:
-            t = getattr(obj.workflows.filter(state='تایید مدیر فروش', wf_status=3).order_by('id').first(), 'created_date', None)
+            workflows = getattr(obj, '_list_trade_workflows', None)
+            first = (workflows[0] if workflows else None) if workflows is not None else obj.workflows.filter(state='تایید مدیر فروش', wf_status=3).order_by('id').first()
+            t = getattr(first, 'created_date', None)
             row['trade_state_time'] = timezone.localtime(t).strftime('%m/%d/%Y \n%H:%M') if t else '-'
             row['gio'] = '<hr>'.join([
                 f"<a target=_blank href='{reverse_lazy('''order:quick_gio''', kwargs={'''pk''': x.gio.pk})}'>{x.quantity} in {x.gio.pk}</a>"
-                for x in obj.gio_items.select_related('gio').all()])
+                for x in self._list_related(obj, '_list_gio_links', lambda: obj.gio_items.select_related('gio').all())])
 
             row['packing'] = '<hr>'.join([
                 f"<a target=_blank href='{reverse_lazy('''order:order.packing.update''', kwargs={'''pk''': x.packing.pk})}'>{x.quantity} in {x.packing.pk}</a>"
-                for x in obj.packing_item_order.select_related('packing').all()])
+                for x in self._list_related(obj, '_list_packing_links', lambda: obj.packing_item_order.select_related('packing').all())])
         except Exception as e:
             pass
 
@@ -1198,11 +1269,11 @@ class OrderDataTableListView(AjaxDatatableView):
             row['last_work_flow'] = order_wf_map.get(obj.last_work_flow.current_state_name)
             row['gio'] = '<hr>'.join([
                 f"<a target=_blank href='{reverse_lazy('''order:quick_gio''', kwargs={'''pk''': x.gio.pk})}'>{x.quantity} in {x.gio.pk}</a>"
-                for x in obj.gio_items.select_related('gio').all()])
+                for x in self._list_related(obj, '_list_gio_links', lambda: obj.gio_items.select_related('gio').all())])
 
             row['packing'] = '<hr>'.join([
                 f"<a target=_blank href='{reverse_lazy('''order:order.packing.update''', kwargs={'''pk''': x.packing.pk})}'>{x.quantity} in {x.packing.pk}</a>"
-                for x in obj.packing_item_order.select_related('packing').all()])
+                for x in self._list_related(obj, '_list_packing_links', lambda: obj.packing_item_order.select_related('packing').all())])
         except Exception as e:
             print(e)
 
