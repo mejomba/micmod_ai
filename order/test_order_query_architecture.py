@@ -229,3 +229,69 @@ class OrderQueryArchitectureTests(TestCase):
                     workbook = load_workbook(BytesIO(response.content))
                     self.assertEqual(list(workbook["Orders"].values)[1:],
                                      [(n,) for n in numbers])
+
+    def test_phase5d_multiple_native_columns_saved_facet_and_excel_parity(self):
+        from core.saved_filters import validate_state
+        from order.order_facets import OrderFacetEngine
+
+        # Use full role-specific table column order, including display-only
+        # and hidden columns, rather than assuming visible column indices.
+        schema_request = self.request(self.trade, {})
+        schema_view = OrderDataTableListView()
+        schema_view.setup(schema_request)
+        definitions = schema_view.get_column_defs(schema_request)
+        order_index = next(i for i, col in enumerate(definitions)
+                           if col.get("name") == "order_number")
+        filters = {"q": "all", "forecast_status": "missing"}
+        for global_search, column_searches, expected in [
+            ("alpha", {"order_number": "UF5A", "order_title": "beta"}, []),
+            ("alpha", {"order_number": "UF5A"}, ["UF5A-A"]),
+            ("", {"order_number": "UF5A"}, ["UF5A-A", "UF5A-B"]),
+            ("", {"order_title": "beta"}, ["UF5A-B"]),
+            ("", {}, ["UF5A-A", "UF5A-B"]),
+        ]:
+            with self.subTest(search=global_search, columns=column_searches):
+                saved_state = validate_state("order_list", self.trade, {
+                    "filters": filters,
+                    "native": {"search": global_search, "columns": column_searches,
+                               "order": [["order_number", "asc"]], "length": 10, "start": 0},
+                    "relative": {},
+                })
+                native = saved_state["native"]
+                payload = dict(saved_state["filters"], uf_order_version="1",
+                               draw="1", start="0", length="10")
+                payload.update({"search[value]": native["search"], "search[regex]": "false",
+                                "order[0][column]": str(order_index), "order[0][dir]": "asc",
+                                "export_fields[]": ["order_number"]})
+                for i, definition in enumerate(definitions):
+                    name = definition.get("name") or ""
+                    prefix = "columns[%d]" % i
+                    payload.update({
+                        prefix + "[name]": name,
+                        prefix + "[data]": name,
+                        prefix + "[searchable]": str(definition.get("searchable", True)).lower(),
+                        prefix + "[orderable]": str(definition.get("orderable", True)).lower(),
+                        prefix + "[search][value]": native["columns"].get(name, ""),
+                        prefix + "[search][regex]": "false",
+                    })
+                request = self.request(self.trade, payload)
+                view = OrderDataTableListView()
+                view.setup(request)
+                view.initialize(request)
+                params = view.read_parameters(request.POST)
+                qs = view.prepare_queryset(params, view.get_initial_queryset(request))
+                self.assertEqual(list(qs.values_list("order_number", flat=True)), expected)
+                facet = OrderFacetEngine(self.request(self.trade, {}), {
+                    "version": 1, "filters": saved_state["filters"],
+                    "native": {"search": native["search"], "columns": native["columns"]},
+                    "groups": ["forecast_status"],
+                }).run()
+                self.assertEqual(facet["matched_count"], len(expected))
+                status = {option["value"]: option["count"]
+                          for option in facet["facets"]["forecast_status"]["options"]}
+                self.assertEqual(status["missing"], len(expected))
+                response = trade_order_excel(request)
+                self.assertEqual(response.status_code, 200)
+                workbook = load_workbook(BytesIO(response.content))
+                self.assertEqual(list(workbook["Orders"].values)[1:],
+                                 [(number,) for number in expected])
