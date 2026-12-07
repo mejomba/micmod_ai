@@ -136,11 +136,14 @@ class BIView(View):
         if not ip:
             ip = x_forwarded_for.split(",")[1].strip()
 
-        # if host.split(':')[0] == '94.182.194.120':
-        is_external = False
-        # if '192.168.1.9' in ip: # == '94.182.194.120':
-        # url = url.replace('192.168.1.80', '94.182.194.120:4040')
-        # is_external = True
+        if '192.168.1.' in ip:
+            is_external = False
+        elif ip not in ['172.19.0.1', '94.182.194.120', '127.0.0.1']:
+            is_external = True
+            url = url.replace('192.168.1.37', '94.182.194.120:4040')
+        else:
+            is_external = False
+
         print('url:====== ', url, 'is_external:=======', is_external)
         parsed = urlparse(url)
         encoded_query = quote(parsed.query, safe="=&:")

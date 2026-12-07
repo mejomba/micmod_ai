@@ -115,6 +115,8 @@
                       <th scope="col" style="font-weight: bold">تعداد</th>
                       <th scope="col" style="font-weight: bold">باقی مانده</th>
                       <th scope="col" style="font-weight: bold">تعداد رسید شده</th>
+                      <th scope="col" style="font-weight: bold">فاکتور پرتال</th>
+                      <th scope="col" style="font-weight: bold">مشتری</th>
                     </tr>
                   </thead>
                   <tbody>`
@@ -127,6 +129,8 @@
                             <td class="" style="text-align:right">${row['quantity']}</td>
                             <td class="" style="text-align:right">${row['remaining_quantity']}</td>
                             <td class="" style="text-align:right"><input type="number" name="receipt_quantity__${row['id']}" value="${row['remaining_quantity']}"></td>
+                            <td class="" style="text-align:right"><a target="_blank" href="/factor/view/${row['factors']}">${row['factors']}</a></td>
+                            <td class="" style="text-align:right">${row['customers']}</td>
                         </tr>`
 
                         row_list.push(row_html)
