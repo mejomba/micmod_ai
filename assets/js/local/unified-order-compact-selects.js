@@ -30,7 +30,7 @@
         function highlight(entry,index,scroll=true){
             const options=[...entry.select.options];
             if(index<0||index>=options.length||disabled(options[index]))return;
-            entry.active=index;
+            entry.active=index;entry.activeValue=options[index].value;
             [...entry.list.children].forEach((row,i)=>row.classList.toggle("is-active",i===index));
             const row=entry.list.children[index];
             if(!row)return;
@@ -158,7 +158,12 @@
                 const row=event.target.closest("[data-option-index]");
                 if(row&&list.contains(row))choose(entry,Number(row.dataset.optionIndex));
             });
-            button.addEventListener("blur",()=>{if(opened===entry)close();});
+            button.addEventListener("blur",event=>{
+                // Touch option clicks may temporarily move focus to the body
+                // without a relatedTarget. Outside pointerdown and Tab
+                // already close the list; don't swallow a touch selection.
+                if(opened===entry&&event.relatedTarget&&!wrap.contains(event.relatedTarget))close();
+            });
             select.addEventListener("change",()=>refreshOne(entry));
             // Option text/counts, dynamic expert choices and disabled state are
             // mirrored automatically; programmatic value assignments use refresh().
