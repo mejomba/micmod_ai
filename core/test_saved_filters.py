@@ -168,7 +168,26 @@ class SavedFilterApiTests(TestCase):
         self.assertEqual(c.get(self.url).status_code, 403)
         c.force_login(self.owner)
         self.assertEqual(c.post(self.url, data=json.dumps({"version":1,"action":"delete","id":"1"}), content_type="application/json").status_code, 403)
-        self.assertEqual(c.put(self.url).status_code, 405)
+        # The global CSRF middleware rejects unsafe methods before the view.
+        self.assertEqual(c.put(self.url).status_code, 403)
+
+        # Supply a real CSRF cookie/token pair to reach the HTTP method guard.
+        from django.conf import settings
+        from django.http import HttpRequest
+        from django.middleware.csrf import get_token
+        request = HttpRequest()
+        token = get_token(request)
+        c.cookies[settings.CSRF_COOKIE_NAME] = request.META["CSRF_COOKIE"]
+        headers = {settings.CSRF_HEADER_NAME: token}
+        method_response = c.put(self.url, **headers)
+        self.assertEqual(method_response.status_code, 405)
+        self.assertEqual(set(method_response["Allow"].split(", ")), {"GET", "POST"})
+        self.assertEqual(c.post(
+            self.url,
+            data=json.dumps({"version": 1, "action": "remember", "state": self.state()}),
+            content_type="application/json",
+            **headers,
+        ).status_code, 200)
 
     def test_generic_model_endpoints_cannot_read_or_mutate_saved_filters(self):
         id_ = self.create()
