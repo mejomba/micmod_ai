@@ -64,9 +64,10 @@
 {% endif %}
 <script src="{% static 'js/local/unified-filter-core.js' %}"></script>
 <script src="{% static 'js/local/unified-filter-controls.js' %}"></script>
+<script src="{% static 'js/local/unified-saved-filters.js' %}"></script>
 <script src="{% static 'js/local/unified-order-filters.js' %}"></script>
 <script>
-$(document).ready(function () {
+$(document).ready(async function () {
     const table = $('#order_list');
     const options = {
         processing: true, autoWidth: false, full_row_select: false, scrollX: false,
@@ -74,7 +75,8 @@ $(document).ready(function () {
         buttons: ['copyHtml5', 'excelHtml5', 'csvHtml5', 'pdfHtml5']
     };
     const root = document.getElementById('unifiedOrderFilters');
-    const pilot = PortalOrderFilters.mount(root, table, options);
+    const saved = await PortalSavedFilters.prepare(root);
+    const pilot = PortalOrderFilters.mount(root, table, options, saved);
     AjaxDatatableViewUtils.initialize_table(table, root.dataset.tableUrl, options, pilot.extraData);
 });
 </script>

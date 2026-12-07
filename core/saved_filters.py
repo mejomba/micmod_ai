@@ -1,6 +1,7 @@
 """Validate persisted definitions; no arbitrary ORM expressions."""
 from datetime import date
 from decimal import Decimal
+from types import SimpleNamespace
 from django.core.exceptions import PermissionDenied
 from .saved_filter_dates import date_range, portal_today, PRESETS
 
@@ -15,6 +16,26 @@ def page_spec(page, user):
         raise PermissionDenied
     from order.unified_order_filters import order_page
     return order_page(user)
+
+
+def policy_user(user):
+    """Snapshot permission metadata once for the current request/catalog."""
+    if getattr(user, "_saved_policy", False):
+        return user
+    return SimpleNamespace(
+        pk=user.pk, is_authenticated=user.is_authenticated, is_active=user.is_active,
+        base_group=user.base_group, is_superuser=user.is_superuser, _saved_policy=True,
+    )
+
+
+def native_columns(user):
+    if not hasattr(user, "_saved_columns"):
+        from order.views import OrderDataTableListView
+        view = OrderDataTableListView()
+        request = SimpleNamespace(user=user)
+        view.request = request
+        user._saved_columns = {c["name"]: c for c in view.get_column_defs(request) if c.get("name") in ORDER_COLUMNS}
+    return user._saved_columns
 
 
 def invalid(code):
@@ -80,8 +101,14 @@ def validate_native(raw):
 def validate_state(page, user, raw, *, resolve=False, today=None):
     if not isinstance(raw, dict) or set(raw) != {"filters", "native", "relative"}:
         invalid("invalid_state")
+    user = policy_user(user)
     filters = validate_filters(page, user, raw["filters"])
     native = validate_native(raw["native"])
+    columns = native_columns(user)
+    if any(name not in columns or not columns[name].get("orderable", True) for name, _ in native["order"]):
+        invalid("forbidden_sort")
+    if any(name not in columns or not columns[name].get("searchable", True) for name in native["columns"]):
+        invalid("forbidden_column_search")
     relative = raw["relative"]
     if not isinstance(relative, dict) or set(relative) - set(RELATIVE_FIELDS):
         invalid("invalid_date_policy")

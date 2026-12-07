@@ -9,7 +9,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods
 from .saved_filter_models import SavedFilter, SavedFilterPageState
-from .saved_filters import SCHEMA_VERSION, page_spec, resolve_saved, validate_state
+from .saved_filters import SCHEMA_VERSION, page_spec, policy_user, resolve_saved, validate_state
 from .unified_filters import FilterAccessError, FilterValidationError
 
 MAX_VIEWS = 50
@@ -39,7 +39,7 @@ def metadata(row, user, page):
     try:
         resolve_saved(page, user, row)
         valid = True
-    except (ValueError, PermissionError, PermissionDenied, FilterValidationError):
+    except (ValueError, TypeError, OverflowError, PermissionError, PermissionDenied, FilterValidationError):
         if not owned:
             return None
         valid = False
@@ -56,8 +56,9 @@ def page_state(user, page):
 def catalog(user, page):
     rows = SavedFilter.objects.filter(Q(owner=user) | Q(recipients=user), page=page).distinct().prefetch_related("recipients").order_by("-is_pinned", "-is_favorite", "name", "pk")
     own, shared = [], []
+    policy = policy_user(user)
     for row in rows:
-        item = metadata(row, user, page)
+        item = metadata(row, policy, page)
         if item:
             (own if item["owned"] else shared).append(item)
     pref = SavedFilterPageState.objects.filter(owner=user, page=page).first()
@@ -67,18 +68,19 @@ def catalog(user, page):
 
 
 def initial_state(user, page):
+    policy = policy_user(user)
     default = SavedFilter.objects.filter(owner=user, page=page, is_default=True).first()
     warning = False
     if default:
         try:
-            return {"state": resolve_saved(page, user, default), "id": str(default.pk), "source": "default"}
-        except (ValueError, PermissionError, PermissionDenied, FilterValidationError):
+            return {"state": resolve_saved(page, policy, default), "id": str(default.pk), "source": "default"}
+        except (ValueError, TypeError, OverflowError, PermissionError, PermissionDenied, FilterValidationError):
             warning = True
     pref = SavedFilterPageState.objects.filter(owner=user, page=page).first()
     if pref and pref.state and pref.schema_version == SCHEMA_VERSION:
         try:
-            return {"state": validate_state(page, user, pref.state), "source": "last", "warning": warning}
-        except (ValueError, PermissionError, PermissionDenied, FilterValidationError):
+            return {"state": validate_state(page, policy, pref.state), "source": "last", "warning": warning}
+        except (ValueError, TypeError, OverflowError, PermissionError, PermissionDenied, FilterValidationError):
             warning = True
     return {"state": None, "warning": warning}
 

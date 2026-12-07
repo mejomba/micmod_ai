@@ -56,7 +56,7 @@
     const forecastLabels={estimated:["پیش‌بینی‌شده","Estimated"],provisional:["مشروط","Provisional"],incomplete:["ناقص","Incomplete"],declared:["اعلامی","Declared"],actual:["رسیده","Arrived"],cancelled:["لغوشده","Cancelled"],missing:["بدون پیش‌بینی","No forecast"]};
     const payLabels={scheduled:["برنامه‌ریزی شده","Scheduled"],overdue:["منقضی شده","Overdue"],today:["سررسید امروز","Due today"],due_until:["تا سررسید تاریخ خاص","Due through date"],date_range:["بازه زمانی خاص","Date range"]};
     const stageLabels={"پیش نویس":"Draft","تایید مدیر فروش":"Sales admin approval","تایید بازرگانی":"Trade approval","تایید مهندس":"Engineer approval","ارسال به تامین کننده":"Sent to supplier","تایید تامین کننده":"Supplier approval","تایید نهایی بازرگانی":"Final trade approval","تایید نهایی بازرگانیelled":"Final trade approval (legacy)","پرداخت / PACKING / GIO":"Payment / PACKING / GIO","مرحله نهایی":"Final stage"};
-    function mount(host,table,options){
+    function mount(host,table,options,saved=null){
         if(!host||host.dataset.uofMounted)throw new Error("Order filters already mounted or host missing");
         host.dataset.uofMounted="1";
         const api=root.PortalUnifiedFilters;
@@ -87,7 +87,37 @@
             initial=q&&schema.fields.find(f=>f.key==="q").choices.includes(q)?{q}:{};
             initialWarning=true;
         }
+        const paramsForRestore=new URLSearchParams(location.search);
+        const explicit=allKeys.some(k=>paramsForRestore.has(k)||paramsForRestore.has(k+"[]"))||paramsForRestore.has("uf_restore");
+        let initialSaved=null;
+        if(!explicit&&!initialWarning&&saved?.initial?.state){
+            try{
+                const candidate=saved.initial.state;
+                api.createState(schema,candidate.filters);
+                if(Object.keys(validateDraft(candidate.filters)).length)throw Error("Invalid saved state");
+                initial=candidate.filters;initialSaved=candidate;
+                saved.useInitial(options,saved.initial.source);
+            }catch(_){initialWarning=true;}
+        }
         const state=api.createState(schema,initial);
+        const relativeCandidates={forecast:new Map(),payment:new Map()};
+        const dateKeys={forecast:["forecast_from","forecast_to"],payment:["payment_start","payment_end"]};
+        function rememberPolicy(group,filters,policy){
+            const [a,b]=dateKeys[group];if(!filters[a]||!filters[b])return;
+            const map=relativeCandidates[group],key=JSON.stringify([filters[a],filters[b]]);
+            map.delete(key);map.set(key,policy);
+            if(map.size>10)map.delete(map.keys().next().value);
+        }
+        function policiesFor(filters){
+            const out={};
+            for(const [group,[a,b]] of Object.entries(dateKeys)){
+                if(group==="payment"&&filters.payment_filter!=="date_range")continue;
+                const policy=relativeCandidates[group].get(JSON.stringify([filters[a],filters[b]]));
+                if(policy&&filters[a]&&filters[b])out[group]=policy;
+            }
+            return out;
+        }
+        if(initialSaved)for(const [group,policy] of Object.entries(initialSaved.relative||{}))rememberPolicy(group,initialSaved.filters,policy);
         const multiHost=el("uofForecastChoices"),multiSearch=el("uofForecastSearch");
         const multiField=schema.fields.find(f=>f.key==="forecast_statuses");
         const quickActions=el("uofQuickActions");
@@ -102,7 +132,7 @@
         const extraData={uf_order_version:"1"};
         adapter.inject(extraData,state.snapshot().applied);
         let calendar=null,loadedExperts=false,loadingExperts=false,expertFailed=false,ready=false,latestDraw=0,lastCount=null,pending=false,failed=false,errorKey="";
-        let latestRequest={...state.snapshot().applied};
+        let latestRequest={...state.snapshot().applied},latestNative=null,latestPolicies={};
         const expertNames=new Map();
         function ensureOption(select,value,label,temporary=false){
             if(!select||!value||[...select.options].some(o=>o.value===value))return;
@@ -374,9 +404,11 @@
             // owned keys before applying the current authoritative state.
             allKeys.forEach(k=>{delete data[k];delete data[k+"[]"];});
             adapter.inject(data,state.snapshot().applied);data.uf_order_version="1";
+            if(saved)latestNative=JSON.parse(JSON.stringify(data));
         }
         function requestStarted(draw){
-            latestDraw=draw;latestRequest=state.snapshot().applied;
+            latestDraw=draw;latestRequest=state.snapshot().applied;latestNative=null;latestPolicies=policiesFor(latestRequest);
+            if(saved)saved.pending();
             pending=true;failed=false;lastCount=null;status("");countResult();
         }
         function requestFailed(draw){
@@ -394,6 +426,7 @@
             const count=Number(response.recordsFiltered);
             lastCount=Number.isFinite(count)&&count>=0?count:null;
             status("");countResult();
+            if(saved&&latestNative)saved.accepted(latestRequest,latestNative,latestPolicies);
             try{
                 const url=new URL(location.href);
                 allKeys.forEach(k=>{url.searchParams.delete(k);url.searchParams.delete(k+"[]");});
@@ -458,9 +491,11 @@
             if(prefix==="forecast"&&state.snapshot().draft.forecast_date_presence==="no_date"){select.value="";return;}
             try{
                 if(calendar)calendar.close();
-                const [from,to]=dateTools.range(select.value,dateTools.today(),calendar?calendar.mode():"gregorian",TradePaymentCalendar);
-                state.setDraft(prefix==="forecast"?"forecast_from":"payment_start",from);
-                state.setDraft(prefix==="forecast"?"forecast_to":"payment_end",to);
+                const mode=calendar?calendar.mode():"gregorian",preset=select.value;
+                const [from,to]=dateTools.range(preset,dateTools.today(),mode,TradePaymentCalendar);
+                const [a,b]=dateKeys[prefix];
+                rememberPolicy(prefix,{[a]:from,[b]:to},{preset,calendar:mode});
+                state.setDraft(a,from);state.setDraft(b,to);
                 errors();
             }catch(_){errors({_: "invalid"});}
             select.value="";
@@ -522,7 +557,21 @@
             language=String(event.detail?.language||"fa").startsWith("fa")?"fa":"en";
             updateLabels();sync(state.snapshot());
         });
-        table.one("init.dt",()=>{ready=true;sync(state.snapshot());countResult();});
+        if(saved)saved.connect({
+            dirty:()=>state.snapshot().dirty,
+            restore(definition){
+                if(!ready)throw Error("failed");
+                api.createState(schema,definition.filters);
+                if(Object.keys(validateDraft(definition.filters)).length)throw Error("invalid_filters");
+                const dt=root.PortalSavedFilters.applyNative(table,definition.native);
+                relativeCandidates.forecast.clear();relativeCandidates.payment.clear();
+                for(const [group,policy] of Object.entries(definition.relative||{}))rememberPolicy(group,definition.filters,policy);
+                state.restore(definition.filters);errors();showPanel(false);
+                if(definition.filters.filter_type==="specific_expert")loadExperts();
+                dt.draw(); // one draw, page reset when applying a saved view
+            }
+        });
+        table.one("init.dt",()=>{ready=true;sync(state.snapshot());countResult();if(saved)saved.initialized();});
         state.subscribe(sync);updateLabels();sync(state.snapshot());showPanel(false);
         if(state.snapshot().applied.filter_type==="specific_expert")loadExperts();
         return {extraData};

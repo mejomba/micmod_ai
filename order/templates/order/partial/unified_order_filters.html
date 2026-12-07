@@ -39,6 +39,7 @@
     </div>
     <div id="uofStatus" class="uof-error small" role="alert"></div>
     <button type="button" id="uofRetry" class="uof-secondary uof-retry" hidden data-uof-text="retry">تلاش مجدد</button>
+    {% include 'order/partial/saved_order_filters.html' %}
     <div id="uofPanel" class="uof-panel" role="region" aria-labelledby="uofOpen" hidden>
         <div class="uof-panel-grid">
             {% if order_list_filters %}

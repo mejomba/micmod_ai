@@ -1,0 +1,206 @@
+/* Personalization transport and UI. Does not own filter state or perform table queries. */
+(function(root){
+    "use strict";
+    const copy=v=>JSON.parse(JSON.stringify(v));
+    const sizes=[10,20,50,-1], fields={forecast:["forecast_from","forecast_to"],payment:["payment_start","payment_end"]};
+    const safeName=c=>typeof c?.name==="string"&&c.name?c.name:typeof c?.data==="string"?c.data:"";
+    const dtName=c=>c.sName||(typeof c.mData==="string"?c.mData:"");
+    function captureNative(data){
+        const cols=Array.isArray(data.columns)?data.columns:[], order=[], columns={};
+        for(const row of Array.isArray(data.order)?data.order:[]){
+            const col=cols[Number(row.column)],name=safeName(col);
+            if(name&&["asc","desc"].includes(row.dir)&&!order.some(o=>o[0]===name))order.push([name,row.dir]);
+        }
+        for(const col of cols){
+            const name=safeName(col),value=col.search?.value;
+            if(name&&typeof value==="string"&&value)columns[name]=value;
+        }
+        const length=Number(data.length),start=Number(data.start);
+        return {search:String(data.search?.value||""),order,length:sizes.includes(length)?length:10,
+            start:length===-1?0:Number.isInteger(start)&&start>=0?start:0,columns};
+    }
+    function mapNative(native,columns){
+        const byName=new Map(columns.map((c,i)=>[dtName(c),i]).filter(([name])=>name));
+        const order=native.order.map(([name,dir])=>{
+            const index=byName.get(name);
+            if(index===undefined||columns[index].bSortable===false)throw Error("incompatible_table");
+            return [index,dir];
+        });
+        for(const name of Object.keys(native.columns)){
+            const index=byName.get(name);
+            if(index===undefined||columns[index].bSearchable===false)throw Error("incompatible_table");
+        }
+        return {order,searches:columns.map(c=>native.columns[dtName(c)]||"")};
+    }
+    const searchState=value=>({search:value,smart:true,regex:false,caseInsensitive:true});
+    function makeTableState(native,columns,start=native.start){
+        const mapped=mapNative(native,columns);
+        return {time:Date.now(),start,length:native.length,order:mapped.order,
+            search:searchState(native.search),columns:columns.map((c,i)=>({visible:c.bVisible!==false,search:searchState(mapped.searches[i])}))};
+    }
+    function applyNative(table,native){
+        const dt=table.DataTable(),cols=dt.settings()[0].aoColumns,mapped=mapNative(native,cols);
+        dt.search(native.search,false,true,true);
+        dt.columns().every(function(index){this.search(mapped.searches[index],false,true,true);});
+        dt.order(mapped.order);dt.page.len(native.length);
+        return dt;
+    }
+    const labels={
+        fa:{title:"فیلترهای ذخیره‌شده",choose:"انتخاب فیلتر ذخیره‌شده",name:"نام فیلتر",load:"اعمال فیلتر",duplicate:"ایجاد نسخه شخصی",create:"ذخیره فیلتر فعلی",update:"به‌روزرسانی با فیلتر فعلی",rename:"تغییر نام",default:"پیش‌فرض",favorite:"علاقه‌مندی",pin:"سنجاق",delete:"حذف",share_label:"اشتراک با نام‌های کاربری (جداشده با کاما)",share:"ثبت اشتراک‌گذاری",share_hint:"خالی کردن فهرست، دسترسی گیرندگان را لغو می‌کند.",save_hint:"فقط آخرین نتیجه معتبر جدول ذخیره می‌شود؛ انتخاب‌های اعمال‌نشده ذخیره نمی‌شوند.",retry:"تلاش مجدد",none:"انتخاب کنید",mine:"فیلترهای من",shared:"اشتراک‌گذاری‌شده با من",recent:"اخیر:",invalid:"ناسازگار با دسترسی یا نسخه فعلی",loading:"در حال دریافت فیلترها…",success:"تغییرات ثبت شد.",failed:"ذخیره یا دریافت فیلتر انجام نشد.",conflict:"نام تکراری یا تغییر همزمان؛ دوباره تلاش کنید.",forbidden:"دسترسی مجاز نیست یا تعریف فیلتر با دسترسی فعلی سازگار نیست.",invalid_request:"نام، تنظیمات یا گیرندگان معتبر نیستند.",invalid_filters:"شرایط فیلتر معتبر نیستند.",not_found:"فیلتر در دسترس نیست.",incompatible_table:"ستون‌های جدول با فیلتر ذخیره‌شده سازگار نیستند.",confirm_delete:"این فیلتر حذف شود؟",confirm_load:"تغییرات اعمال‌نشده کنار گذاشته شوند؟",relative_forecast:"بازه پیش‌بینی هنگام فراخوانی دوباره محاسبه شود",relative_payment:"بازه پرداخت هنگام فراخوانی دوباره محاسبه شود",last:"آخرین وضعیت بازیابی شد",default_loaded:"فیلتر پیش‌فرض بازیابی شد",warning:"فیلتر قبلی ناسازگار بود و اعمال نشد.",remember_failed:"آخرین وضعیت ذخیره نشد؛ فیلتر جدول همچنان قابل استفاده است."},
+        en:{title:"Saved filters",choose:"Choose a saved view",name:"Filter name",load:"Apply view",duplicate:"Duplicate to my views",create:"Save current view",update:"Update from current view",rename:"Rename",default:"Default",favorite:"Favorite",pin:"Pin",delete:"Delete",share_label:"Share with usernames (comma-separated)",share:"Save sharing",share_hint:"Clear the list to revoke recipients' access.",save_hint:"Only the last accepted table result is saved; unapplied edits are excluded.",retry:"Retry",none:"Select a view",mine:"My views",shared:"Shared with me",recent:"Recent:",invalid:"Incompatible with current permissions or version",loading:"Loading saved filters…",success:"Changes saved.",failed:"Could not save or load the view.",conflict:"Duplicate name or concurrent change. Try again.",forbidden:"Not permitted or incompatible with current access.",invalid_request:"Invalid name, settings or recipients.",invalid_filters:"Invalid filter conditions.",not_found:"View not available.",incompatible_table:"Saved columns are incompatible with this table.",confirm_delete:"Delete this saved view?",confirm_load:"Discard unapplied changes?",relative_forecast:"Recalculate forecast range when applied",relative_payment:"Recalculate payment range when applied",last:"Last state restored",default_loaded:"Default view restored",warning:"An incompatible saved state was not applied.",remember_failed:"Last state could not be saved; table filtering is still available."}
+    };
+    async function prepare(host){
+        const node=host.querySelector("#uofSaved");if(!node)return null;
+        const el=id=>node.querySelector("#"+id),csrf=host.querySelector('input[name="csrfmiddlewaretoken"]').value;
+        let lang=(document.documentElement.lang||"fa").startsWith("fa")?"fa":"en";
+        try{lang=(localStorage.getItem("Dason-language")||lang).startsWith("fa")?"fa":"en";}catch(_){}
+        const t=k=>labels[lang][k]||labels[lang].failed;
+        let views=[],recent=[],initial=null,available=false,busy=false,accepted=null,ready=false,handle=null,selected="",current="",lastMessage="",error=false;
+        let timer=null,queued=null,writing=false,lastRemember="",generation=0,choiceSignature="";
+        const relativeChecks={};
+        function message(key,bad=false){lastMessage=key;error=bad;el("ufsStatus").textContent=key?t(key):"";el("ufsStatus").classList.toggle("uof-error-text",bad);}
+        async function send(payload){
+            const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),5000);
+            try{
+                const res=await fetch(node.dataset.url,{method:payload?"POST":"GET",credentials:"same-origin",cache:"no-store",
+                    headers:payload?{"Content-Type":"application/json","X-CSRFToken":csrf}:{"Accept":"application/json"},
+                    signal:controller.signal,...(payload?{body:JSON.stringify({version:1,...payload})}:{})});
+                const data=await res.json();
+                if(!res.ok||data.error)throw Error(data.error||"failed");
+                return data;
+            }finally{clearTimeout(timeout);}
+        }
+        function absorb(data){if(Array.isArray(data.views))views=data.views;if(Array.isArray(data.recent))recent=data.recent;}
+        function row(){return views.find(v=>v.id===selected);}
+        function label(v){return (v.pinned?"📌 ":"")+(v.favorite?"★ ":"")+v.name+(v.default?" · "+t("default"):"")+(v.valid?"":" · "+t("invalid"));}
+        function renderList(resetFields=false){
+            const select=el("ufsSelect"),signature=JSON.stringify([lang,views]);
+            if(signature!==choiceSignature){
+                select.replaceChildren();const blank=document.createElement("option");blank.value="";blank.textContent=t("none");select.append(blank);
+                for(const [owned,key] of [[true,"mine"],[false,"shared"]]){
+                    const group=document.createElement("optgroup");group.label=t(key);
+                    for(const v of views.filter(v=>v.owned===owned)){
+                        const option=document.createElement("option");option.value=v.id;option.textContent=label(v);group.append(option);
+                    }
+                    if(group.children.length)select.append(group);
+                }
+                choiceSignature=signature;
+            }
+            if(!row())selected="";
+            select.value=selected;
+            if(resetFields){el("ufsName").value=row()?.name||"";el("ufsRecipients").value=(row()?.recipients||[]).join(", ");}
+            for(const [id,items] of [["ufsPinned",views.filter(v=>v.pinned&&v.valid)],["ufsRecent",recent.map(id=>views.find(v=>v.id===id)).filter(v=>v?.valid)]]){
+                const target=el(id);target.replaceChildren();
+                if(id==="ufsRecent"&&items.length){const span=document.createElement("span");span.textContent=t("recent");target.append(span);}
+                for(const v of items){
+                    const btn=document.createElement("button");btn.type="button";btn.className="uof-secondary";btn.textContent=v.name;
+                    btn.disabled=busy||!ready||!available;btn.addEventListener("click",()=>load(v.id));target.append(btn);
+                }
+            }
+            const v=row(),own=!!v?.owned,valid=!!v?.valid,enabled=available&&!busy;
+            el("ufsManage").hidden=!own;
+            el("ufsSelect").disabled=!enabled;
+            el("ufsName").disabled=!enabled;
+            el("ufsRecipients").disabled=!enabled||!own;
+            for(const [id,flag] of [["ufsDefault","default"],["ufsFavorite","favorite"],["ufsPin","pinned"]]){
+                const btn=el(id);btn.setAttribute("aria-pressed",String(!!v?.[flag]));btn.disabled=!enabled||!own||(!valid&&!v?.[flag]);
+            }
+            el("ufsLoad").disabled=!enabled||!ready||!valid;el("ufsDuplicate").disabled=!enabled||!valid;
+            el("ufsCreate").disabled=!enabled||!accepted;el("ufsUpdate").disabled=!enabled||!accepted||!own;
+            el("ufsRename").disabled=!enabled||!own;el("ufsDelete").disabled=!enabled||!own;el("ufsShare").disabled=!enabled||!own;
+            el("ufsRetry").hidden=available;el("ufsRetry").disabled=busy;
+            el("ufsCurrent").textContent=current==="last"?t("last"):current==="default"?t("default_loaded"):"";
+        }
+        function renderRelative(){
+            const target=el("ufsRelative");target.replaceChildren();
+            for(const key of Object.keys(relativeChecks))delete relativeChecks[key];
+            for(const group of Object.keys(accepted?.relative||{})){
+                const label=document.createElement("label");label.className="uof-choice";
+                const input=document.createElement("input");input.type="checkbox";input.checked=true;
+                const span=document.createElement("span");span.textContent=t("relative_"+group);label.append(input,span);target.append(label);relativeChecks[group]=input;
+            }
+        }
+        function translate(){
+            node.querySelectorAll("[data-ufs-text]").forEach(n=>n.textContent=t(n.dataset.ufsText));
+            message(lastMessage,error);renderList();renderRelative();
+        }
+        function snapshot(){
+            if(!accepted)throw Error("failed");
+            const state=copy(accepted);
+            for(const key of Object.keys(state.relative))if(!relativeChecks[key]?.checked)delete state.relative[key];
+            return state;
+        }
+        async function refresh(startup=false){
+            busy=true;message("loading");renderList();
+            try{const data=await send();absorb(data);available=true;
+                if(startup)initial=data.initial||null;
+                message(data.initial?.warning?"warning":"");
+            }catch(_){available=false;message("failed",true);}
+            finally{busy=false;renderList(true);}
+        }
+        async function action(action,payload={},apply){
+            if(busy||!available)return;
+            busy=true;message("loading");renderList();
+            try{const result=await send({action,...payload});absorb(result);if(result.id)selected=result.id;
+                if(apply)await apply(result);
+                message("success");renderList(true);
+            }catch(e){message(labels[lang][e.message]?e.message:"failed",true);}
+            finally{busy=false;renderList();}
+        }
+        async function load(id){
+            if(!ready||!handle)return;
+            await action("load",{id},result=>{
+                if(handle.dirty()&&!root.confirm(t("confirm_load")))return;
+                handle.restore(result.state);current="";renderList();
+            });
+        }
+        function remember(state){
+            const raw=copy(state);raw.relative={};const encoded=JSON.stringify(raw);
+            if(encoded===lastRemember&&!writing){queued=null;clearTimeout(timer);return;}
+            queued=raw;clearTimeout(timer);timer=setTimeout(flush,450);
+        }
+        async function flush(){
+            if(writing||!queued||!available)return;
+            const state=queued;queued=null;writing=true;
+            try{await send({action:"remember",state});lastRemember=JSON.stringify(state);}
+            catch(_){message("remember_failed",true);}
+            finally{writing=false;if(queued)setTimeout(flush,0);}
+        }
+        el("ufsToggle").onclick=()=>{const p=el("ufsPanel");p.hidden=!p.hidden;el("ufsToggle").setAttribute("aria-expanded",String(!p.hidden));};
+        el("ufsSelect").onchange=()=>{selected=el("ufsSelect").value;renderList(true);};
+        el("ufsLoad").onclick=()=>load(selected);
+        el("ufsCreate").onclick=()=>action("create",{name:el("ufsName").value,state:snapshot()});
+        el("ufsUpdate").onclick=()=>action("update",{id:selected,name:el("ufsName").value,state:snapshot()});
+        el("ufsRename").onclick=()=>action("rename",{id:selected,name:el("ufsName").value});
+        el("ufsDuplicate").onclick=()=>action("duplicate",{id:selected,name:el("ufsName").value});
+        for(const [id,act,flag] of [["ufsDefault","default","default"],["ufsFavorite","favorite","favorite"],["ufsPin","pin","pinned"]])
+            el(id).onclick=()=>action(act,{id:selected,enabled:!row()?.[flag]});
+        el("ufsDelete").onclick=()=>{if(root.confirm(t("confirm_delete")))action("delete",{id:selected});};
+        el("ufsShare").onclick=()=>action("share",{id:selected,recipients:el("ufsRecipients").value.split(/[,،]/).map(s=>s.trim()).filter(Boolean)});
+        el("ufsRetry").onclick=()=>refresh();
+        document.addEventListener("dason:language-changed",e=>{lang=String(e.detail?.language||"fa").startsWith("fa")?"fa":"en";translate();});
+        translate();await refresh(true);
+        return {
+            initial,
+            connect(value){handle=value;},
+            initialized(){ready=true;renderList();},
+            useInitial(options,source){
+                if(!initial?.state)return;
+                current=source;
+                options.stateSave=true;options.stateDuration=0;
+                options.stateSaveCallback=()=>{}; // no DataTables localStorage cross-user state
+                options.stateLoadCallback=settings=>{
+                    try{return makeTableState(initial.state.native,settings.aoColumns,source==="default"?0:initial.state.native.start);}
+                    catch(_){message("incompatible_table",true);return null;}
+                };
+                renderList();
+            },
+            pending(){accepted=null;generation++;renderRelative();renderList();},
+            accepted(filters,data,relative){
+                accepted={filters:copy(filters),native:captureNative(data),relative:copy(relative)};
+                renderRelative();renderList();remember(accepted);
+            },
+        };
+    }
+    root.PortalSavedFilters=Object.freeze({prepare,captureNative,mapNative,makeTableState,applyNative});
+})(window);
