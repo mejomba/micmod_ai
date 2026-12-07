@@ -1,0 +1,28 @@
+{% if show %}
+<div class="sac-rmb-strip" data-rmb-status="{{ result.status }}" data-rmb-provisional="{{ result.is_provisional|yesno:'1,0' }}">
+  <div class="sac-rmb-metric">
+    <span class="sac-rmb-label">
+      {% if document_type == 'quotation' %}<span data-key="sac_rmb_quotation_date">تاریخ ایجاد پیش‌فاکتور</span>
+      {% else %}<span data-key="sac_rmb_factor_date">تاریخ ایجاد فاکتور</span>{% endif %}
+      {% if result.is_provisional %}<small data-key="sac_rmb_provisional">موقت</small>{% endif %}
+    </span>
+    <b class="sac-rmb-date" dir="ltr"><span class="sac-rmb-fa">{{ requested.fa }}</span><span class="sac-rmb-en">{{ requested.en }}</span></b>
+  </div>
+  <div class="sac-rmb-metric sac-rmb-value">
+    <span class="sac-rmb-label" data-key="sac_rmb_rate">نرخ یوان در تاریخ ایجاد سند</span>
+    {% if result.rate is not None %}
+      <div class="sac-rmb-number"><b dir="ltr">{{ rate_text }}</b> <small data-key="sac_rmb_unit">ریال / یوان</small></div>
+    {% elif result.status == 'pending' %}<b data-key="sac_rmb_pending">در انتظار ثبت نرخ ارز</b>
+    {% elif result.status == 'missing_date' %}<b data-key="sac_rmb_missing_date">تاریخ ایجاد سند مشخص نیست</b>
+    {% elif result.status == 'error' %}<b data-key="sac_rmb_error">خطا در دریافت نرخ ارز</b>
+    {% else %}<b data-key="sac_rmb_unavailable">نرخ ارز موجود نیست</b>{% endif %}
+  </div>
+  <div class="sac-rmb-metric">
+    <span class="sac-rmb-label" data-key="sac_rmb_recorded_date">تاریخ ثبت نرخ</span>
+    <b class="sac-rmb-date" dir="ltr"><span class="sac-rmb-fa">{{ recorded.fa }}</span><span class="sac-rmb-en">{{ recorded.en }}</span></b>
+  </div>
+  {% if result.is_fallback %}
+  <small class="sac-rmb-fallback" data-key="sac_rmb_fallback">آخرین نرخ معتبر قبل از تاریخ ایجاد سند</small>
+  {% endif %}
+</div>
+{% endif %}
