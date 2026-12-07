@@ -383,6 +383,18 @@
             el("uofRetry").click();assert(payload().columns[2].search.value==="retry");
             respond();assert(savedAccepted.native.columns.order_title==="retry"&&accepted.data.columns[2].search.value==="retry");
         });
+        await test("manual count refresh is independent, deduplicated and preserves draft",async()=>{
+            open();change("forecast-status","missing");await facetWait();
+            const btn=el("uofFacetRefresh"),stamp=el("uofFacetTimestamp");
+            assert(!btn.hidden&&!stamp.hidden&&stamp.textContent.length>0);
+            const before=reloads,calls=facetCalls.length,savedBefore=savedAccepted,exportBefore=accepted;
+            btn.click();btn.click();assert(btn.hidden&&stamp.hidden);
+            await facetWait();
+            assert(facetCalls.length===calls+1&&reloads===before);
+            assert(facetCalls.at(-1).filters.forecast_status==="missing"&&el("forecast-status").value==="missing");
+            assert(savedAccepted===savedBefore&&accepted===exportBefore);
+            assert(!btn.hidden&&!stamp.hidden);el("uofDiscard").click();close();
+        });
         output.textContent=rows.join("\n")+"\n"+passed+" passed, "+failed+" failed. Production DOM/controller; Expert/facet APIs and DataTables stubbed.";
         el("theme").onclick=()=>document.body.dataset.layoutMode=document.body.dataset.layoutMode==="dark"?"light":"dark";
         el("language").onclick=()=>document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:el("unifiedOrderFilters").dir==="rtl"?"en":"fa"}}));

@@ -188,6 +188,8 @@ class UnifiedOrderFilterTests(SimpleTestCase):
                 self.assertIn('data-facets-url="' + reverse("order:order.list.facets") + '"', html)
                 self.assertEqual(html.count('id="uofFacetStatus"'), 1)
                 self.assertEqual(html.count('id="uofFacetRetry"'), 1)
+                self.assertEqual(html.count('id="uofFacetRefresh"'), 1)
+                self.assertEqual(html.count('id="uofFacetTimestamp"'), 1)
                 self.assertEqual(html.count('id="uofPaymentFacetActions"'), int(admin or role == "trade"))
                 for mode in ("scheduled", "overdue", "today"):
                     self.assertEqual(html.count('data-uof-payment-facet="' + mode + '"'),

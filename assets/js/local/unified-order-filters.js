@@ -44,6 +44,8 @@
     Object.assign(labels.en,{facet_loading:"Calculating order counts…",facet_ready:"Order counts with other conditions retained",facet_preview:"Preview counts for current selections",facet_error:"Counts are unavailable.",facet_more:"Expert counts are limited; refine the search.",facet_unavailable:"Selected expert is outside the count catalog; selection retained.",facet_payment:"Orders by payment condition",facet_dirty:"Replace unapplied selections in this group?",facet_hint:"Counts represent orders, not payment rows. An option without a number has not been counted."});
     Object.assign(labels.fa,{clear_all_confirm:"همه شروط فعال و تغییرات اعمال‌نشده پاک شوند؟"});
     Object.assign(labels.en,{clear_all_confirm:"Clear all active filters and unapplied changes?"});
+    Object.assign(labels.fa,{facet_refresh:"به‌روزرسانی شمارنده‌ها",facet_received:"آخرین دریافت"});
+    Object.assign(labels.en,{facet_refresh:"Refresh counts",facet_received:"Last received"});
     const qLabels={
         all:["همه","All"],active:["در جریان","Active"],cancel_request:["درخواست کنسلی","Cancellation request"],
         gio_complete:["GIO کامل","GIO complete"],gio_incomplete:["GIO ناقص","GIO incomplete"],
@@ -224,7 +226,7 @@
                     btn.disabled=!ready;btn.setAttribute("aria-pressed",String(applied.payment_filter===mode));
                 }
             }
-            const info=el("uofFacetStatus"),retry=el("uofFacetRetry");
+            const info=el("uofFacetStatus"),retry=el("uofFacetRetry"),refresh=el("uofFacetRefresh"),stamp=el("uofFacetTimestamp");
             if(info){
                 let message=facetView.phase==="loading"?t("facet_loading"):
                     facetView.phase==="error"?t("facet_error"):
@@ -236,6 +238,12 @@
                 info.classList.toggle("uof-error-text",facetView.phase==="error");
             }
             if(retry)retry.hidden=facetView.phase!=="error";
+            if(refresh)refresh.hidden=facetView.phase!=="ready";
+            if(stamp){
+                stamp.hidden=facetView.phase!=="ready"||!Number.isFinite(facetView.receivedAt);
+                stamp.textContent=stamp.hidden?"":t("facet_received")+": "+
+                    new Date(facetView.receivedAt).toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+            }
             compactSelects?.refresh();
         }
         function quickCommit(group,patch){
@@ -674,6 +682,7 @@
             quickCommit("payment",state.snapshot().applied.payment_filter===mode?{}:{payment_filter:mode});
         });
         el("uofFacetRetry")?.addEventListener("click",()=>facetController?.retry());
+        el("uofFacetRefresh")?.addEventListener("click",()=>facetController?.refresh());
         openButton.addEventListener("click",()=>showPanel(panel.hidden));
          expertSearch.addEventListener("input",()=>{renderExperts(state.snapshot().draft);refreshFacets();renderFacetCounts();});
          if(quick)quick.addEventListener("change",()=>quickCommit("q",quick.value?{q:quick.value}:{}));
