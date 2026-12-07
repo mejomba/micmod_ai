@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 5B — AWAITING TEST**. Phase 5A accepted (106/106 tests per user); facet engine/API implemented for order-list pilot, UI not yet connected. Benchmark gate remains open.
+وضعیت فعلی: **Phase 5B — PERFORMANCE RETEST**. User confirmed 11/11 facet tests; first benchmark recorded, request-local optimization implemented; UI not yet connected. Full regression and optimized benchmark pending.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -114,7 +114,7 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | 2 | COMPLETED | User reported all tests OK and approved continuation on 2026-12-06 |
 | 3 | COMPLETED | User reported 84/84 Django tests in 8.185s, browser tests PASS, approved continuation on 2026-12-07 |
 | 4 | COMPLETED | User reported tests OK after CSRF regression correction and requested next phase design; browser/visual retest evidence not separately supplied |
-| 5 | IN PROGRESS — 5B AWAITING TEST | 5A accepted (106 tests); 5B backend/API implemented; 5C–5E not started; performance verification pending |
+| 5 | IN PROGRESS — 5B PERFORMANCE RETEST | 5A accepted; original 11 facet tests passed; optimize repeated view preparation, 5C–5E not started |
 | 6A–6K | NOT STARTED | Orders, invoices, quotations, products/inventory, inquiry, packing, GIO, accounting, scheduling, contracts, other; each separately tested and approved |
 | 7 | NOT STARTED | Advanced typed operators + AND/OR/negation/nesting, org presets, security/complexity tests |
 | 8 | NOT STARTED | Regression/performance/security/RTL/LTR/accessibility/export review, user/dev docs, PR preparation; explicit merge approval |
@@ -748,3 +748,10 @@ python manage.py shell -c "from tools.benchmark_order_filter_query import run; r
 python manage.py shell -c "from tools.benchmark_order_facets import run; run('YOUR_USERNAME', groups=['forecast_status','forecast_date_presence','expert','payment','q'], repeats=20)"
 ```
 Use an active trade user in a representative development database for the last two commands; run the facet benchmark with smaller group lists as needed to isolate expensive groups. Stage group requires specific_expert filter. No broad production benchmark. Record actual test results and timings before enabling UI.
+
+### Phase 5B — benchmark review and request-local optimization (2026-12-07)
+- User reported all 11 original facet tests OK (no full 117-test run reported after 5B). Benchmark: five groups forecast_status/forecast_date_presence/expert/payment/q, 20 samples, matched_count 1107 throughout, response_bytes 1534; first 78 queries, 422 ms SQL, 878.051 ms total. Warm 77 queries/sample, p50 483.182 ms, p95 956.812 ms, SQL range 310–875 ms, total range 439.045–956.812 ms. The command logged MAIN DB: main; actual environment not independently verified. Do not repeatedly benchmark production; use representative development DB, same user, filters and data. This measures engine+JSON, not HTTP/auth/browser or table p95.
+- Decision: before connecting 5C UI, reduce repeated native preparation and permission reads (not weaken counts). Code inspection identifies repeated view.initialize/read_parameters for each distinct projection and User.base_group resolving group membership via DB; exact contribution not measured by per-query profile. No global user/model/cache change, no new dependencies/migration. Existing original predicates retained; 5A table/Excel call sites use original request.user when no internal snapshot is supplied.
+- 89e3156: OrderDataTableListView validation/scope/payment guard optionally uses server-owned _order_filter_policy snapshot. Actual user still used by expert and q FK filters and has_error group check. 58dea57: OrderFacetEngine initializes native view/parameters once per request (native state is invariant across projections), shallow-copies prepared view and deep-copies native params for each projected request; retains actual request.user and separate query/presentation metadata. Expert base scope uses same snapshot. No cache across requests; role changes must be re-read for each new request. Counts/registry/HTTP schema unchanged. Do not expose policy snapshot to client.
+- bd052ad: source-level payment wiring regression checks updated to assert original-user fallback and permission guard against policy, preserving all other assertions. fb27bf9: two additional facet tests enforce one native initialization/read per request, correct counts, changed role denial on next request, and <=40 queries on warmed representative five-group test fixture. This cap is provisional regression protection, not measured production query count or SLA. Expected 13 facet methods, 119 full tests (106+13). Source checks 8/8 passed against prior head, including only intended View edits, actual user retention, one initialization, native param isolation, unchanged count handlers and updated tests. Django/runtime execution unavailable here, no new timing claimed.
+- 5B PERFORMANCE RETEST pending; 5C not started. Run targeted facet and payment wiring tests, full suite from previous gate (same module list, expected 119), and repeat same 20-sample benchmark on development DB. Report warm queries/p50/p95/response bytes/match count for comparison; 5A baseline and HTTP/browser performance verification still open. If query or timing target not reached, profile before further changes. No change to main or UI.
