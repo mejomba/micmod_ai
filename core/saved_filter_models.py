@@ -4,7 +4,7 @@ from django.db import models
 
 
 class SavedFilter(models.Model):
-    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_filters")
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
     page = models.CharField(max_length=64)
     name = models.CharField(max_length=120)
     schema_version = models.PositiveIntegerField(default=1)
@@ -12,11 +12,12 @@ class SavedFilter(models.Model):
     is_default = models.BooleanField(default=False)
     is_favorite = models.BooleanField(default=False)
     is_pinned = models.BooleanField(default=False)
-    recipients = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="received_saved_filters")
+    recipients = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        default_permissions = ()
         constraints = [
             models.UniqueConstraint(fields=["owner", "page", "name"], name="uf_saved_owner_page_name"),
             models.UniqueConstraint(fields=["owner", "page"], condition=models.Q(is_default=True), name="uf_saved_one_default"),
@@ -24,7 +25,7 @@ class SavedFilter(models.Model):
 
 
 class SavedFilterPageState(models.Model):
-    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_filter_page_states")
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
     page = models.CharField(max_length=64)
     schema_version = models.PositiveIntegerField(default=1)
     state = models.JSONField(default=dict)
@@ -32,6 +33,7 @@ class SavedFilterPageState(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        default_permissions = ()
         constraints = [
             models.UniqueConstraint(fields=["owner", "page"], name="uf_saved_one_page_state"),
         ]

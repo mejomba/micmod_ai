@@ -2,7 +2,7 @@
 (function(root){
     "use strict";
     const copy=v=>JSON.parse(JSON.stringify(v));
-    const sizes=[10,20,50,-1], fields={forecast:["forecast_from","forecast_to"],payment:["payment_start","payment_end"]};
+    const sizes=[10,20,50,-1];
     const safeName=c=>typeof c?.name==="string"&&c.name?c.name:typeof c?.data==="string"?c.data:"";
     const dtName=c=>c.sName||(typeof c.mData==="string"?c.mData:"");
     function captureNative(data){
@@ -39,6 +39,21 @@
         return {order,searches:columns.map(c=>native.columns[dtName(c)]||"")};
     }
     const searchState=value=>({search:value,smart:true,regex:false,caseInsensitive:true});
+    function canonical(value){
+        if(Array.isArray(value))return value.slice().sort();
+        return value;
+    }
+    function sameFilters(a,b){
+        if(!a||!b)return false;
+        const sorted=x=>Object.fromEntries(Object.keys(x).sort().map(key=>[key,canonical(x[key])]));
+        return JSON.stringify(sorted(a))===JSON.stringify(sorted(b));
+    }
+    function chooseInitial(initial,explicit,bypass,resume,filters){
+        if(bypass||!initial)return null;
+        if(resume&&initial.last&&sameFilters(initial.last.filters,filters))return {state:initial.last,source:"last"};
+        if(explicit||!initial.state)return null;
+        return {state:initial.state,source:initial.source,id:initial.id};
+    }
     function makeTableState(native,columns,start=native.start){
         const mapped=mapNative(native,columns);
         return {time:Date.now(),start,length:native.length,order:mapped.order,
@@ -193,14 +208,15 @@
             initial,
             connect(value){handle=value;},
             initialized(){ready=true;renderList();},
-            useInitial(options,source,onIncompatible){
-                if(!initial?.state)return;
+            useInitial(options,choice,onIncompatible){
+                if(!choice?.state)return;
+                const {state,source,id}=choice;
                 current=source;
-                if(source==="default"&&initial.id){selected=initial.id;renderList(true);}
+                if(source==="default"&&id){selected=id;renderList(true);}
                 options.stateSave=true;options.stateDuration=0;
                 options.stateSaveCallback=()=>{}; // no DataTables localStorage cross-user state
                 options.stateLoadCallback=settings=>{
-                    try{return makeTableState(initial.state.native,settings.aoColumns,source==="default"?0:initial.state.native.start);}
+                    try{return makeTableState(state.native,settings.aoColumns,source==="default"?0:state.native.start);}
                     catch(_){current="";onIncompatible?.();message("incompatible_table",true);return null;}
                 };
                 renderList();
@@ -215,5 +231,5 @@
             },
         };
     }
-    root.PortalSavedFilters=Object.freeze({prepare,captureNative,mapNative,makeTableState,applyNative});
+    root.PortalSavedFilters=Object.freeze({prepare,captureNative,mapNative,makeTableState,applyNative,chooseInitial,sameFilters});
 })(window);

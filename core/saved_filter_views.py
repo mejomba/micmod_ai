@@ -22,7 +22,7 @@ def response(payload, status=200):
 
 
 def valid_name(value):
-    if not isinstance(value, str) or not value.strip() or len(value.strip()) > 120:
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > 120 or "\x00" in value:
         raise ValueError("invalid_name")
     return value.strip()
 
@@ -69,24 +69,28 @@ def catalog(user, page, policy=None):
 
 def initial_state(user, page, policy=None):
     policy = policy or policy_user(user)
-    default = SavedFilter.objects.filter(owner=user, page=page, is_default=True).first()
     warning = False
+    last = None
+    pref = SavedFilterPageState.objects.filter(owner=user, page=page).first()
+    if pref and pref.state:
+        try:
+            if pref.schema_version != SCHEMA_VERSION:
+                raise ValueError("unsupported_version")
+            last = validate_state(page, policy, pref.state)
+        except (ValueError, TypeError, OverflowError, PermissionError, PermissionDenied, FilterValidationError):
+            warning = True
+    default = SavedFilter.objects.filter(owner=user, page=page, is_default=True).first()
     if default:
         try:
-            return {"state": resolve_saved(page, policy, default), "id": str(default.pk), "source": "default"}
+            return {"state": resolve_saved(page, policy, default), "id": str(default.pk), "source": "default",
+                    "last": last, "warning": warning}
         except (ValueError, TypeError, OverflowError, PermissionError, PermissionDenied, FilterValidationError):
             warning = True
-    pref = SavedFilterPageState.objects.filter(owner=user, page=page).first()
-    if pref and pref.state and pref.schema_version == SCHEMA_VERSION:
-        try:
-            return {"state": validate_state(page, policy, pref.state), "source": "last", "warning": warning}
-        except (ValueError, TypeError, OverflowError, PermissionError, PermissionDenied, FilterValidationError):
-            warning = True
-    return {"state": None, "warning": warning}
+    return {"state": last, "source": "last" if last is not None else None, "last": last, "warning": warning}
 
 
 def validate_recipients(row_state, user, page, usernames):
-    if not isinstance(usernames, list) or len(usernames) > MAX_RECIPIENTS or any(not isinstance(x, str) or not x or len(x) > 150 for x in usernames):
+    if not isinstance(usernames, list) or len(usernames) > MAX_RECIPIENTS or any(not isinstance(x, str) or not x or len(x) > 150 or "\x00" in x for x in usernames):
         raise ValueError("invalid_recipients")
     if len(set(usernames)) != len(usernames):
         raise ValueError("invalid_recipients")
@@ -188,5 +192,5 @@ def saved_filter_api(request, page):
         return response({"error": "invalid_filters", "fields": exc.errors}, 400)
     except IntegrityError:
         return response({"error": "conflict"}, 409)
-    except (ValueError, TypeError, OverflowError):
+    except (ValueError, TypeError, OverflowError, RecursionError):
         return response({"error": "invalid_request"}, 400)

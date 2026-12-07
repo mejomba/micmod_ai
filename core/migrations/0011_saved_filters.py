@@ -23,10 +23,10 @@ class Migration(migrations.Migration):
                 ("is_pinned", models.BooleanField(default=False)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
-                ("owner", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="saved_filters", to=settings.AUTH_USER_MODEL)),
-                ("recipients", models.ManyToManyField(blank=True, related_name="received_saved_filters", to=settings.AUTH_USER_MODEL)),
+                ("owner", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="+", to=settings.AUTH_USER_MODEL)),
+                ("recipients", models.ManyToManyField(blank=True, related_name="+", to=settings.AUTH_USER_MODEL)),
             ],
-            options={"constraints": [
+            options={"default_permissions": (), "constraints": [
                 models.UniqueConstraint(fields=("owner", "page", "name"), name="uf_saved_owner_page_name"),
                 models.UniqueConstraint(fields=("owner", "page"), condition=models.Q(is_default=True), name="uf_saved_one_default"),
             ]},
@@ -40,9 +40,9 @@ class Migration(migrations.Migration):
                 ("state", models.JSONField(default=dict)),
                 ("recent_ids", models.JSONField(default=list)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
-                ("owner", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="saved_filter_page_states", to=settings.AUTH_USER_MODEL)),
+                ("owner", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="+", to=settings.AUTH_USER_MODEL)),
             ],
-            options={"constraints": [
+            options={"default_permissions": (), "constraints": [
                 models.UniqueConstraint(fields=("owner", "page"), name="uf_saved_one_page_state"),
             ]},
         ),

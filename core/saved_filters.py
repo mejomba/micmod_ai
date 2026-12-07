@@ -75,7 +75,7 @@ def validate_native(raw):
         invalid("invalid_table_state")
     search, order, length, start, columns = (raw.get("search", ""), raw.get("order", []),
         raw.get("length", 10), raw.get("start", 0), raw.get("columns", {}))
-    if not isinstance(search, str) or len(search) > 500:
+    if not isinstance(search, str) or len(search) > 500 or "\x00" in search:
         invalid("invalid_search")
     if type(length) is not int or length not in PAGE_SIZES or type(start) is not int or not 0 <= start <= 100000:
         invalid("invalid_pagination")
@@ -93,7 +93,7 @@ def validate_native(raw):
     if not isinstance(columns, dict) or len(columns) > 60:
         invalid("invalid_column_search")
     for key, value in columns.items():
-        if key not in ORDER_COLUMNS or not isinstance(value, str) or len(value) > 500:
+        if key not in ORDER_COLUMNS or not isinstance(value, str) or len(value) > 500 or "\x00" in value:
             invalid("invalid_column_search")
     return {"search": search, "order": order, "length": length, "start": start, "columns": {k:v for k,v in columns.items() if v}}
 

@@ -163,6 +163,14 @@
         for(const cols of [[{sName:"order_number"}],[{sName:"order_number"},{sName:"id",bSearchable:false}],[{sName:"order_number",bSortable:false},{sName:"id"}]])try{s.mapNative(native,cols)}catch(_){rejected++;}
         assert(rejected===3);
     });
+    test("Saved initial precedence, browser refresh matching and explicit link bypass",()=>{
+        const s=PortalSavedFilters,initial={state:{filters:{q:"all"}},source:"default",id:"4",last:{filters:{q:"active",forecast_statuses:["actual","missing"]}}};
+        assert(s.chooseInitial(initial,false,false,false,{}).source==="default");
+        assert(s.chooseInitial(initial,true,false,false,{q:"active"})===null);
+        assert(s.chooseInitial(initial,true,false,true,{q:"active",forecast_statuses:["missing","actual"]}).source==="last");
+        assert(s.chooseInitial(initial,true,false,true,{q:"all"})===null);
+        assert(s.chooseInitial(initial,false,true,true,{})===null);
+    });
     results.textContent += "\n" + passed + " passed, " + failed + " failed. DataTables test uses a stub, not a live plugin.";
     const demo=api.createState(schema,{mode:"all"});
     ui.mount(document.getElementById("demo"),demo,{onApply:applied=>{

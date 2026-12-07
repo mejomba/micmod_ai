@@ -169,3 +169,32 @@ class SavedFilterApiTests(TestCase):
         c.force_login(self.owner)
         self.assertEqual(c.post(self.url, data=json.dumps({"version":1,"action":"delete","id":"1"}), content_type="application/json").status_code, 403)
         self.assertEqual(c.put(self.url).status_code, 405)
+
+    def test_generic_model_endpoints_cannot_read_or_mutate_saved_filters(self):
+        id_ = self.create()
+        self.client.force_login(self.stranger)
+        for model in ("savedfilter", "SavedFilterPageState", "savedfilter_recipients"):
+            response = self.client.get(reverse("core:export_excel"), {"app_label":"core", "model_name":model, "header":"id"})
+            self.assertEqual(response.status_code, 403)
+        response = self.client.get(reverse("core:select2.base.search", args=["core", "savedfilter", "state"]), {"q":id_})
+        self.assertEqual(response.status_code, 403)
+        response = self.client.post(reverse("core:delete"), data=json.dumps({"app_label":"core","model":"savedfilter","object_id":id_}), content_type="application/json")
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(SavedFilter.objects.filter(pk=id_, owner=self.owner).exists())
+
+    def test_no_public_reverse_accessor_and_no_null_bytes(self):
+        self.assertFalse(hasattr(self.owner, "saved_filters"))
+        self.assertFalse(hasattr(self.owner, "saved_filter_page_states"))
+        self.assertFalse(hasattr(self.owner, "received_saved_filters"))
+        self.post("create", 400, name="bad\x00name", state=self.state())
+        self.post("create", 400, name="bad", state=self.state(native={"search":"bad\x00query"}))
+
+    def test_initial_contains_last_concrete_even_with_default(self):
+        state = self.state({"q":"active"})
+        self.post("remember", state=state)
+        id_ = self.create("Default")
+        self.post("default", id=id_, enabled=True)
+        data = self.client.get(self.url).json()["initial"]
+        self.assertEqual(data["source"], "default")
+        self.assertEqual(data["last"]["filters"], {"q":"active"})
+        self.assertEqual(data["last"]["native"]["start"], 40)

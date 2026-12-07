@@ -52,6 +52,7 @@ import openpyxl
 from .models import ExtraData, PinUrl, Work
 
 from .models import LogError
+from .saved_filter_guard import public_model, guard_saved_model, guard_saved_model_path
 from services.payment_service import create_or_update_payment
 
 
@@ -623,7 +624,7 @@ class BaseView(UserPassesTestMixin,
             app_label = ctt.first().app_label
             model_name = ctt.first().model
             from django.apps import apps
-            model = apps.get_model(app_label=app_label, model_name=model_name)
+            model = public_model(app_label=app_label, model_name=model_name)
             x = model.objects.filter(pk=object_id).first()
             x.pk = None
             x.sku = None
@@ -952,7 +953,7 @@ def download_excel(request, *args, **kwargs):
     header = request.GET.get('header')
 
     from django.apps import apps
-    model = apps.get_model(app_label=app_name, model_name=model_name)
+    model = public_model(app_label=app_name, model_name=model_name)
 
     response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     response['Content-Disposition'] = 'attachment; filename="mydata.xlsx"'
@@ -968,6 +969,8 @@ def download_excel(request, *args, **kwargs):
         cell = worksheet.cell(row=1, column=col_num)
         cell.value = column_title
 
+    for field_path in header:
+        guard_saved_model_path(model, field_path)
     queryset = model.objects.all().values_list(*header)
     print(len(queryset))
     for row_num, row in enumerate(queryset, 1):
@@ -1013,7 +1016,7 @@ class CommentsFormView(View):
             model_name_rel = kwargs.get('model_name_rel')
             ctt_id_rel = kwargs.get('content_type_rel')
             object_id_rel = kwargs.get('object_id_rel')
-            model_rel = apps.get_model(app_label_rel, model_name_rel)
+            model_rel = public_model(app_label_rel, model_name_rel)
             obj_rel = model_rel.objects.filter(pk=object_id_rel).first()
             comments_rel = obj_rel.comments.all().order_by('-created_date')
         except Exception as e:
@@ -1026,7 +1029,7 @@ class CommentsFormView(View):
             pass
 
         comment_type = self.request.GET.get('comment_type')
-        model = apps.get_model(app_label, model_name)
+        model = public_model(app_label, model_name)
         customer = sku = None
         if model.__name__.lower() == 'quotationitem':
             obj = model.objects.full_queryset(pk=object_id).first()
@@ -1128,7 +1131,7 @@ class PaymentFormView(View):
         model_name = kwargs.get('model_name')
         ctt_id = kwargs.get('content_type')
         object_id = kwargs.get('object_id')
-        model = apps.get_model(app_label, model_name)
+        model = public_model(app_label, model_name)
         obj = model.objects.filter(pk=object_id).first()
         # if model.__name__.lower() == 'quotationitem':
         #     obj = model.objects.full_queryset(pk=object_id).first()
@@ -1189,14 +1192,16 @@ qry = model.objects.filter(name__icontains=test, age=30 )
                     value = int(value)
                 elif datatype == 'float':
                     value = float(value)
-                qry[f'{"__".join([field.name]+ value_[0])}'] = value
+                field_path = "__".join([field.name] + value_[0])
+                guard_saved_model_path(self.model, field_path)
+                qry[field_path] = value
         return qry
 
     def get_model(self, **kwargs):
         app_label = kwargs.pop('app_label', None)
         model_name = kwargs.pop('model_name', None)
         if app_label and model_name:
-            self.model = apps.get_model(app_label=app_label.lower(), model_name=model_name.lower())
+            self.model = public_model(app_label=app_label.lower(), model_name=model_name.lower())
         return kwargs
 
 
@@ -1317,7 +1322,7 @@ def ajax_change_logs(request, *args, **kwargs):
     app_name = kwargs.get('app_name')
     model_name = kwargs.get('model_name')
     from django.apps import apps
-    x = apps.get_model(app_name, model_name)
+    x = public_model(app_name, model_name)
     ctt = ContentType.objects.get_for_model(x).pk
     # ctt = ContentType.objects.filter(app_label=app_name, model=model_name)
     change_log = ChangeLog.objects.filter(object_id=object_id, content_type=ctt)
@@ -1330,16 +1335,21 @@ def delete_confirm(request, *args, **kwargs):
     app_label = request.GET.get('app_label')
     model_name = request.GET.get('model')
     object_id = request.GET.get('object_id')
+    if app_label and model_name and app_label.lower() == 'core' and model_name.lower() in (
+        'savedfilter', 'savedfilterpagestate', 'savedfilter_recipients'
+    ):
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied("Saved filters require the owner-scoped API.")
 
     if app_label == 'order' and model_name == 'packingitem':
-        model = apps.get_model(app_label, model_name)
+        model = public_model(app_label, model_name)
         obj = model.objects.filter(pk=object_id).select_related('packing').first()
         if not obj or not obj.packing.user_has_workflow_access(request.user):
             return JsonResponse({"res": "workflow access denied"}, status=403)
 
     if app_label == 'order' and model_name in ('gio', 'gioitem'):
         from order.gio_sepidar import gio_is_locked
-        obj = apps.get_model(app_label, model_name).objects.filter(pk=object_id).first()
+        obj = public_model(app_label, model_name).objects.filter(pk=object_id).first()
         gio = (obj if model_name == 'gio' else obj.gio) if obj else None
         if not request.user.is_authenticated or not obj:
             return JsonResponse({"res": "GIO access denied"}, status=403)
@@ -1359,7 +1369,7 @@ def delete_ajax(request, *args, **kwargs):
     model_name = data.get("model")
     object_id = data.get("object_id")
     from django.apps import apps
-    model = apps.get_model(app_label, model_name)
+    model = public_model(app_label, model_name)
     obj = model.objects.filter(pk=object_id).first()
 
     if app_label == 'order' and model_name == 'packingitem':
@@ -1520,8 +1530,12 @@ class Select2BaseSearch_(View):
 
 
 def getattr_recursive(obj, attr_list: list):
+    guard_saved_model(type(obj))
     if attr_list and obj:
-        obj = getattr(obj, attr_list.pop(0))
+        attribute = attr_list.pop(0)
+        if hasattr(type(obj), "_meta"):
+            guard_saved_model_path(type(obj), attribute)
+        obj = getattr(obj, attribute)
         if attr_list and obj:
             return getattr_recursive(obj, attr_list)
         return obj
@@ -1547,7 +1561,7 @@ class Select2BaseSearch(View):
         obj = {}
         count = 0
         from django.apps import apps
-        model = apps.get_model(app_name, model_name)
+        model = public_model(app_name, model_name)
         title = title.split('__')
         if q:
             qs = model.objects.filter(pk=q)
@@ -1567,7 +1581,7 @@ class Select2BaseSearch(View):
         obj = {}
         count = 0
         from django.apps import apps
-        model = apps.get_model(app_name, model_name)
+        model = public_model(app_name, model_name)
         title = title.split('__')
         if q:
             qs = model.objects.filter(pk=q)
@@ -1587,7 +1601,7 @@ class Select2BaseSearch(View):
         obj = {}
         count = 0
         from django.apps import apps
-        model = apps.get_model(app_name, model_name)
+        model = public_model(app_name, model_name)
         title = title.split('__')
         year = str(jdatetime.date.today().year - 1400).zfill(2)
         if q.isdigit():
@@ -1622,7 +1636,7 @@ class Select2BaseSearch(View):
         obj = {}
         count = 0
         from django.apps import apps
-        model = apps.get_model(app_name, model_name)
+        model = public_model(app_name, model_name)
         title = title.split('__')
         if q:
             # qs = model.objects.filter(pk=q).filter(last_work_flow__current_state_name__icontains='gio')

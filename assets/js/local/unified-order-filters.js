@@ -88,15 +88,16 @@
             initialWarning=true;
         }
         const paramsForRestore=new URLSearchParams(location.search);
-        const explicit=allKeys.some(k=>paramsForRestore.has(k)||paramsForRestore.has(k+"[]"))||paramsForRestore.has("uf_restore");
+        const explicit=allKeys.some(k=>paramsForRestore.has(k)||paramsForRestore.has(k+"[]"));
         let initialSaved=null;
-        if(!explicit&&!initialWarning&&saved?.initial?.state){
+        const choice=saved&&!initialWarning&&root.PortalSavedFilters.chooseInitial(saved.initial,explicit,paramsForRestore.has("uf_restore"),history.state?.portalOrderFilters===true,initial);
+        if(choice){
             try{
-                const candidate=saved.initial.state;
+                const candidate=choice.state;
                 api.createState(schema,candidate.filters);
                 if(Object.keys(validateDraft(candidate.filters)).length)throw Error("Invalid saved state");
                 initial=candidate.filters;initialSaved=candidate;
-                saved.useInitial(options,saved.initial.source,()=>{
+                saved.useInitial(options,choice,()=>{
                     // If the actual browser table cannot map native columns, do not
                     // apply the saved filter with silently dropped column conditions.
                     state.restore({});relativeCandidates.forecast.clear();relativeCandidates.payment.clear();
@@ -435,7 +436,10 @@
                 const start=Number(latestNative.start);
                 if(lastCount!==null&&start>0&&start>=lastCount&&!correctedPage){
                     correctedPage=true;
-                    if(ready)table.DataTable().page("first").draw("page");else resetPageOnInit=true;
+                    if(ready){
+                        const staleDraw=draw;
+                        root.setTimeout(()=>{if(latestDraw===staleDraw)table.DataTable().page("first").draw("page");},0);
+                    }else resetPageOnInit=true;
                     return;
                 }
                 if(start===0)correctedPage=false;
@@ -445,7 +449,7 @@
                 const url=new URL(location.href);
                 allKeys.forEach(k=>{url.searchParams.delete(k);url.searchParams.delete(k+"[]");});
                 url.search=adapter.write(url.searchParams,latestRequest).toString();
-                history.replaceState(history.state,"",url);
+                history.replaceState(saved?{...(history.state||{}),portalOrderFilters:true}:history.state,"",url);
             }catch(_){}
         }
         const bridge={inject,dateChanged,requestStarted,requestAccepted,requestFailed,calendarConfig};
