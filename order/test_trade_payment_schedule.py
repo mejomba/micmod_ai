@@ -107,7 +107,10 @@ class PaymentScheduleWiringTests(TestCase):
         self.assertEqual(source.count("'name': 'past_payments'"), 1)
 
     def test_prefetch_and_render_use_same_rows(self):
-        source = self.method_source('get_initial_queryset')
+        # Phase 5A delegates payment preparation to a dedicated helper.
+        pipeline = self.method_source('get_initial_queryset')
+        self.assertIn('qs = self._apply_order_payment(qs, request, filter_data)', pipeline)
+        source = self.method_source('_apply_order_payment')
         self.assertIn('if can_view_order_payments(request.user):', source)
         self.assertIn("list_order_currency_title=F('currency__title_en')", source)
         self.assertIn("to_attr='list_payment_items'", source)
