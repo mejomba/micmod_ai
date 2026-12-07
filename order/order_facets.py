@@ -1,5 +1,5 @@
 """Order-list facet adapter; no new business predicates or data writes."""
-from copy import copy
+from copy import copy, deepcopy
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
@@ -114,6 +114,12 @@ class OrderFacetEngine:
         self.view_class = OrderDataTableListView
         self.today = timezone.localdate()
         self._querysets = {}
+        # The native searches and column definitions do not change between
+        # projections. Initialize once; clone the prepared view for each query
+        # to keep payment/error metadata isolated. The original model user is
+        # retained for FK predicates (my orders) and permission group checks.
+        self._native_view = None
+        self._native_params = None
 
     def queryset(self, data):
         # Reuse the exact existing view and native filter phase (no sorting,
@@ -122,10 +128,18 @@ class OrderFacetEngine:
         if key not in self._querysets:
             request = copy(self.request)
             request.POST = data
-            view = self.view_class()
+            if self._native_view is None:
+                native_request = copy(self.request)
+                native_request.POST = self.data
+                native_view = self.view_class()
+                native_view.setup(native_request)
+                native_view.initialize(native_request)
+                self._native_params = native_view.read_parameters(self.data)
+                native_view._order_filter_policy = self.policy
+                self._native_view = native_view
+            view = copy(self._native_view)
             view.setup(request)
-            view.initialize(request)
-            params = view.read_parameters(data)
+            params = deepcopy(self._native_params)
             qs = view.get_initial_queryset(request)
             if view.unified_filter_errors:
                 raise FilterValidationError(view.unified_filter_errors)
@@ -163,6 +177,7 @@ class OrderFacetEngine:
         # catalog. Office takes precedence over trade in User.base_group.
         view = self.view_class()
         view.setup(self.request)
+        view._order_filter_policy = self.policy
         scoped = view._order_scope(self.request).order_by().values("trade_user_id").distinct()
         catalog = get_user_model().objects.filter(
             is_active=True, groups__name__in=("trade_user", "trade_admin"),
