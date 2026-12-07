@@ -246,6 +246,23 @@ class OrderListRenderPerformanceTests(TestCase):
         self.assertEqual(expected[a][0], 15)
         self.assertEqual(expected[b][0], 7.5)
 
+        # A replacement without any eligible weight is not allowed to use
+        # the original item's known weight. A null receipt still counts as
+        # a packing relation, but contributes zero to arrival quantity.
+        replacement_id = Item.objects.bulk_create([
+            Item(sku="UF5E-3", part_number="UF5E no weight"),
+        ])[0].pk
+        Order.objects.filter(pk=a).update(item_trade_id=replacement_id)
+        PackingItem.objects.filter(order_id=a).update(wh_receipt_quantity=None)
+        row = Order.objects.select_related("item", "item_trade").get(pk=a)
+        expected_flags = (row.is_all_arrival is True, row.is_partial_arrival)
+        hydrate_order_list_metrics([row], "default")
+        self.assertEqual(list_total_weight(row), row.final_total_weight)
+        self.assertEqual(list_total_weight(row), 0)
+        self.assertEqual(list_arrival_flags(row), expected_flags)
+        self.assertEqual(list_arrival_flags(row), (False, False))
+        self.assertTrue(list_has_packing(row))
+
     def test_empty_and_zero_quantity_keep_fallback_without_batch_queries_for_empty(self):
         from order.order_list_render import hydrate_order_list_metrics, list_arrival_flags, list_total_weight
         with self.assertNumQueries(0):
