@@ -8,7 +8,7 @@ Only aggregate timings/counts/bytes are printed; no row values or credentials.
 import argparse
 from getpass import getpass
 import hashlib
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPException
 import json
 import math
 from pathlib import Path
@@ -148,7 +148,7 @@ def compare(baseline, candidate):
         raise ValueError("Invalid baseline latency")
     change = 100 * (new["warm_p95_ms"] / p95 - 1)
     return {"table_p95_change_pct": round(change, 2), "matching_counts_stable": stable,
-            "within_10_pct_target": stable and change <= 10,
+            "within_10_pct_target": stable and new["warm_p95_ms"] <= p95 * 1.10,
             "note": "Same counts are necessary but do not prove row-level parity or identical DB data."}
 
 
@@ -248,7 +248,7 @@ def main():
         parser.error("Provide valid local session headers")
     try:
         report = run(args, cookie, csrf)
-    except (ValueError, KeyError, TypeError, OSError) as exc:
+    except (ValueError, KeyError, TypeError, OSError, HTTPException) as exc:
         # Never print raw HTTP bodies, filter values or request headers.
         parser.exit(1, "Benchmark failed (%s). Check local paths, session, scenario and server logs.\n" % type(exc).__name__)
     output = json.dumps(report, ensure_ascii=False, indent=2)
