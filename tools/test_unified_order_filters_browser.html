@@ -237,7 +237,12 @@
 </section>
 
 
-<table id="fixture-table" class="table table-bordered"><thead><tr><th>Order</th><th>Customer</th><th>Status</th></tr></thead><tbody><tr><td>TEST-001</td><td>Example</td><td>Active</td></tr></tbody></table>
+<div class="dataTables_wrapper" id="fixture-table_wrapper">
+<div class="dataTables_filter"><label>Search <input id="fixture-global" type="search" value="sample"></label></div>
+<table id="fixture-table" class="table table-bordered">
+<thead><tr><th id="fixture-order-heading">Order</th><th id="fixture-title-heading">Title</th><th id="fixture-work-heading">Work days</th></tr>
+<tr class="datatable-column-filter-row"><th><input id="fixture-order-search" type="text" data-index="0"></th><th><input id="fixture-title-search" type="text" data-index="2"></th><th></th></tr></thead>
+<tbody><tr><td>TEST-001</td><td>Example</td><td>5</td></tr></tbody></table></div>
 <script src="../assets/libs/jquery/dist/jquery.min.js"></script>
 <script src="../assets/js/local/unified-filter-core.js"></script>
 <script src="../assets/js/local/unified-filter-controls.js"></script>
@@ -248,6 +253,7 @@
 <script src="../assets/js/local/unified-saved-filters.js"></script>
 <script src="../assets/js/local/unified-order-facets.js"></script>
 <script src="../assets/js/local/unified-order-compact-selects.js"></script>
+<script src="../assets/js/local/unified-order-native-filters.js"></script>
 <script src="../assets/js/local/unified-order-filters.js"></script>
 <script src="test_unified_order_filters_browser.js"></script>
 </body></html>
