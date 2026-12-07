@@ -39,6 +39,8 @@ def available_groups(user, filters):
 
 def validate_payload(user, payload):
     """Accept only a versioned filter snapshot and name-keyed native search."""
+    if not getattr(user, "is_authenticated", False) or not getattr(user, "is_active", False):
+        raise PermissionDenied("forbidden")
     policy = policy_user(user)
     page_spec("order_list", policy)
     if (not isinstance(payload, dict) or set(payload) - {
@@ -102,6 +104,8 @@ class OrderFacetEngine:
 
         self.request = request
         self.user = request.user
+        if not getattr(self.user, "is_authenticated", False) or not getattr(self.user, "is_active", False):
+            raise PermissionDenied("forbidden")
         self.policy = policy_user(self.user)
         self.filters, native, self.groups, self.search, self.available = validate_payload(
             self.policy, payload
