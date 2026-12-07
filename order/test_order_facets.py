@@ -284,8 +284,10 @@ class OrderFacetApiTests(TestCase):
 
     def test_unavailable_response_never_reports_false_zero(self):
         from django.core.exceptions import FieldError
-        with patch("order.order_facet_views.OrderFacetEngine.run", side_effect=FieldError("internal detail")):
+        with self.assertLogs("order.order_facet_views", level="ERROR") as logged, \
+                patch("order.order_facet_views.OrderFacetEngine.run", side_effect=FieldError("internal detail")):
             response = self.post(self.payload(), 503)
+        self.assertTrue(any("Order-list facet query failed" in line for line in logged.output))
         self.assertEqual(response.json(), {"error": "facet_unavailable"})
 
     def test_native_preparation_once_and_request_local_permission_snapshot(self):

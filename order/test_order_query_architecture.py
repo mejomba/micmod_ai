@@ -239,7 +239,10 @@ class OrderQueryArchitectureTests(TestCase):
         schema_request = self.request(self.trade, {})
         schema_view = OrderDataTableListView()
         schema_view.setup(schema_request)
-        definitions = schema_view.get_column_defs(schema_request)
+        schema_view.initialize(schema_request)
+        definitions = schema_view.column_specs
+        self.assertIn("pk", schema_view.column_index)
+        self.assertNotIn("id", schema_view.column_index)
         order_index = next(i for i, col in enumerate(definitions)
                            if col.get("name") == "order_number")
         filters = {"q": "all", "forecast_status": "missing"}
@@ -264,14 +267,15 @@ class OrderQueryArchitectureTests(TestCase):
                                 "order[0][column]": str(order_index), "order[0][dir]": "asc",
                                 "export_fields[]": ["order_number"]})
                 for i, definition in enumerate(definitions):
-                    name = definition.get("name") or ""
+                    name = definition["name"]
+                    saved_name = "id" if name == "pk" else name
                     prefix = "columns[%d]" % i
                     payload.update({
                         prefix + "[name]": name,
-                        prefix + "[data]": name,
-                        prefix + "[searchable]": str(definition.get("searchable", True)).lower(),
-                        prefix + "[orderable]": str(definition.get("orderable", True)).lower(),
-                        prefix + "[search][value]": native["columns"].get(name, ""),
+                        prefix + "[data]": definition["data"] or "",
+                        prefix + "[searchable]": str(definition["searchable"]).lower(),
+                        prefix + "[orderable]": str(definition["orderable"]).lower(),
+                        prefix + "[search][value]": native["columns"].get(saved_name, ""),
                         prefix + "[search][regex]": "false",
                     })
                 request = self.request(self.trade, payload)
@@ -295,3 +299,36 @@ class OrderQueryArchitectureTests(TestCase):
                 workbook = load_workbook(BytesIO(response.content))
                 self.assertEqual(list(workbook["Orders"].values)[1:],
                                  [(number,) for number in expected])
+
+    def test_phase5d_pk_alias_saved_schema_and_role_permissions(self):
+        from core.saved_filters import validate_state
+        from django.core.exceptions import PermissionDenied
+        from order.order_facets import OrderFacetEngine
+
+        # Sales exposes the identifier; trade's hidden id has no searchable
+        # override, so the actual library marks it non-searchable.
+        native = {"search": "", "order": [["pk", "asc"]],
+                  "columns": {"pk": str(self.ids[0]), "order_number": "UF5A-A"}}
+        state = {"filters": {"q": "all"}, "native": native, "relative": {}}
+        checked = validate_state("order_list", self.sales, state)
+        self.assertEqual(checked["native"]["order"], [["id", "asc"]])
+        self.assertEqual(checked["native"]["columns"],
+                         {"id": str(self.ids[0]), "order_number": "UF5A-A"})
+        self.assertEqual(validate_state("order_list", self.sales, checked), checked)
+        for key in ("id", "pk"):
+            payload = {"version": 1, "filters": {"q": "all"},
+                       "native": {"search": "", "columns": {
+                           key: str(self.ids[0]), "order_number": "UF5A-A"}},
+                       "groups": ["forecast_status"]}
+            engine = OrderFacetEngine(self.request(self.sales, {}), payload)
+            self.assertEqual(engine.data["columns[1][name]"], "pk")
+            self.assertEqual(engine.run()["matched_count"], 1)
+            with self.assertRaises(PermissionDenied):
+                OrderFacetEngine(self.request(self.trade, {}), payload)
+        with self.assertRaises(ValueError):
+            validate_state("order_list", self.trade, state)
+        for bad in ({"columns": {"id": "", "pk": "7"}},
+                    {"order": [["id", "asc"], ["pk", "desc"]]}):
+            with self.assertRaises(ValueError):
+                validate_state("order_list", self.sales, {
+                    "filters": {}, "native": bad, "relative": {}})

@@ -3,8 +3,10 @@
     "use strict";
     const copy=v=>JSON.parse(JSON.stringify(v));
     const sizes=[10,20,50,-1];
-    const safeName=c=>typeof c?.name==="string"&&c.name?c.name:typeof c?.data==="string"?c.data:"";
-    const dtName=c=>c.sName||(typeof c.mData==="string"?c.mData:"");
+    // ajax-datatable promotes id to pk; saved schema v1 keeps id.
+    const canonicalName=name=>name==="pk"?"id":name;
+    const safeName=c=>canonicalName(typeof c?.name==="string"&&c.name?c.name:typeof c?.data==="string"?c.data:"");
+    const dtName=c=>canonicalName(c.sName||(typeof c.mData==="string"?c.mData:""));
     function captureNative(data){
         const cols=Array.isArray(data.columns)?data.columns:[], order=[], columns={};
         const named=name=>/^[a-zA-Z][a-zA-Z0-9_]{0,127}$/.test(name);

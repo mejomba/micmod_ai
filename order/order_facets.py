@@ -88,8 +88,9 @@ def wire_data(filters, native, columns):
     for index, name in enumerate(names):
         column = columns[name]
         prefix = "columns[%s]" % index
-        data.update({prefix + "[name]": name,
-                     prefix + "[data]": name,
+        wire_name = column["wire_name"]
+        data.update({prefix + "[name]": wire_name,
+                     prefix + "[data]": wire_name,
                      prefix + "[searchable]": "true" if column.get("searchable", True) else "false",
                      prefix + "[orderable]": "true" if column.get("orderable", True) else "false",
                      prefix + "[search][value]": native["columns"].get(name, ""),

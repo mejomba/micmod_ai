@@ -34,7 +34,17 @@ def native_columns(user):
         view = OrderDataTableListView()
         request = SimpleNamespace(user=user)
         view.request = request
-        user._saved_columns = {c["name"]: c for c in view.get_column_defs(request) if c.get("name") in ORDER_COLUMNS}
+        definitions = view.get_column_defs(request)
+        # Match django-ajax-datatable 4.4.5 normalization without running
+        # initialize() again for every facet/saved-state validation.
+        has_pk = any(c.get("name") == "pk" for c in definitions)
+        user._saved_columns = {
+            c["name"]: dict(c,
+                wire_name="pk" if c["name"] == "id" and not has_pk else c["name"],
+                searchable=c.get("searchable", c.get("visible", True)),
+                orderable=c.get("orderable", c.get("visible", True)))
+            for c in definitions if c.get("name") in ORDER_COLUMNS
+        }
     return user._saved_columns
 
 
@@ -85,17 +95,27 @@ def validate_native(raw):
         invalid("invalid_pagination")
     if not isinstance(order, list) or len(order) > 8:
         invalid("invalid_sort")
+    # Keep the existing saved v1 name "id"; the browser may send "pk".
+    # Reject aliases supplied twice rather than silently dropping a condition.
     seen = set()
+    normalized_order = []
     for item in order:
-        if not isinstance(item, list) or len(item) != 2 or not isinstance(item[0], str) or item[0] not in ORDER_COLUMNS or item[1] not in ("asc", "desc") or item[0] in seen:
+        if not isinstance(item, list) or len(item) != 2 or not isinstance(item[0], str):
             invalid("invalid_sort")
-        seen.add(item[0])
+        name = "id" if item[0] == "pk" else item[0]
+        if name not in ORDER_COLUMNS or item[1] not in ("asc", "desc") or name in seen:
+            invalid("invalid_sort")
+        seen.add(name)
+        normalized_order.append([name, item[1]])
     if not isinstance(columns, dict) or len(columns) > 60:
         invalid("invalid_column_search")
+    normalized_columns = {}
     for key, value in columns.items():
-        if key not in ORDER_COLUMNS or not isinstance(value, str) or len(value) > 500 or "\x00" in value:
+        name = "id" if key == "pk" else key
+        if name not in ORDER_COLUMNS or name in normalized_columns or not isinstance(value, str) or len(value) > 500 or "\x00" in value:
             invalid("invalid_column_search")
-    return {"search": search, "order": order, "length": length, "start": start, "columns": {k:v for k,v in columns.items() if v}}
+        normalized_columns[name] = value
+    return {"search": search, "order": normalized_order, "length": length, "start": start, "columns": {k:v for k,v in normalized_columns.items() if v}}
 
 
 def validate_state(page, user, raw, *, resolve=False, today=None):

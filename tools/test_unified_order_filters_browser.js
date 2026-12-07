@@ -63,7 +63,7 @@
     };
     const dtColumns=[
         {sName:"order_number",bSearchable:true,bSortable:true,nTh:el("fixture-order-heading")},
-        {sName:"id",bSearchable:true,bSortable:true,bVisible:false},
+        {sName:"pk",bSearchable:true,bSortable:true,bVisible:false},
         {sName:"order_title",bSearchable:true,bSortable:false,nTh:el("fixture-title-heading")},
         {sName:"work_day",bSearchable:false,bSortable:false,nTh:el("fixture-work-heading")}
     ];
@@ -358,7 +358,9 @@
             const before=reloads;
             savedHandle.restore({filters:{q:"active"},native:{search:"restored",order:[["order_number","desc"]],length:20,start:0,columns:{id:"7",order_title:"beta"}},relative:{}});
             assert(reloads===before+1&&el("fixture-global").value==="restored"&&el("fixture-title-search").value==="beta");
-            respond();assert(nativeChip("column","id")&&nativeChip("column","order_title")&&!nativeChip("column","order_number"));
+            respond();assert(nativeChip("column","pk")&&nativeChip("column","order_title")&&!nativeChip("column","order_number"));
+            assert(savedAccepted.native.columns.id==="7"&&!savedAccepted.native.columns.pk);
+            assert(payload().columns[1].name==="pk"&&payload().columns[1].search.value==="7");
             document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"en"}}));
             assert(nativeChip("column","order_title").textContent.includes("Order title")&&nativeChip("global").textContent.includes("Global search"));
             open();change("forecast-status","missing");

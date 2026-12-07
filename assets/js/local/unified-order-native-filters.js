@@ -8,7 +8,7 @@
     const nameOf=column=>column?.name||column?.data||"";
     const dtName=column=>column?.sName||(typeof column?.mData==="string"?column.mData:"");
     const names={
-        id:["شناسه","ID"],order_number:["شماره سفارش","Order number"],
+        id:["شناسه","ID"],pk:["شناسه","ID"],order_number:["شماره سفارش","Order number"],
         order_title:["عنوان سفارش","Order title"],title:["عنوان","Title"],
         last_work_flow:["وضعیت گردش کار","Workflow status"],comments:["خطای بازرگانی","Trade error"],
         item:["کالا (فروش)","Sales SKU"],item__part_number:["پارت نامبر (فروش)","Sales part number"],
