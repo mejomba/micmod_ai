@@ -15,7 +15,30 @@
     const open=()=>{if(el("uofPanel").hidden)el("uofOpen").click();};
     const close=()=>{if(!el("uofPanel").hidden)el("uofOpen").click();};
     const payload=()=>requests[requests.length-1];
-    window.fetch=async url=>{
+    const facetCalls=[],heldFacets=[];
+    let holdFacet=false,failFacet=false;
+    const facetWait=()=>new Promise(resolve=>setTimeout(resolve,450));
+    const fixtureFacetResponse=p=>{
+        const option=(value,count)=>({value,count});
+        const data={
+            q:{options:[option("all",20),option("active",4),option("is_force_order",0)],deferred:["gio_complete"]},
+            payment:{options:[option("scheduled",3),option("overdue",0),option("today",2)]},
+            expert:{options:[option("7",3),option("8",0)],all_count:3,assigned_to_me_count:2},
+            stage:{options:[option("تایید بازرگانی",2)]},
+            forecast_status:{options:[option("estimated",p.filters.forecast_status==="missing"?9:7),option("missing",0)]},
+            forecast_date_presence:{options:[option("has_date",3),option("no_date",0)]}
+        };
+        return {ok:true,json:async()=>({version:1,page:"order_list",matched_count:2,
+            facets:Object.fromEntries(p.groups.map(g=>[g,data[g]]))})};
+    };
+    window.fetch=async (url,options)=>{
+        if(url==="/stub/facets/"){
+            const p=JSON.parse(options.body);facetCalls.push(p);
+            assert(options.method==="POST"&&options.headers["X-CSRFToken"]==="stub-token");
+            if(failFacet){failFacet=false;return {ok:false};}
+            if(holdFacet){holdFacet=false;return new Promise(resolve=>heldFacets.push(()=>resolve(fixtureFacetResponse(p))));}
+            return fixtureFacetResponse(p);
+        }
         if(url!=="/stub/experts/")throw Error("Unexpected fetch "+url);
         apiCalls++;
         if(failExpert){failExpert=false;return {ok:false};}
@@ -206,7 +229,48 @@
             assert(savedAccepted.relative.forecast.preset==="last7");
             assert(savedAccepted.filters.forecast_from===PortalFilterDates.range("last7",PortalFilterDates.today())[0]);
         });
-        output.textContent=rows.join("\n")+"\n"+passed+" passed, "+failed+" failed. Production DOM/controller; Expert API and DataTables stubbed.";
+        await test("facet counts on accepted table, zero retained, page and sort do not refetch",async()=>{
+            close();await facetWait();
+            const p=facetCalls[facetCalls.length-1];
+            assert(p.groups.join(",")==="q,payment"&&p.native.search==="UF"&&p.native.columns.order_number==="A");
+            assert(el("uofQuickActions").querySelector('[data-uof-quick="is_force_order"]').textContent.includes("(۰)"));
+            const before=facetCalls.length,draws=reloads;
+            restoredNative.order=[["order_number","asc"]];request(false);
+            respond(undefined,{recordsFiltered:100});await facetWait();
+            assert(facetCalls.length===before&&reloads===draws,"page/sort caused extra facet or table request");
+        });
+        await test("draft previews preserve selected filters, ignore stale response and retry independently",async()=>{
+            open();await facetWait();
+            assert(facetCalls[facetCalls.length-1].groups.includes("forecast_status"));
+            const before=reloads;
+            holdFacet=true;change("forecast-status","actual");await facetWait();
+            assert(heldFacets.length===1);
+            change("forecast-status","missing");await facetWait();
+            const estimated=()=>[...el("forecast-status").options].find(o=>o.value==="estimated").textContent;
+            assert(estimated().includes("(۹)"));
+            heldFacets.shift()();await flush();
+            assert(estimated().includes("(۹)")&&reloads===before,"stale preview replaced latest counts");
+            failFacet=true;change("forecast-status","actual");await facetWait();
+            assert(!el("uofFacetRetry").hidden&&!estimated().includes("("));
+            el("uofFacetRetry").click();await facetWait();
+            assert(el("uofFacetRetry").hidden&&estimated().includes("(۷)")&&reloads===before);
+            el("uofDiscard").click();close();
+        });
+        await test("payment order shortcuts toggle, preserve unrelated draft and protect dirty group",()=>{
+            open();change("forecast-status","missing");close();
+            const btn=el("uofPaymentFacetActions").querySelector('[data-uof-payment-facet="overdue"]');
+            const before=reloads;btn.click();assert(reloads===before+1&&payload().payment_filter==="overdue");respond();
+            btn.click();assert(reloads===before+2&&!("payment_filter" in payload()));respond();
+            open();assert(el("forecast-status").value==="missing");
+            change("uofPaymentMode","scheduled");close();
+            const oldConfirm=window.confirm;let prompted=false;
+            try{window.confirm=()=>{prompted=true;return false;};btn.click();
+                assert(prompted&&reloads===before+2);
+                open();assert(el("uofPaymentMode").value==="scheduled");
+            }finally{window.confirm=oldConfirm;}
+            el("uofDiscard").click();close();
+        });
+        output.textContent=rows.join("\n")+"\n"+passed+" passed, "+failed+" failed. Production DOM/controller; Expert/facet APIs and DataTables stubbed.";
         el("theme").onclick=()=>document.body.dataset.layoutMode=document.body.dataset.layoutMode==="dark"?"light":"dark";
         el("language").onclick=()=>document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:el("unifiedOrderFilters").dir==="rtl"?"en":"fa"}}));
         el("show").onclick=open;
