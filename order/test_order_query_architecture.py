@@ -175,6 +175,16 @@ class OrderQueryArchitectureTests(TestCase):
             self.assertEqual(numbers, [])
             self.assertTrue(view.unified_filter_errors)
 
+    def test_projected_query_changes_only_its_group(self):
+        data = QueryDict("uf_order_version=1&q=is_force_order&payment_filter=scheduled")
+        self.assertEqual(self.numbers(self.trade, dict(data.items()))[0], [])
+        projected = project_order_filter_data(self.trade, data, "q")
+        self.assertEqual(self.numbers(self.trade, dict(projected.items()))[0], ["UF5A-B"])
+        projected = project_order_filter_data(self.trade, data, "payment")
+        self.assertEqual(self.numbers(self.trade, dict(projected.items()))[0], ["UF5A-A"])
+        self.assertEqual(data["q"], "is_force_order")
+        self.assertEqual(data["payment_filter"], "scheduled")
+
     def test_native_search_and_export_reuse_same_unpaginated_query(self):
         data = {
             "uf_order_version": "1", "q": "all", "forecast_status": "missing",
