@@ -778,7 +778,9 @@ class OrderDataTableListView(AjaxDatatableView):
         """Keep DataTables and export on the same validated predicate pipeline."""
         OrderDataTableListView.initial_order = [["created_date", "des"], ]
 
-        self.unified_filter_errors = validate_order_request(request.user, request.POST)
+        # Only the internal facet adapter supplies a request-local policy snapshot.
+        policy = getattr(self, '_order_filter_policy', request.user)
+        self.unified_filter_errors = validate_order_request(policy, request.POST)
         filter_data = {} if self.unified_filter_errors else request.POST
         qs = self._order_scope(request)
         qs = self._apply_order_preset(qs, request, filter_data.get('q'))
@@ -791,9 +793,10 @@ class OrderDataTableListView(AjaxDatatableView):
 
     def _order_scope(self, request):
         """Existing row visibility; never start an alternate query from all orders."""
-        user_group = request.user.base_group
+        policy = getattr(self, '_order_filter_policy', request.user)
+        user_group = policy.base_group
 
-        if self.request.user.is_superuser:
+        if policy.is_superuser:
             qs = self.model.objects.all()
         elif user_group == 'sales':
             qs = self.model.objects.filter(is_deleted=False, cancel=False, is_bazar=False).filter(~Q(order_title__icontains='خودکار'))
@@ -990,7 +993,8 @@ class OrderDataTableListView(AjaxDatatableView):
 
     def _apply_order_payment(self, qs, request, filter_data):
         """Keep the original payment predicate and presentation metadata together."""
-        if can_view_order_payments(request.user):
+        policy = getattr(self, '_order_filter_policy', request.user)
+        if can_view_order_payments(policy):
             self.payment_filter_mode = filter_data.get('payment_filter', '')
             self.payment_filter_error = ''
             self.payment_summary_date = timezone.localdate()
