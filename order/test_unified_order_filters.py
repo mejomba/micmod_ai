@@ -117,13 +117,17 @@ class UnifiedOrderFilterTests(SimpleTestCase):
                 'can_view_order_payments': admin or role == 'trade',
             }, request=request)
             with self.subTest(role=role, admin=admin):
-                for field in ('uofExpertShortcut', 'filterType', 'uofExpertSearch',
+                for field in ('uofExpertMode', 'uofExpertSearch',
                               'expertSelect', 'stageSelect', 'uofExpertStatus', 'uofExpertRetry'):
                     self.assertEqual(html.count('id="' + field + '"'), 1)
-                self.assertIn('role="radiogroup"', html)
-                self.assertEqual(html.count('name="uof-expert-mode"'), 3)
+                self.assertNotIn('id="uofExpertShortcut"', html)
+                self.assertNotIn('id="filterType"', html)
+                self.assertNotIn('name="uof-expert-mode"', html)
+                panel = html.split('id="uofPanel"', 1)[1]
+                self.assertIn('<select id="uofExpertMode" data-uof-field="filter_type"', panel)
+                expert_mode = panel.split('id="uofExpertMode"', 1)[1].split('</select>', 1)[0]
                 for mode in ('', 'my_orders', 'specific_expert'):
-                    self.assertIn('name="uof-expert-mode" value="' + mode + '"', html)
+                    self.assertIn('<option value="' + mode + '"', expert_mode)
                 self.assertIn('data-uof-field="filter_value"', html)
                 self.assertIn('data-uof-field="filter_stage"', html)
                 self.assertNotIn('form-select-sm', html)
