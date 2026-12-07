@@ -287,3 +287,48 @@ class OrderFacetApiTests(TestCase):
         with patch("order.order_facet_views.OrderFacetEngine.run", side_effect=FieldError("internal detail")):
             response = self.post(self.payload(), 503)
         self.assertEqual(response.json(), {"error": "facet_unavailable"})
+
+    def test_native_preparation_once_and_request_local_permission_snapshot(self):
+        from order.order_facets import OrderFacetEngine
+        from order.views import OrderDataTableListView
+
+        payload = self.payload({"q": "all"},
+            ["forecast_status", "forecast_date_presence", "expert", "payment", "q"])
+        req = RequestFactory().post(self.url, data=json.dumps(payload),
+                                    content_type="application/json")
+        req.user = self.trade
+        initialize = OrderDataTableListView.initialize
+        read_parameters = OrderDataTableListView.read_parameters
+        with patch.object(OrderDataTableListView, "initialize", autospec=True,
+                          side_effect=initialize) as init, \
+                patch.object(OrderDataTableListView, "read_parameters", autospec=True,
+                             side_effect=read_parameters) as read, \
+                patch("order.order_facets.timezone.localdate", return_value=date(2026, 12, 7)):
+            result = OrderFacetEngine(req, payload).run()
+        self.assertEqual(init.call_count, 1)
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(result["matched_count"], 4)
+        self.assertEqual(self.counts(result, "q")["all"], 4)
+        self.assertEqual(self.counts(result, "forecast_status")["missing"], 1)
+        self.assertEqual(self.counts(result, "payment")["overdue"], 1)
+        # A new request must re-read current permissions; no role cache survives.
+        self.trade.groups.remove(self.trade_group)
+        self.trade.groups.add(Group.objects.get_or_create(name="sales_user")[0])
+        self.post(payload, 403)
+
+    def test_five_facet_groups_have_bounded_warm_query_count(self):
+        from order.order_facets import OrderFacetEngine
+
+        payload = self.payload({"q": "all"},
+            ["forecast_status", "forecast_date_presence", "expert", "payment", "q"])
+        req = RequestFactory().post(self.url, data=json.dumps(payload),
+                                    content_type="application/json")
+        req.user = self.trade
+        with patch("order.order_facets.timezone.localdate", return_value=date(2026, 12, 7)):
+            OrderFacetEngine(req, payload).run()
+            with CaptureQueriesContext(connection) as captured:
+                result = OrderFacetEngine(req, payload).run()
+        self.assertEqual(result["matched_count"], 4)
+        # Generous guard against the previous 77-query repeated initialization.
+        # Not a latency SLA or a production performance measurement.
+        self.assertLessEqual(len(captured), 40)
