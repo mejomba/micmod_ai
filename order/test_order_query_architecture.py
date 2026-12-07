@@ -138,10 +138,13 @@ class OrderQueryArchitectureTests(TestCase):
         return numbers, view
 
     def test_existing_role_scope_marked_and_legacy(self):
+        self.assertTrue(Order.objects.full_queryset(pk=self.ids[3], is_deleted=True).exists())
+        self.assertFalse(Order.objects.filter(pk=self.ids[3]).exists())
         for user, expected in [
             (self.trade, ["A", "B"]), (self.sales, ["A", "B", "C"]),
             (self.mac, ["A"]), (self.bazar, ["E"]),
-            (self.admin, list("ABCDEFG")),
+            # BaseManager excludes soft-deleted orders even for superusers.
+            (self.admin, list("ABCEFG")),
         ]:
             for marker in ({}, {"uf_order_version": "1"}):
                 with self.subTest(user=user.username, marker=marker):
@@ -195,15 +198,34 @@ class OrderQueryArchitectureTests(TestCase):
             "columns[0][search][regex]": "false",
             "order[0][column]": "0", "order[0][dir]": "asc",
         }
-        request = self.request(self.trade, data)
-        view = OrderDataTableListView()
-        view.setup(request)
-        view.initialize(request)
-        params = view.read_parameters(request.POST)
-        qs = view.prepare_queryset(params, view.get_initial_queryset(request))
-        numbers = list(qs.values_list("order_number", flat=True))
-        self.assertEqual(numbers, ["UF5A-A"])
-        response = trade_order_excel(request)
-        self.assertEqual(response.status_code, 200)
-        workbook = load_workbook(BytesIO(response.content))
-        self.assertEqual(list(workbook["Orders"].values)[1:], [(n,) for n in numbers])
+        for marked in (True, False):
+            for global_search, column_search, expected in [
+                ("UF5A", "UF5A-A", ["UF5A-A"]),
+                ("alpha", "", ["UF5A-A"]),
+                ("alpha", "UF5A-B", []),
+                ("UF5A", "", ["UF5A-A", "UF5A-B"]),
+            ]:
+                with self.subTest(marked=marked, global_search=global_search,
+                                  column_search=column_search):
+                    payload = dict(data, **{"search[value]": global_search,
+                                            "columns[0][search][value]": column_search})
+                    if not marked:
+                        payload.pop("uf_order_version")
+                    request = self.request(self.trade, payload)
+                    view = OrderDataTableListView()
+                    view.setup(request)
+                    work_day = next(c for c in view.get_column_defs(request)
+                                    if c["name"] == "work_day")
+                    self.assertTrue(work_day["visible"])
+                    self.assertFalse(work_day["searchable"])
+                    self.assertFalse(work_day["orderable"])
+                    view.initialize(request)
+                    params = view.read_parameters(request.POST)
+                    qs = view.prepare_queryset(params, view.get_initial_queryset(request))
+                    numbers = list(qs.values_list("order_number", flat=True))
+                    self.assertEqual(numbers, expected)
+                    response = trade_order_excel(request)
+                    self.assertEqual(response.status_code, 200)
+                    workbook = load_workbook(BytesIO(response.content))
+                    self.assertEqual(list(workbook["Orders"].values)[1:],
+                                     [(n,) for n in numbers])
