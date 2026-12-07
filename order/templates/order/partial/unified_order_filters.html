@@ -1,5 +1,5 @@
 {% load static %}
-<section id="unifiedOrderFilters" class="uof uf-workspace" data-table-url="{% url 'order:order.list.datatable' %}" data-experts-url="{% url 'order:expert_list_api' %}">
+<section id="unifiedOrderFilters" class="uof uf-workspace" data-table-url="{% url 'order:order.list.datatable' %}" data-experts-url="{% url 'order:expert_list_api' %}" data-facets-url="{% url 'order:order.list.facets' %}">
     {% csrf_token %}
     {{ order_filter_schema|json_script:"order-filter-schema" }}
     <div class="uof-toolbar">
@@ -30,6 +30,18 @@
     {% if order_list_filters %}
     <div id="uofQuickActions" class="uof-quick-actions" aria-label="Quick filters"></div>
     {% endif %}
+    {% if can_view_order_payments %}
+    <div id="uofPaymentFacetActions" class="uof-quick-actions uof-facet-payment" aria-label="Orders by payment condition">
+        <span class="uof-field-hint" data-uof-text="facet_payment">تعداد سفارشات بر اساس شرط پرداخت</span>
+        <button type="button" class="uof-secondary" data-uof-payment-facet="scheduled" disabled>برنامه‌ریزی شده</button>
+        <button type="button" class="uof-secondary" data-uof-payment-facet="overdue" disabled>منقضی شده</button>
+        <button type="button" class="uof-secondary" data-uof-payment-facet="today" disabled>سررسید امروز</button>
+    </div>
+    {% endif %}
+    <div class="uof-facet-feedback">
+        <span id="uofFacetStatus" class="uof-field-hint" role="status" aria-live="polite"></span>
+        <button type="button" id="uofFacetRetry" class="uof-text-action" hidden data-uof-text="retry">تلاش مجدد</button>
+    </div>
     <div class="uof-applied-row">
         <span class="uof-applied-label" data-uof-text="applied">شروط فعال</span>
         <div id="uofChips" class="uof-chips" aria-label="Active filters"></div>
