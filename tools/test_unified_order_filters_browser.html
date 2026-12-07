@@ -22,17 +22,14 @@
         </div>
         <div class="uof-toolbar-actions">
         
-        <label class="uof-quick" id="uofQuickWrap">
-            <span data-uof-text="quick">فیلتر سریع</span>
+        <div class="uof-quick" id="uofQuickWrap">
+            <label for="uofQuick" data-uof-text="quick">فیلتر سریع</label>
             <select id="uofQuick" class="form-select" disabled>
                 <option value="" data-uof-text="default_mode">بدون شرط وضعیت</option>
                 <option value="all">همه</option><option value="active">در جریان</option><option value="cancel_request">درخواست کنسلی</option><option value="gio_complete">gio کامل</option><option value="gio_incomplete">gio ناقص</option><option value="packing_complete">packing کامل</option><option value="packing_incomplete">packing ناقص</option><option value="payment_complete">payment کامل</option><option value="payment_incomplete">payment ناقص</option><option value="quantity_difference">تغییرات تعدادی</option><option value="need_sale_admin_confirmation">نیاز به تایید مدیر فروش</option><option value="has_error">خطا دارد</option><option value="pcb_item">pcb</option><option value="back">عودتی‌ها</option><option value="is_sample">نمونه‌ها</option><option value="is_force_order">سفارش فوری</option><option value="cancel_denied">رد کنسلی</option><option value="cancel">کنسل</option><option value="has_customer_prepaid">پیش‌پرداخت</option><option value="commitment_date_difference">اختلاف تاریخ تعهد</option><option value="duplicated_codes">کد مشابه</option><option value="my_orders">سفارشات من</option>
             </select>
-        </label>
+        </div>
         
-            <button type="button" id="uofExpertShortcut" class="uof-secondary uof-expert-shortcut" aria-controls="uofPanel">
-                <i class="fas fa-user" aria-hidden="true"></i><span data-uof-text="specific_expert">کارشناس خاص</span>
-            </button>
             <button type="button" id="uofOpen" class="uof-toggle" aria-expanded="false" aria-controls="uofPanel" disabled>
                 <span id="uofToggleText">نمایش فیلترها</span>
                 <span class="uof-count" id="uofCount">0</span>
@@ -76,12 +73,12 @@
             
             <fieldset class="uof-group uof-expert-group">
                 <legend id="uofExpertLegend"><i class="fas fa-user" aria-hidden="true"></i> <span data-uof-text="expert">کارشناس بازرگانی</span></legend>
-                <div id="filterType" class="uof-choice-group" role="radiogroup" aria-labelledby="uofExpertModeLabel">
-                    <span id="uofExpertModeLabel" class="uof-visually-hidden" data-uof-text="expert_mode">نوع فیلتر کارشناس</span>
-                    <label class="uof-choice"><input type="radio" name="uof-expert-mode" value="" checked><span data-uof-text="all_experts">همه کارشناسان</span></label>
-                    <label class="uof-choice"><input type="radio" name="uof-expert-mode" value="my_orders"><span data-uof-text="assigned_to_me">تخصیص‌یافته به من</span></label>
-                    <label class="uof-choice"><input type="radio" name="uof-expert-mode" value="specific_expert"><span data-uof-text="specific_expert">کارشناس خاص</span></label>
-                </div>
+                <label for="uofExpertMode" class="form-label" data-uof-text="expert_mode">نوع فیلتر کارشناس</label>
+                <select id="uofExpertMode" data-uof-field="filter_type" class="form-select">
+                    <option value="" data-uof-text="all_experts">همه کارشناسان</option>
+                    <option value="my_orders" data-uof-text="assigned_to_me">تخصیص‌یافته به من</option>
+                    <option value="specific_expert" data-uof-text="specific_expert">کارشناس خاص</option>
+                </select>
                 <div id="uofExpertFields" class="uof-expert-fields" hidden>
                     <div class="uof-expert-picker">
                         <label for="uofExpertSearch" class="form-label" data-uof-text="search_expert">جستجوی کارشناس</label>
@@ -250,6 +247,7 @@
 <script src="../assets/js/local/trade-order-export.js"></script>
 <script src="../assets/js/local/unified-saved-filters.js"></script>
 <script src="../assets/js/local/unified-order-facets.js"></script>
+<script src="../assets/js/local/unified-order-compact-selects.js"></script>
 <script src="../assets/js/local/unified-order-filters.js"></script>
 <script src="test_unified_order_filters_browser.js"></script>
 </body></html>
