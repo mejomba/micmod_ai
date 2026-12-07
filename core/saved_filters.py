@@ -1,0 +1,105 @@
+"""Validate persisted definitions; no arbitrary ORM expressions."""
+from datetime import date
+from decimal import Decimal
+from django.core.exceptions import PermissionDenied
+from .saved_filter_dates import date_range, portal_today, PRESETS
+
+SCHEMA_VERSION = 1
+ORDER_COLUMNS = frozenset(["buy_operator_date","co_conf","comments","commitment_date_difference","commitment_date_to_customer","created_date","creator_user","customer_party_id","delay_reason__description","description_sale","estimated_arrive_date","forecast_delay","forecast_source_code","forecast_status_code","future_payments","gio","gio_quantity","id","is_force_order","is_kasri","item","item__part_number","item__purchase_group","item_brand","item_trade","item_trade__part_number","jalali_created_date","last_work_flow","mac","order_method","order_number","order_status_icon","order_title","order_type","packing","packing_quantity","past_payments","pay_operator_date","payment","po_number_mac","po_number_trade","qi__quotation__customer_party_id","qi__quotation__id","quantity","quantity_trade","sales_user","title","total_price","trade_commitment_date","trade_item_brand","trade_state_time","trade_user","transportation_method","weight","work_day","xxx"])
+PAGE_SIZES = (10, 20, 50, -1)
+RELATIVE_FIELDS = {"forecast": ("forecast_from", "forecast_to"), "payment": ("payment_start", "payment_end")}
+
+
+def page_spec(page, user):
+    if page != "order_list" or not user.is_authenticated or not user.is_active:
+        raise PermissionDenied
+    from order.unified_order_filters import order_page
+    return order_page(user)
+
+
+def invalid(code):
+    raise ValueError(code)
+
+
+def validate_filters(page, user, raw):
+    if not isinstance(raw, dict):
+        invalid("invalid_filters")
+    spec = page_spec(page, user)
+    fields = {field.key: field for field in spec.visible_fields(user)}
+    for key, value in raw.items():
+        if key not in fields:
+            invalid("forbidden_filter")
+        if fields[key].kind == "multichoice":
+            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                invalid("invalid_filters")
+        elif not isinstance(value, str):
+            invalid("invalid_filters")
+    cleaned = spec.validate(user, raw)
+    from order.order_list_access import visible_order_filters
+    if cleaned.get("q") not in (None, "all") and cleaned["q"] not in dict(visible_order_filters(user)):
+        invalid("forbidden_preset")
+    def wire(value):
+        if isinstance(value, tuple):
+            return list(value)
+        if isinstance(value, date):
+            return value.isoformat()
+        if isinstance(value, bool):
+            return "true" if value else "false"
+        return str(value) if isinstance(value, (int, Decimal)) else value
+    return {key: wire(value) for key, value in cleaned.items()}
+
+
+def validate_native(raw):
+    if not isinstance(raw, dict) or set(raw) - {"search", "order", "length", "start", "columns"}:
+        invalid("invalid_table_state")
+    search, order, length, start, columns = (raw.get("search", ""), raw.get("order", []),
+        raw.get("length", 10), raw.get("start", 0), raw.get("columns", {}))
+    if not isinstance(search, str) or len(search) > 500:
+        invalid("invalid_search")
+    if type(length) is not int or length not in PAGE_SIZES or type(start) is not int or not 0 <= start <= 100000:
+        invalid("invalid_pagination")
+    if length == -1:
+        start = 0
+    elif start % length:
+        invalid("invalid_pagination")
+    if not isinstance(order, list) or len(order) > 8:
+        invalid("invalid_sort")
+    seen = set()
+    for item in order:
+        if not isinstance(item, list) or len(item) != 2 or not isinstance(item[0], str) or item[0] not in ORDER_COLUMNS or item[1] not in ("asc", "desc") or item[0] in seen:
+            invalid("invalid_sort")
+        seen.add(item[0])
+    if not isinstance(columns, dict) or len(columns) > 60:
+        invalid("invalid_column_search")
+    for key, value in columns.items():
+        if key not in ORDER_COLUMNS or not isinstance(value, str) or len(value) > 500:
+            invalid("invalid_column_search")
+    return {"search": search, "order": order, "length": length, "start": start, "columns": {k:v for k,v in columns.items() if v}}
+
+
+def validate_state(page, user, raw, *, resolve=False, today=None):
+    if not isinstance(raw, dict) or set(raw) != {"filters", "native", "relative"}:
+        invalid("invalid_state")
+    filters = validate_filters(page, user, raw["filters"])
+    native = validate_native(raw["native"])
+    relative = raw["relative"]
+    if not isinstance(relative, dict) or set(relative) - set(RELATIVE_FIELDS):
+        invalid("invalid_date_policy")
+    for group, policy in relative.items():
+        if not isinstance(policy, dict) or set(policy) != {"preset", "calendar"} or policy["preset"] not in PRESETS or policy["calendar"] not in ("jalali", "gregorian"):
+            invalid("invalid_date_policy")
+        start, end = RELATIVE_FIELDS[group]
+        if start not in filters or end not in filters or (group == "payment" and filters.get("payment_filter") != "date_range"):
+            invalid("invalid_date_policy")
+        if resolve:
+            low, high = date_range(policy["preset"], today or portal_today(), policy["calendar"])
+            filters.update({start: low.isoformat(), end: high.isoformat()})
+    if resolve:
+        filters = validate_filters(page, user, filters)
+    return {"filters": filters, "native": native, "relative": relative}
+
+
+def resolve_saved(page, user, row):
+    if row.schema_version != SCHEMA_VERSION:
+        invalid("unsupported_version")
+    return validate_state(page, user, row.state, resolve=True)

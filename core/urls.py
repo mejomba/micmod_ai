@@ -1,10 +1,12 @@
 from django.urls import path
 
 from . import views
+from .saved_filter_views import saved_filter_api
 
 
 app_name = 'core'
 urlpatterns = [
+    path('api/saved-filters/<str:page>/', saved_filter_api, name='saved_filters'),
     path('soon/', views.landing_page, name='landing'),
     path('api/visit-stats/', views.get_visit_stats, name='visit_stats'),
     path('excel/download/', views.download_excel, name='export_excel'),

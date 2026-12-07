@@ -1,0 +1,42 @@
+"""Civil-date policies shared by saved-view resolution. Inclusive ISO bounds."""
+from datetime import date, timedelta
+from zoneinfo import ZoneInfo
+import jdatetime
+from django.utils import timezone
+
+PRESETS = ("today", "yesterday", "last7", "last30", "week", "month", "previous_month", "year", "next3", "next7")
+
+
+def portal_today():
+    return timezone.localdate(timezone=ZoneInfo("Asia/Tehran"))
+
+
+def date_range(preset, today, calendar):
+    if preset not in PRESETS or calendar not in ("jalali", "gregorian"):
+        raise ValueError("invalid_date_policy")
+    def shift(days):
+        return today + timedelta(days=days)
+    if preset == "today":
+        return today, today
+    if preset == "yesterday":
+        return shift(-1), shift(-1)
+    if preset in ("last7", "last30"):
+        return shift(-6 if preset == "last7" else -29), today
+    if preset in ("next3", "next7"):
+        return shift(1), shift(3 if preset == "next3" else 7)
+    if preset == "week":
+        offset = (today.weekday() + (2 if calendar == "jalali" else 0)) % 7
+        return shift(-offset), shift(6 - offset)
+    current = jdatetime.date.fromgregorian(date=today) if calendar == "jalali" else today
+    def month_start(index):
+        year, month = divmod(index, 12)
+        value = (jdatetime.date if calendar == "jalali" else date)(year, month + 1, 1)
+        return value.togregorian() if calendar == "jalali" else value
+    index = current.year * 12 + current.month - 1
+    if preset == "year":
+        first, end = month_start(current.year * 12), month_start((current.year + 1) * 12)
+    elif preset == "previous_month":
+        first, end = month_start(index - 1), month_start(index)
+    else:
+        first, end = month_start(index), month_start(index + 1)
+    return first, end - timedelta(days=1)

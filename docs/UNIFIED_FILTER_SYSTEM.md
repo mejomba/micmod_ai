@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 3 — AWAITING TEST**. Phase 2 accepted by user (all tests OK, explicit request to continue); order-list pilot only.
+وضعیت فعلی: **Phase 4 — IN PROGRESS**. Phase 2 accepted by user (all tests OK, explicit request to continue); order-list pilot only.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -112,8 +112,8 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | 0 | COMPLETED | User reported baseline Django tests OK and approved Phase 1; Node.js unavailable; residual page-specific audit and unmeasured runtime baseline carried to each migration |
 | 1 | COMPLETED | User reported all Django tests OK, offline browser 8 passed / 0 failed, and explicitly approved Phase 2 |
 | 2 | COMPLETED | User reported all tests OK and approved continuation on 2026-12-06 |
-| 3 | AWAITING TEST | Essential quick/multi/date/search/reset/error states and request concurrency implemented on order pilot; local regression and acceptance pending |
-| 4 | NOT STARTED | DB saved filters, owner/default/pin/recent/share/state, migration and access tests |
+| 3 | COMPLETED | User reported 84/84 Django tests in 8.185s, browser tests PASS, approved continuation on 2026-12-07 |
+| 4 | IN PROGRESS | Versioned DB saved views, owner/default/pin/recent/share/state; order-list pilot only |
 | 5 | NOT STARTED | Facets, dependent/column filters, clickable stats, count/query tests |
 | 6A–6K | NOT STARTED | Orders, invoices, quotations, products/inventory, inquiry, packing, GIO, accounting, scheduling, contracts, other; each separately tested and approved |
 | 7 | NOT STARTED | Advanced typed operators + AND/OR/negation/nesting, org presets, security/complexity tests |
@@ -655,3 +655,9 @@ python manage.py test core.test_unified_filters order.test_unified_order_filters
 ```
 - Open tools/test_unified_filters_browser.html (expected 13/0) and tools/test_unified_order_filters_browser.html without query parameters (expected 15/0). API and table are stubs. Test real portal as sales, trade, superuser and bazar: multi status OR vs single, date presence vs missing forecast, combined conditions and actual row counts, date bounds and selected calendar mode, direct Jalali month/year, exactly one popup, native Gregorian picker (browser-dependent), quick choices scoped by role, preserve uncommitted changes, reset/remove, empty/loading/error/retry, stale draws, summary and full Excel same accepted filters, FA/EN and dark/light. No new Node/npm dependencies. Payment summary's legacy Persian strings remain; calendar localization and workspace labels updated. Performance not benchmarked. No new models or migrations.
 - Explicit design decisions: single vs multi is mutually exclusive; UI selection clears the other mode. Forecast group removal clears both statuses, presence, and dates. Date presets store absolute ranges rather than relative policy until saved-view Phase 4. Payment date existence is not added because existing payment-row semantics differ; payment date presets apply only to date_range. No arbitrary multi-status OR across incompatible order q/payment modes. No Phase 4 work yet. Phase 3 AWAITING TEST and explicit approval; no main modifications or merge.
+
+
+## Phase 4 — Saved filters & personalization (2026-12-07)
+Phase 3 accepted: 84 tests OK in 8.185 seconds; user subsequently reported browser tests PASS and explicitly approved next phase. Six pre-existing Django warnings and caught ExtraData/_scheduling_old log messages remain outside scope. Base 82ebdcc81d11f5ecb0a7c29d935562eb31a594b1.
+- Private owner/page models in core, migration 0011_saved_filters. Explicit named recipient sharing (read/apply/copy only, owner edits/revokes); no public or role-wide shares. Up to 50 owned views/page and 20 recipients/view, one default per owner/page enforced by DB. Separate last accepted state and recent IDs per user/page. No operational data copied; only validated filter and native table settings. Schema v1; incompatible definitions not applied; owner can delete/rename invalid views. Recipient permissions revalidated on list/load/share/update. No arbitrary ORM expressions; existing order endpoint still authoritative. Saved q limited to current visible presets plus all, legacy direct links unchanged.
+- Relative policies resolved server-side using Asia/Tehran and existing jdatetime conversion; absolute ISO bounds retained for compatibility. Recent page state is concrete. API explicit registered page order_list only, CSRF, private no-cache, owner-scoped writes, strict JSON limits, transactional per-owner lock. No other module activation or main merge.

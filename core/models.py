@@ -1001,3 +1001,6 @@ class VisitCounter(models.Model):
 
     def __str__(self):
         return f"Total Visits: {self.total_visits}"
+
+# Opt-in filter personalization models are registered with the core app.
+from .saved_filter_models import SavedFilter, SavedFilterPageState  # noqa: E402,F401
