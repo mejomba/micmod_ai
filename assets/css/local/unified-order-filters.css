@@ -41,3 +41,10 @@ body[data-layout-mode="dark"] .uf-order-calendar small,
 .uof.uf-workspace .uof-multi-choices{display:flex;flex-wrap:wrap;gap:8px;margin-block:8px;}
 .uf-order-calendar .tp-calendar-head{flex-wrap:wrap;}
 .uf-order-calendar .tp-calendar-head select{min-width:76px;min-height:36px;font-size:13px;border:1px solid #9aacc4;border-radius:6px;background:inherit;color:inherit;}
+
+/* Phase 5C: inline, compact counts; use the existing light/dark tokens. */
+.uof.uf-workspace .uof-facet-payment{align-items:center;padding-block-end:6px;}
+.uof.uf-workspace .uof-facet-payment .uof-field-hint{margin:0;}
+.uof.uf-workspace .uof-facet-feedback{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 20px 6px;}
+.uof.uf-workspace .uof-facet-feedback:has(#uofFacetStatus:empty):has(#uofFacetRetry[hidden]){display:none;}
+.uof.uf-workspace .uof-facet-feedback .uof-field-hint{margin:0;}
