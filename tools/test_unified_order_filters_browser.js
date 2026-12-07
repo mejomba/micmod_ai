@@ -11,7 +11,15 @@
     const flush=()=>new Promise(resolve=>setTimeout(resolve,0));
     const change=(id,value)=>{const n=el(id);n.value=value;n.dispatchEvent(new Event("change",{bubbles:true}));};
     const input=(id,value)=>{const n=el(id);n.value=value;n.dispatchEvent(new Event("input",{bubbles:true}));};
-    const selectMode=mode=>document.querySelector('input[name="uof-expert-mode"][value="'+mode+'"]').click();
+    const chooseCompact=(id,value)=>{
+        const select=el(id),trigger=el(id+"-compact"),list=el(id+"-options");
+        assert(trigger&&!trigger.disabled,"Missing or disabled compact select "+id);
+        if(list.hidden)trigger.click();
+        const index=[...select.options].findIndex(o=>o.value===value);
+        assert(index>=0,"Missing option "+value);
+        list.querySelector('[data-option-index="'+index+'"]').click();
+    };
+    const selectMode=mode=>chooseCompact("uofExpertMode",mode);
     const open=()=>{if(el("uofPanel").hidden)el("uofOpen").click();};
     const close=()=>{if(!el("uofPanel").hidden)el("uofOpen").click();};
     const payload=()=>requests[requests.length-1];
@@ -86,10 +94,13 @@
             });
             output.textContent=rows.join("\n")+"\n"+passed+" passed, "+failed+" failed (deep-link mode; stub transport).";return;
         }
-        await test("expert shortcut, specific mode, API failure and retry",async()=>{
+        await test("integrated expert mode, API failure and retry without collapsing",async()=>{
             const before=reloads;
-            el("uofExpertShortcut").click();assert(!el("uofPanel").hidden&&!el("uofExpertFields").hidden);
-            assert(document.querySelector('input[name="uof-expert-mode"][value="specific_expert"]').checked);
+            assert(!el("uofExpertShortcut")&&!el("filterType"));
+            open();assert(el("uofPanel").contains(el("uofExpertMode")));
+            selectMode("specific_expert");
+            assert(!el("uofPanel").hidden&&!el("uofExpertFields").hidden);
+            assert(el("uofExpertMode").value==="specific_expert");
             await flush();assert(apiCalls===1&&!el("uofExpertRetry").hidden);
             el("uofExpertRetry").click();await flush();
             assert(apiCalls===2&&el("uofExpertRetry").hidden&&!el("expertSelect").disabled);
@@ -98,7 +109,7 @@
         await test("native expert search, safe option text, and selected value retention",()=>{
             input("uofExpertSearch","علي");assert([...el("expertSelect").options].some(o=>o.value==="7"));
             assert(![...el("expertSelect").options].some(o=>o.value==="8"));
-            change("expertSelect","7");input("uofExpertSearch","Sara");
+            chooseCompact("expertSelect","7");assert(!el("uofPanel").hidden);input("uofExpertSearch","Sara");
             assert(el("expertSelect").value==="7"&&[...el("expertSelect").options].some(o=>o.value==="8"));
             input("uofExpertSearch","");assert(!el("expertSelect").querySelector("img"));
             assert([...el("expertSelect").options].some(o=>o.value==="9"&&o.textContent.startsWith("<img")));
@@ -107,7 +118,9 @@
             change("stageSelect","تایید بازرگانی");const before=reloads;
             close();open();assert(el("expertSelect").value==="7"&&el("stageSelect").value==="تایید بازرگانی");
             change("expertSelect","");el("uofApply").click();assert(reloads===before&&!el("uofPanel").hidden);
-            assert(el("expertSelect").getAttribute("aria-invalid")==="true");change("expertSelect","7");
+            assert(el("expertSelect").getAttribute("aria-invalid")==="true");
+            assert(el("expertSelect-compact").getAttribute("aria-invalid")==="true");
+            chooseCompact("expertSelect","7");
         });
         await test("combined status/expert/stage/forecast/payment sends one applied request",()=>{
             change("uofMode","active");change("forecast-status","missing");
@@ -122,7 +135,7 @@
         await test("quick preset preserves unapplied expert edits; discard restores applied",()=>{
             open();selectMode("my_orders");assert(el("uofExpertFields").hidden);
             close();change("uofQuick","all");assert(payload().q==="all"&&payload().filter_value==="7");respond();
-            open();assert(document.querySelector('input[name="uof-expert-mode"][value="my_orders"]').checked);
+            open();assert(el("uofExpertMode").value==="my_orders");
             el("uofDiscard").click();assert(el("expertSelect").value==="7"&&!el("uofExpertFields").hidden);
             assert(apiCalls===2,"Expert list must be cached");
         });
@@ -269,6 +282,34 @@
                 open();assert(el("uofPaymentMode").value==="scheduled");
             }finally{window.confirm=oldConfirm;}
             el("uofDiscard").click();close();
+        });
+        await test("compact rounded scrollable dropdowns keep panel height and handle keyboard Escape",()=>{
+            open();const trigger=el("uofMode-compact"),list=el("uofMode-options"),panel=el("uofPanel");
+            const before=panel.getBoundingClientRect().height,draws=reloads;
+            trigger.click();assert(!list.hidden&&trigger.getAttribute("aria-expanded")==="true");
+            assert(list.getBoundingClientRect().height<=225,"Dropdown exceeds compact height");
+            assert(list.scrollHeight>list.clientHeight,"Long list must scroll");
+            assert(parseFloat(getComputedStyle(list).borderRadius)>=9);
+            assert(Math.abs(panel.getBoundingClientRect().height-before)<2,"Dropdown changed panel height");
+            const key=value=>trigger.dispatchEvent(new KeyboardEvent("keydown",{key:value,bubbles:true,cancelable:true}));
+            key("End");assert(trigger.getAttribute("aria-activedescendant")===list.lastElementChild.id);
+            key("Escape");assert(list.hidden&&!panel.hidden&&reloads===draws,"Escape closed entire panel");
+            trigger.click();key("Home");key("ArrowDown");key("Enter");
+            assert(el("uofMode").value==="all"&&list.hidden&&!panel.hidden&&reloads===draws);
+            el("uofDiscard").click();close();
+        });
+        await test("expert selection and dropdown Facet labels apply once with dependencies preserved",async()=>{
+            open();selectMode("specific_expert");chooseCompact("expertSelect","7");
+            chooseCompact("stageSelect","تایید بازرگانی");await facetWait();
+            assert(!el("uofPanel").hidden&&el("expertSelect").value==="7");
+            assert(el("expertSelect-compact").textContent.includes("(۳)"));
+            const before=reloads;
+            el("uofApply").click();assert(reloads===before+1);
+            assert(payload().filter_type==="specific_expert"&&payload().filter_value==="7"&&payload().filter_stage==="تایید بازرگانی");
+            respond();assert(el("uofChips").textContent.includes("علی رضایی"));
+            open();selectMode("my_orders");assert(el("uofExpertFields").hidden&&!el("uofPanel").hidden);
+            el("uofApply").click();assert(reloads===before+2&&payload().filter_type==="my_orders");
+            assert(!("filter_value" in payload())&&!("filter_stage" in payload()));respond();
         });
         output.textContent=rows.join("\n")+"\n"+passed+" passed, "+failed+" failed. Production DOM/controller; Expert/facet APIs and DataTables stubbed.";
         el("theme").onclick=()=>document.body.dataset.layoutMode=document.body.dataset.layoutMode==="dark"?"light":"dark";
