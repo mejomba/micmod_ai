@@ -11,6 +11,7 @@ from django.core.paginator import Paginator
 from django.db import connection
 from django.test import RequestFactory, TestCase
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 
 from accounts.extra_models import Profile
 from comments.models import Comments
@@ -58,7 +59,7 @@ class OrderListRenderPerformanceTests(TestCase):
         ])[0]
         quotation = Quotation.objects.bulk_create([
             Quotation(customer_party_id=quoted_customer, request_date=date(2026, 12, 1),
-                      sale_type=sale_type)
+                      sale_type=sale_type, currency_ref=currency)
         ])[0]
         qi = QuotationItem.objects.bulk_create([
             QuotationItem(quotation=quotation, goods_code="UF5E-1", goods_code_fk=item)
@@ -89,6 +90,7 @@ class OrderListRenderPerformanceTests(TestCase):
         ])
         gio = GIO.objects.bulk_create([GIO(gio_date=date(2026, 12, 7))])[0]
         packing = Packing.objects.bulk_create([Packing(packing_number="UF5E packing")])[0]
+        cls.packing_id = packing.pk
         GIOItem.objects.bulk_create([
             GIOItem(order=row, gio=gio, quantity=6) for row in rows
         ])
@@ -141,6 +143,8 @@ class OrderListRenderPerformanceTests(TestCase):
         self.assertNotIn("UF5E deleted", actual["data"][1]["comments"])
         self.assertIn("6", actual["data"][0]["gio"])
         self.assertIn("6", actual["data"][0]["packing"])
+        self.assertIn(reverse("order:packing.update", kwargs={"pk": self.packing_id}),
+                      actual["data"][0]["packing"])
         self.assertIn("payment_summary", actual)
         self.assertLess(after, before, (before, after))
 
@@ -153,6 +157,14 @@ class OrderListRenderPerformanceTests(TestCase):
                 self.assertEqual(actual, legacy)
                 self.assertEqual(actual["recordsFiltered"], count)
                 self.assertNotIn("payment_summary", actual)
+                if user in (self.sales, self.mac):
+                    for row in actual["data"]:
+                        self.assertIn(reverse("order:packing.update", kwargs={"pk": self.packing_id}),
+                                      row["packing"])
+                        if user == self.sales:
+                            self.assertIn("UF5E packing", row["packing"])
+                        else:
+                            self.assertIn("6", row["packing"])
 
     def test_page_hydration_preserves_slice_and_original_queryset(self):
         from core.saved_filters import policy_user

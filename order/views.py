@@ -1223,7 +1223,7 @@ class OrderDataTableListView(AjaxDatatableView):
                 for x in self._list_related(obj, '_list_gio_links', lambda: obj.gio_items.select_related('gio').all())])
 
             row['packing'] = '<hr>'.join([
-                f"<a target=_blank href='{reverse_lazy('''order:order.packing.update''', kwargs={'''pk''': x.packing.pk})}'>{x.quantity} in {x.packing.pk}</a>"
+                f"<a target=_blank href='{reverse_lazy('''order:packing.update''', kwargs={'''pk''': x.packing.pk})}'>{x.quantity} in {x.packing.pk}</a>"
                 for x in self._list_related(obj, '_list_packing_links', lambda: obj.packing_item_order.select_related('packing').all())])
         except Exception as e:
             pass
@@ -1272,7 +1272,7 @@ class OrderDataTableListView(AjaxDatatableView):
                 for x in self._list_related(obj, '_list_gio_links', lambda: obj.gio_items.select_related('gio').all())])
 
             row['packing'] = '<hr>'.join([
-                f"<a target=_blank href='{reverse_lazy('''order:order.packing.update''', kwargs={'''pk''': x.packing.pk})}'>{x.quantity} in {x.packing.pk}</a>"
+                f"<a target=_blank href='{reverse_lazy('''order:packing.update''', kwargs={'''pk''': x.packing.pk})}'>{x.quantity} in {x.packing.pk}</a>"
                 for x in self._list_related(obj, '_list_packing_links', lambda: obj.packing_item_order.select_related('packing').all())])
         except Exception as e:
             print(e)
@@ -1290,7 +1290,7 @@ class OrderDataTableListView(AjaxDatatableView):
         return format_html_join(
             '، ',
             '<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>',
-            ((reverse('order:order.packing.update', kwargs={'pk': packing.pk}),
+            ((reverse('order:packing.update', kwargs={'pk': packing.pk}),
               packing.packing_number or packing.pk) for packing in packings.values()),
         )
 
