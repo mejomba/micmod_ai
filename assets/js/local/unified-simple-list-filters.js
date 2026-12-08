@@ -32,6 +32,7 @@
                 initial=adapter.read(params);
             }catch(_){invalidLink=true;}
         }
+        if(config.validate&&Object.keys(config.validate(initial)).length){initial={};invalidLink=true;}
         const explicit=params&&(params.has(config.marker)||[...params.keys()].some(k=>k.startsWith("uf.")));
         const choice=saved&&!invalidLink&&personalization.chooseInitial(saved.initial,explicit,
             params?.has("uf_restore"),history.state?.portalSimplePage===schema.page,initial);
@@ -59,8 +60,56 @@
         }
         const ui=root.PortalUnifiedFilterUI.mount(controls,state,{
             labels:t,choiceLabel:(field,value)=>config.choices[value]?.[language]||value,
-            onApply:draw
+            onApply:draw,nativeDates:config.nativeDates,validate:config.validate,locale:language
         });
+        const facetApi=root.PortalOrderFacets, facetConfig=config.facets;
+        let facetKey=null,facetPayload=null,facetResult=null;
+        const quick=host.querySelector("[data-simple-quick]");
+        const facetStatus=host.querySelector("[data-simple-facet-status]");
+        const facetRetry=host.querySelector("[data-simple-facet-retry]");
+        function renderQuick(){
+            if(!quick||!facetConfig)return;
+            const applied=state.snapshot().applied;
+            quick.replaceChildren();
+            for(const item of facetConfig.quick){
+                const button=document.createElement("button");
+                button.type="button";button.className="uf-button uf-chip";
+                const active=applied[item.field]===item.value;
+                const count=facetApi.count(facetResult,item.field,item.value);
+                button.textContent=config.choices[item.value][language]+(Number.isSafeInteger(count)?" ("+count.toLocaleString(language)+")":"");
+                button.setAttribute("aria-pressed",String(active));button.classList.toggle("active",active);
+                button.disabled=!ready;
+                button.onclick=()=>{if(ready&&state.commitFields([item.field],active?{}:{[item.field]:item.value}).changed)draw();};
+                quick.append(button);
+            }
+        }
+        const facetController=facetConfig&&facetApi.create({page:schema.page,
+            send:async(payload,signal)=>{
+                const response=await root.fetch(facetConfig.url,{method:"POST",credentials:"same-origin",signal,
+                    headers:{"Content-Type":"application/json","X-CSRFToken":host.querySelector('[name="csrfmiddlewaretoken"]').value},
+                    body:JSON.stringify(payload)});
+                if(!response.ok)throw Error("facet_request");
+                return response.json();
+            },
+            onChange({phase,result}){
+                facetResult=result;ui.setFacetCounts(result);renderQuick();
+                facetStatus.textContent=phase==="loading"?(language==="fa"?"در حال شمارش گزینه‌ها…":"Loading counts…"):
+                    phase==="error"?(language==="fa"?"شمارش گزینه‌ها در دسترس نیست.":"Counts unavailable."):"";
+                facetRetry.hidden=phase!=="error";
+            }
+        });
+        if(facetController){
+            facetRetry.textContent=t.retry;facetRetry.onclick=()=>facetController.retry();
+            state.subscribe(renderQuick);renderQuick();
+        }
+        function prepareFacets(data){
+            if(!facetController)return;
+            try{
+                facetPayload={version:1,filters:latestFilters,native:facetApi.nativeSearch(data),groups:facetConfig.groups};
+                const key=facetApi.signature(facetPayload);
+                if(key!==facetKey){facetController.clear();facetKey=key;}
+            }catch(_){facetPayload=null;facetKey=null;facetController.clear();}
+        }
         function showNative(){
             const values=native.chips(language);
             chips.replaceChildren();
@@ -87,6 +136,7 @@
             latestFilters=state.snapshot().applied;
             adapter.inject(data,latestFilters);
             latestData=saved?JSON.parse(JSON.stringify(data)):null;
+            prepareFacets(data);
             saved?.pending();
             data[config.marker]="1";
             latest=Number(data.draw);
@@ -97,20 +147,20 @@
                 // DataTables may report a failed older XHR without a draw.
                 // Do not replace a successfully accepted result with that error.
                 if(!accepted&&Number(settings.iDraw)===latest){
-                    status.textContent=t.failed;retry.hidden=false;
+                    status.textContent=t.failed;retry.hidden=false;facetController?.clear();
                 }
                 return;
             }
             if(Number(json.draw)!==latest)return;
             if(json.filter_errors||json.error){
                 ui.showErrors(json.filter_errors);status.textContent=t.invalid;
-                retry.hidden=false;return;
+                retry.hidden=false;facetController?.clear();return;
             }
             if(!Number.isSafeInteger(json.recordsFiltered)||json.recordsFiltered<0){
-                status.textContent=t.failed;retry.hidden=false;return;
+                status.textContent=t.failed;retry.hidden=false;facetController?.clear();return;
             }
             accepted=true;ui.showErrors();status.textContent=t.ready+json.recordsFiltered.toLocaleString(language);
-            retry.hidden=true;
+            retry.hidden=true;facetController?.update(facetPayload);
             if(saved&&latestData){
                 const start=Number(latestData.start);
                 if(start>0&&start>=json.recordsFiltered){
@@ -131,7 +181,7 @@
             }
         });
         table.on("init.dt.portalSimpleFilters",()=>{
-            ready=true;host.disabled=false;showNative();native.sync(true,language);
+            ready=true;host.disabled=false;showNative();native.sync(true,language);renderQuick();
             saved?.initialized();
             if(resetPageOnInit){resetPageOnInit=false;const draw=latest;root.setTimeout(()=>{if(latest===draw)table.DataTable().page("first").draw("page");},0);}
         });
@@ -149,10 +199,11 @@
             dirty:()=>state.snapshot().dirty,
             restore(value){
                 api.createState(schema,value.filters);
+                if(config.validate&&Object.keys(config.validate(value.filters)).length)throw Error("invalid_filters");
                 const dt=personalization.applyNative(table,value.native);
                 state.restore(value.filters);
                 if(warning)warning.hidden=true;
-                dt.page("first").draw();
+                dt.page("first").draw();native.sync(true,language);
             }
         });
         mounted.set(host,handle);

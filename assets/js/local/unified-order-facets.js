@@ -37,7 +37,7 @@
         if(expanded&&expertSearch.trim())payload.expert_search=expertSearch.trim().slice(0,100);
         return payload;
     }
-    function create({send,onChange,delay=350,timeout=15000,now=()=>Date.now(),
+    function create({send,onChange,page="order_list",delay=350,timeout=15000,now=()=>Date.now(),
         setTimer=root.setTimeout.bind(root),clearTimer=root.clearTimeout.bind(root)}){
         let key=null,wanted=null,timer=null,deadline=null,controller=null,sequence=0,phase="idle",result=null,receivedAt=null;
         const notify=()=>onChange({phase,result,receivedAt});
@@ -68,7 +68,7 @@
                 try{
                     const response=await send(payload,aborter.signal);
                     if(id!==sequence)return;
-                    if(!response||response.version!==1||response.page!=="order_list"||
+                    if(!response||response.version!==1||response.page!==page||
                         !Number.isSafeInteger(response.matched_count)||response.matched_count<0||
                         !response.facets||payload.groups.some(g=>!Array.isArray(response.facets[g]?.options)||
                         response.facets[g].options.some(o=>typeof o.value!=="string"||!Number.isSafeInteger(o.count)||o.count<0)))

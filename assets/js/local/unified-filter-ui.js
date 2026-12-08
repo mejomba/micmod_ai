@@ -81,7 +81,7 @@
                 } else for (const value of field.choices) option(input, value, choiceLabel(field, value));
             } else {
                 input = element(doc, "input", "uf-input");
-                input.type = "text";
+                input.type = field.kind === "date" && options.nativeDates ? "date" : "text";
                 input.maxLength = field.maxLength;
                 if (field.kind === "date") input.placeholder = "YYYY-MM-DD";
                 if (field.kind === "integer") input.inputMode = "numeric";
@@ -159,7 +159,11 @@
             showErrors();
             try {
                 switch (action.dataset.ufAction) {
-                    case "apply": request(state.apply()); break;
+                    case "apply": {
+                        const errors=options.validate?.(state.snapshot().draft)||{};
+                        if(Object.keys(errors).length){showErrors(errors);break;}
+                        request(state.apply());break;
+                    }
                     case "reset": state.clearDraft(); break;
                     case "discard": state.discard(); break;
                     case "remove": request(state.removeApplied(action.dataset.ufKey)); summary.focus(); break;
@@ -177,6 +181,17 @@
         sync(state.snapshot());
         const handle = Object.freeze({
             showErrors,
+            setFacetCounts(result) {
+                controls.forEach(({input},key)=>{
+                    const field=fields.get(key);
+                    if(field.kind!=="choice"&&field.kind!=="multichoice")return;
+                    for(const option of input.options){
+                        if(!option.value)continue;
+                        const count=result?.facets?.[key]?.options?.find(o=>o.value===option.value)?.count;
+                        option.textContent=choiceLabel(field,option.value)+(Number.isSafeInteger(count)?" ("+count.toLocaleString(options.locale||"en")+")":"");
+                    }
+                });
+            },
             setStatus(message) { status.textContent = message || ""; },
             destroy() {
                 if (mounted.get(host) !== handle) return;
