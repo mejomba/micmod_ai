@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Simple list filters — offline</title>
+<link rel="stylesheet" href="../assets/css/local/unified-filters.css">
+</head><body>
+<h1>Simple list filter tests (offline)</h1>
+<fieldset id="host" class="uf-core" disabled>
+<div data-simple-fields></div><span data-simple-native-count></span>
+<button type="button" data-simple-clear disabled></button><div data-simple-chips></div>
+<span data-simple-status></span><button type="button" data-simple-retry hidden></button>
+</fieldset>
+<div class="dataTables_wrapper"><div class="dataTables_filter"><input type="search"></div>
+<table id="table"><thead><tr><th>ID</th><th>SKU</th></tr>
+<tr class="datatable-column-filter-row"><th><input data-index="0"></th><th><input data-index="1"></th></tr></thead></table></div>
+<pre id="results"></pre>
+<script src="../assets/js/local/unified-filter-core.js"></script>
+<script src="../assets/js/local/unified-filter-ui.js"></script>
+<script src="../assets/js/local/unified-order-facets.js"></script>
+<script src="../assets/js/local/unified-order-native-filters.js"></script>
+<script src="../assets/js/local/unified-simple-list-filters.js"></script>
+<script>
+(function(){
+"use strict";
+const host=document.getElementById("host"),node=document.getElementById("table"),out=document.getElementById("results");
+const el=s=>host.querySelector(s),events={},requests=[],searches=["",""],cols=[
+{sName:"pk",nTh:node.tHead.rows[0].cells[0]}, {sName:"item",nTh:node.tHead.rows[0].cells[1]}
+];
+let global="",draw=0,fail=false,hold=false,pending=[];
+const dt={
+ search(v){if(v===undefined)return global;global=v;return this;},
+ column(i){return {search(v){if(v===undefined)return searches[i];searches[i]=v;return this;}};},
+ columns(){return {every(fn){searches.forEach((_,i)=>fn.call(dt.column(i),i));}};},
+ settings(){return [{aoColumns:cols}];},
+ ajax:{reload(){request();}}
+};
+const table={0:node,DataTable:()=>dt,on(event,fn){events[event.split(".")[0]]=fn;}};
+function emit(name,...args){events[name]?.({},...args);}
+function answer(id,count=4){emit("xhr",{iDraw:draw},{draw:id,recordsFiltered:count});emit("draw",{});}
+function request(){
+ const data={draw:++draw,start:0,length:25,order:[{column:0,dir:"desc"}],search:{value:global},
+ columns:cols.map((c,i)=>({name:c.sName,search:{value:searches[i]}}))};
+ emit("preXhr",{iDraw:draw},data);requests.push(data);
+ if(fail){fail=false;emit("xhr",{iDraw:draw},null);return;}
+ if(hold){pending.push(draw);return;}
+ answer(draw);
+}
+const schema={page:"bazar_order_list",version:1,preset:null,fields:[
+ {key:"completion",kind:"choice",label:"Completion",choices:["open","closed"],maxLength:120,maxValues:30},
+ {key:"cancellation",kind:"choice",label:"Cancellation",choices:["active","cancelled"],maxLength:120,maxValues:30}
+]};
+function check(condition,message){if(!condition)throw Error(message);}
+let passed=0,failed=0;
+function test(name,fn){try{fn();passed++;out.textContent+="PASS "+name+"\n";}catch(e){failed++;out.textContent+="FAIL "+name+": "+e.message+"\n";}}
+function edit(key,value){const input=el('[data-uf-field="'+key+'"]');input.value=value;input.dispatchEvent(new Event("change",{bubbles:true}));}
+PortalSimpleListFilters.mount(host,table,schema,{marker:"uf_bazar_version",language:"en",choices:{},columnLabels:{item:["کد کالا","SKU"]}});
+test("initial marked draw; controls enabled after init",()=>{
+ request();emit("init",{});check(!host.disabled&&requests[0].uf_bazar_version==="1","initial");
+ check(el("[data-simple-status]").textContent==="Results: 4","result");
+});
+test("draft does not draw; Apply commits once and keeps native paging contract",()=>{
+ const n=requests.length;edit("completion","closed");check(requests.length===n,"draft requested");
+ el('[data-uf-action="apply"]').click();check(requests.length===n+1,"apply count");
+ check(requests.at(-1)["uf.completion"]==="closed"&&requests.at(-1).length===25,"wire");
+});
+test("native chip uses actual column; removes only its search",()=>{
+ global="query";searches[1]="<b>SKU</b>";request();
+ const chip=[...el("[data-simple-chips]").children].find(b=>b.textContent.includes("SKU:"));
+ check(chip&&chip.textContent.includes("<b>SKU</b>")&&!chip.querySelector("b"),"safe label");
+ const n=requests.length;chip.click();check(requests.length===n+1&&searches[1]===""&&global==="query","remove");
+ check(requests.at(-1)["uf.completion"]==="closed","business preserved");
+});
+test("clear native keeps draft and applied business filters",()=>{
+ edit("cancellation","active");const n=requests.length;el("[data-simple-clear]").click();
+ check(requests.length===n+1&&global===""&&!requests.at(-1)["uf.cancellation"],"clear");
+ check(el('[data-uf-field="cancellation"]').value==="active","draft lost");
+});
+test("failed draw is retryable, applied filters preserved",()=>{
+ fail=true;el('[data-uf-action="apply"]').click();check(!el("[data-simple-retry]").hidden,"retry hidden");
+ const n=requests.length;el("[data-simple-retry]").click();
+ check(requests.length===n+1&&requests.at(-1)["uf.cancellation"]==="active","retry wire");
+});
+test("late response cannot overwrite latest result status",()=>{
+ hold=true;request();request();const [first,second]=pending;
+ answer(second,9);answer(first,99);hold=false;
+ check(el("[data-simple-status]").textContent==="Results: 9","stale status");
+});
+out.textContent+="\n"+passed+" passed, "+failed+" failed.";
+})();
+</script></body></html>
