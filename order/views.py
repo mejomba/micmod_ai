@@ -16,6 +16,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Sum, F, ExpressionWrapper, FloatField, Q, BooleanField, Value, Func, IntegerField, Count, \
     DurationField
+from django.db.models import Prefetch
 from django.db.models.expressions import RawSQL
 from django.db.models.functions import Coalesce, Now
 from django.forms import modelformset_factory
@@ -31,6 +32,8 @@ from django.utils.safestring import mark_safe
 from django.utils.html import escape
 from django.views import View
 from django.views.generic import ListView
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_POST
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import MethodNotAllowed
@@ -52,6 +55,10 @@ from sepidar.models import Dl
 from tools.utils import is_ajax, parse_number
 from workflow.models import WorkFlow, FlowAdminGroup
 from changelog.models import ChangeLog
+from .trade_payment_schedule import render_payment_links, render_payment_schedule
+from .trade_payment_filters import apply_payment_filter, payment_totals, PAYMENT_FILTERS
+from .trade_order_excel import EXPORT_FIELDS, PAYMENT_KEYS, selected_fields, build_order_export
+from .order_list_access import can_view_order_payments, visible_order_filters
 from .packing_error_messages import packing_error_payload
 from .packing_change_history import build_packing_change_history
 from .packing_workflow_timeline import build_packing_workflow_timeline
@@ -653,6 +660,14 @@ class OrderListView(LoginRequiredMixin, ListView):
     model = Order
     template_name = 'order/list.html'
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['order_list_filters'] = visible_order_filters(self.request.user)
+        context['can_view_order_payments'] = can_view_order_payments(self.request.user)
+        if context['can_view_order_payments']:
+            context['trade_export_fields'] = EXPORT_FIELDS
+        return context
+
 
 class OrderDataTableListView(AjaxDatatableView):
     model = Order
@@ -857,7 +872,7 @@ class OrderDataTableListView(AjaxDatatableView):
             qs = qs.filter(delay_reason__isnull=False, is_deleted=False, sales_admin_cancel=False)
 
         elif q == 'has_error':
-            if request.user.groups.filter(name='sales_user'):
+            if request.user.is_superuser or request.user.groups.filter(name='sales_user'):
                 qs = qs.filter(
                     comments__comment_title='R', last_work_flow__current_state_name__in=['پیش نویس', 'تایید مدیر فروش']
                     , is_deleted=False, sales_admin_cancel=False
@@ -984,7 +999,49 @@ class OrderDataTableListView(AjaxDatatableView):
         #         ~Q(last_work_flow__current_state_name='پیش نویس')
         #     )
 
-        return qs.distinct()
+        if can_view_order_payments(request.user):
+            self.payment_filter_mode = request.POST.get('payment_filter', '')
+            self.payment_filter_error = ''
+            self.payment_summary_date = timezone.localdate()
+            try:
+                qs = apply_payment_filter(
+                    qs, self.payment_filter_mode,
+                    request.POST.get('payment_start'), request.POST.get('payment_end'),
+                    self.payment_summary_date,
+                )
+            except ValueError as exc:
+                self.payment_filter_error = str(exc)
+                qs = qs.none()
+            # AjaxDatatable may defer non-column fields via only(); an annotation
+            # avoids a select_related/deferred-field conflict or extra currency queries.
+            qs = qs.annotate(list_order_currency_title=F('currency__title_en')).prefetch_related(
+                Prefetch(
+                    'order_payment_items',
+                    queryset=OrderPaymentItem.objects.filter(is_deleted=False).select_related(
+                        'payment__currency', 'currency'
+                    ).order_by('pay_date', 'pk'),
+                    to_attr='list_payment_items',
+                )
+            )
+        from .forecast_presentation import annotate_order_forecasts, filter_order_forecasts
+        return filter_order_forecasts(annotate_order_forecasts(qs.distinct()), request.POST)
+
+    def get_response_dict(self, request, paginator, draw_idx, start_pos):
+        response = super().get_response_dict(request, paginator, draw_idx, start_pos)
+        if can_view_order_payments(request.user):
+            # The library's paginator.object_list is the fully filtered, unsliced queryset
+            # (including global and column searches).
+            if self.payment_filter_error:
+                response['payment_summary'] = {'error': self.payment_filter_error}
+            else:
+                summary = payment_totals(paginator.object_list, self.payment_summary_date)
+                summary['filter_label'] = PAYMENT_FILTERS.get(self.payment_filter_mode, 'همه وضعیت‌های پرداخت')
+                if self.payment_filter_mode == 'date_range':
+                    summary['filter_label'] += ' | ' + request.POST['payment_start'] + ' تا ' + request.POST['payment_end']
+                elif self.payment_filter_mode == 'due_until':
+                    summary['filter_label'] += ' | تا ' + request.POST['payment_end']
+                response['payment_summary'] = summary
+        return response
 
     def customize_row(self, row, obj):
         # row['order_method'] = f'<span>{obj.order_method}</span>'
@@ -1013,16 +1070,18 @@ class OrderDataTableListView(AjaxDatatableView):
         row['is_kasri'] = f'<span class="badge badge-success">بله</span>' if obj.is_kasri else f'<span class="badge badge-danger">خیر</span>'
         row['is_force_order'] = f'<span class="badge badge-success">بله</span>' if obj.is_force_order else f'<span class="badge badge-danger">خیر</span>'
         row['qi__quotation'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi else ""
-        row['estimated_arrive_date'] = obj.estimate_arrive_at
+        from .forecast_presentation import order_forecast_cells, is_farsi
+        row.update(order_forecast_cells(obj, is_farsi(self.request)))
         row['comments'] = '<hr>'.join([f"{x.comment_content} <br> ({x.elapsed_time})" for x in obj.comments.filter(comment_title='R')])  # "R" is order error from trade user
-        row['payment'] = '<hr>'.join([
-                            (
-                                f"<a target='_blank' href='{reverse_lazy('order:order.payment.update', kwargs={'pk': x.payment.pk})}'>{x.total_amount} {x.payment.currency}</a>"
-                                if x.payment
-                                else "<span class='text-muted'>بدون پرداخت</span>"
-                            )
-                            for x in obj.order_payment_items.select_related('payment').all()
-                        ])
+        if not can_view_order_payments(self.request.user):
+            row['payment'] = '<hr>'.join([
+                                (
+                                    f"<a target='_blank' href='{reverse_lazy('order:order.payment.update', kwargs={'pk': x.payment.pk})}'>{x.total_amount} {x.payment.currency}</a>"
+                                    if x.payment
+                                    else "<span class='text-muted'>بدون پرداخت</span>"
+                                )
+                                for x in obj.order_payment_items.select_related('payment').all()
+                            ])
         row['weight'] = f'{parse_number(obj.final_total_weight):,}'
         row['item__purchase_group'] = obj.final_purchase_group
         row['work_day'] = obj.trade_work_day
@@ -1063,6 +1122,8 @@ class OrderDataTableListView(AjaxDatatableView):
             self.customize_row_sales(row, obj)
         elif base_group == 'mac':
             self.customize_row_mac(row, obj)
+        if base_group != 'trade' and can_view_order_payments(self.request.user):
+            self.customize_payment_columns(row, obj)
 
         # row['edit'] = mark_safe(f"""
         # <a href="#" target="_blank" class="me-3 edit-packing-item tooltip_" data-url="/order/packingitem/update/1/" data-bs-toggle="modal" data-bs-target="#id_kt_empty_modal_lg">
@@ -1073,17 +1134,20 @@ class OrderDataTableListView(AjaxDatatableView):
         # </a>
         # """)
 
-    def customize_row_trade(self, row, obj):
-        from django.utils import timezone
-        tehran = timezone.tzinfo
+    def customize_payment_columns(self, row, obj):
+        items = obj.list_payment_items
+        row['payment'] = render_payment_links(
+            items, obj.list_order_currency_title,
+            lambda pk: reverse('order:order.payment.update', kwargs={'pk': pk}),
+        )
+        row['future_payments'], row['past_payments'] = render_payment_schedule(items, obj.list_order_currency_title, timezone.localdate())
 
+    def customize_row_trade(self, row, obj):
+        self.customize_payment_columns(row, obj)
         row['delay_reason__description'] = [d.description for d in obj.delay_reason.all()]
         try:
             t = getattr(obj.workflows.filter(state='تایید مدیر فروش', wf_status=3).order_by('id').first(), 'created_date', None)
             row['trade_state_time'] = timezone.localtime(t).strftime('%m/%d/%Y \n%H:%M') if t else '-'
-            row['payment'] = '<hr>'.join([
-                                             f"<a target=_blank href='{reverse_lazy('''order:order.payment.update''', kwargs={'''pk''': x.payment.pk})}'>{x.total_amount} {x.payment.currency}</a>"
-                                             for x in obj.order_payment_items.select_related('payment').all()])
             row['gio'] = '<hr>'.join([
                 f"<a target=_blank href='{reverse_lazy('''order:quick_gio''', kwargs={'''pk''': x.gio.pk})}'>{x.quantity} in {x.gio.pk}</a>"
                 for x in obj.gio_items.select_related('gio').all()])
@@ -1301,6 +1365,8 @@ class OrderDataTableListView(AjaxDatatableView):
                 {'name': 'trade_user', 'title': 'trade_user', 'visible': True, 'orderable': True,
                  'lookup_field': '__username__icontains'},
                 {'name': 'payment', 'orderable': False, 'searchable': False, 'visible': True, 'title': 'پرداخت', },
+                {'name': 'future_payments', 'orderable': False, 'searchable': False, 'visible': True, 'title': 'پرداخت‌های آینده', },
+                {'name': 'past_payments', 'orderable': False, 'searchable': False, 'visible': True, 'title': 'پرداخت‌های گذشته', },
                 {'name': 'gio', 'orderable': False, 'searchable': False, 'visible': True, 'title': 'GIO', },
                 {'name': 'packing', 'orderable': False, 'searchable': False, 'visible': True, 'title': 'پکینگ', },
                 {'name': 'total_price', 'orderable': False, 'searchable': False, 'visible': True, 'title': 'مبلغ کل', },
@@ -1336,7 +1402,103 @@ class OrderDataTableListView(AjaxDatatableView):
             ]
 
 
+        # Keep the existing role-specific ordering and extend only lists that
+        # expose the foreign-order arrival column. Copy to avoid shared mutation.
+        from .forecast_presentation import is_farsi
+        fa = is_farsi(request)
+        columns = []
+        for column in self.column_defs:
+            column = dict(column)
+            if column.get('name') in ('forecast_source_code','forecast_status_code','forecast_delay'):
+                continue
+            if column.get('name') == 'estimated_arrive_date':
+                column.update(title='پیش‌بینی رسید کامل' if fa else 'Complete arrival', orderable=True, searchable=False)
+                columns.append(column)
+                columns.extend([
+                    {'name':'forecast_source_code','title':'منبع پیش‌بینی' if fa else 'Forecast source','visible':True,'orderable':True,'searchable':False},
+                    {'name':'forecast_status_code','title':'وضعیت پیش‌بینی' if fa else 'Forecast status','visible':True,'orderable':True,'searchable':False},
+                    {'name':'forecast_delay','title':'انحراف (روز)' if fa else 'Variance (days)','visible':True,'orderable':True,'searchable':False},
+                ])
+            else:
+                columns.append(column)
+        if request.user.base_group != 'bazar' and not any(c.get('name')=='estimated_arrive_date' for c in columns):
+            columns.extend([
+                {'name':'estimated_arrive_date','title':'پیش‌بینی رسید کامل' if fa else 'Complete arrival','visible':True,'orderable':True,'searchable':False},
+                {'name':'forecast_source_code','title':'منبع پیش‌بینی' if fa else 'Forecast source','visible':True,'orderable':True,'searchable':False},
+                {'name':'forecast_status_code','title':'وضعیت پیش‌بینی' if fa else 'Forecast status','visible':True,'orderable':True,'searchable':False},
+                {'name':'forecast_delay','title':'انحراف (روز)' if fa else 'Variance (days)','visible':True,'orderable':True,'searchable':False},
+            ])
+        self.column_defs = columns
+        # Keep the base group's layout; add financial columns once for non-trade superusers.
+        if can_view_order_payments(request.user) and request.user.base_group != 'trade':
+            existing_names = {column['name'] for column in self.column_defs}
+            payment_columns = [
+                dict(name='payment', orderable=False, searchable=False, visible=True, title='پرداخت'),
+                dict(name='future_payments', orderable=False, searchable=False, visible=True, title='پرداخت‌های آینده'),
+                dict(name='past_payments', orderable=False, searchable=False, visible=True, title='پرداخت‌های گذشته'),
+            ]
+            self.column_defs = list(self.column_defs) + [
+                column for column in payment_columns if column['name'] not in existing_names
+            ]
+
         return super().get_column_defs(request)
+
+
+
+@require_POST
+@csrf_protect
+def trade_order_excel(request):
+    """Reuse the table's server-side filters; do not export its current page."""
+    if not request.user.is_authenticated or not can_view_order_payments(request.user):
+        return JsonResponse({'error': 'دسترسی به خروجی اختصاصی بازرگانی مجاز نیست.'}, status=403)
+    try:
+        keys = request.POST.getlist('export_fields[]')
+        selected_fields(keys)
+        details = request.POST.get('export_payment_details') == '1'
+        view = OrderDataTableListView()
+        view.setup(request)
+        view.initialize(request)
+        params = view.read_parameters(request.POST)
+        qs = view.get_initial_queryset(request)
+        if view.payment_filter_error:
+            raise ValueError(view.payment_filter_error)
+        qs = view.prepare_queryset(params, qs)
+        # No datatable only() optimization: properties need complete order/item fields.
+        qs = qs.prefetch_related(None)
+        related = []
+        if {'sku', 'part_number', 'total_weight'}.intersection(keys):
+            related.extend(['item', 'item_trade'])
+        if 'status' in keys:
+            related.append('last_work_flow')
+        if 'creator_user' in keys:
+            related.append('creator_user')
+        if related:
+            qs = qs.select_related(*related)
+        if PAYMENT_KEYS.intersection(keys) or details:
+            qs = qs.prefetch_related(Prefetch(
+                'order_payment_items',
+                queryset=OrderPaymentItem.objects.filter(is_deleted=False).select_related(
+                    'payment__currency', 'currency'
+                ).order_by('pay_date', 'pk'),
+                to_attr='list_payment_items',
+            ))
+        if 'gio' in keys:
+            qs = qs.prefetch_related(Prefetch(
+                'gio_items', queryset=GIOItem.objects.filter(is_deleted=False).order_by('pk'),
+                to_attr='export_gio_items',
+            ))
+        if 'packing' in keys:
+            qs = qs.prefetch_related(Prefetch(
+                'packing_item_order', queryset=PackingItem.objects.filter(is_deleted=False).order_by('pk'),
+                to_attr='export_packing_items',
+            ))
+        output = build_order_export(qs.iterator(chunk_size=500), keys, view.payment_summary_date, details)
+    except (ValueError, KeyError, AssertionError) as exc:
+        return JsonResponse({'error': str(exc) if isinstance(exc, ValueError) else 'پارامترهای فیلتر یا ستون‌ها معتبر نیستند.'}, status=400)
+    response = HttpResponse(output.getvalue(), content_type=XLSX_CONTENT_TYPE)
+    response['Content-Disposition'] = 'attachment; filename="trade-orders-' + view.payment_summary_date.isoformat() + '.xlsx"'
+    response['Cache-Control'] = 'private, no-store'
+    return response
 
 
 class BazarOrderForBuyFactorDataTableListView(AjaxDatatableView):
@@ -1854,6 +2016,9 @@ class GIOView(LoginRequiredMixin, BaseView):
             locked_gio = GIO.objects.select_for_update().get(pk=self.object.pk)
             if gio_is_locked(locked_gio):
                 return JsonResponse({'res': {'error': 'GIO is locked after Sepidar sending.'}}, status=409)
+            # The legacy ModelForm saves all columns, including excluded fields.
+            # Preserve an override saved concurrently before obtaining this lock.
+            self.object.manual_weight_kg = locked_gio.manual_weight_kg
         # if is_ajax(self.request):
         #     res = json.loads(self.request.body)
         #     # kwargs['quantity'] = res['quantity']
@@ -1873,6 +2038,8 @@ class GIOView(LoginRequiredMixin, BaseView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['app_name'] = self.request.resolver_match.app_name
+        if self.object:
+            context['gio_weight_summary'] = self.object.get_weight_summary()
         return context
 
 
@@ -2508,6 +2675,8 @@ class OrderAndSepidar(View):
                     o.buy_factors.append({str((buy_factor_id, buy_factor_number)): (inventory_purchase_invoice_item_id, key[1])})
                     o.buy_factor_quantity_in_sepidar = (o.buy_factor_quantity_in_sepidar or 0) + int(key[1])
                     o.editor_user = self.request.user
+                    # Persist the acting user in the order ChangeLog for reporting.
+                    o.extra_data.request = self.request
                     o.save()
                 new_btn = """
                 <button 
@@ -2683,6 +2852,8 @@ class OrderAndSepidar(View):
                         {str((buy_factor_id, buy_factor_number)): (inventory_purchase_invoice_item_id, key[1])})
                     o.buy_factor_quantity_in_sepidar = (o.buy_factor_quantity_in_sepidar or 0) + int(key[1])
                     o.editor_user = self.request.user
+                    # Persist the acting user in the order ChangeLog for reporting.
+                    o.extra_data.request = self.request
                     o.save()
 
                 return JsonResponse({
@@ -2724,6 +2895,8 @@ class OrderAndSepidar(View):
                         {str((buy_factor_id, buy_factor_number)): (inventory_purchase_invoice_item_id, key[1])})
                     o.buy_factor_quantity_in_sepidar = (o.buy_factor_quantity_in_sepidar or 0) + int(key[1])
                     o.editor_user = self.request.user
+                    # Persist the acting user in the order ChangeLog for reporting.
+                    o.extra_data.request = self.request
                     o.save()
 
                 return JsonResponse({
@@ -3360,129 +3533,133 @@ def get_wh_reserve_order(request, *args, **kwargs):
         return JsonResponse(res)
 
 
-# def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
-#     template_name = 'order/wh_packing_list.html'
-#
-#     if request.method == 'POST':
-#         try:
-#             order_ids = request.GET.get('order_ids', '').split(',')
-#             receipt_quantity = json.loads(request.body)
-#             obj = {'receipt_quantity': receipt_quantity, "sepidar_buy_factor_id": sepidar_buy_factor_id, 'user': request.user.sepidar_code}
-#             res = SepidarApiCall.wh_receipt_from_bazar(obj, request)
-#             if "errors" in res:
-#                 return JsonResponse({'res': res['errors']}, status=500)
-#             else:
-#                 for order_id in order_ids:
-#                     Order.objects.filter(pk=order_id).update(is_wh=True, receipt_in_wh=True,
-#                                                              sepidar_wh_code=settings.SEPIDAR_CONST_DATA.get(
-#                                                                  'central_wh_id'))
-#                     if SepidarOrderDocument.objects.filter(order_id=order_id).exists():
-#                         order_document_obj = SepidarOrderDocument.objects.get(order=order_id)
-#                         data = order_document_obj.data
-#                         if data.get('bazar'):
-#                             data['bazar']['sepidar'].append(res['bazar']['sepidar'])
-#                         else:
-#                             data['bazar'] = {'sepidar': [res['bazar']['sepidar']]}
-#                         order_document_obj.data = data
-#                         order_document_obj.save()
-#                     else:
-#                         SepidarOrderDocument.objects.create(order_id=order_id, data=res)
-#
-#                 # تبدیل محل تامین به رسید شده در انبار
-#
-#                 # service = SupplyLocationService()
-#                 # wh_code = settings.SEPIDAR_CONST_DATA.get('central_wh_id')
-#                 #
-#                 # with transaction.atomic():
-#                 #     for order_id in order_ids:
-#                 #         # Order.objects.filter(pk=order_id).update(is_wh=True, receipt_in_wh=True, sepidar_wh_code=settings.SEPIDAR_CONST_DATA.get('central_wh_id'))
-#                 #         if not order_id:
-#                 #             continue
-#                 #         order = (
-#                 #             OrderBazar.objects
-#                 #             .select_for_update()
-#                 #             .get(pk=order_id)
-#                 #         )
-#                 #         order.receipt_in_wh = True
-#                 #         order.sepidar_wh_code = wh_code
-#                 #         order.save(update_fields=['receipt_in_wh', 'sepidar_wh_code'])
-#                 #
-#                 #         # تعداد رسیده‌ی این سفارش از همان payload
-#                 #         qty = float(receipt_quantity.get(str(order_id), 0) or 0)
-#                 #
-#                 #         service.migrate_bazar_order_to_warehouse(
-#                 #             order, wh_code, received_qty=order.quantity
-#                 #         )
-#
-#                 # if SepidarOrderDocument.objects.filter(order_id=order_id).exists():
-#                 #     order_document_obj = SepidarOrderDocument.objects.get(order=order_id)
-#                 #     data = order_document_obj.data
-#                 #     if data.get('bazar'):
-#                 #         data['bazar']['sepidar'].append(res['bazar']['sepidar'])
-#                 #     else:
-#                 #         data['bazar'] = {'sepidar': [res['bazar']['sepidar']]}
-#                 #     order_document_obj.data = data
-#                 #     order_document_obj.save()
-#                 # else:
-#                 #     SepidarOrderDocument.objects.create(order_id=order_id, data=res)
-#
-#                 return JsonResponse({'res': f'{res}'})
-#         except Exception as e:
-#             return JsonResponse({'res': str(e)}, status=500)
-#     else:
-#         if sepidar_buy_factor_id < 0:
-#             import ast
-#             orders = Order.objects.filter(buy_factors__isnull=False, is_deleted=False, is_bazar=True, receipt_in_wh=False).exclude(buy_factors=[])
-#             bazar_orders = OrderBazar.objects.filter(buy_factors__isnull=False, is_deleted=False, receipt_in_wh=False).exclude(buy_factors=[])
-#             trade_orders = PackingItem.objects.filter(packing__last_work_flow__current_state_name='انبار').select_related('order', 'packing__last_work_flow').distinct()
-#             for item in trade_orders:
-#                 print(item.order)
-#
-#             buy_factor_id_dict = dict()
-#             for order in bazar_orders:
-#                 for buy_factor in order.buy_factors:
-#                     for key, value in buy_factor.items():
-#                         key_tuple = ast.literal_eval(key)
-#                         # key_tuple = key_tuple[0]
-#                         if key_tuple in buy_factor_id_dict:
-#                             buy_factor_id_dict[key_tuple].append(order.pk)
-#                         else:
-#                             buy_factor_id_dict[key_tuple] = [order.pk]
-#
-#             for order in orders:
-#                 for buy_factor in order.buy_factors:
-#                     for key, value in buy_factor.items():
-#                         key_tuple = ast.literal_eval(key)
-#                         # key_tuple = key_tuple[0]
-#                         if key_tuple in buy_factor_id_dict:
-#                             buy_factor_id_dict[key_tuple].append(order.pk)
-#                         else:
-#                             buy_factor_id_dict[key_tuple] = [order.pk]
-#
-#             context = {"buy_factor_id_dict": buy_factor_id_dict}
-#             return render(request, template_name, context=context)
-#
-#         res = SepidarApiCall.get('inventorypurchaseinvoice', sepidar_buy_factor_id)
-#
-#         if res.ok:
-#             data = res.json()
-#             data_ = {
-#                 'vendor': data['fk_strs']['vendordlref'],
-#                 'items': [
-#                     {
-#                         'sku': row['sku'],
-#                         'partnumber': row['fk_strs']['itemref'],
-#                         'quantity': row['quantity'],
-#                         'remaining_quantity': row['remainingquantity'],
-#                         'id': row['inventorypurchaseinvoiceitemid']
-#                     } for row in data['inventorypurchaseinvoice_item']
-#                 ]
-#             }
-#             return JsonResponse({'res': data_})
-#         else:
-#             return JsonResponse({'res': res.json()})
-
 def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
+    template_name = 'order/wh_packing_list.html'
+
+    if request.method == 'POST':
+        try:
+            order_ids = request.GET.get('order_ids', '').split(',')
+            receipt_quantity = json.loads(request.body)
+            obj = {'receipt_quantity': receipt_quantity, "sepidar_buy_factor_id": sepidar_buy_factor_id, 'user': request.user.sepidar_code}
+            res = SepidarApiCall.wh_receipt_from_bazar(obj, request)
+            if "errors" in res:
+                return JsonResponse({'res': res['errors']}, status=500)
+            else:
+                for order_id in order_ids:
+                    Order.objects.filter(pk=order_id).update(is_wh=True, receipt_in_wh=True,
+                                                             sepidar_wh_code=settings.SEPIDAR_CONST_DATA.get(
+                                                                 'central_wh_id'))
+                    if SepidarOrderDocument.objects.filter(order_id=order_id).exists():
+                        order_document_obj = SepidarOrderDocument.objects.get(order=order_id)
+                        data = order_document_obj.data
+                        if data.get('bazar'):
+                            data['bazar']['sepidar'].append(res['bazar']['sepidar'])
+                        else:
+                            data['bazar'] = {'sepidar': [res['bazar']['sepidar']]}
+                        order_document_obj.data = data
+                        order_document_obj.save()
+                    else:
+                        SepidarOrderDocument.objects.create(order_id=order_id, data=res)
+
+                # تبدیل محل تامین به رسید شده در انبار
+
+                # service = SupplyLocationService()
+                # wh_code = settings.SEPIDAR_CONST_DATA.get('central_wh_id')
+                #
+                # with transaction.atomic():
+                #     for order_id in order_ids:
+                #         # Order.objects.filter(pk=order_id).update(is_wh=True, receipt_in_wh=True, sepidar_wh_code=settings.SEPIDAR_CONST_DATA.get('central_wh_id'))
+                #         if not order_id:
+                #             continue
+                #         order = (
+                #             OrderBazar.objects
+                #             .select_for_update()
+                #             .get(pk=order_id)
+                #         )
+                #         order.receipt_in_wh = True
+                #         order.sepidar_wh_code = wh_code
+                #         order.save(update_fields=['receipt_in_wh', 'sepidar_wh_code'])
+                #
+                #         # تعداد رسیده‌ی این سفارش از همان payload
+                #         qty = float(receipt_quantity.get(str(order_id), 0) or 0)
+                #
+                #         service.migrate_bazar_order_to_warehouse(
+                #             order, wh_code, received_qty=order.quantity
+                #         )
+
+                # if SepidarOrderDocument.objects.filter(order_id=order_id).exists():
+                #     order_document_obj = SepidarOrderDocument.objects.get(order=order_id)
+                #     data = order_document_obj.data
+                #     if data.get('bazar'):
+                #         data['bazar']['sepidar'].append(res['bazar']['sepidar'])
+                #     else:
+                #         data['bazar'] = {'sepidar': [res['bazar']['sepidar']]}
+                #     order_document_obj.data = data
+                #     order_document_obj.save()
+                # else:
+                #     SepidarOrderDocument.objects.create(order_id=order_id, data=res)
+
+                return JsonResponse({'res': f'{res}'})
+        except Exception as e:
+            return JsonResponse({'res': str(e)}, status=500)
+    else:
+        if sepidar_buy_factor_id < 0:
+            import ast
+            orders = Order.objects.filter(buy_factors__isnull=False, is_deleted=False, is_bazar=True, receipt_in_wh=False).exclude(buy_factors=[])
+            bazar_orders = OrderBazar.objects.filter(buy_factors__isnull=False, is_deleted=False, receipt_in_wh=False).exclude(buy_factors=[])
+            trade_orders = PackingItem.objects.filter(packing__last_work_flow__current_state_name='انبار').select_related('order', 'packing__last_work_flow').distinct()
+            for item in trade_orders:
+                print(item.order)
+
+            buy_factor_id_dict = dict()
+            for order in bazar_orders:
+                for buy_factor in order.buy_factors:
+                    for key, value in buy_factor.items():
+                        key_tuple = ast.literal_eval(key)
+                        # key_tuple = key_tuple[0]
+                        if key_tuple in buy_factor_id_dict:
+                            buy_factor_id_dict[key_tuple].append(order.pk)
+                        else:
+                            buy_factor_id_dict[key_tuple] = [order.pk]
+                    else:
+                        buy_factor_id_dict[key_tuple].append(1)
+
+            for order in orders:
+                for buy_factor in order.buy_factors:
+                    for key, value in buy_factor.items():
+                        key_tuple = ast.literal_eval(key)
+                        # key_tuple = key_tuple[0]
+                        if key_tuple in buy_factor_id_dict:
+                            buy_factor_id_dict[key_tuple].append(order.pk)
+                        else:
+                            buy_factor_id_dict[key_tuple] = [order.pk]
+                    else:
+                        buy_factor_id_dict[key_tuple].append(0)
+
+            context = {"buy_factor_id_dict": buy_factor_id_dict}
+            return render(request, template_name, context=context)
+
+        res = SepidarApiCall.get('inventorypurchaseinvoice', sepidar_buy_factor_id)
+
+        if res.ok:
+            data = res.json()
+            data_ = {
+                'vendor': data['fk_strs']['vendordlref'],
+                'items': [
+                    {
+                        'sku': row['sku'],
+                        'partnumber': row['fk_strs']['itemref'],
+                        'quantity': row['quantity'],
+                        'remaining_quantity': row['remainingquantity'],
+                        'id': row['inventorypurchaseinvoiceitemid']
+                    } for row in data['inventorypurchaseinvoice_item']
+                ]
+            }
+            return JsonResponse({'res': data_})
+        else:
+            return JsonResponse({'res': res.json()})
+
+def wh_packing_view2(request, sepidar_buy_factor_id=-1, *args, **kwargs):
 # این نسخه ای هست که با سفارش های جدید کار میکنه
     template_name = 'order/wh_packing_list.html'
 
@@ -3512,6 +3689,8 @@ def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
                         )
                         order.receipt_in_wh = True
                         order.sepidar_wh_code = wh_code
+                        # Record who received this order for the operational report.
+                        order.extra_data.request = request
                         order.save(update_fields=['receipt_in_wh', 'sepidar_wh_code'])
 
                         # تعداد رسیده‌ی این سفارش از همان payload
@@ -3555,6 +3734,8 @@ def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
                             buy_factor_id_dict[key_tuple].append(order.pk)
                         else:
                             buy_factor_id_dict[key_tuple] = [order.pk]
+                    else:
+                        buy_factor_id_dict[key_tuple].append(1)
 
             for order in orders:
                 for buy_factor in order.buy_factors:
@@ -3565,6 +3746,8 @@ def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
                             buy_factor_id_dict[key_tuple].append(order.pk)
                         else:
                             buy_factor_id_dict[key_tuple] = [order.pk]
+                    else:
+                        buy_factor_id_dict[key_tuple].append(0)
 
             context = {"buy_factor_id_dict": buy_factor_id_dict}
             return render(request, template_name, context=context)
@@ -3756,7 +3939,10 @@ class QuickGIOView(LoginRequiredMixin, View):
             # A broken/incomplete plan must never be declared fully sent.
             group_statuses.append('preview_error')
         sepidar_response = gio_document_display(gio_object) if gio_object else {}
+        from .gio_weight_views import can_change_gio_weight
         context = {
+            'gio_weight_summary': gio_object.get_weight_summary() if gio_object else None,
+            'gio_can_change_weight': can_change_gio_weight(request.user, gio_object),
             'form': gio_form,
             'formset': gio_item_formset,
             'gios': (

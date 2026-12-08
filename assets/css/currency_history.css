@@ -1,0 +1,161 @@
+/* This stylesheet is intentionally scoped to the comparison page. */
+#currency-history-page .history-table-scroll {
+    max-height: 520px;
+    overflow: auto;
+    position: relative;
+}
+#history-details-table {
+    border-collapse: separate;
+    border-spacing: 0;
+    margin: 0 !important;
+    min-width: 760px;
+}
+#history-details-table thead {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    background: var(--bs-body-bg, #fff);
+}
+#history-details-table th,
+#history-details-table td {
+    text-align: center !important;
+    vertical-align: middle !important;
+    white-space: nowrap;
+    padding: .38rem .5rem;
+}
+#history-details-table .history-title-row th {
+    padding-inline: 1.65rem;
+}
+#history-details-table .history-filter-row th {
+    padding: .2rem .3rem .45rem;
+}
+#history-details-table .history-filter-group {
+    flex-wrap: nowrap;
+    min-width: 105px;
+}
+#history-details-table .history-filter {
+    min-width: 0;
+    text-align: center;
+    font-size: .85rem;
+    padding-inline: .3rem;
+}
+#history-details-table .history-filter-group .btn {
+    padding: .2rem .4rem;
+}
+#currency-history-page .history-calendar-open {
+    flex-shrink: 0;
+}
+#currency-history-page .history-jalali-picker,
+#currency-history-page .history-gregorian-picker {
+    font-variant-numeric: tabular-nums;
+}
+body:has(#currency-history-page) #ui-datepicker-div,
+body:has(#currency-history-page) .flatpickr-calendar {
+    z-index: 1100 !important;
+}
+
+
+/* The popup lives on body, not inside the scrollable DataTable. */
+#history-jalali-popup {
+    position: fixed;
+    z-index: 1200;
+    width: min(320px, calc(100vw - 16px));
+    max-height: calc(100vh - 16px);
+    overflow: auto;
+    background: var(--bs-body-bg, #fff);
+    color: var(--bs-body-color, #181c32);
+    border: 1px solid var(--bs-border-color, #ddd);
+    border-radius: .6rem;
+    padding: .6rem;
+    box-shadow: 0 8px 26px rgba(0,0,0,.16);
+}
+#history-jalali-popup[hidden] { display: none !important; }
+#history-jalali-popup .history-calendar-head,
+#history-jalali-popup .history-calendar-foot { display: flex; align-items: center; justify-content: space-between; gap: .25rem; }
+#history-jalali-popup .history-calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: .2rem; text-align: center; margin: .5rem 0; }
+#history-jalali-popup button { border: 0; border-radius: .3rem; padding: .35rem; background: transparent; color: inherit; }
+#history-jalali-popup button:hover, #history-jalali-popup button:focus-visible { background: var(--bs-primary-light,#e8f3ff); color: var(--bs-primary,#3699ff); }
+#history-jalali-popup button.is-today { outline: 1px solid var(--bs-primary,#3699ff); }
+#history-jalali-popup button.is-selected { background: var(--bs-primary,#3699ff); color: #fff; }
+#history-chart { min-height: 340px; direction: ltr; }
+#history-chart svg { display: block; width: 100%; height: auto; min-height: 320px; touch-action: pan-y; }
+#history-chart svg .history-plot-hit { cursor: grab; touch-action: none; }
+#history-chart svg .history-plot-hit:active { cursor: grabbing; }
+#currency-history-page .history-chart-toolbar button[aria-pressed=true] { color: var(--bs-primary,#3699ff); background: var(--bs-primary-light,#e8f3ff); }
+#history-hover { font-variant-numeric: tabular-nums; }
+
+
+/* Shared on-chart tooltip: above the plot, without intercepting drag or zoom. */
+#history-chart-stage { position: relative; }
+#history-chart-tooltip {
+    position: absolute;
+    z-index: 5;
+    pointer-events: none;
+    width: min(226px, calc(100% - 16px));
+    padding: .65rem .75rem;
+    border: 1px solid var(--bs-border-color, #dce1e8);
+    border-radius: .55rem;
+    background: var(--bs-body-bg, #fff);
+    color: var(--bs-body-color, #181c32);
+    box-shadow: 0 4px 18px rgba(0,0,0,.13);
+    font-size: .86rem;
+    line-height: 1.65;
+    font-variant-numeric: tabular-nums;
+}
+#history-chart-tooltip[hidden] { display: none !important; }
+#history-chart-tooltip .history-tooltip-heading {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem;
+    padding-bottom: .35rem; margin-bottom: .3rem;
+    border-bottom: 1px solid var(--bs-border-color, #dce1e8);
+}
+#history-chart-tooltip .history-tooltip-heading small { width: 100%; color: var(--bs-secondary-color, #737b89); }
+#history-chart-tooltip .history-tooltip-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+#history-chart-tooltip .history-tooltip-series { display: flex; align-items: center; gap: .35rem; }
+#history-chart-tooltip .history-tooltip-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: 0 0 8px; }
+#history-chart-tooltip .history-dot-portal { background: #3699ff; }
+#history-chart-tooltip .history-dot-market { background: #0a996e; }
+#history-chart-tooltip .history-tooltip-carried { color: var(--bs-warning, #b77900); font-size: .75rem; }
+#history-chart-tooltip .history-tooltip-difference { border-top: 1px solid var(--bs-border-color, #dce1e8); margin-top: .35rem; padding-top: .35rem; }
+#history-chart-tooltip .history-percent-positive { color: #0a996e; }
+#history-chart-tooltip .history-percent-negative { color: #e5484d; }
+#history-chart-tooltip .history-tooltip-unit { color: var(--bs-secondary-color, #737b89); font-size: .72rem; margin-top: .25rem; }
+
+
+/* Compact month/year selectors and integrated chart range controls. */
+#history-jalali-popup .history-calendar-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(72px, .7fr) auto;
+    align-items: center;
+    gap: .3rem;
+}
+#history-jalali-popup .history-calendar-head select {
+    width: 100%; min-width: 0; font-size: .85rem;
+    padding-block: .35rem;
+}
+#history-comparison-card .history-range-toolbar {
+    border-bottom: 1px solid var(--bs-border-color, #dce1e8);
+    padding-bottom: .75rem;
+}
+#history-comparison-card .history-range-toolbar .form-control,
+#history-comparison-card .history-range-toolbar .form-select { min-width: 0; }
+#history-comparison-card .history-range-toolbar label { white-space: normal; }
+
+
+/* Five independent lines with matching legend and tooltip swatches. */
+#currency-history-page .history-series-portal { --history-series-color: #3699ff; --history-series-style: solid; }
+#currency-history-page .history-series-opening { --history-series-color: #9061d6; --history-series-style: dashed; }
+#currency-history-page .history-series-low { --history-series-color: #e05b55; --history-series-style: dotted; }
+#currency-history-page .history-series-high { --history-series-color: #0a996e; --history-series-style: solid; }
+#currency-history-page .history-series-closing { --history-series-color: #d18b16; --history-series-style: dashed; }
+#currency-history-page .history-series-choice {
+    display: inline-flex; align-items: center; gap: .35rem; padding: .25rem .5rem;
+    border: 1px solid var(--bs-border-color, #dce1e8); border-radius: .35rem;
+    cursor: pointer; font-size: .85rem;
+}
+#currency-history-page .history-series-choice .form-check-input { margin: 0; flex-shrink: 0; }
+#currency-history-page .history-series-swatch {
+    width: 18px; flex: 0 0 18px; border-top: 2px var(--history-series-style) var(--history-series-color);
+}
+#history-chart-tooltip { width: min(270px, calc(100% - 16px)); }
+#history-chart-tooltip [data-tip-series][hidden] { display: none !important; }
+#history-chart-tooltip [data-tip-series] .history-tooltip-dot { background: var(--history-series-color); }

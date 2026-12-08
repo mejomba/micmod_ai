@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from . import views
 from . import modern_print
+from .cheque_rmb import cheque_rmb_rates
 from .select2 import select2_search, select2_create_factor_from_quotation
 from .views import CustomerRequestFactorViewSet, supply_fragment_view
 
@@ -29,6 +30,7 @@ urlpatterns = [
     # path('ajax/get_quotation_items_for_factor_safe/', views.SafeFactorView.as_view(), name='factor.get_quotation_items_for_factor_safe'),
 
     path('prefactor/<int:pk>/json/', views.prefactor_json, name='prefactor-json'),
+    path('sale-conditions/cheque-rmb-rates/', cheque_rmb_rates, name='cheque-rmb-rates'),
     path('supply-fragment/', views.supply_fragment, name='supply-fragment'),
     path('<int:pk>/supply-fragment/', supply_fragment_view, name='factor_supply_fragment',),
 

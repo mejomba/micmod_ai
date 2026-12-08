@@ -462,6 +462,7 @@ class QuotationsView(LoginRequiredMixin, BaseView):
             for qi in self.object.quotation.all():
                 if not qi.price_json:
                     qi.create_price_json_for_old_qi()
+            context['sac_created_date'] = self.object.created_date
             self.object.created_date = datetime2jalali(self.object.created_date).strftime('%y/%m/%d-%H:%M')
             self.object.last_update_date = datetime2jalali(self.object.last_update_date).strftime('%y/%m/%d-%H:%M')
 

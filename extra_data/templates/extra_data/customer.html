@@ -322,20 +322,21 @@
             {% with form.instance.customercontract_set.all as contracts %}
                 {% if contracts %}
                     <div class="row align-items-center mb-7 bold">
-                        <div class="col-1 "><span class="ms-7">نوع قرارداد</span></div>
+                        <div class="col-2"><span class="ms-2">نوع سند / مالی</span></div>
                         <div class="col-1">تاریخ</div>
                         <div class="col-1">سر رسید</div>
-                        <div class="col-3">توضیحات</div>
-                        <div class="col-2">فایل ها</div>
+                        <div class="col-2">شرایط مالی</div>
+                        <div class="col-2">توضیحات</div>
+                        <div class="col-1">فایل ها</div>
                         <div class="col-3">عملیات</div>
-                        <div class="col-1"></div>
                     </div>
                 {% endif %}
             <div class="row align-items-center">
             {% for contract in contracts %}
-                    <div class="col-1 mb-3">
+                    <div class="col-2 mb-3">
                         <span class="me-3"><b>{{ forloop.counter }})  </b></span>
                         <span>{{ contract.get_contract_type_display|default_if_none:"-" }}</span>
+                        <div class="text-muted fs-7">{{ contract.get_financial_contract_type_display }}</div>
                     </div>
                     <div class="col-1">
                         <span>{{ contract.contract_date|to_jalali:"%Y-%m-%d" }}</span>
@@ -343,10 +344,14 @@
                     <div class="col-1">
                         <span>{{ contract.contract_due_date|to_jalali:"%Y-%m-%d"  }}</span>
                     </div>
-                    <div class="col-3">
-                        <span>{{ contract.description|default_if_none:"-" }}</span>
+                    <div class="col-2 fs-7">
+                        <div>ارز: {% if contract.has_currency_adjustment is None %}بررسی نشده{% elif contract.has_currency_adjustment %}{{ contract.currency_change_percent|floatformat:"-2" }}٪{% else %}ندارد{% endif %}</div>
+                        <div>دیرکرد: {% if contract.has_delay_adjustment is None %}بررسی نشده{% elif contract.has_delay_adjustment %}{{ contract.delay_change_percent|floatformat:"-2" }}٪ به ازای هر {{ contract.delay_days }} روز{% else %}ندارد{% endif %}</div>
                     </div>
                     <div class="col-2">
+                        <span>{{ contract.description|default_if_none:"-" }}</span>
+                    </div>
+                    <div class="col-1">
                         {% for file in contract.files.all %}
                             <a href="{{ file.path.url }}" target="_blank"><i class="fas fa-file-upload icon-lg fs-2"></i></a>
                         {% endfor %}
@@ -387,7 +392,7 @@
                         </a>
                     </span>
                     </div>
-                <div class="col-1"></div>
+
 
             {% endfor %}
             {% endwith %}

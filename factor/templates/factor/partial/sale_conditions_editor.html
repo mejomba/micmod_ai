@@ -1,4 +1,4 @@
-{% load static %}
+{% load static sale_rmb_tags %}
 {# The JSONField is rendered as a hidden ModelForm field elsewhere in the form. #}
 {% if form.sale_type_multi_condition or form.instance.sale_type_multi_condition %}
 <section class="card shadow-sm sac-card" id="sac-root" dir="rtl" data-document-type="{{ sac_document_type|default:'factor' }}"
@@ -20,6 +20,7 @@
            aria-label="خلاصه درصدهای شرایط پرداخت">
         <span class="sac-overview-pending">در حال دریافت خلاصه…</span>
       </div>
+      {% sale_document_rmb_rate form sac_document_type|default:"factor" sac_created_date %}
     </summary>
     <div class="card-body sac-body" id="sac-panel">
     {% if form.sale_type_multi_condition.errors %}
@@ -56,6 +57,10 @@
 {% else %}
 {{ form.instance.sale_type_multi_condition|json_script:"sac-initial-data" }}
 {% endif %}
-<link rel="stylesheet" href="{% static 'factor/css/sale_conditions.css' %}">
+{% sale_cheque_rmb_config form sac_document_type|default:"factor" as sac_cheque_config %}
+{{ sac_cheque_config|json_script:"sac-cheque-rmb-config" }}
+<link rel="stylesheet" href="{% static 'factor/css/sale_conditions.css' %}?v=rmb3">
 <script defer src="{% static 'factor/js/sale_conditions.js' %}"></script>
+<script defer src="{% static 'factor/js/sale_rmb_display.js' %}"></script>
+<script defer src="{% static 'factor/js/sale_cheque_rmb.js' %}?v=1"></script>
 {% endif %}
