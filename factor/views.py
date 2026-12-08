@@ -585,6 +585,8 @@ class FactorsList(LoginRequiredMixin, View):
         greeting['heading'] = _("factor")
         greeting['pageview'] = _("factor")
         greeting['factor'] = factors
+        from .unified_factor_filters import PAGE
+        greeting['factor_filter_schema'] = PAGE.schema(request.user)
 
         return render(request, 'factor/partial/list_datatable.html', greeting)
 
@@ -636,8 +638,36 @@ class FactorListDatatable(AjaxDatatableView):
         return self.cols
 
     def get_initial_queryset(self, request=None):
+        from core.unified_filters import FilterAccessError, FilterValidationError
+        from .unified_factor_filters import MARKER, PAGE, validate_request
+        self.factor_filter_errors = {}
+        # Preserve every unmarked legacy q, including the bulk-print caller.
+        if MARKER not in request.POST:
+            return self._legacy_initial_queryset(request)
+        try:
+            raw = validate_request(request.user, request.POST)
+            role_scope = self.model.get_qs(self.request, lst=False)
+            legacy = self._legacy_initial_queryset(request, role_scope)
+            # Match the existing bulk-print authorization intersection.
+            # Some legacy q modes replace the queryset with a wider one.
+            scoped = legacy.filter(pk__in=Subquery(
+                role_scope.order_by().values("pk").distinct()))
+            return PAGE.apply_predicates(request.user, scoped, raw).distinct()
+        except FilterAccessError:
+            self.factor_filter_errors = {"_": "forbidden"}
+        except FilterValidationError as exc:
+            self.factor_filter_errors = exc.errors
+        return self.model.objects.none()
+
+    def get_response_dict(self, request, paginator, draw_idx, start_pos):
+        response = super().get_response_dict(request, paginator, draw_idx, start_pos)
+        if getattr(self, "factor_filter_errors", None):
+            response["filter_errors"] = self.factor_filter_errors
+        return response
+
+    def _legacy_initial_queryset(self, request, base=None):
         q = request.POST.get('q')
-        qs = self.model.get_qs(self.request, lst=False)
+        qs = base if base is not None else self.model.get_qs(self.request, lst=False)
 
         if self.request.user.base_group == 'accounting':
             qf = Q()

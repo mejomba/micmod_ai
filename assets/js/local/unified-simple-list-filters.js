@@ -140,7 +140,8 @@
             latestData=saved?JSON.parse(JSON.stringify(data)):null;
             prepareFacets(data);
             saved?.pending();
-            data[config.marker]="1";
+            if(config.markerWhenFiltered&&!Object.keys(latestFilters).length)delete data[config.marker];
+            else data[config.marker]="1";
             latest=Number(data.draw);
             native.capture(data);pending();showNative();
         });
@@ -177,7 +178,8 @@
                     const url=new URL(location.href);
                     for(const k of [...url.searchParams.keys()])if(k.startsWith("uf."))url.searchParams.delete(k);
                     url.search=adapter.write(url.searchParams,latestFilters).toString();
-                    url.searchParams.set(config.marker,"1");
+                    if(config.markerWhenFiltered&&!Object.keys(latestFilters).length)url.searchParams.delete(config.marker);
+                    else url.searchParams.set(config.marker,"1");
                     history.replaceState({...history.state,portalSimplePage:schema.page},"",url);
                 }catch(_){}
             }

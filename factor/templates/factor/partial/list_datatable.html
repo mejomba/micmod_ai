@@ -17,6 +17,8 @@
     <link href="{% static 'css/local/jquery.dataTables.min.css' %}" rel="stylesheet" type="text/css" />
     <link href="{% static 'css/local/buttons.dataTables.min.css' %}" rel="stylesheet" type="text/css" />
 
+    <link rel="stylesheet" href="{% static 'css/local/unified-filters.css' %}">
+    <link rel="stylesheet" href="{% static 'css/local/unified-order-filters.css' %}">
     <style>
 
     
@@ -48,6 +50,8 @@
         <a href="{% url 'factor:factor.list' %}?q=not_delivered" class="btn btn-bordered btn-outline-success mx-1">ارسال نشده</a>
     </div>
     {% endif %}
+
+    {% include 'factor/partial/unified_factor_filters.html' %}
 
         <!-- ============================================================== -->
         <!-- Start right Content here -->
@@ -142,10 +146,39 @@
 
 {% block extra_js %}
 
+    <script src="{% static 'js/local/unified-filter-core.js' %}"></script>
+    <script src="{% static 'js/local/unified-filter-ui.js' %}"></script>
+    <script src="{% static 'js/local/unified-order-facets.js' %}"></script>
+    <script src="{% static 'js/local/unified-order-native-filters.js' %}"></script>
+    <script src="{% static 'js/local/unified-simple-list-filters.js' %}"></script>
     <script language="javascript">
     $(document).ready(function() {
         const url = new URL(window.location);
-        const q = url.searchParams.get("q")
+        const q = url.searchParams.get("q");
+        const host = document.getElementById("factorUnifiedFilters");
+        const schema = JSON.parse(document.getElementById("factor-filter-schema").textContent);
+        const language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
+        const labels = {
+            cancel_requested:{fa:"درخواست کنسل",en:"Cancellation requested"},
+            cancelled:{fa:"کنسل شده",en:"Cancelled"},
+            financial_confirmed:{fa:"تأیید مالی",en:"Accounting confirmed"},
+            official:{fa:"فاکتور رسمی",en:"Official invoice"},
+            reserved:{fa:"تیک رزرو",en:"Reservation flag"}
+        };
+        schema.fields.forEach(field=>field.label=labels[field.key][language]);
+        host.querySelector("[data-factor-scope-hint]").textContent=language==="fa"?
+            "شروط جدید در محدوده دسترسی شما و فیلتر فعلی اعمال می‌شوند؛ با حذف همه شروط جدید، حالت قبلی لیست بازمی‌گردد.":
+            "Additional conditions are applied within your role access and current list mode. Clearing them restores the legacy list.";
+        PortalSimpleListFilters.mount(host,$('#factor_list'),schema,{
+            marker:"uf_factor_version",markerWhenFiltered:true,urlState:true,language,
+            choices:{yes:{fa:"بله",en:"Yes"},no:{fa:"خیر",en:"No"}},
+            columnLabels:{
+                q:["پیش‌فاکتور","Quotation"],q__customer_party_id:["مشتری","Customer"],
+                q__currency_ref:["ارز","Currency"],accounting_confirm:["تأیید مالی","Accounting confirmed"],
+                is_reserve:["تیک رزرو","Reservation flag"],is_official:["رسمی","Official"],
+                request_cancel:["درخواست کنسل","Cancellation requested"],cancel:["کنسل","Cancelled"]
+            }
+        });
         AjaxDatatableViewUtils.initialize_table(
             $('#factor_list'),
             "{% url 'factor:factor.list.datatable' %}",
