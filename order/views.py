@@ -1648,7 +1648,7 @@ class BazarOrderForBuyFactorDataTableListView(AjaxDatatableView):
 class BazarOrderDataTableListView(AjaxDatatableView):
     model = OrderBazar
     title = 'order_list'
-    initial_order = [["id", "des"], ]
+    initial_order = [["id", "desc"], ]
     length_menu = [[10, 25, 50, -1], [10, 25, 50, 'همه (ممکن است کمی طول بکشد)']]
     search_values_separator = '+'
     render_row_details_template_name = 'sku_list_detail.html'

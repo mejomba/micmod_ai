@@ -228,6 +228,7 @@
                 firstDraw=false;
                 try{
                     accepted={filters:copy(filters),native:captureNative(data,config.pageSizes||sizes),relative:copy(relative)};
+                    if(lastMessage==="incompatible_table")message("");
                     renderRelative();renderList();remember(accepted);
                 }catch(_){accepted=null;renderRelative();renderList();message("incompatible_table",true);}
             },

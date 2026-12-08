@@ -124,6 +124,15 @@ test("personalization size and precedence stay page-specific",()=>{
  check(PortalSavedFilters.chooseInitial(initial,true,false,true,state.filters).source==="last","same page refresh");
  check(PortalSavedFilters.chooseInitial(initial,false,true,false,state.filters)===null,"bypass ignored");
 });
+test("Bazar initial descending sort with row tools is saveable; malformed direction remains rejected",()=>{
+ const data={draw:1,start:0,length:10,order:[{column:1,dir:"desc"}],search:{value:""},
+ columns:[{name:"row_tools",search:{value:""}},{name:"pk",search:{value:""}},{name:"item",search:{value:""}}]};
+ const native=PortalSavedFilters.captureNative(data,[10,25,50,-1]);
+ check(native.order[0][0]==="id"&&native.order[0][1]==="desc","initial sort");
+ data.order[0].dir="des";
+ let rejected=false;try{PortalSavedFilters.captureNative(data,[10,25,50,-1]);}catch(_){rejected=true;}
+ check(rejected,"invalid sort accepted");
+});
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();
 </script></body></html>

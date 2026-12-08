@@ -83,3 +83,20 @@ class BazarUnifiedFiltersTests(TestCase):
         self.assertIn("excelHtml5",source)
         self.assertIn("bazar.order.list.datatable",source)
         self.assertNotIn("PortalOrderFilters.mount",source)
+
+    def test_default_sort_is_compatible_with_saved_native_state(self):
+        from core.saved_filters import validate_state
+        # The DataTables request preserves the configured direction verbatim.
+        order = BazarOrderDataTableListView.initial_order
+        self.assertEqual(order, [["id", "desc"]])
+        for length in (10, 25, 50, -1):
+            state = validate_state("bazar_order_list", self.user, {
+                "filters": {"completion": "open"},
+                "native": {"order": order, "length": length},
+                "relative": {},
+            })
+            self.assertEqual(state["native"]["order"], [["id", "desc"]])
+        with self.assertRaises(ValueError):
+            validate_state("bazar_order_list", self.user, {
+                "filters": {}, "native": {"order": [["id", "des"]]}, "relative": {},
+            })
