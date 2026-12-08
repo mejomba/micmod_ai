@@ -361,6 +361,10 @@
 {#        {% endif %}#}
 
 
+        {% if sac_inline %}
+            {% include 'factor/partial/sale_conditions_editor.html' %}
+        {% endif %}
+
         <!-- items header -->
         <div class="text-center">
             <div class="row">
