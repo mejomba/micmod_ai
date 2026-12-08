@@ -38,8 +38,20 @@ def summarize_plan(raw):
         if source.get("Plans"):
             result["Plans"] = [node(child) for child in source["Plans"]]
         return result
-    return {**{key: root[key] for key in ("Planning Time", "Execution Time") if key in root},
-            "Plan": node(root["Plan"])}
+    result = {**{key: root[key] for key in ("Planning Time", "Execution Time") if key in root},
+              "Plan": node(root["Plan"])}
+    # PostgreSQL may spend substantial execution time compiling expressions.
+    # Keep numeric JIT timings, without adding SQL/predicate fields.
+    jit = root.get("JIT")
+    if isinstance(jit, dict):
+        timing = jit.get("Timing", {})
+        result["JIT"] = {
+            **({"Functions": jit["Functions"]} if "Functions" in jit else {}),
+            "Timing": {key: timing[key] for key in (
+                "Generation", "Inlining", "Optimization", "Emission", "Total",
+            ) if key in timing},
+        }
+    return result
 
 
 def statement_kind(sql):

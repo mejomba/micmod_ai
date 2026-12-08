@@ -280,7 +280,25 @@ class OrderListRenderPerformanceTests(TestCase):
         self.assertEqual(list_arrival_flags(row), expected)
         self.assertEqual(list_total_weight(row), 0)
 
+    def _create_pass3_forecast(self):
+        from datetime import datetime
+        from django.utils import timezone
+        from order.scheduling_rules import TARGET
+        from workflow.scheduling.models import WorkflowForecast, WorkflowSchedulePolicy
+
+        policy = WorkflowSchedulePolicy.objects.create(
+            name="UF5E forecast", code="uf5e-pass3", workflow_key="order")
+        day = timezone.make_aware(datetime(2026, 12, 6, 12))
+        WorkflowForecast.objects.create(
+            content_type=ContentType.objects.get_for_model(Order), object_id=self.ids[0],
+            policy=policy, policy_version=policy.version,
+            source_stage="order.trade", target_stage=TARGET,
+            as_of=day, forecast_status="estimated", effective_estimated_at=day,
+            calculated_estimated_at=day, forecast_source="calculated",
+        )
+
     def test_pass3_full_response_parity_with_pass2(self):
+        self._create_pass3_forecast()
         for user in (self.trade, self.sales, self.mac, self.bazar):
             payload = self.wire(user)
             for start in ("0", "2", "999"):
@@ -294,9 +312,25 @@ class OrderListRenderPerformanceTests(TestCase):
                     after, _ = self.render(user, payload)
                     self.assertEqual(after, before)
 
+        # Real forecast values, explicit stable secondary sort and a forecast
+        # predicate must produce identical cells and page membership.
+        payload = self.wire(self.trade)
+        index = next(i for i in range(100)
+                     if payload.get("columns[%d][name]" % i) == "estimated_arrive_date")
+        payload.update({"order[1][column]": payload["order[0][column]"],
+                        "order[1][dir]": "asc", "order[0][column]": str(index),
+                        "order[0][dir]": "desc", "forecast_statuses[]": ["estimated", "missing"]})
+        with patch("order.order_list_query.narrow_list_count", return_value=None), \
+                patch("order.order_list_query.split_list_joins", side_effect=lambda qs: qs):
+            before, _ = self.render(self.trade, payload)
+        after, _ = self.render(self.trade, payload)
+        self.assertEqual(after, before)
+        self.assertEqual(after["recordsFiltered"], 3)
+
     def test_narrow_count_drops_display_subqueries_but_retains_forecast_predicate(self):
         from order.order_list_query import narrow_list_count
 
+        self._create_pass3_forecast()
         for filters in ({}, {"forecast_status": "missing"}, {"forecast_date_presence": "has_date"}):
             with self.subTest(filters=filters):
                 request = self.request(self.trade, {"q": "all", "uf_order_version": "1", **filters})
@@ -308,10 +342,18 @@ class OrderListRenderPerformanceTests(TestCase):
                 with CaptureQueriesContext(connection) as captured:
                     actual = narrow_list_count(qs)
                 self.assertEqual(actual, expected)
+                self.assertEqual(actual, 2 if "forecast_status" in filters else 1 if filters else 3)
                 self.assertEqual(len(captured), 1)
                 sql = captured[0]["sql"].lower()
                 self.assertEqual("workflow_workflowforecast" in sql, bool(filters))
                 self.assertIsNone(narrow_list_count(qs[:2]))
+
+        # Fan-out from a related filter still counts each matching order once.
+        request = self.request(self.trade, {"q": "all"})
+        view = OrderDataTableListView()
+        view.setup(request)
+        qs = view.get_initial_queryset(request).filter(comments__comment_content__icontains="UF5E")
+        self.assertEqual(narrow_list_count(qs), qs.count())
 
         # Aggregate presets retain the previous count path (including HAVING).
         request = self.request(self.trade, {"q": "gio_complete"})

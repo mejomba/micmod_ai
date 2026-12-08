@@ -8,6 +8,7 @@ from tools.profile_order_filter_sql import (
 class OrderSQLProfileTests(unittest.TestCase):
     def test_plan_redacts_predicates_and_preserves_nested_measurements(self):
         raw = [{"Execution Time": 2.5, "Query Text": "private",
+                "JIT": {"Functions": 3, "Timing": {"Total": 1.5, "private": "private"}},
                 "Plan": {"Node Type": "Aggregate", "Actual Rows": 1,
                          "Output": ["private"], "Plans": [
                              {"Node Type": "Index Scan", "Index Name": "order_idx",
@@ -18,6 +19,7 @@ class OrderSQLProfileTests(unittest.TestCase):
         result = summarize_plan(raw)
         self.assertNotIn("private", str(result))
         self.assertEqual(result["Execution Time"], 2.5)
+        self.assertEqual(result["JIT"], {"Functions": 3, "Timing": {"Total": 1.5}})
         self.assertEqual(result["Plan"]["Plans"][0]["Shared Read Blocks"], 7)
         self.assertEqual(result["Plan"]["Plans"][0]["Index Name"], "order_idx")
 
