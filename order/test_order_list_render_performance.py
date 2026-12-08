@@ -250,7 +250,9 @@ class OrderListRenderPerformanceTests(TestCase):
         # the original item's known weight. A null receipt still counts as
         # a packing relation, but contributes zero to arrival quantity.
         replacement_id = Item.objects.bulk_create([
-            Item(sku="UF5E-3", part_number="UF5E no weight"),
+            Item(sku="UF5E-3", part_number="UF5E no weight",
+                 purchase_group_id=a_obj.item.purchase_group_id,
+                 brand_id=a_obj.item.brand_id),
         ])[0].pk
         Order.objects.filter(pk=a).update(item_trade_id=replacement_id)
         PackingItem.objects.filter(order_id=a).update(wh_receipt_quantity=None)

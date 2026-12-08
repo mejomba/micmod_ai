@@ -1307,8 +1307,14 @@ class OrderDataTableListView(AjaxDatatableView):
         )
 
     def get_column_defs(self, request):
-        from core.saved_filters import policy_user
-        policy = policy_user(getattr(self, '_order_filter_policy', request.user))
+        from types import SimpleNamespace
+
+        # Column presentation only needs role and superuser status. Keep
+        # authentication/identity validation in the existing endpoint policy.
+        # Read base_group once, including for lightweight export callers.
+        user = getattr(self, '_order_filter_policy', request.user)
+        policy = SimpleNamespace(base_group=user.base_group,
+                                 is_superuser=getattr(user, 'is_superuser', False))
         if policy.base_group == 'bazar':
             self.column_defs = [
                 AjaxDatatableView.render_row_tools_column_def(),

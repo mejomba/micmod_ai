@@ -99,8 +99,8 @@ class PaymentScheduleWiringTests(TestCase):
 
     def test_trade_columns_before_gio_and_superuser_columns_supported(self):
         source = self.method_source('get_column_defs')
-        trade = source.split("elif self.request.user.base_group == 'trade':")[1].split(
-            "elif self.request.user.base_group == 'mac':")[0]
+        trade = source.split("elif policy.base_group == 'trade':")[1].split(
+            "elif policy.base_group == 'mac':")[0]
         self.assertLess(trade.index("'name': 'future_payments'"), trade.index("'name': 'past_payments'"))
         self.assertLess(trade.index("'name': 'past_payments'"), trade.index("'name': 'gio'"))
         self.assertEqual(source.count("'name': 'future_payments'"), 1)
