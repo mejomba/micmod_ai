@@ -1673,8 +1673,19 @@ class BazarOrderDataTableListView(AjaxDatatableView):
     ]
 
     def get_initial_queryset(self, request=None):
+        from .unified_bazar_filters import apply_bazar_filters
         qs = self.model.objects.all()
+        if request is None:
+            return qs
+        data = request.POST if request.method == 'POST' else request.GET
+        qs, self.bazar_filter_errors = apply_bazar_filters(request.user, qs, data)
         return qs
+
+    def get_response_dict(self, request, paginator, draw_idx, start_pos):
+        response = super().get_response_dict(request, paginator, draw_idx, start_pos)
+        if getattr(self, 'bazar_filter_errors', None):
+            response['filter_errors'] = self.bazar_filter_errors
+        return response
 
     def customize_row(self, row, obj):
         from tools.utils import to_jalali_date
@@ -1860,6 +1871,12 @@ class BazarOrderView(LoginRequiredMixin, BaseView):
 class BazarOrderListView(LoginRequiredMixin, ListView):
     model = Order
     template_name = 'order/bazar_list.html'
+
+    def get_context_data(self, **kwargs):
+        from .unified_bazar_filters import PAGE
+        context = super().get_context_data(**kwargs)
+        context['bazar_filter_schema'] = PAGE.schema(self.request.user)
+        return context
 
 
 class OrderAction(ListView):

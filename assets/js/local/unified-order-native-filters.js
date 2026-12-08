@@ -24,7 +24,7 @@
         pay_operator_date:["تاریخ عملیات پرداخت","Payment operator date"],buy_operator_date:["تاریخ عملیات خرید","Buy operator date"],
         is_kasri:["کسری انبار","Stock shortage"],is_force_order:["سفارش فوری","Urgent order"]
     };
-    function create(table,parseSearch){
+    function create(table,parseSearch,customLabels={}){
         const element=table[0];
         let wireColumns=[],snapshot={search:"",columns:Object.create(null)};
         function capture(data){
@@ -34,6 +34,7 @@
         }
         function getTable(){return table.DataTable();}
         function label(name,language){
+            if(own(customLabels,name))return customLabels[name][language==="fa"?0:1];
             if(own(names,name))return names[name][language==="fa"?0:1];
             // Only use headers of columns in the actual table, never HTML.
             const index=wireColumns.findIndex(c=>nameOf(c)===name);

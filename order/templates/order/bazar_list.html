@@ -17,59 +17,13 @@
     <link href="{% static 'css/local/jquery.dataTables.min.css' %}" rel="stylesheet" type="text/css" />
     <link href="{% static 'css/local/buttons.dataTables.min.css' %}" rel="stylesheet" type="text/css" />
 
-    <style>
-
-    </style>
+    <link rel="stylesheet" href="{% static 'css/local/unified-filters.css' %}">
+    <link rel="stylesheet" href="{% static 'css/local/unified-order-filters.css' %}">
 {% endblock %}
 
 {% block content %}
 
-    <div class="border rounded mb-5 p-3">
-        <div class="d-flex justify-content-between">
-        <span>
-{#            <span class="mt-3 me-3">استفاده از فیلتر</span>#}
-{#            <a href="{% url 'order:order.list' %}?q=sales_admin" class="btn btn-bordered btn-outline-primary mx-1 {% if request.GET.q == 'sales_admin' %} bg-primary {% endif %}">نیاز به بررسی مدیر فروش</a>#}
-{#            <a href="{% url 'order:order.list' %}?q=not_complete" class="btn btn-bordered btn-outline-danger mx-1 {% if request.GET.q == 'not_complete' %} bg-danger {% endif %}">تکمیل نشده‌ها</a>#}
-{#            <a href="{% url 'order:order.list' %}?q=bazar_user" class="btn btn-bordered btn-outline-primary mx-1 {% if request.GET.q == 'bazar_user' %} bg-primary {% endif %}">بازار</a>#}
-{#            <a href="{% url 'order:order.list' %}?q=all" class="btn btn-bordered btn-outline-primary mx-1 {% if request.GET.q == 'all' %} bg-primary {% endif %}">همه</a>#}
-
-
-            <select id="filter-orders" class="form-select">
-                <option value="">استفاده از فیلتر</option>
-                <option value="all" {% if request.GET.q == "all" %}selected{% endif %}>همه (سفارش خارجی/داخلی و رزرو انبار)</option>
-                <option value="not_complete" {% if request.GET.q == "not_complete" %}selected{% endif %}>تامین ناقص !</option>
-            {% if  request.user.is_superuser %}
-            	<option value="sales_admin" {% if request.GET.q == "sales_admin" %}selected{% endif %}>نیاز به بررسی مدیر فروش</option>
-            	<option value="dependent" {% if request.GET.q == "dependent" %}selected{% endif %}>سفارش های وابسته</option>
-                <option value="bazar_user" {% if request.GET.q == "bazar_user" %}selected{% endif %}>بازار</option>
-                <option value="is_wh" {% if request.GET.q == "is_wh" %}selected{% endif %}>رزرو انبار</option>
-                <option value="is_trade" {% if request.GET.q == "is_trade" %}selected{% endif %}>سفارش خارج</option>
-            {% endif %}
-            {% for group in request.user.groups.all %}
-
-                {% if group.name == 'sales_admin'%}
-                    <option value="dependent" {% if request.GET.q == "dependent" %}selected{% endif %}>سفارش های وابسته</option>
-                    <option value="sales_admin" {% if request.GET.q == "sales_admin" %}selected{% endif %}>نیاز به بررسی مدیر فروش</option>
-                {% endif %}
-
-                {% if group.name == 'bazar_user' or group.name == 'sales_user' %}
-                  <option value="bazar_user" {% if request.GET.q == "bazar_user" %}selected{% endif %}>فقط سفارش بازار</option>
-                {% endif %}
-
-                {% if group.name == 'sales_user' or group.name == 'wh_user' %}
-                  <option value="is_wh" {% if request.GET.q == "is_wh" %}selected{% endif %}>فقط رزرو انبار</option>
-                {% endif %}
-
-                {% if group.name == 'trade_user' or group.name == 'sales_user' %}
-                  <option value="is_trade" {% if request.GET.q == "is_trade" %}selected{% endif %}>فقط سفارش خارج</option>
-                {% endif %}
-
-            {% endfor %}
-            </select>
-        </span>
-        </div>
-
-    </div>
+    {% include 'order/partial/unified_bazar_filters.html' %}
         <div class="main-content">
             <div class="page-content">
                 <div class="container-fluid">
@@ -94,50 +48,47 @@
 
 {% block extra_js %}
 
-    <script language="javascript">
+    <script src="{% static 'js/local/unified-filter-core.js' %}"></script>
+    <script src="{% static 'js/local/unified-filter-ui.js' %}"></script>
+    <script src="{% static 'js/local/unified-order-facets.js' %}"></script>
+    <script src="{% static 'js/local/unified-order-native-filters.js' %}"></script>
+    <script src="{% static 'js/local/unified-simple-list-filters.js' %}"></script>
+    <script>
     $(document).ready(function() {
-        const url = new URL(window.location);
-        const q = url.searchParams.get("q")
-        AjaxDatatableViewUtils.initialize_table(
-            $('#order_list'),
-            "{% url 'order:bazar.order.list.datatable' %}",
-            {
-                processing: true,
-                autoWidth: false,
-                full_row_select: false,
-                scrollX: false,
-                bFilter: true,
-                dom: 'Blfrtip',
-                buttons: [
-                    'copyHtml5',
-                    'excelHtml5',
-                    'csvHtml5',
-                    'pdfHtml5'
-                ]
-            }, {
-                // extra_data
-                // ...
-                q:q
+        const table = $('#order_list');
+        const q = new URL(window.location.href).searchParams.get("q");
+        const schema = JSON.parse(document.getElementById("bazar-filter-schema").textContent);
+        const language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
+        const labels = {
+            completion: {fa:"وضعیت خاتمه",en:"Completion"},
+            cancellation: {fa:"وضعیت کنسلی",en:"Cancellation"},
+            purchase_coverage: {fa:"تعداد ثبت‌شده در فاکتور خرید",en:"Purchase invoice quantity"},
+            warehouse_receipt: {fa:"رسید انبار",en:"Warehouse receipt"}
+        };
+        schema.fields.forEach(field => field.label = labels[field.key][language]);
+        PortalSimpleListFilters.mount(document.getElementById("bazarUnifiedFilters"), table, schema, {
+            marker:"uf_bazar_version", language,
+            choices:{
+                open:{fa:"خاتمه نیافته",en:"Open"}, closed:{fa:"خاتمه یافته",en:"Closed"},
+                active:{fa:"کنسل نشده",en:"Not cancelled"}, cancelled:{fa:"کنسل شده",en:"Cancelled"},
+                remaining:{fa:"کمتر از تعداد سفارش یا ثبت نشده",en:"Below order quantity or missing"},
+                covered:{fa:"برابر یا بیشتر از تعداد سفارش",en:"At least order quantity"},
+                received:{fa:"رسید شده",en:"Received"}, not_received:{fa:"رسید نشده",en:"Not received"}
             },
-        );
+            columnLabels:{
+                item:["کد کالا","SKU"],item__part_number:["پارت نامبر","Part number"],
+                quantity:["تعداد سفارش","Order quantity"],
+                buy_factor_quantity_in_sepidar:["تعداد فاکتور خرید","Purchase invoice quantity"],
+                order_bazar_fis__fi__factor__id:["فاکتور","Invoice"],
+                is_over:["خاتمه یافته","Completed"],description:["توضیحات","Description"]
+            }
+        });
+        AjaxDatatableViewUtils.initialize_table(table, "{% url 'order:bazar.order.list.datatable' %}", {
+            processing:true,autoWidth:false,full_row_select:false,scrollX:false,bFilter:true,dom:'Blfrtip',
+            buttons:['copyHtml5','excelHtml5','csvHtml5','pdfHtml5']
+        }, {q:q});
     });
     </script>
-    <script>
-      document.getElementById('filter-orders').addEventListener('change', function () {
-        const selected = this.value;
-        const url = new URL(window.location);
-
-        if (selected) {
-          url.searchParams.set('q', selected);
-        } else {
-          url.searchParams.delete('q');
-        }
-
-        window.location.href = url.toString();
-      });
-    </script>
-
-
 
     <script src="{% static 'admin/js/django_jalali.min.js' %}"></script>
 {#    <script src="/assets/plugins/custom/fullcalendar/fullcalendar.bundle.js"></script>#}
