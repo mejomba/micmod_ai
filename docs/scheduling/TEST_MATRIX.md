@@ -167,3 +167,11 @@ P2: تست‌ها به تأیید کاربر و benchmark خودکار گرم 64
 ### 2026-12-07 — وضعیت تست و بازبینی
 
 تست‌های P3.3 طبق گزارش کاربر موفق؛ تعداد و skip دقیق، matrix، browser و check/migration dry-run اعلام نشده. توسعه متوقف و اولویت بازبینی [صف سفارش‌ها](REVIEW_ORDER_FORECAST_QUEUE.md) است. تست‌های پیشین حفظ؛ صحت پوشش داده واقعی و eligibility مستقل از پاس‌شدن تست‌ها باید اندازه‌گیری شود. این تغییر فقط مستندات است؛ تست جدید یا اجرای تست در محیط دستیار ندارد.
+
+## معیارهای پیشنهادی بازبینی عملیاتی — 2026-12-08 (طراحی باز)
+این موارد نیازمندی/پذیرش پیشنهادی هستند؛ تست جدید نوشته یا اجرا نشده است. جزئیات و Gate در بخش ۵ [REVIEW_ORDER_FORECAST_QUEUE.md](REVIEW_ORDER_FORECAST_QUEUE.md).
+| حوزه | سناریوهای لازم پس از تصویب |
+|---|---|
+| Calendar / performance | ۲ روز استاندارد و ۲۰ واقعی = +۱۸؛ مرحله بعد ۲ و ۵ = +۳؛ مجموع +۲۱ در واحد یکسان؛ ۸ و ۶ = -۲ در نقطه تکمیل یکسان؛ تعطیلی و override، mixed calendar، بازگشت/تکرار، داده و baseline نامعلوم |
+| Traceability | چند GIO/Packing/Receipt و split/merge، تغییر و حذف، قفل و همزمانی، جمع مقداری، مغایرت و legacy ناقص بدون جعل |
+| Forecast / UI | تمایز actual/declared/calculated، انحراف عملکرد و ETA slip، مرحله جاری تکمیل‌نشده، milestone خلاصه و جزئیات مستقل، object scope، GET بدون write/queue/Sepidar، حفظ history، تست PostgreSQL و مرورگر |
