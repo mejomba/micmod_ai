@@ -34,7 +34,7 @@ def customer_print_context(customer, selected_index=None):
         buyer.update({
             'name': profile.get('name') or '-',
             'address': profile.get('address') or '-',
-            'economical_number': '-',  # Legal national ID is not an economic number.
+            'economical_number': (profile.get('economic_number') or '').strip() or profile.get('national_id') or '-',
             'national_number': profile.get('national_id') or '-',
             'postal_code': profile.get('postal_code') or '-',
             'type': profile.get('type') or '-',
