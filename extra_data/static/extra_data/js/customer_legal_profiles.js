@@ -18,7 +18,7 @@
   if (!details || !hidden || !rows || !empty || !addButton || !rowTemplate ||
       !cardTemplate || !count || !cards || !summaryEmpty) return;
 
-  const fields = ['name', 'national_id', 'type', 'postal_code', 'address'];
+  const fields = ['name', 'national_id', 'economic_number', 'type', 'postal_code', 'address'];
 
   function readRow(row) {
     const result = {};
@@ -44,6 +44,7 @@
         profile.name || 'پروفایل ' + (index + 1);
       card.querySelector('[data-card-type]').textContent = profile.type || 'نوع مشخص نشده';
       card.querySelector('[data-card-national-id]').textContent = profile.national_id || '—';
+      card.querySelector('[data-card-economic-number]').textContent = profile.economic_number || '—';
       card.querySelector('[data-card-postal-code]').textContent = profile.postal_code || '—';
       card.querySelector('[data-card-address]').textContent = profile.address || 'آدرس ثبت نشده';
       fragment.appendChild(card);

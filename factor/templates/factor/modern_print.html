@@ -61,10 +61,12 @@
         <div class="party">
             <h2>مشخصات فروشنده</h2>
             <div class="party-detail">
-                <div class="party-line"><strong>{{ document.seller.name }}</strong>
-                    {% if document.seller.phone %}<span dir="ltr">{{ document.seller.phone }}</span>{% endif %}</div>
-                {% if document.seller.address %}<p>{{ document.seller.address }}</p>{% endif %}
-                {% if document.seller.economic_number %}<p>شماره اقتصادی: <bdi>{{ document.seller.economic_number }}</bdi></p>{% endif %}
+                <div class="party-line"><strong>{{ document.seller.name }}</strong></div>
+                <p>شماره اقتصادی: <bdi>{{ document.seller.economic_number }}</bdi></p>
+                <p>شماره ثبت/شماره ملی: <bdi>{{ document.seller.national_number }}</bdi></p>
+                <p>کد پستی: <bdi>{{ document.seller.postal_code }}</bdi></p>
+                <p>تلفن/نمابر: <bdi>{{ document.seller.phone }}</bdi></p>
+                <p>نشانی: {{ document.seller.address }}</p>
             </div>
         </div>
         <div class="party">
@@ -74,6 +76,7 @@
                     {% if document.buyer.phone %}<span dir="ltr">{{ document.buyer.phone }}</span>{% endif %}</div>
                 <p>{{ document.buyer.address|default:'-'|linebreaksbr }}</p>
                 {% if document.buyer.is_legal_profile %}
+                <p>شماره اقتصادی: <bdi>{{ document.buyer.economical_number }}</bdi></p>
                 <p>شناسه ملی: <bdi>{{ document.buyer.national_number }}</bdi>
                     {% if document.buyer.postal_code and document.buyer.postal_code != '-' %}
                     | کد پستی: <bdi>{{ document.buyer.postal_code }}</bdi>{% endif %}</p>

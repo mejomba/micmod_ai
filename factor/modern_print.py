@@ -4,7 +4,6 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from io import BytesIO
 from urllib.parse import urlencode
 
-from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse
 from django.shortcuts import render
@@ -50,19 +49,16 @@ def qr_image(url):
 
 
 def _seller(document):
+    # The invoice's own official flag determines its identity, as for tax.
     official = bool(getattr(document, "is_official", False))
-    if not official and getattr(document, "q", None):
-        official = bool(getattr(document.q, "is_official", False))
-    seller = {
+    return {
         "name": "رهاورد تجارت آینده" if official else "میکرومدرن",
-        "phone": "" if official else "۰۲۱-۶۶۷۳۳۷۹۱",
-        "address": "" if official else "خیابان جمهوری، چهارراه سی تیر، پاساژ فرقانی، طبقه دوم، واحد ۱",
+        "phone": "66737320/66730893" if official else "",
+        "address": "تهران خیابان جمهوری خیابان سی تیر پلاک 596 ساختمان فرقانی طبقه دوم واحد2" if official else "",
         "economic_number": "411563971988" if official else "",
+        "national_number": "14006919030" if official else "",
+        "postal_code": "1135716141" if official else "",
     }
-    # Business identities may be configured per legal entity without changing code.
-    configured = getattr(settings, "MODERN_PRINT_SELLERS", {}) or {}
-    seller.update(configured.get("official" if official else "regular", {}))
-    return seller
 
 
 def build_document(context, invoice, absolute_url, legacy_url):

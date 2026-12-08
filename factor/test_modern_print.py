@@ -90,6 +90,26 @@ class ModernPrintContextTests(SimpleTestCase):
         self.assertEqual(doc["total"], "100,000")
         self.assertEqual(doc["currency_label"], "دلار")
 
+    def test_seller_identity_uses_document_flag_for_both_print_types(self):
+        for invoice, ctx in ((True, self.invoice_context()), (False, self.quotation_context())):
+            for official in (True, False):
+                with self.subTest(invoice=invoice, official=official):
+                    ctx['data'].is_official = official
+                    if invoice:
+                        ctx['data'].q.is_official = not official
+                    with patch("factor.modern_print.qr_image", return_value=""):
+                        seller = build_document(ctx, invoice, "https://sample.test", "/old")["seller"]
+                    if official:
+                        self.assertEqual(seller["name"], "رهاورد تجارت آینده")
+                        self.assertEqual(seller["economic_number"], "411563971988")
+                        self.assertEqual(seller["national_number"], "14006919030")
+                        self.assertEqual(seller["postal_code"], "1135716141")
+                        self.assertEqual(seller["phone"], "66737320/66730893")
+                        self.assertIn("پلاک 596", seller["address"])
+                    else:
+                        self.assertEqual(seller["name"], "میکرومدرن")
+                        self.assertTrue(all(not value for key, value in seller.items() if key != "name"))
+
     def test_numeric_output_does_not_expose_float_noise(self):
         self.assertEqual(grouped(1234567.500000001), "1,234,567.5")
         self.assertEqual(grouped(None), "0")
