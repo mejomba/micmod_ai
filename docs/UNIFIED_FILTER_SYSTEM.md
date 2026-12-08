@@ -25,6 +25,38 @@
 - Personal saved views persisted per user/page in DB, create/edit/delete/duplicate/favorite/pin/default/recent; authorized sharing, versioned schema. Restore search, filters, sort, page/page size when returning; reset page when conditions change.
 - Facets/counts, dependent options, clickable stat cards, column filters; one shared state, counts within authorized scope, query cost controls.
 - Advanced builder later: AND/OR/nesting/negation, allowlisted typed operators (equals/not, contains/not, starts/ends, gt/lt, between, in/not in, null/not null), limits for complexity, authorized organizational presets.
+- Advanced personal builder scope expanded and explicitly approved on 2026-12-08; see the detailed Phase 7 decision below.
+
+### Phase 7 — Advanced Personal Filter Builder (approved scope)
+Decision approved by Rana (ranadanesh) on 2026-12-08. Goal: users can define their own reusable, editable filters from the available fields of each model/page without requiring a developer to implement each combination. This extends the existing saved-view system; it does not replace the current filters or change the phase sequence.
+
+#### Field discovery and typed operators
+1. Extend the shared Filter Registry with an explicit allowlist per model/page, including field identifiers, translated human-readable labels, data types, available operators, option providers, relation paths, permission rules and cost constraints. Do not expose every Django model field automatically.
+2. Support permitted direct model fields, selected related-model fields (e.g. customer, item, quotation, payments, workflow) and explicitly registered computed fields using existing business definitions.
+3. Display only type-compatible operators and inputs: text equality/inequality, contains/not contains, starts/ends with; numeric equality, comparisons and ranges; boolean true/false; choices and status in/not in; date before/after/range; authorized ForeignKey selection; ManyToMany contains/does not contain/contains all; null/not null where meaningful. Computed fields follow their declared result type.
+4. Support comparisons between two compatible, explicitly permitted fields (e.g. order quantity greater than purchased quantity). Do not accept arbitrary ORM expressions.
+5. Support fixed and relative dates, Jalali and Gregorian calendars, existing smart-date presets and server-side evaluation of relative dates at reuse.
+
+#### Visual builder and saved-view integration
+6. Users can add, remove and edit conditions dynamically, choosing field, operator and a typed value or a permitted comparison field.
+7. Support AND, OR and NOT for individual conditions/groups, with nested groups and explicit logical precedence. Present a readable preview of the resulting logical expression.
+8. Preview the matching record count before saving; a valid definition can be saved even if the current match count is zero. Keep draft/applied state separate, and do not persist an unapplied or failed table result as an accepted view.
+9. Persist the editable condition tree as versioned JSON; reuse the existing private per-user/per-page Saved Filter Manager, create/update/delete/duplicate, favorite, pin, default, recent, last-state restore and authorized sharing. Retain the previously approved organizational presets.
+10. Support coexistence with existing quick filters, business filters, column/global search, pagination, sorting and export/print capabilities. Existing filters remain supported; define and test the combination contract rather than allowing a custom OR or NOT to override mandatory scope or existing constraints.
+11. Preserve compatibility with previously saved v1 views; explicitly design and test version validation and upgrade/read compatibility before introducing a new schema. Users can reopen and edit the advanced logic of advanced saved views.
+
+#### Engine, permissions and performance
+12. Implement one reusable module across all pages integrated with the Unified Filter System, not an Order-specific implementation. The page registry and adapter declare only the supported fields and capabilities of the target page.
+13. Validate the entire tree server-side: field IDs, data types, operators, value limits, comparison-field compatibility, relation semantics, schema version and field/row permissions. Compile validated conditions to Django Q objects and explicitly registered safe predicates/expressions (including F expressions where appropriate); never execute user-supplied Python, SQL, arbitrary ORM lookups, model paths or expressions.
+14. Always start from the existing authorized queryset; custom logical groups must not broaden mandatory role/row scope, bypass existing business/eligibility rules or expose restricted fields, values, counts or related objects. Revalidate on every application, sharing/copying and restore, including after permission changes. Existing saved-view ownership and explicit recipient access remain enforced.
+15. Bound the depth and number of groups/conditions, relation traversal, input sizes and query complexity. Define safe limits and performance budgets before implementation; avoid expensive unrestricted joins and queries. Use explicit relation semantics (e.g. same related row vs independent existence where appropriate), prevent duplicate base records and keep exact count/list/export parity.
+16. Preview, list, facets and export must use equivalent validated logic and authorized scope. Maintain translations, RTL/LTR, responsive layout, themes, accessibility and existing UI/error handling.
+17. Acceptance includes tests for nested AND/OR/NOT precedence, typed operators, field-to-field comparisons, related/computed fields, null and relative dates, zero-match saving, draft/preview behavior, v1 compatibility, permissions/IDOR and malformed trees, duplicate-free records, pagination/export parity, and query complexity/performance.
+
+Example (illustrative, not a new business definition): order is not completed AND quantity > 100 AND (payment is overdue OR order is urgent). Exact registry keys and predicates must be audited for each page before implementation.
+
+Phase 6: keep page registries compatible with this approved direction and avoid creating incompatible parallel saved-view mechanisms. Phase 7: implement the advanced builder after the preceding phases are accepted; Phase 8: final regression, performance, security and accessibility review. No Phase 7 implementation is authorized by this documentation decision alone; retain the current Phase 6A-2a acceptance gate and explicit approval requirement for subsequent phases.
+
 
 ## Existing Architecture (verified initial static audit)
 - Recursive Git tree returned 11,961 entries, not truncated. This is a repository tree count, NOT a count of pages. Assets, migrations and vendor files are included.
@@ -117,7 +149,7 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | 5 | ACCEPTED FOR CONTINUATION — HTTP GATE DEFERRED | Functional and direct-view performance targets met; user explicitly deferred HTTP comparison |
 | 6A | IN PROGRESS — 6A-2a AWAITING TEST | Standalone Bazar order list; selection screens deferred |
 | 6B–6K | NOT STARTED | Invoices, quotations, products/inventory, inquiry, packing, GIO, accounting, scheduling, contracts, other |
-| 7 | NOT STARTED | Advanced typed operators + AND/OR/negation/nesting, org presets, security/complexity tests |
+| 7 | NOT STARTED — SCOPE APPROVED | Reusable per-model/page personal filter builder: allowlisted direct/related/computed fields, typed operators, field-to-field comparisons, AND/OR/NOT and nested groups, preview, versioned saved views, org presets, security/complexity tests; see Approved Decisions |
 | 8 | NOT STARTED | Regression/performance/security/RTL/LTR/accessibility/export review, user/dev docs, PR preparation; explicit merge approval |
 
 ## Module Implementation Status
@@ -874,3 +906,6 @@ Default scenario expects active trade user; adjust --origin/--table-path/--facet
 - Screenshot supplied by Rana shows the main order_list pilot (quick presets, payment facets), not standalone Bazar. Empty saved catalog is expected; Create depends on a valid accepted snapshot, not an existing selection. The prior 3bc2e09 fix changed only Bazar and could not fix this page.
 - Audit OrderDataTableListView: class default, role-specific get_initial_order (including MAC two-column sort), and legacy class reset in get_initial_queryset used five invalid direction values des/dsc across three locations. Correct all five to desc; retain exact columns and order precedence, other view classes unchanged. Shared capture remains strict; give separate messages for invalid sort and pagination, clear them after valid accepted draw. No permission/ORM scope, API/model, migration or main changes.
 - Add role-specific Django regression for actual default and get_initial_order plus native validation, and saved manager browser fixture regression for empty catalog, realistic named columns, invalid sort/pagination and recovery. Expected 142 full regression if previous 141 count holds; saved manager fixture 6/0. Run core.test_saved_filters and order.test_unified_order_filters; real portal verification pending. No new phase work.
+
+### Approved roadmap extension — Advanced Personal Filter Builder (2026-12-08)
+- Rana explicitly approved the expanded Phase 7 scope in discussion: users select permitted model fields, construct their own typed logical conditions/groups and save reusable personal filters. Detailed acceptance and security requirements recorded in Approved Decisions and Phase 7 roadmap row. Documentation only; current phase status and order of phases unchanged. No operational code, migrations, tests or main changes.
