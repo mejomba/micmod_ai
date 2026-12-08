@@ -1,5 +1,8 @@
 {% load i18n %}
 <fieldset id="bazarUnifiedFilters" class="uf-core mb-3" disabled>
+    {% csrf_token %}
+    {% include 'order/partial/saved_order_filters.html' with saved_filter_page="bazar_order_list" %}
+    <div data-simple-link-warning role="alert" hidden></div>
     <div data-simple-fields></div>
     <div class="uf-toolbar mt-2">
         <span data-simple-native-count></span>

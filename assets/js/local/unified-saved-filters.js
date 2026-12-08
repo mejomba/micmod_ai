@@ -7,7 +7,7 @@
     const canonicalName=name=>name==="pk"?"id":name;
     const safeName=c=>canonicalName(typeof c?.name==="string"&&c.name?c.name:typeof c?.data==="string"?c.data:"");
     const dtName=c=>canonicalName(c.sName||(typeof c.mData==="string"?c.mData:""));
-    function captureNative(data){
+    function captureNative(data,pageSizes=sizes){
         const cols=Array.isArray(data.columns)?data.columns:[], order=[], columns={};
         const named=name=>/^[a-zA-Z][a-zA-Z0-9_]{0,127}$/.test(name);
         for(const row of Array.isArray(data.order)?data.order:[]){
@@ -23,7 +23,7 @@
             }
         }
         const length=Number(data.length),start=Number(data.start);
-        if(!sizes.includes(length)||!Number.isInteger(start)||start<0||start>100000||(length!==-1&&start%length))throw Error("incompatible_table");
+        if(!pageSizes.includes(length)||!Number.isInteger(start)||start<0||start>100000||(length!==-1&&start%length))throw Error("incompatible_table");
         return {search:String(data.search?.value||""),order,length,start:length===-1?0:start,columns};
     }
     function mapNative(native,columns){
@@ -72,7 +72,7 @@
         fa:{title:"فیلترهای ذخیره‌شده",choose:"انتخاب فیلتر ذخیره‌شده",name:"نام فیلتر",load:"اعمال فیلتر",duplicate:"ایجاد نسخه شخصی",create:"ذخیره فیلتر فعلی",update:"به‌روزرسانی با فیلتر فعلی",rename:"تغییر نام",default:"پیش‌فرض",favorite:"علاقه‌مندی",pin:"سنجاق",delete:"حذف",share_label:"اشتراک با نام‌های کاربری (جداشده با کاما)",share:"ثبت اشتراک‌گذاری",share_hint:"خالی کردن فهرست، دسترسی گیرندگان را لغو می‌کند.",save_hint:"فقط آخرین نتیجه معتبر جدول ذخیره می‌شود؛ انتخاب‌های اعمال‌نشده ذخیره نمی‌شوند.",retry:"تلاش مجدد",none:"انتخاب کنید",mine:"فیلترهای من",shared:"اشتراک‌گذاری‌شده با من",recent:"اخیر:",invalid:"ناسازگار با دسترسی یا نسخه فعلی",loading:"در حال دریافت فیلترها…",success:"تغییرات ثبت شد.",failed:"ذخیره یا دریافت فیلتر انجام نشد.",conflict:"نام تکراری یا تغییر همزمان؛ دوباره تلاش کنید.",forbidden:"دسترسی مجاز نیست یا تعریف فیلتر با دسترسی فعلی سازگار نیست.",invalid_request:"نام، تنظیمات یا گیرندگان معتبر نیستند.",invalid_filters:"شرایط فیلتر معتبر نیستند.",not_found:"فیلتر در دسترس نیست.",incompatible_table:"ستون‌های جدول با فیلتر ذخیره‌شده سازگار نیستند.",confirm_delete:"این فیلتر حذف شود؟",confirm_load:"تغییرات اعمال‌نشده کنار گذاشته شوند؟",relative_forecast:"بازه پیش‌بینی هنگام فراخوانی دوباره محاسبه شود",relative_payment:"بازه پرداخت هنگام فراخوانی دوباره محاسبه شود",last:"آخرین وضعیت بازیابی شد",default_loaded:"فیلتر پیش‌فرض بازیابی شد",warning:"فیلتر قبلی ناسازگار بود و اعمال نشد.",remember_failed:"آخرین وضعیت ذخیره نشد؛ فیلتر جدول همچنان قابل استفاده است."},
         en:{title:"Saved filters",choose:"Choose a saved view",name:"Filter name",load:"Apply view",duplicate:"Duplicate to my views",create:"Save current view",update:"Update from current view",rename:"Rename",default:"Default",favorite:"Favorite",pin:"Pin",delete:"Delete",share_label:"Share with usernames (comma-separated)",share:"Save sharing",share_hint:"Clear the list to revoke recipients' access.",save_hint:"Only the last accepted table result is saved; unapplied edits are excluded.",retry:"Retry",none:"Select a view",mine:"My views",shared:"Shared with me",recent:"Recent:",invalid:"Incompatible with current permissions or version",loading:"Loading saved filters…",success:"Changes saved.",failed:"Could not save or load the view.",conflict:"Duplicate name or concurrent change. Try again.",forbidden:"Not permitted or incompatible with current access.",invalid_request:"Invalid name, settings or recipients.",invalid_filters:"Invalid filter conditions.",not_found:"View not available.",incompatible_table:"Saved columns are incompatible with this table.",confirm_delete:"Delete this saved view?",confirm_load:"Discard unapplied changes?",relative_forecast:"Recalculate forecast range when applied",relative_payment:"Recalculate payment range when applied",last:"Last state restored",default_loaded:"Default view restored",warning:"An incompatible saved state was not applied.",remember_failed:"Last state could not be saved; table filtering is still available."}
     };
-    async function prepare(host){
+    async function prepare(host,config={}){
         const node=host.querySelector("#uofSaved");if(!node)return null;
         const el=id=>node.querySelector("#"+id),csrf=host.querySelector('input[name="csrfmiddlewaretoken"]').value;
         let lang=(document.documentElement.lang||"fa").startsWith("fa")?"fa":"en";
@@ -227,7 +227,7 @@
             accepted(filters,data,relative){
                 firstDraw=false;
                 try{
-                    accepted={filters:copy(filters),native:captureNative(data),relative:copy(relative)};
+                    accepted={filters:copy(filters),native:captureNative(data,config.pageSizes||sizes),relative:copy(relative)};
                     renderRelative();renderList();remember(accepted);
                 }catch(_){accepted=null;renderRelative();renderList();message("incompatible_table",true);}
             },

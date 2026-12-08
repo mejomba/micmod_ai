@@ -8,14 +8,24 @@ from .saved_filter_dates import date_range, portal_today, PRESETS
 SCHEMA_VERSION = 1
 ORDER_COLUMNS = frozenset(["buy_operator_date","co_conf","comments","commitment_date_difference","commitment_date_to_customer","created_date","creator_user","customer_party_id","delay_reason__description","description_sale","estimated_arrive_date","forecast_delay","forecast_source_code","forecast_status_code","future_payments","gio","gio_quantity","id","is_force_order","is_kasri","item","item__part_number","item__purchase_group","item_brand","item_trade","item_trade__part_number","jalali_created_date","last_work_flow","mac","order_method","order_number","order_status_icon","order_title","order_type","packing","packing_quantity","past_payments","pay_operator_date","payment","po_number_mac","po_number_trade","qi__quotation__customer_party_id","qi__quotation__id","quantity","quantity_trade","sales_user","title","total_price","trade_commitment_date","trade_item_brand","trade_state_time","trade_user","transportation_method","weight","work_day","xxx"])
 PAGE_SIZES = (10, 20, 50, -1)
+BAZAR_PAGE = "bazar_order_list"
+BAZAR_COLUMNS = frozenset(("id", "item", "item__sepidar_id_0", "item__part_number",
+    "quantity", "buy_factor_quantity_in_sepidar", "order_bazar_fis__fi__factor__id",
+    "creator_user", "created_date", "description", "is_over"))
+BAZAR_PAGE_SIZES = (10, 25, 50, -1)
 RELATIVE_FIELDS = {"forecast": ("forecast_from", "forecast_to"), "payment": ("payment_start", "payment_end")}
 
 
 def page_spec(page, user):
-    if page != "order_list" or not user.is_authenticated or not user.is_active:
+    if not user.is_authenticated or not user.is_active:
         raise PermissionDenied
-    from order.unified_order_filters import order_page
-    return order_page(user)
+    if page == BAZAR_PAGE:
+        from order.unified_bazar_filters import PAGE
+        return PAGE
+    if page == "order_list":
+        from order.unified_order_filters import order_page
+        return order_page(user)
+    raise PermissionDenied
 
 
 def policy_user(user):
@@ -28,7 +38,17 @@ def policy_user(user):
     )
 
 
-def native_columns(user):
+def native_columns(user, page="order_list"):
+    if page == BAZAR_PAGE:
+        from order.views import BazarOrderDataTableListView
+        definitions = BazarOrderDataTableListView.column_defs
+        return {c["name"]: dict(c,
+            wire_name="pk" if c["name"] == "id" else c["name"],
+            searchable=c.get("searchable", c.get("visible", True)),
+            orderable=c.get("orderable", c.get("visible", True)))
+            for c in definitions if c.get("name") in BAZAR_COLUMNS}
+    if page != "order_list":
+        raise PermissionDenied
     if not hasattr(user, "_saved_columns"):
         from order.views import OrderDataTableListView
         view = OrderDataTableListView()
@@ -66,9 +86,10 @@ def validate_filters(page, user, raw):
         elif not isinstance(value, str):
             invalid("invalid_filters")
     cleaned = spec.validate(user, raw)
-    from order.order_list_access import visible_order_filters
-    if cleaned.get("q") not in (None, "all") and cleaned["q"] not in dict(visible_order_filters(user)):
-        invalid("forbidden_preset")
+    if page == "order_list":
+        from order.order_list_access import visible_order_filters
+        if cleaned.get("q") not in (None, "all") and cleaned["q"] not in dict(visible_order_filters(user)):
+            invalid("forbidden_preset")
     def wire(value):
         if isinstance(value, tuple):
             return list(value)
@@ -80,14 +101,18 @@ def validate_filters(page, user, raw):
     return {key: wire(value) for key, value in cleaned.items()}
 
 
-def validate_native(raw):
+def validate_native(raw, page="order_list"):
+    if page not in ("order_list", BAZAR_PAGE):
+        raise PermissionDenied
+    allowed_columns = BAZAR_COLUMNS if page == BAZAR_PAGE else ORDER_COLUMNS
+    allowed_sizes = BAZAR_PAGE_SIZES if page == BAZAR_PAGE else PAGE_SIZES
     if not isinstance(raw, dict) or set(raw) - {"search", "order", "length", "start", "columns"}:
         invalid("invalid_table_state")
     search, order, length, start, columns = (raw.get("search", ""), raw.get("order", []),
         raw.get("length", 10), raw.get("start", 0), raw.get("columns", {}))
     if not isinstance(search, str) or len(search) > 500 or "\x00" in search:
         invalid("invalid_search")
-    if type(length) is not int or length not in PAGE_SIZES or type(start) is not int or not 0 <= start <= 100000:
+    if type(length) is not int or length not in allowed_sizes or type(start) is not int or not 0 <= start <= 100000:
         invalid("invalid_pagination")
     if length == -1:
         start = 0
@@ -103,7 +128,7 @@ def validate_native(raw):
         if not isinstance(item, list) or len(item) != 2 or not isinstance(item[0], str):
             invalid("invalid_sort")
         name = "id" if item[0] == "pk" else item[0]
-        if name not in ORDER_COLUMNS or item[1] not in ("asc", "desc") or name in seen:
+        if name not in allowed_columns or item[1] not in ("asc", "desc") or name in seen:
             invalid("invalid_sort")
         seen.add(name)
         normalized_order.append([name, item[1]])
@@ -112,7 +137,7 @@ def validate_native(raw):
     normalized_columns = {}
     for key, value in columns.items():
         name = "id" if key == "pk" else key
-        if name not in ORDER_COLUMNS or name in normalized_columns or not isinstance(value, str) or len(value) > 500 or "\x00" in value:
+        if name not in allowed_columns or name in normalized_columns or not isinstance(value, str) or len(value) > 500 or "\x00" in value:
             invalid("invalid_column_search")
         normalized_columns[name] = value
     return {"search": search, "order": normalized_order, "length": length, "start": start, "columns": {k:v for k,v in normalized_columns.items() if v}}
@@ -123,14 +148,14 @@ def validate_state(page, user, raw, *, resolve=False, today=None):
         invalid("invalid_state")
     user = policy_user(user)
     filters = validate_filters(page, user, raw["filters"])
-    native = validate_native(raw["native"])
-    columns = native_columns(user) if native["order"] or native["columns"] else {}
+    native = validate_native(raw["native"], page)
+    columns = native_columns(user, page) if native["order"] or native["columns"] else {}
     if any(name not in columns or not columns[name].get("orderable", True) for name, _ in native["order"]):
         invalid("forbidden_sort")
     if any(name not in columns or not columns[name].get("searchable", True) for name in native["columns"]):
         invalid("forbidden_column_search")
     relative = raw["relative"]
-    if not isinstance(relative, dict) or set(relative) - set(RELATIVE_FIELDS):
+    if not isinstance(relative, dict) or set(relative) - (set(RELATIVE_FIELDS) if page == "order_list" else set()):
         invalid("invalid_date_policy")
     for group, policy in relative.items():
         if not isinstance(policy, dict) or set(policy) != {"preset", "calendar"} or policy["preset"] not in PRESETS or policy["calendar"] not in ("jalali", "gregorian"):

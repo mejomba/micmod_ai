@@ -1,4 +1,4 @@
-<div id="uofSaved" class="uof-saved" data-url="{% url 'core:saved_filters' 'order_list' %}">
+<div id="uofSaved" class="uof-saved" data-url="{% url 'core:saved_filters' saved_filter_page|default:'order_list' %}">
     <div class="uof-saved-top">
         <button type="button" class="uof-secondary" id="ufsToggle" aria-expanded="false" aria-controls="ufsPanel">
             <i class="fas fa-bookmark" aria-hidden="true"></i><span data-ufs-text="title">فیلترهای ذخیره‌شده</span>

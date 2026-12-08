@@ -22,10 +22,31 @@
         const language=config.language==="en"?"en":"fa",t=text[language];
         const api=root.PortalUnifiedFilters;
         const adapter=api.createParameterAdapter(schema);
-        const state=api.createState(schema);
-        let latest=null,ready=false,accepted=false;
+        const saved=config.saved, personalization=root.PortalSavedFilters;
+        let initial={},invalidLink=false;
+        const params=config.urlState?new URLSearchParams(location.search):null;
+        if(params){
+            try{
+                if(params.has(config.marker)&&
+                    (params.getAll(config.marker).length!==1||params.get(config.marker)!=="1"))throw Error("Version");
+                initial=adapter.read(params);
+            }catch(_){invalidLink=true;}
+        }
+        const explicit=params&&(params.has(config.marker)||[...params.keys()].some(k=>k.startsWith("uf.")));
+        const choice=saved&&!invalidLink&&personalization.chooseInitial(saved.initial,explicit,
+            params?.has("uf_restore"),history.state?.portalSimplePage===schema.page,initial);
+        const state=api.createState(schema,initial);
+        if(choice){
+            try{
+                state.restore(choice.state.filters);
+                saved.useInitial(config.options,choice,()=>state.restore(initial));
+            }catch(_){state.restore(initial);}
+        }
+        let latest=null,latestData=null,latestFilters=null,ready=false,accepted=false,resetPageOnInit=false;
         const controls=host.querySelector("[data-simple-fields]");
         const status=host.querySelector("[data-simple-status]");
+        const warning=host.querySelector("[data-simple-link-warning]");
+        if(warning&&invalidLink){warning.hidden=false;warning.textContent=language==="fa"?"لینک فیلتر معتبر نبود؛ شروط آن اعمال نشد.":"Invalid filter link; its conditions were not applied.";}
         const chips=host.querySelector("[data-simple-chips]");
         const clear=host.querySelector("[data-simple-clear]");
         const retry=host.querySelector("[data-simple-retry]");
@@ -63,7 +84,10 @@
             accepted=false;retry.hidden=true;status.textContent=t.loading;
         }
         table.on("preXhr.dt.portalSimpleFilters",(_event,_settings,data)=>{
-            adapter.inject(data,state.snapshot().applied);
+            latestFilters=state.snapshot().applied;
+            adapter.inject(data,latestFilters);
+            latestData=saved?JSON.parse(JSON.stringify(data)):null;
+            saved?.pending();
             data[config.marker]="1";
             latest=Number(data.draw);
             native.capture(data);pending();showNative();
@@ -78,7 +102,7 @@
                 return;
             }
             if(Number(json.draw)!==latest)return;
-            if(json.filter_errors){
+            if(json.filter_errors||json.error){
                 ui.showErrors(json.filter_errors);status.textContent=t.invalid;
                 retry.hidden=false;return;
             }
@@ -87,9 +111,29 @@
             }
             accepted=true;ui.showErrors();status.textContent=t.ready+json.recordsFiltered.toLocaleString(language);
             retry.hidden=true;
+            if(saved&&latestData){
+                const start=Number(latestData.start);
+                if(start>0&&start>=json.recordsFiltered){
+                    if(ready){const draw=latest;root.setTimeout(()=>{if(latest===draw)table.DataTable().page("first").draw("page");},0);}
+                    else resetPageOnInit=true;
+                    return;
+                }
+                saved.accepted(latestFilters,latestData,{});
+            }
+            if(params){
+                try{
+                    const url=new URL(location.href);
+                    for(const k of [...url.searchParams.keys()])if(k.startsWith("uf."))url.searchParams.delete(k);
+                    url.search=adapter.write(url.searchParams,latestFilters).toString();
+                    url.searchParams.set(config.marker,"1");
+                    history.replaceState({...history.state,portalSimplePage:schema.page},"",url);
+                }catch(_){}
+            }
         });
         table.on("init.dt.portalSimpleFilters",()=>{
             ready=true;host.disabled=false;showNative();native.sync(true,language);
+            saved?.initialized();
+            if(resetPageOnInit){resetPageOnInit=false;const draw=latest;root.setTimeout(()=>{if(latest===draw)table.DataTable().page("first").draw("page");},0);}
         });
         table.on("draw.dt.portalSimpleFilters",()=>{
             if(ready){showNative();native.sync(false,language);}
@@ -101,6 +145,16 @@
         status.textContent=t.loading;
         showNative();
         const handle={state};
+        saved?.connect({
+            dirty:()=>state.snapshot().dirty,
+            restore(value){
+                api.createState(schema,value.filters);
+                const dt=personalization.applyNative(table,value.native);
+                state.restore(value.filters);
+                if(warning)warning.hidden=true;
+                dt.page("first").draw();
+            }
+        });
         mounted.set(host,handle);
         return handle;
     }

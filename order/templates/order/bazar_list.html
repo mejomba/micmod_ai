@@ -52,9 +52,10 @@
     <script src="{% static 'js/local/unified-filter-ui.js' %}"></script>
     <script src="{% static 'js/local/unified-order-facets.js' %}"></script>
     <script src="{% static 'js/local/unified-order-native-filters.js' %}"></script>
+    <script src="{% static 'js/local/unified-saved-filters.js' %}"></script>
     <script src="{% static 'js/local/unified-simple-list-filters.js' %}"></script>
     <script>
-    $(document).ready(function() {
+    $(document).ready(async function() {
         const table = $('#order_list');
         const q = new URL(window.location.href).searchParams.get("q");
         const schema = JSON.parse(document.getElementById("bazar-filter-schema").textContent);
@@ -66,7 +67,14 @@
             warehouse_receipt: {fa:"رسید انبار",en:"Warehouse receipt"}
         };
         schema.fields.forEach(field => field.label = labels[field.key][language]);
-        PortalSimpleListFilters.mount(document.getElementById("bazarUnifiedFilters"), table, schema, {
+        const host = document.getElementById("bazarUnifiedFilters");
+        const saved = await PortalSavedFilters.prepare(host,{pageSizes:[10,25,50,-1]});
+        const options = {
+            processing:true,autoWidth:false,full_row_select:false,scrollX:false,bFilter:true,dom:'Blfrtip',
+            buttons:['copyHtml5','excelHtml5','csvHtml5','pdfHtml5']
+        };
+        PortalSimpleListFilters.mount(host, table, schema, {
+            saved, options, urlState:true,
             marker:"uf_bazar_version", language,
             choices:{
                 open:{fa:"خاتمه نیافته",en:"Open"}, closed:{fa:"خاتمه یافته",en:"Closed"},
@@ -83,10 +91,7 @@
                 is_over:["خاتمه یافته","Completed"],description:["توضیحات","Description"]
             }
         });
-        AjaxDatatableViewUtils.initialize_table(table, "{% url 'order:bazar.order.list.datatable' %}", {
-            processing:true,autoWidth:false,full_row_select:false,scrollX:false,bFilter:true,dom:'Blfrtip',
-            buttons:['copyHtml5','excelHtml5','csvHtml5','pdfHtml5']
-        }, {q:q});
+        AjaxDatatableViewUtils.initialize_table(table, "{% url 'order:bazar.order.list.datatable' %}", options, {q:q});
     });
     </script>
 
