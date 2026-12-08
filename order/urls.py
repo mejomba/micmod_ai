@@ -13,6 +13,7 @@ from .packing_sepidar_views import packing_sepidar_preview, packing_sepidar_send
 from .packing_transport_schedule import PackingTransportScheduleView
 from .gio_weight_views import update_gio_weight
 from .order_facet_views import order_facets_api
+from .bazar_facet_views import bazar_facets_api
 
 
 router = DefaultRouter()
@@ -33,6 +34,7 @@ urlpatterns = [
     path('bazar/view/', views.BazarOrderView.as_view(), name='bazar.order.view'),
     path('bazar/view/<int:pk>/', views.BazarOrderView.as_view(), name='bazar.order.view'),
     path('bazar/list/', views.BazarOrderListView.as_view(), name='bazar.order.list'),
+    path('bazar/list/facets/', bazar_facets_api, name='bazar.order.list.facets'),
     path('list/', views.OrderListView.as_view(), name='order.list'),
     path('list/action/', views.OrderAction.as_view(), name='order.list.action'),
     path('list/datatable/', views.OrderDataTableListView.as_view(), name='order.list.datatable'),
