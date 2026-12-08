@@ -4,6 +4,7 @@
 </head><body>
 <h1>Simple list filter tests (offline)</h1>
 <fieldset id="host" class="uf-core" disabled>
+<div data-simple-quick></div><span data-simple-facet-status></span><button data-simple-facet-retry hidden></button>
 <div data-simple-fields></div><span data-simple-native-count></span>
 <button type="button" data-simple-clear disabled></button><div data-simple-chips></div>
 <span data-simple-status></span><button type="button" data-simple-retry hidden></button>
@@ -49,7 +50,10 @@ function request(){
 }
 const schema={page:"bazar_order_list",version:1,preset:null,fields:[
  {key:"completion",kind:"choice",label:"Completion",choices:["open","closed"],maxLength:120,maxValues:30},
- {key:"cancellation",kind:"choice",label:"Cancellation",choices:["active","cancelled"],maxLength:120,maxValues:30}
+ {key:"cancellation",kind:"choice",label:"Cancellation",choices:["active","cancelled"],maxLength:120,maxValues:30},
+ {key:"created_period",kind:"choice",label:"Period",choices:["today"],maxLength:120,maxValues:30},
+ {key:"created_from",kind:"date",label:"From",choices:[],maxLength:120,maxValues:30},
+ {key:"created_to",kind:"date",label:"Through",choices:[],maxLength:120,maxValues:30}
 ]};
 function check(condition,message){if(!condition)throw Error(message);}
 let passed=0,failed=0;
@@ -64,7 +68,19 @@ const saved={
  pending(){savedPending=true;},
  accepted(filters,data,relative){savedPending=false;savedSnapshots.push({filters,native:PortalSavedFilters.captureNative(data,[10,25,50,-1]),relative});}
 };
-PortalSimpleListFilters.mount(host,table,schema,{marker:"uf_bazar_version",language:"en",choices:{},columnLabels:{item:["کد کالا","SKU"]},saved,options:{}});
+// Synchronous integration stub; actual transport debounce/abort is tested by
+// test_order_facets_controller.html and its production controller.
+const facetRequests=[];let facetKey=null;
+const realFacets=window.PortalOrderFacets;
+window.PortalOrderFacets={...realFacets,create({onChange}){
+    return {clear(){facetKey=null;onChange({phase:"idle",result:null});},retry(){},
+        update(payload){if(!payload)return;const key=realFacets.signature(payload);
+            if(key===facetKey)return;facetKey=key;facetRequests.push(payload);
+            onChange({phase:"ready",result:{facets:{completion:{options:[{value:"open",count:2},{value:"closed",count:2}]}}}});}};
+}};
+PortalSimpleListFilters.mount(host,table,schema,{marker:"uf_bazar_version",language:"en",choices:{open:{en:"Open"}},columnLabels:{item:["کد کالا","SKU"]},saved,options:{},nativeDates:true,
+ validate:v=>v.created_period&&(v.created_from||v.created_to)?{created_period:"conflict"}:{},
+ facets:{url:"/stub/",groups:["completion"],quick:[{field:"completion",value:"open"}]}});
 test("initial marked draw; controls enabled after init",()=>{
  request();emit("init",{});check(!host.disabled&&requests[0].uf_bazar_version==="1","initial");
  check(el("[data-simple-status]").textContent==="Results: 4","result");
@@ -132,6 +148,27 @@ test("Bazar initial descending sort with row tools is saveable; malformed direct
  data.order[0].dir="des";
  let rejected=false;try{PortalSavedFilters.captureNative(data,[10,25,50,-1]);}catch(_){rejected=true;}
  check(rejected,"invalid sort accepted");
+});
+test("quick filter applies only its field; counts use accepted native conditions",()=>{
+ edit("cancellation","cancelled");
+ const n=requests.length;
+ el("[data-simple-quick] button").click();
+ check(requests.length===n+1&&!requests.at(-1)["uf.completion"]&&!requests.at(-1)["uf.cancellation"],"quick applied draft");
+ check(el('[data-uf-field="cancellation"]').value==="cancelled","draft lost");
+ check(el("[data-simple-quick] button").textContent==="Open (2)","missing facet count");
+ check(facetRequests.at(-1).native.search==="ABC","native search omitted");
+});
+test("sort and page do not refresh counts; changed search does",()=>{
+ const n=facetRequests.length;sort=[[0,"asc"]];request();
+ check(facetRequests.length===n,"sort requested facets");global="different";request();
+ check(facetRequests.length===n+1,"search did not request facets");
+});
+test("date conflict does not draw; symbolic period saved",()=>{
+ edit("created_period","today");edit("created_from","2026-12-08");
+ const n=requests.length;el('[data-uf-action="apply"]').click();
+ check(requests.length===n,"conflicting date drawn");
+ edit("created_from","");el('[data-uf-action="apply"]').click();
+ check(requests.length===n+1&&savedSnapshots.at(-1).filters.created_period==="today","period not saved");
 });
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();

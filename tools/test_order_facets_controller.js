@@ -45,6 +45,13 @@ async function run(){
     controller.refresh();await advance(350);controller.clear();assert.equal(requests[4].signal.aborted,true);
     requests[4].resolve(response(100));await advance(20000);
     assert.equal(last().phase,"idle");assert.equal(last().receivedAt,null);assert.equal(timers.size,0);
+    // The shared controller must accept only its configured page.
+    const bazarEvents=[],bazar=api.create({page:"bazar_order_list",delay:0,timeout:15000,
+        setTimer(fn,ms){timers.set(++id,{fn,at:clock+ms});return id;},clearTimer(key){timers.delete(key);},
+        send:async()=>({version:1,page:"bazar_order_list",matched_count:0,facets:{completion:{options:[{value:"open",count:0}]}}}),
+        onChange:view=>bazarEvents.push(view)});
+    bazar.update({version:1,groups:["completion"]});await advance(0);
+    assert.equal(bazarEvents.at(-1).phase,"ready");assert.equal(bazarEvents.at(-1).result.matched_count,0);
     document.getElementById("results").textContent="PASS facet controller: debounce, same-state dedup, refresh, timeout, late response, retry, supersession, zero, clear and no polling";
 }
 run().catch(error=>{document.getElementById("results").textContent="FAIL: "+error.message;console.error(error);});

@@ -75,3 +75,14 @@ class SavedBazarFilterTests(TestCase):
     def test_anonymous_access_denied(self):
         self.client.logout()
         self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_fixed_and_symbolic_creation_dates_roundtrip(self):
+        for filters in ({"created_period": "month_jalali"},
+                        {"created_from": "2026-12-01", "created_to": "2026-12-08"}):
+            state = self.state()
+            state["filters"].update(filters)
+            pk = self.post("create", name=next(iter(filters)), state=state)["id"]
+            self.assertEqual(self.post("load", id=pk)["state"]["filters"], state["filters"])
+        state = self.state()
+        state["filters"].update({"created_period": "today", "created_from": "2026-12-08"})
+        self.post("create", 400, name="Conflict", state=state)

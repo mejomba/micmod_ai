@@ -100,3 +100,40 @@ class BazarUnifiedFiltersTests(TestCase):
             validate_state("bazar_order_list", self.user, {
                 "filters": {}, "native": {"order": [["id", "des"]]}, "relative": {},
             })
+
+    def test_creation_date_boundaries_and_relative_period(self):
+        from datetime import date, datetime, timezone
+        from unittest.mock import patch
+        # Tehran midnight on Dec 8 is 20:30 UTC on Dec 7.
+        for row, stamp in zip(self.rows, [
+            datetime(2026, 12, 7, 20, 29, tzinfo=timezone.utc),
+            datetime(2026, 12, 7, 20, 30, tzinfo=timezone.utc),
+            datetime(2026, 12, 8, 20, 29, tzinfo=timezone.utc),
+            datetime(2026, 12, 8, 20, 30, tzinfo=timezone.utc),
+            datetime(2026, 12, 8, 12, tzinfo=timezone.utc),
+        ]):
+            OrderBazar._base_manager.filter(pk=row.pk).update(created_date=stamp)
+        marker = {"uf_bazar_version": "1"}
+        self.assertEqual(self.numbers({**marker, "uf.created_from": "2026-12-08",
+                         "uf.created_to": "2026-12-08"}), (["UF6A-B", "UF6A-C"], {}))
+        self.assertEqual(self.numbers({**marker, "uf.created_from": "2026-12-09"}),
+                         (["UF6A-D"], {}))
+        with patch("order.unified_bazar_filters.portal_today", return_value=date(2026, 12, 8)):
+            self.assertEqual(self.numbers({**marker, "uf.created_period": "today"}),
+                             (["UF6A-B", "UF6A-C"], {}))
+        with patch("order.unified_bazar_filters.portal_today", return_value=date(2026, 12, 9)):
+            self.assertEqual(self.numbers({**marker, "uf.created_period": "today"}),
+                             (["UF6A-D"], {}))
+
+    def test_creation_date_conflicts_and_invalid_dates(self):
+        for raw in (
+            {"uf.created_from": "2026-12-09", "uf.created_to": "2026-12-08"},
+            {"uf.created_from": "2026-02-29"},
+            {"uf.created_period": "today", "uf.created_to": "2026-12-08"},
+            {"uf.created_period": "next7"},
+            {"uf.created_from": ["2026-12-08", "2026-12-09"]},
+        ):
+            with self.subTest(raw=raw):
+                rows, errors = self.numbers({"uf_bazar_version": "1", **raw})
+                self.assertEqual(rows, [])
+                self.assertTrue(errors)

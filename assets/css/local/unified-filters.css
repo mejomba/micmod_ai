@@ -43,3 +43,6 @@
 .uf-core .uf-pending { font-size: .9em; font-weight: 600; }
 .uf-core .uf-empty { opacity: .75; }
 .uf-core .uf-actions { border-block-start: 1px solid var(--uf-border); padding-block-start: .5rem; }
+
+/* Opt-in quick filters retain a visible selected state and keyboard focus. */
+[data-simple-quick] .uf-button[aria-pressed="true"] { font-weight: 600; outline: 2px solid currentColor; outline-offset: -2px; }

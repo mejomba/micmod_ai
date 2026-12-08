@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 6A-2a — AWAITING TEST**. User explicitly requested continuation despite unavailable HTTP session headers; Phase 5 functional/direct-view targets accepted for continuation, formal HTTP baseline deferred (not passed). Bazar standalone list first.
+وضعیت فعلی: **Phase 6A-2b — AWAITING TEST** (6A-2a live acceptance still pending). User explicitly requested continuation despite unavailable HTTP session headers; Phase 5 functional/direct-view targets accepted for continuation, formal HTTP baseline deferred (not passed). Bazar standalone list first.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -147,7 +147,7 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | 3 | COMPLETED | User reported 84/84 Django tests in 8.185s, browser tests PASS, approved continuation on 2026-12-07 |
 | 4 | COMPLETED | User reported tests OK after CSRF regression correction and requested next phase design; browser/visual retest evidence not separately supplied |
 | 5 | ACCEPTED FOR CONTINUATION — HTTP GATE DEFERRED | Functional and direct-view performance targets met; user explicitly deferred HTTP comparison |
-| 6A | IN PROGRESS — 6A-2a AWAITING TEST | Standalone Bazar order list; selection screens deferred |
+| 6A | IN PROGRESS — 6A-2b AWAITING TEST | Standalone Bazar order list; selection screens deferred |
 | 6B–6K | NOT STARTED | Invoices, quotations, products/inventory, inquiry, packing, GIO, accounting, scheduling, contracts, other |
 | 7 | NOT STARTED — SCOPE APPROVED | Reusable per-model/page personal filter builder: allowlisted direct/related/computed fields, typed operators, field-to-field comparisons, AND/OR/NOT and nested groups, preview, versioned saved views, org presets, security/complexity tests; see Approved Decisions |
 | 8 | NOT STARTED | Regression/performance/security/RTL/LTR/accessibility/export review, user/dev docs, PR preparation; explicit merge approval |
@@ -909,3 +909,10 @@ Default scenario expects active trade user; adjust --origin/--table-path/--facet
 
 ### Approved roadmap extension — Advanced Personal Filter Builder (2026-12-08)
 - Rana explicitly approved the expanded Phase 7 scope in discussion: users select permitted model fields, construct their own typed logical conditions/groups and save reusable personal filters. Detailed acceptance and security requirements recorded in Approved Decisions and Phase 7 roadmap row. Documentation only; current phase status and order of phases unchanged. No operational code, migrations, tests or main changes.
+
+### Phase 6A-2b — standalone Bazar counts, dates and quick filters (2026-12-08)
+- Rana explicitly requested next-phase implementation after reconnecting GitHub; no separate report of the 6A-2a live fix or test success was provided, so acceptance of both subphases remains open. Phase 5 formal HTTP gate still deferred. No main merge.
+- Extend Bazar registry only: creation datetime is verified on inherited NoUserBaseModel. Inclusive civil date range in Asia/Tehran uses timezone-aware midnight bounds (exclusive next-day end). One-sided fixed bounds allowed; reversed bounds and simultaneous relative/fixed conditions rejected. Today/yesterday/last7/last30 and Jalali/Gregorian week/month/previous month/year use existing core.saved_filter_dates. No inferred purchase/receipt date fields, future-date shortcuts or nullable creation dates. Symbolic created_period persists in existing v1 filter map (not relative policy metadata); reevaluates server-side on each request including load/URL. Old views remain valid. Reuse payment calendar conversion/picker in separate Bazar page with direct year/month selection and native Gregorian inputs.
+- Add read-only CSRF/no-store JSON Bazar facet endpoint; server-owned native column allowlist and exact standalone DataTables initialization/read_parameters/filter_queryset; default-manager authorized scope, distinct PK member aggregation, self-exclusion for each of four categorical groups, one aggregate per requested group plus matched count. Native global/column searches retained. No shared cache, per-row rendering, new dependencies or index/migration. Counts are separate from draw and may reflect concurrent data changes; validate live parity/performance.
+- Opt-in shared simple controller reuses debounced abortable facet controller with page validation, no additional table draw on facet response, no new count request for same conditions on sorting/paging, clear stale counts on condition change/failure, explicit retry. Counts on option labels and four quick chips (open, remaining, not received, cancelled); quick commits only its field, leaves unrelated draft intact. Preserve existing URL, saved API and export behavior; sync native header searches after restore. Existing order pilot default facet controller page remains unchanged.
+- Tests: add 2 Bazar date ORM cases, 4 facet endpoint/validation/query-budget cases, 1 saved-state roundtrip test; extend simple-list fixture by 3 (13 expected), shared facet controller by page-specific check. Run Django and actual browser tests locally, including first-save regression, date calendar selection, zero counts, quick draft, native filters, exports and benchmark. No claims of actual PostgreSQL/runtime results until supplied. 6A-2b AWAITING TEST.

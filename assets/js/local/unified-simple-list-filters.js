@@ -70,10 +70,11 @@
         function renderQuick(){
             if(!quick||!facetConfig)return;
             const applied=state.snapshot().applied;
+            const focused=quick.contains(document.activeElement)?document.activeElement?.dataset.quickKey:null;
             quick.replaceChildren();
             for(const item of facetConfig.quick){
                 const button=document.createElement("button");
-                button.type="button";button.className="uf-button uf-chip";
+                button.type="button";button.className="uf-button uf-chip";button.dataset.quickKey=item.field+":"+item.value;
                 const active=applied[item.field]===item.value;
                 const count=facetApi.count(facetResult,item.field,item.value);
                 button.textContent=config.choices[item.value][language]+(Number.isSafeInteger(count)?" ("+count.toLocaleString(language)+")":"");
@@ -81,6 +82,7 @@
                 button.disabled=!ready;
                 button.onclick=()=>{if(ready&&state.commitFields([item.field],active?{}:{[item.field]:item.value}).changed)draw();};
                 quick.append(button);
+                if(focused===button.dataset.quickKey&&!button.disabled)button.focus();
             }
         }
         const facetController=facetConfig&&facetApi.create({page:schema.page,
