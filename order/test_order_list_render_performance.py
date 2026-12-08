@@ -279,3 +279,68 @@ class OrderListRenderPerformanceTests(TestCase):
         self.assertFalse(hasattr(row, "_list_arrival_flags"))
         self.assertEqual(list_arrival_flags(row), expected)
         self.assertEqual(list_total_weight(row), 0)
+
+    def test_pass3_full_response_parity_with_pass2(self):
+        for user in (self.trade, self.sales, self.mac, self.bazar):
+            payload = self.wire(user)
+            for start in ("0", "2", "999"):
+                # Small pages exercise the actual paginator boundaries and
+                # clamping behavior without requiring a large test fixture.
+                payload.update(length="2", start=start)
+                with self.subTest(user=user.username, start=start):
+                    with patch("order.order_list_query.narrow_list_count", return_value=None), \
+                            patch("order.order_list_query.split_list_joins", side_effect=lambda qs: qs):
+                        before, _ = self.render(user, payload)
+                    after, _ = self.render(user, payload)
+                    self.assertEqual(after, before)
+
+    def test_narrow_count_drops_display_subqueries_but_retains_forecast_predicate(self):
+        from order.order_list_query import narrow_list_count
+
+        for filters in ({}, {"forecast_status": "missing"}, {"forecast_date_presence": "has_date"}):
+            with self.subTest(filters=filters):
+                request = self.request(self.trade, {"q": "all", "uf_order_version": "1", **filters})
+                view = OrderDataTableListView()
+                view.setup(request)
+                view.initialize(request)
+                qs = view.optimize_queryset(view.get_initial_queryset(request)).order_by("order_number")
+                expected = qs.count()
+                with CaptureQueriesContext(connection) as captured:
+                    actual = narrow_list_count(qs)
+                self.assertEqual(actual, expected)
+                self.assertEqual(len(captured), 1)
+                sql = captured[0]["sql"].lower()
+                self.assertEqual("workflow_workflowforecast" in sql, bool(filters))
+                self.assertIsNone(narrow_list_count(qs[:2]))
+
+        # Aggregate presets retain the previous count path (including HAVING).
+        request = self.request(self.trade, {"q": "gio_complete"})
+        view = OrderDataTableListView()
+        view.setup(request)
+        qs = view.get_initial_queryset(request)
+        self.assertIsNotNone(qs.query.group_by)
+        self.assertIsNone(narrow_list_count(qs))
+
+    def test_split_join_paths_keep_order_and_remove_only_presentation_joins(self):
+        from core.saved_filters import policy_user
+        request = self.request(self.trade, {"q": "all"})
+        view = OrderDataTableListView()
+        view.setup(request)
+        view.initialize(request)
+        qs = view.optimize_queryset(view.get_initial_queryset(request)).order_by("-order_number")
+        page = Paginator(qs, 2).page(1)
+        with patch("order.order_list_query.split_list_joins", side_effect=lambda value: value):
+            previous = view._prepare_list_page(page, policy_user(self.trade))
+        current = view._prepare_list_page(page, policy_user(self.trade))
+        self.assertEqual(previous.query.order_by, current.query.order_by)
+        self.assertEqual(previous.query.low_mark, current.query.low_mark)
+        self.assertEqual(previous.query.high_mark, current.query.high_mark)
+        self.assertEqual(set(previous.query.annotations), set(current.query.annotations))
+        self.assertIn("item", previous.query.select_related)
+        self.assertNotIn("item", current.query.select_related)
+        self.assertIn("last_work_flow", current.query.select_related)
+        self.assertEqual([o.pk for o in previous], [o.pk for o in current])
+        for obj in current:
+            with self.assertNumQueries(0):
+                self.assertEqual(obj.item.part_number, "UF5E part")
+                self.assertEqual(obj.item_trade.part_number, "UF5E replacement")

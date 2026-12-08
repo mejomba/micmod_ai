@@ -1065,7 +1065,8 @@ class OrderDataTableListView(AjaxDatatableView):
                 Prefetch('packing_item_order', queryset=PackingItem.objects.select_related('packing'),
                          to_attr='_list_packing_links'),
             )
-        return qs
+        from .order_list_query import split_list_joins
+        return split_list_joins(qs)
 
     def prepare_results(self, request, qs):
         from core.saved_filters import policy_user
@@ -1093,6 +1094,14 @@ class OrderDataTableListView(AjaxDatatableView):
         return rows if rows is not None else fallback()
 
     def get_response_dict(self, request, paginator, draw_idx, start_pos):
+        from .order_list_query import narrow_list_count
+
+        # Paginator.count is a request-local cached_property. Keep the
+        # original queryset for slicing, footer and payment totals.
+        if paginator.per_page <= 50 and 'count' not in paginator.__dict__:
+            count = narrow_list_count(paginator.object_list)
+            if count is not None:
+                paginator.count = count
         response = super().get_response_dict(request, paginator, draw_idx, start_pos)
         if getattr(self, 'unified_filter_errors', None):
             response['filter_errors'] = self.unified_filter_errors
