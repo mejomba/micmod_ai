@@ -33,6 +33,17 @@
             manager.accepted({q:"active",forecast_from:"2026-11-30",forecast_to:"2026-12-06"},{draw:1,start:0,length:10,search:{value:"x"},order:[],columns:[]},{forecast:{preset:"last7",calendar:"gregorian"}});
             assert(!el("ufsCreate").disabled&&el("ufsRelative").querySelector("input").checked);
         });
+        await test("realistic main-list default sort with row tools; invalid sort and pagination errors recover",()=>{
+            const data={draw:1,start:0,length:10,search:{value:""},order:[{column:1,dir:"desc"}],columns:[
+                {name:"row_tools",search:{value:""}},{name:"created_date",search:{value:""}},{name:"pk",search:{value:""}}]};
+            manager.accepted({q:"active"}, {...data,order:[{column:1,dir:"des"}]}, {});
+            assert(el("ufsCreate").disabled&&el("ufsStatus").classList.contains("uof-error-text"),"invalid sort");
+            manager.accepted({q:"active"}, {...data,length:25}, {});
+            assert(el("ufsCreate").disabled&&el("ufsStatus").classList.contains("uof-error-text"),"invalid page size");
+            manager.accepted({q:"active",forecast_from:"2026-11-30",forecast_to:"2026-12-06"},data,{forecast:{preset:"last7",calendar:"gregorian"}});
+            assert(!el("ufsCreate").disabled&&!el("ufsStatus").textContent,"valid state did not recover");
+            assert(!el("ufsSelect").value,"first save should not require existing view");
+        });
         await test("create from accepted state; fixed-date checkbox",async()=>{
             el("ufsName").value="My view";
             el("ufsRelative").querySelector("input").checked=false;

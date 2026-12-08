@@ -674,7 +674,7 @@ class OrderListView(LoginRequiredMixin, ListView):
 class OrderDataTableListView(AjaxDatatableView):
     model = Order
     title = 'order_list'
-    initial_order = [["created_date", "des"], ]
+    initial_order = [["created_date", "desc"], ]
     length_menu = [[10, 20, 50, -1], [10, 20, 50, 'همه (ممکن است کمی طول بکشد)']]
     search_values_separator = '+'
     render_row_details_template_name = 'sku_list_detail.html'
@@ -708,9 +708,9 @@ class OrderDataTableListView(AjaxDatatableView):
 
     def get_initial_order(self, request):
         if request.user.base_group == 'mac':
-            initial_order = [["pay_operator_date", "dsc"], ["buy_operator_date", "dsc"], ]
+            initial_order = [["pay_operator_date", "desc"], ["buy_operator_date", "desc"], ]
         else:
-            initial_order = [["created_date", "des"], ]
+            initial_order = [["created_date", "desc"], ]
 
         return initial_order
 
@@ -776,7 +776,7 @@ class OrderDataTableListView(AjaxDatatableView):
 
     def get_initial_queryset(self, request=None):
         """Keep DataTables and export on the same validated predicate pipeline."""
-        OrderDataTableListView.initial_order = [["created_date", "des"], ]
+        OrderDataTableListView.initial_order = [["created_date", "desc"], ]
 
         # Only the internal facet adapter supplies a request-local policy snapshot.
         policy = getattr(self, '_order_filter_policy', request.user)

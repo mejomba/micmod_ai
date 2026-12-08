@@ -13,6 +13,20 @@ class UnifiedOrderFilterTests(SimpleTestCase):
     def errors(self, query="", role="sales", admin=False):
         return validate_order_request(self.user(role, admin), QueryDict("uf_order_version=1&" + query))
 
+
+    def test_initial_sort_directions_are_valid_for_saved_filters(self):
+        from .views import OrderDataTableListView
+        from core.saved_filters import validate_native
+        view = OrderDataTableListView()
+        self.assertEqual(view.initial_order, [["created_date", "desc"]])
+        for role in ("sales", "trade", "mac", "bazar", "accounting"):
+            with self.subTest(role=role):
+                order = view.get_initial_order(SimpleNamespace(user=self.user(role)))
+                expected = ([["pay_operator_date", "desc"], ["buy_operator_date", "desc"]]
+                            if role == "mac" else [["created_date", "desc"]])
+                self.assertEqual(order, expected)
+                self.assertEqual(validate_native({"order": order})["order"], expected)
+
     def test_role_schema_and_quick_choices(self):
         for role in ("sales", "trade", "mac", "bazar", "accounting"):
             for admin in (False, True):
