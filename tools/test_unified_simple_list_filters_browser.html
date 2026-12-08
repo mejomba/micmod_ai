@@ -16,6 +16,7 @@
 <script src="../assets/js/local/unified-filter-ui.js"></script>
 <script src="../assets/js/local/unified-order-facets.js"></script>
 <script src="../assets/js/local/unified-order-native-filters.js"></script>
+<script src="../assets/js/local/unified-saved-filters.js"></script>
 <script src="../assets/js/local/unified-simple-list-filters.js"></script>
 <script>
 (function(){
@@ -24,19 +25,22 @@ const host=document.getElementById("host"),node=document.getElementById("table")
 const el=s=>host.querySelector(s),events={},requests=[],searches=["",""],cols=[
 {sName:"pk",nTh:node.tHead.rows[0].cells[0]}, {sName:"item",nTh:node.tHead.rows[0].cells[1]}
 ];
-let global="",draw=0,fail=false,hold=false,pending=[];
+let global="",draw=0,fail=false,hold=false,pending=[],sort=[[0,"desc"]],length=25,start=0;
 const dt={
  search(v){if(v===undefined)return global;global=v;return this;},
  column(i){return {search(v){if(v===undefined)return searches[i];searches[i]=v;return this;}};},
  columns(){return {every(fn){searches.forEach((_,i)=>fn.call(dt.column(i),i));}};},
  settings(){return [{aoColumns:cols}];},
- ajax:{reload(){request();}}
+ order(v){sort=v;return this;},
+ page:Object.assign(function(v){if(v==="first")start=0;return dt;},{len(v){length=v;return dt;}}),
+ draw(){request();return this;},
+ ajax:{reload(){start=0;request();}}
 };
 const table={0:node,DataTable:()=>dt,on(event,fn){events[event.split(".")[0]]=fn;}};
 function emit(name,...args){events[name]?.({},...args);}
 function answer(id,count=4){emit("xhr",{iDraw:draw},{draw:id,recordsFiltered:count});emit("draw",{});}
 function request(){
- const data={draw:++draw,start:0,length:25,order:[{column:0,dir:"desc"}],search:{value:global},
+ const data={draw:++draw,start,length,order:sort.map(([column,dir])=>({column,dir})),search:{value:global},
  columns:cols.map((c,i)=>({name:c.sName,search:{value:searches[i]}}))};
  emit("preXhr",{iDraw:draw},data);requests.push(data);
  if(fail){fail=false;emit("xhr",{iDraw:draw},null);return;}
@@ -51,7 +55,16 @@ function check(condition,message){if(!condition)throw Error(message);}
 let passed=0,failed=0;
 function test(name,fn){try{fn();passed++;out.textContent+="PASS "+name+"\n";}catch(e){failed++;out.textContent+="FAIL "+name+": "+e.message+"\n";}}
 function edit(key,value){const input=el('[data-uf-field="'+key+'"]');input.value=value;input.dispatchEvent(new Event("change",{bubbles:true}));}
-PortalSimpleListFilters.mount(host,table,schema,{marker:"uf_bazar_version",language:"en",choices:{},columnLabels:{item:["کد کالا","SKU"]}});
+const savedSnapshots=[];
+let savedHandle, savedPending=false, savedReady=false;
+const saved={
+ initial:null,
+ connect(handle){savedHandle=handle;},
+ initialized(){savedReady=true;},
+ pending(){savedPending=true;},
+ accepted(filters,data,relative){savedPending=false;savedSnapshots.push({filters,native:PortalSavedFilters.captureNative(data,[10,25,50,-1]),relative});}
+};
+PortalSimpleListFilters.mount(host,table,schema,{marker:"uf_bazar_version",language:"en",choices:{},columnLabels:{item:["کد کالا","SKU"]},saved,options:{}});
 test("initial marked draw; controls enabled after init",()=>{
  request();emit("init",{});check(!host.disabled&&requests[0].uf_bazar_version==="1","initial");
  check(el("[data-simple-status]").textContent==="Results: 4","result");
@@ -82,6 +95,34 @@ test("late response cannot overwrite latest result status",()=>{
  hold=true;request();request();const [first,second]=pending;
  answer(second,9);answer(first,99);hold=false;
  check(el("[data-simple-status]").textContent==="Results: 9","stale status");
+});
+test("accepted snapshot excludes draft and rejects stale or failed draw",()=>{
+ const n=savedSnapshots.length;
+ edit("completion","open");
+ fail=true;request();
+ check(savedPending&&savedSnapshots.length===n,"failed request saved");
+ hold=true;request();request();const first=pending.at(-2),second=pending.at(-1);
+ answer(second,9);answer(first,99);hold=false;
+ check(savedSnapshots.length===n+1&&!savedPending&&savedReady,"stale request saved");
+ check(savedSnapshots.at(-1).filters.completion==="closed","draft saved");
+ check(savedSnapshots.at(-1).native.length===25,"25 rows not persisted");
+});
+test("saved state restores filters, native search and sort in one draw",()=>{
+ const n=requests.length;
+ savedHandle.restore({filters:{completion:"open"},native:{length:25,start:50,order:[["item","asc"]],columns:{item:"IC"},search:"ABC"},relative:{}});
+ check(requests.length===n+1,"restore draw count");
+ check(requests.at(-1)["uf.completion"]==="open"&&!requests.at(-1)["uf.cancellation"],"saved business filters");
+ check(requests.at(-1).start===0&&requests.at(-1).order[0].column===1&&global==="ABC"&&searches[1]==="IC","native restore");
+ check(!savedHandle.dirty(),"draft remained");
+});
+test("personalization size and precedence stay page-specific",()=>{
+ const state=savedSnapshots.at(-1);
+ let rejected=false;try{PortalSavedFilters.captureNative(requests.at(-1));}catch(_){rejected=true;}
+ check(rejected,"order list accepted 25");
+ const initial={state,source:"default",last:state};
+ check(PortalSavedFilters.chooseInitial(initial,true,false,false,state.filters)===null,"external link ignored");
+ check(PortalSavedFilters.chooseInitial(initial,true,false,true,state.filters).source==="last","same page refresh");
+ check(PortalSavedFilters.chooseInitial(initial,false,true,false,state.filters)===null,"bypass ignored");
 });
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();
