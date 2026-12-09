@@ -221,3 +221,18 @@ Browser: tools/test_unified_simple_list_filters_browser.html؛ نقش‌های �
 ### 6R-3 corrective follow-up — saved policy snapshot
 
 User-reported 22 tests / 6 errors (1.146s), 222 tests / 8 errors (33.888s). Shared root cause: saved-filter SimpleNamespace had no groups. Immutable exact group_names added at policy creation; Bazar recognizes snapshot and ORM users, with common modes only if membership metadata absent. No permission expansion or changes to query semantics. Two regression methods added; expected 24/224 tests on rerun. Runtime pending; 6R-4 remains blocked.
+
+
+## ۱۱. Phase 6R-4 — Factor list corrective parity
+
+User confirms all 6R-3 tests OK; actual time/count not provided, 24/224 expected from prior command. Parent 8cf12d516cbc583d3654aaf78431f40daf550b75. No separate live Bazar/no-op signoff recorded; explicit continuation accepted.
+
+| ردیف | تغییر | وضعیت |
+|---|---|---|
+| F-01–10 | لینک‌های فروش و حسابداری به commitFields حالت legacy متصل شدند؛ یک draw، حفظ draft مستقل و q قدیمی، default حسابداری واضح، href و tooltip برای fallback؛ هیچ تغییر predicate یا scope | IMPLEMENTED / TEST PENDING |
+| F-11–14 | جدول/رندر/چاپ/خروجی، saved/native/date/facet و دامنه marked بدون تغییر؛ انتخاب چاپ فقط پس از q پذیرفته‌شده | SOURCE PRESERVED / LIVE PENDING |
+| F-W1–5 | هر پنج partial و شرط نقش عین مبنا، مستقل از workspace در همان موقعیت نسبی؛ wrapper مستقل، تست render واقعی content block | SOURCE VERIFIED / LIVE PENDING |
+| F-W6 | forceFactorBox و اسکریپت کامنت‌شده مبنا حفظ | UNCHANGED |
+| F-W7 | handler جمع قبل از initialize ثبت شد و debugger حذف؛ منطق قبلی index ثابت/صفحه جاری عمداً عوض نشده | TIMING FIX / AMOUNT SEMANTICS PENDING |
+
+Scope difference q-only vs marked remains as before; no authorization expansion. Reported live widget disappearance not reproduced: verify installed SHA, role, computed layout, network and console. Browser fixture tools/test_unified_factor_filters_browser.html. Dedicated Django: python manage.py test factor.test_unified_factor_filters core.test_saved_factor_filters factor.test_legal_profile_print. Full regression same as 6R-3 with two new methods (expected 226). No Django/browser runtime executed here. 6R-5 not started.

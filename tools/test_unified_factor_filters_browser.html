@@ -6,6 +6,10 @@
 <h1>Invoice list filter tests (offline)</h1>
 <fieldset id="host" data-simple-workspace disabled>
 <div id="uofSaved" class="uof-saved">Saved filters fixture</div>
+<div data-simple-legacy><a href="?q=active" data-simple-mode="active">Active</a>
+<a href="?q=all" data-simple-mode="all">All</a>
+<a href="?q=include_bazar" data-simple-mode="include_bazar">Bazar</a>
+<a href="?" data-simple-mode="">Default</a></div>
 <div data-simple-quick></div><div data-simple-facet-feedback><span data-simple-facet-status></span><button data-simple-facet-retry hidden></button></div>
 <div data-simple-fields></div><span data-simple-native-count></span>
 <button type="button" data-simple-clear disabled></button><div data-simple-chips></div>
@@ -85,6 +89,7 @@ window.PortalOrderFacets={...realFacets,create({onChange}){
 const modes=[];
 PortalSimpleListFilters.mount(host,table,schema,{marker:"uf_factor_version",markerWhenFiltered:true,legacyModeField:"legacy_mode",
  language:"en",choices:{yes:{en:"Yes"}},saved,options:{},preservePk:true,nativeDates:true,
+ interactiveLegacyLinks:true,
  onModeAccepted:mode=>modes.push(mode),
  validate:v=>v.created_period&&(v.created_from||v.created_to)?{created_period:"conflict"}:{},
  facets:{url:"/stub/",groups:["reserved"],quick:[{field:"reserved",value:"yes",label:{en:"Reserved"}}]}});
@@ -147,6 +152,24 @@ test("clear all applies once and keeps the collapsed summary accessible",()=>{
  check(el(".uof-count").textContent==="0"&&el('[data-uf-action="clear-all"]').disabled,"summary count");
  const toggle=el(".uof-toggle");toggle.click();
  check(el(".uof-panel").hidden&&el(".uof-applied-row").isConnected,"collapsed summary");
+});
+test("legacy quick links commit only mode without navigation, retain draft, and honor accepted draw",()=>{
+ edit("reserved","yes");el('[data-uf-action="apply"]').click();
+ edit("created_period","today");
+ const link=el('[data-simple-mode="include_bazar"]'),n=requests.length;
+ fail=true;
+ const clicked=new MouseEvent("click",{bubbles:true,cancelable:true,button:0});
+ link.dispatchEvent(clicked);
+ check(clicked.defaultPrevented&&requests.length===n+1,"quick link did not commit once");
+ check(requests.at(-1).q==="include_bazar"&&requests.at(-1)["uf.reserved"]==="yes"&&
+       !requests.at(-1)["uf.created_period"],"applied/draft isolation");
+ check(el('[data-uf-field="created_period"]').value==="today","draft lost");
+ check(link.getAttribute("aria-current")==="false","failed mode accepted");
+ el("[data-simple-retry]").click();
+ check(link.getAttribute("aria-current")==="true"&&modes.at(-1)==="include_bazar","accepted selection");
+ el('[data-simple-mode=""]').click();
+ check(requests.at(-1).q===""&&requests.at(-1)["uf.reserved"]==="yes","default scope/other conditions");
+ check(el('[data-uf-field="created_period"]').value==="today","draft lost on default");
 });
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();

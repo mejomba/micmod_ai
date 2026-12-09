@@ -38,7 +38,7 @@
 
 {% block content %}
 
-    <div data-simple-legacy>
+    <div id="factorLegacyModes" class="uof-quick-actions uof-simple-legacy" data-simple-legacy>
         {% if request.user.base_group == 'sales' %}
             <a href="{% url 'factor:factor.list' %}?q=active" class="uof-secondary" data-simple-mode="active">در جریان</a>
         <a href="{% url 'factor:factor.list' %}?q=all" class="uof-secondary" data-simple-mode="all">همه</a>
@@ -57,6 +57,8 @@
     </div>
     {% include 'factor/partial/unified_factor_filters.html' %}
 
+    {# Independent legacy widgets: outside the disabled filter fieldset and collapsed panel. #}
+    <div id="factorLegacyWidgets">
     {% if request.user|has_group:"sales_user" or request.user.pk == 52 %}
         <div class="row">
                 <div class="col">
@@ -91,6 +93,7 @@
 
         </div>
     {% endif %}
+    </div>
 
         <div class="main-content">
             <div class="page-content">
@@ -153,7 +156,7 @@
         const url = new URL(window.location);
         const q = url.searchParams.get("q")||"";
         const host = document.getElementById("factorUnifiedFilters");
-        host.append(document.querySelector("[data-simple-legacy]"));
+        const legacyLinks=document.getElementById("factorLegacyModes");
         const schema = JSON.parse(document.getElementById("factor-filter-schema").textContent);
         let language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
         try{language=(localStorage.getItem("Dason-language")||language).startsWith("fa")?"fa":"en";}catch(_){}
@@ -207,7 +210,10 @@
             subtitle:{fa:"شرایط نمایش فاکتورها",en:"Invoice conditions"},
             marker:"uf_factor_version",markerWhenFiltered:true,urlState:true,language,nativeDates:true,
             legacyModeField:supported?"legacy_mode":null,
-            emptyChoiceLabels:{legacy_mode:{fa:"حالت پیش‌فرض (بدون q)",en:"Default mode (no q)"}},
+            legacyLinks,interactiveLegacyLinks:supported,
+            emptyChoiceLabels:{legacy_mode:{
+                fa:allowedModes.includes("not_delivered_items")?"در جریان (پیش‌فرض حسابداری)":"حالت پیش‌فرض (بدون q)",
+                en:allowedModes.includes("not_delivered_items")?"Active (accounting default)":"Default mode (no q)"}},
             validate:PortalSimpleDateControls.validate,
             choices,legacyLabels:{...choices,"":{fa:"در جریان",en:"Active"},
                 today:{fa:"فاکتورهای امروز",en:"Today’s invoices"}},facets:supported?{
@@ -223,16 +229,11 @@
             }
         });
         PortalSimpleDateControls.mount(host,controller.state,labels,language);
-        // Supported modes are injected by preXhr, never a frozen extra_data q.
-        AjaxDatatableViewUtils.initialize_table(table,"{% url 'factor:factor.list.datatable' %}",options,
-            supported?{}:{q:q});
-
     $('#factor_list').on('init.dt', function () {
 
         const table = $('#factor_list').DataTable();
 
         function updateTotal() {
-            debugger
             let total = 0;
 
             table.rows({ search: 'applied' }).every(function () {
@@ -256,6 +257,11 @@
         table.on('draw.dt', updateTotal);
     });
 
+        // Bind the existing total handler before initialization, even if the
+        // first DataTables response completes immediately.
+        // Supported modes are injected by preXhr, never a frozen extra_data q.
+        AjaxDatatableViewUtils.initialize_table(table,"{% url 'factor:factor.list.datatable' %}",options,
+            supported?{}:{q:q});
     });
     </script>
 {#    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>#}

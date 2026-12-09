@@ -234,3 +234,76 @@ class UnifiedFactorFiltersTests(TestCase):
         csrf.force_login(self.sales)
         post(payload, 403, csrf)
         self.assertEqual(self.client.get(url).status_code, 405)
+
+
+    def test_all_legacy_modes_match_pinned_queryset_and_marked_scope(self):
+        from factor.test_factor_legacy_reference import legacy_initial_queryset
+        from factor.unified_factor_filters import factor_page
+        User = get_user_model()
+        manager = User.objects.bulk_create([User(username="uf6r-factor-manager")])[0]
+        manager.groups.add(Group.objects.get_or_create(name="sales_admin")[0])
+        for user, modes in (
+            (self.sales, ("", "active", "all", "today", "include_bazar", "include_trade",
+                          "all_wh", "without_accounting_confirm", "not_delivered")),
+            (manager, ("", "active", "all", "today", "include_bazar", "include_trade",
+                       "all_wh", "without_accounting_confirm", "not_delivered")),
+            (self.accounting, ("", "all", "not_delivered_items")),
+            (self.wh, ("",)), (self.admin, ("",)),
+        ):
+            for mode in modes:
+                with self.subTest(user=user.username, mode=mode):
+                    request = RequestFactory().post("/factor/factor/list/datatable/", {"q": mode})
+                    request.user = user
+                    view = FactorListDatatable()
+                    view.request = request
+                    expected = set(legacy_initial_queryset(view, request)
+                                   .filter(pk__in=[row.pk for row in self.rows]).values_list("pk", flat=True))
+                    self.assertEqual(self.query({"q": mode}, user), (expected, {}))
+                    scope = set(Factor.get_qs(request, lst=False).values_list("pk", flat=True))
+                    raw = {MARKER: "1", "q": mode}
+                    if mode:
+                        raw["uf.legacy_mode"] = mode
+                    self.assertEqual(self.query(raw, user), (expected & scope, {}))
+
+    def test_rendered_legacy_toolbar_and_widgets_keep_original_role_visibility(self):
+        from django.template import engines
+        from factor.unified_factor_filters import factor_page
+        source = get_template("factor/partial/list_datatable.html").template.source
+        block = source.split("{% block content %}", 1)[1].split("{% endblock content %}", 1)[0]
+        template = engines["django"].from_string("{% load static jalali_tags accounts_tag %}" + block)
+        User = get_user_model()
+        combined = User.objects.bulk_create([User(username="uf6r-factor-combined")])[0]
+        combined.groups.add(*Group.objects.filter(name__in=["sales_user", "wh_user", "accounting_user"]))
+        wh_admin = User.objects.bulk_create([User(username="uf6r-factor-whadmin")])[0]
+        wh_admin.groups.add(Group.objects.get_or_create(name="wh_admin")[0])
+        for user in (self.sales, self.wh, self.accounting, self.admin, combined, wh_admin):
+            with self.subTest(user=user.username):
+                request = RequestFactory().get("/factor/list/")
+                request.user = user
+                html = template.render({"factor_filter_schema": factor_page(user).schema(user)}, request)
+                names = set(user.groups.values_list("name", flat=True))
+                expected = {
+                    "ttwBtn": "sales_user" in names or user.pk == 52,
+                    "ffBody": "wh_user" in names, "sfBody": "wh_user" in names,
+                    "acBody": "wh_user" in names, "sf1-body": "accounting_user" in names,
+                    "forceFactorBox": "wh_admin" in names,
+                }
+                for identifier, visible in expected.items():
+                    self.assertEqual(html.count('id="' + identifier + '"'), int(visible))
+                positions = [html.index('id="' + key + '"') for key in
+                             ("factorUnifiedFilters", "factorLegacyWidgets", "total-price-dt",
+                              "factor-bulk-toolbar", "factor_list")]
+                self.assertEqual(positions, sorted(positions))
+                for identifier in ("ttwBtn", "ffBody", "sfBody", "acBody", "sf1-body"):
+                    if expected[identifier]:
+                        self.assertTrue(positions[1] < html.index('id="' + identifier + '"') < positions[2])
+                import re
+                modes = re.findall(r'data-simple-mode="([^"]*)"', html)
+                if user.base_group == "sales":
+                    self.assertEqual(modes, ["active", "all", "today", "include_bazar", "include_trade",
+                                             "all_wh", "without_accounting_confirm", "not_delivered"])
+                elif user.base_group == "accounting":
+                    self.assertEqual(modes, ["", "all", "not_delivered_items"])
+                    self.assertIn("data-bs-title=", html)
+                else:
+                    self.assertEqual(modes, [])

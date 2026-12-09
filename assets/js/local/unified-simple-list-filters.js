@@ -75,11 +75,15 @@
         }
         const workspace=host.hasAttribute("data-simple-workspace");
         if(workspace)host.dir=language==="fa"?"rtl":"ltr";
-        const legacyLinks=host.querySelector("[data-simple-legacy]");
+        // Optional external server-rendered links stay usable until the
+        // workspace mounts. Only an opted-in page intercepts ordinary clicks.
+        const legacyLinks=config.legacyLinks||host.querySelector("[data-simple-legacy]");
+        const modeChoices=schema.fields.find(f=>f.key===modeField)?.choices||[];
         function renderLegacy(q){
             for(const link of legacyLinks?.querySelectorAll("[data-simple-mode]")||[]){
                 const selected=link.dataset.simpleMode===q;
                 link.setAttribute("aria-current",String(selected));
+                link.classList.toggle("active",selected);
                 const label=config.legacyLabels?.[link.dataset.simpleMode]?.[language];
                 if(label)link.textContent=label;
             }
@@ -98,12 +102,26 @@
                 result:status,retry,warning,nativeChips:chips,nativeCount:count,nativeClear:clear,
                 quick:host.querySelector("[data-simple-quick]"),facetFeedback:host.querySelector("[data-simple-facet-feedback]"),
                 saved:host.querySelector("#uofSaved"),scopeHint:host.querySelector("[data-simple-scope-hint]"),
-                legacyLinks:host.querySelector("[data-simple-legacy]"),
+                legacyLinks,
                 onClose:()=>host.dispatchEvent(new Event("portal:filter-panel-close")),
                 onClearAll:()=>{if(!ready)return;const changed=Object.keys(state.snapshot().applied).length>0;
                     const nativeChanged=native.clearAll();state.restore({});if(changed||nativeChanged){draw();native.sync(true,language);}}
             }:null
         });
+        if(config.interactiveLegacyLinks&&legacyLinks&&modeField&&modeChoices.length){
+            legacyLinks.addEventListener("click",event=>{
+                const link=event.target.closest("[data-simple-mode]");
+                if(!link||!legacyLinks.contains(link)||!ready||event.defaultPrevented||
+                    event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+                const value=link.dataset.simpleMode;
+                if(value!==""&&!modeChoices.includes(value))return;
+                event.preventDefault();
+                // Only commit the mode. Other applied conditions and unrelated
+                // draft edits survive; the same preXhr owns q and the marker.
+                const result=state.commitFields([modeField],value?{[modeField]:value}:{});
+                if(result.changed||!accepted)draw();
+            });
+        }
         const facetApi=root.PortalOrderFacets, facetConfig=config.facets;
         let facetKey=null,facetPayload=null,facetResult=null;
         const quick=host.querySelector("[data-simple-quick]");
