@@ -216,3 +216,9 @@
 - کاربر انحراف مرحله‌ای و تجمعی عملکرد، پیش‌بینی مراحل آینده، تاریخچه کامل جزئی GIO/Packing/Receipt، ارتباط مقداری دقیق‌تر، بازبینی milestone و تقویم تعطیلات پیش‌فرض با override دستی را درخواست کرد. مثال‌ها و یافته‌های کد در [REVIEW_ORDER_FORECAST_QUEUE.md](REVIEW_ORDER_FORECAST_QUEUE.md#۵-تکمیل-نیازمندیهای-بازبینی--2026-12-08) (بخش ۵).
 - ترتیب پیشنهادی A1 تقویم/واحد انحراف، A2 baseline و عملکرد، A3 مدل ارتباط، A4 ردیابی/گزارش/milestone، A5 تلفیق و تأیید Seed؛ فرمول‌ها و schema هنوز مصوب نیستند. توقف 14B/14C، release و عملیات صف پابرجاست.
 - فقط مستندات؛ هیچ تغییر اجرایی/DB/Policy/Seed/worker/backfill/Sepidar/Merge. تحلیل استاتیک، بدون تست جدید یا اجرای تست؛ معیارهای پذیرش پیشنهادی در سند Review و TEST_MATRIX. ARCHITECTURE و OPERATIONS قرارداد اجرایی فعلی را توصیف می‌کنند و تغییری نکرده‌اند. Gate بعدی: توافق A1 پیش از پیاده‌سازی.
+
+### 2026-12-09 — A1 design approved / A1.1 rules gate
+- مبنا f9a489443e3f29c6a055ffbf81472ba273fb382d؛ حساب mejomba و HEAD تأیید؛ backup/pre-a1-design-20261209-f9a48944 مستقل تأیید شد.
+- طراحی مرکزی، چهار تقویم، تقدم override، import محلی، پوشش ناقص provisional، نسخه baseline/forecast، UI مستقل، واحد محاسباتی، ترتیب A1.1–A1.5 مصوب؛ نمای یکپارچه سفارش با تقویم منشأ و قرارداد منفی/قرمز تأخیر و مثبت/سبز تعجیل و نمودار bar/line نیز ثبت. [سند تفصیلی](REVIEW_A1_CALENDAR_DESIGN.md).
+- بررسی واقعی مدل/clone/publish، guard migration 0013 و تست‌های محافظت؛ A1.1 پیشنهادی دو مدل مرکزی + transactional services + DB guards جدید، نه اتصال موتور. جزئیات schema/provisioning/guard منتظر تأیید صریح قبل از کدنویسی مطابق درخواست کاربر. A1.2–A1.5 نیز Gate مستقل؛ بعد از هر اجرا گزارش و تأیید نتیجه.
+- فقط مستندات؛ runtime/migration/seed/policy/DB/worker/queue/Sepidar/Merge بدون تغییر. تست جدید نوشته/اجرا نشده؛ معیارهای پذیرش در TEST_MATRIX و سند A1. ARCHITECTURE و OPERATIONS بررسی شدند؛ قرارداد اجرایی فعلی تغییر نکرد. مرحله بعد تأیید قواعد A1.1 و سپس پیاده‌سازی؛ 14B/14C و release متوقف.
