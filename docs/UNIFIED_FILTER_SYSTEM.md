@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 6C-1 — AWAITING TEST** (6B-2: 107 Django tests PASS; 6A/6B live acceptance pending). User explicitly requested continuation despite unavailable HTTP session headers; Phase 5 functional/direct-view targets accepted for continuation, formal HTTP baseline deferred (not passed). Bazar standalone list first.
+وضعیت فعلی: **Phase 6R — APPROVED / NOT STARTED; mandatory functional-parity gate before Phase 6C-2 and subsequent rollout.** Phase 6C-1 is paused (seven new Django tests and quotation print regression pending). 6B-2: 107 Django tests PASS historically; user confirmed corrected filter appearance on invoices/quotations but reported missing legacy filters/widgets, so functional acceptance is NOT granted. 6A/6B live acceptance remains open. User explicitly requested continuation despite unavailable HTTP session headers; Phase 5 functional/direct-view targets accepted for continuation, formal HTTP baseline deferred (not passed). Bazar standalone list first.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -26,6 +26,37 @@
 - Facets/counts, dependent options, clickable stat cards, column filters; one shared state, counts within authorized scope, query cost controls.
 - Advanced builder later: AND/OR/nesting/negation, allowlisted typed operators (equals/not, contains/not, starts/ends, gt/lt, between, in/not in, null/not null), limits for complexity, authorized organizational presets.
 - Advanced personal builder scope expanded and explicitly approved on 2026-12-08; see the detailed Phase 7 decision below.
+
+### Phase 6R — Legacy Feature Preservation & Functional Parity (approved scope, 2026-12-09)
+
+**مصوبه قطعی کاربر:** یکپارچه‌سازی، انتقال و تکمیل تمام امکانات فیلترینگ قبلی است؛ نه جایگزین‌کردن آن‌ها با زیرمجموعه‌ای از شروط جدید. ظاهر اصلاح‌شده فاکتورها و پیش‌فاکتورها مورد تأیید کاربر قرار گرفت، اما کاربر گزارش داد فیلترها و ویجت‌های قبلی در صفحه در دسترس نیستند. پذیرش عملکردی رد شده است. این گزارش به معنی اثبات حذف تک‌تک ویجت‌ها از سورس نیست؛ علت واقعی هر مورد باید با بررسی کد، شرایط نقش و اجرای صفحه مشخص شود. توسعه قابلیت‌های جدید و گسترش به ماژول بعدی تا تکمیل و تأیید Phase 6R متوقف است.
+
+#### قرارداد دائمی حفظ امکانات (برای تمام صفحات و فازهای آتی)
+
+1. **دو مرجع مستقل:** مرجع ظاهر فیلتر، نسخه نهایی تأییدشده صفحه سفارشات در Phase 2 (uf-workspace و کامپوننت‌ها/استایل مشترک) است؛ مرجع عملکرد، نسخه واقعی همان صفحه پیش از مهاجرت به Unified Filter System است. Base SHA پروژه `3e845028f552c3c58c904d5310fa9b89cd5a3b5c` نقطه شروع بررسی است؛ نسخه مبنای هر صفحه را با بررسی تاریخچه و مسیرهای واقعی تعیین و SHA آن را ثبت کن. اگر امکانات مشروع بعد از Base اضافه شده‌اند، آن‌ها نیز باید در فهرست حفظ امکانات لحاظ شوند. بدون بررسی سورس یا با جایگزین کردن نسخه متفاوت صفحه مقایسه نکن.
+2. **Inventory قبل از کدنویسی:** تمام فیلترها (دکمه، لینک و پارامتر q، پیش‌فرض، نقش‌محور، وضعیت و گردش کار، تاریخ، جستجوی عمومی/ستون، وابسته، چندشرطی، فیلتر یا Drill-down ویجت و URLهای قدیمی)، ویجت‌ها، گزارش‌ها، آمار، عملیات، مودال‌ها، انتخاب تکی/گروهی، چاپ، خروجی‌ها، جزئیات ردیف، وضعیت‌های جدول و قواعد دسترسی را از سورس واقعی نسخه قبل و بعد استخراج کن. Template/include، JS/CSS، route/view/model/manager، permission، API، event handler و وابستگی‌های مرتبط را بررسی کن. بررسی نام فیلد یا وجود HTML به تنهایی کافی نیست.
+3. **انتقال کامل فیلترهای موجود:** هر فیلتر قدیمی باید در سیستم جدید قابل یافتن و استفاده باشد، با عنوان قابل فهم و ترجمه، وضعیت فعال، شرایط نقش، حالت پیش‌فرض، رفتار و نتیجه منطبق با قبل. آن را به Registry/State/adapter و پوسته مشترک متصل کن؛ در صورت ناسازگاری منطق legacy از adapter صریح استفاده کن، نه حذف، بازتعریف حدسی یا اجرای همزمان دو سیستم مستقل. لینک‌های قدیمی و APIهای مورد استفاده حفظ شوند. قابلیت‌های جدید مکمل امکانات قبلی هستند. سازگاری ترکیب شروط، Saved State، Facet، جستجو و خروجی را طبق قرارداد واقعی هر صفحه تست کن؛ قاعده تجاری جدید بدون تصویب نساز.
+4. **ویجت‌ها و امکانات غیر فیلتر:** ویجت‌ها در ظاهر، اندازه، اطلاعات، ترتیب/محل نسبی، نقش‌های مجاز، رفتار، به‌روزرسانی، دکمه‌ها و تعامل با جدول مانند نسخه قبلی باقی بمانند. گزارش‌ها، فرم‌ها، لینک‌ها، عملیات و قابلیت‌های مستقل را حذف، جابه‌جا، ادغام یا بازطراحی نکن. اگر ویجتی قبلاً جدول را فیلتر می‌کرد، همان عمل را با مکانیزم جدید و حفظ رفتار/نتیجه متصل کن؛ شکل ویجت مستقل از ظاهر فیلترها حفظ شود. نمونه‌های فاکتور شامل مجموع قیمت امروز، فوری، تأمین‌شده، تأیید مالی/وضعیت کارشناسان حسابداری و سایر ویجت‌های وابسته به نقش است؛ فهرست قطعی از سورس واقعی استخراج می‌شود. در پیش‌فاکتور نیز گزارش‌ها، آمار، عملیات و تمام فیلترها باید باقی بمانند.
+5. **قواعد تجاری و امنیت:** حفظ نتایج قبلی، محدوده نقش و رکوردهای مجاز، قواعد مالی/قیمت/رزرو/گردش کار و عدم اثر روی اطلاعات دیتابیس. حفظ قابلیت به معنای اجازه گسترش دسترسی یا بازتولید آسیب‌پذیری نیست. اگر اختلاف legacy و scope مجاز یا مشکل امنیتی شناسایی شد، شواهد، اثر و راهکار جداگانه را گزارش کن و تصمیم لازم را از کاربر بگیر؛ آن را پنهانی با تغییر معنی فیلتر رفع نکن.
+6. **ممنوعیت حذف یا محدودسازی بدون تأیید:** هیچ قابلیت قبلی (حتی قدیمی، کم‌استفاده، دشوار یا خاص یک نقش) بدون تأیید صریح کاربر حذف، غیرفعال یا محدود نشود. اختلاف، محدودیت یا تصمیم باز به‌طور مشخص ثبت شود. قابلیت حذف‌شده/ناکارآمد/تأییدنشده را PASS اعلام نکن.
+7. **جدول تطبیقی الزامی هر صفحه:** پیش از کدنویسی، ماتریس با ستون‌های «شناسه/نام قابلیت | نسخه مبنا و شواهد مسیر/کد | نقش و شرایط نمایش | رفتار/نتیجه/تعامل قبلی | وضعیت در نسخه جدید | اقدام لازم (انتقال/حفظ/بازیابی/قابلیت جدید) | تست و معیار پذیرش | نتیجه واقعی/موارد باز» بساز. پس از اصلاح، ماتریس را تکمیل و در مستندات پروژه ثبت/ارجاع کن. وجود ظاهری، وجود include یا موفقیت تست‌های عمومی جایگزین تأیید رفتار نیست.
+8. **تست Functional Parity:** روی داده یکسان و هر نقش مجاز، نتایج و شناسه رکوردهای فیلترهای قبل و بعد، پیش‌فرض‌ها، شمارش، خروجی، جستجو/مرتب‌سازی/صفحه‌بندی، عملیات و تعامل ویجت‌ها را مقایسه کن؛ تست رگرسیون Backend/ORM، API، Browser و نقش‌های غیرمجاز متناسب با صفحه اضافه کن. خطاهای JS، شروط template، AJAX، بازیابی Saved Filter، URL، انتخاب گروهی، چاپ و Excel را در اجرای واقعی بررسی کن. ظاهر باز/بسته، موبایل/لپ‌تاپ/مانیتور، RTL/LTR، فارسی/انگلیسی و Light/Dark را با مرجع Phase 2 تطبیق بده. شبیه‌سازی، بررسی نحوی یا تست Backend جایگزین مرورگر واقعی و پذیرش کاربر نیست.
+9. **دروازه پذیرش هر صفحه:** پیش از شروع صفحه بعد، ماتریس کامل، رفع موارد حذف/اختلال، تست‌های واقعی موفق، گزارش تغییرات و تأیید صریح بصری و عملکردی کاربر الزامی است. اگر محیط اجرا در دسترس نیست، مورد را pending ثبت کن و برای پذیرش محلی دستور تست و چک‌لیست بده؛ عبور خودکار ممنوع. نتیجه موفق 107 تست قبلی پذیرش UI یا حفظ همه امکانات نیست. بنچمارک رسمی HTTP معوق Phase 5 همچنان معوق است.
+10. **حفظ معماری:** همه صفحات از طراحی مشترک مصوب Phase 2 و State/Registry/Engine/adapter مشترک استفاده کنند؛ نه CSS یا State Manager مستقل برای هر صفحه. دامنه تغییر به فیلتر و بازگرداندن قابلیت آسیب‌دیده محدود بماند، بدون تغییر غیرضروری ماژول‌ها، Migration/Dependency جدید یا main/merge. این قرارداد برای Phase 6R، 6C-2، 6D–6K، 7 و 8 و هر توسعه آینده الزامی است.
+
+#### نقشه راه Phase 6R (ترتیب مصوب)
+
+| زیرمرحله | دامنه و تحویل‌دادنی | وضعیت |
+|---|---|---|
+| 6R-1 | تعیین SHA مرجع، بررسی نسخه اولیه و فعلی صفحات، فهرست جامع و ماتریس تطبیقی فیلترها/ویجت‌ها/امکانات بر اساس نقش و سورس واقعی؛ گزارش علت اختلاف و برنامه اصلاح | NOT STARTED |
+| 6R-2 | بررسی تطبیقی صفحه اصلی سفارشات؛ حفظ طراحی مرجع فاز دو، بازیابی هر قابلیت ازدست‌رفته پس از شناسایی | NOT STARTED |
+| 6R-3 | بررسی تطبیقی سفارشات بازار؛ انتقال کامل فیلترهای موجود و حفظ سایر امکانات | NOT STARTED |
+| 6R-4 | فاکتورها؛ بازگرداندن ویجت‌ها و امکانات با ظاهر و عملکرد سابق، انتقال کامل فیلترهای legacy به سیستم جدید | NOT STARTED |
+| 6R-5 | پیش‌فاکتورها؛ بازگرداندن ویجت‌ها، گزارش‌ها و امکانات با ظاهر و عملکرد سابق، انتقال کامل فیلترهای legacy به سیستم جدید | NOT STARTED |
+| 6R-6 | تست رگرسیون، برابری عملکردی بر اساس نقش و داده، UI واقعی، چاپ/خروجی و تأیید صریح کاربر برای همه صفحات | NOT STARTED |
+| 6R-7 | تثبیت قرارداد دائمی، ماتریس‌ها و چک‌لیست پذیرش به عنوان gate تمام مراحل آینده؛ ثبت نتیجه و موارد باز | NOT STARTED |
+
+6R-7 از همین مصوبه به عنوان سیاست لازم‌الاجرا ثبت شده ولی تکمیل اجرایی آن پس از ممیزی و پذیرش نهایی فاز است. بعد از تأیید Phase 6R، ادامه از Phase 6C-2 است و ترتیب Phase 6D–6K، Phase 7 و Phase 8 تغییر نمی‌کند. دامنه اصلی Phase 7 دست‌نخورده است. ثبت این مصوبه، شروع ممیزی یا پیاده‌سازی محسوب نمی‌شود.
 
 ### Phase 7 — Advanced Personal Filter Builder (approved scope)
 Decision approved by Rana (ranadanesh) on 2026-12-08. Goal: users can define their own reusable, editable filters from the available fields of each model/page without requiring a developer to implement each combination. This extends the existing saved-view system; it does not replace the current filters or change the phase sequence.
@@ -149,7 +180,8 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | 5 | ACCEPTED FOR CONTINUATION — HTTP GATE DEFERRED | Functional and direct-view performance targets met; user explicitly deferred HTTP comparison |
 | 6A | ACCEPTED FOR CONTINUATION — 67 DJANGO TESTS PASS; UI PENDING | Standalone Bazar order list; selection screens deferred |
 | 6B | ACCEPTED FOR CONTINUATION — 107 DJANGO TESTS PASS | Invoice filters; live parity/print/export pending |
-| 6C | IN PROGRESS — 6C-1 AWAITING TEST | Main quotation list, additive filter contract; dates, personalization and facets in 6C-2 |
+| 6C | PAUSED — 6C-1 TEST / FUNCTIONAL ACCEPTANCE PENDING | Main quotation list; 6C-2 blocked until Phase 6R accepted |
+| 6R | APPROVED — NOT STARTED; MANDATORY GATE | Legacy feature preservation and functional parity: audit, Order, Bazar, Factor, Quotation, regression and permanent rollout standard; complete before 6C-2 |
 | 6D–6K | NOT STARTED | Products/inventory, inquiry, packing, GIO, accounting, scheduling, contracts, other |
 | 7 | NOT STARTED — SCOPE APPROVED | Reusable per-model/page personal filter builder: allowlisted direct/related/computed fields, typed operators, field-to-field comparisons, AND/OR/NOT and nested groups, preview, versioned saved views, org presets, security/complexity tests; see Approved Decisions |
 | 8 | NOT STARTED | Regression/performance/security/RTL/LTR/accessibility/export review, user/dev docs, PR preparation; explicit merge approval |
@@ -959,3 +991,7 @@ Default scenario expects active trade user; adjust --origin/--table-path/--facet
 - Add workspace structural and interaction checks to existing Bazar/Factor browser fixtures (15/8 expected respectively, not yet observed in browser). Keep current 6C-1 AWAITING TEST; visual acceptance is a required gate before 6C-2/next page. 107-test baseline previously passed; seven new 6C-1 Django tests and quotation print regression remain pending. No main/merge. Live browser verification, dark/light and RTL/LTR at multiple widths still required; CSS/class parity does not prove pixel-level or runtime parity.
 
 - Candidate verification at dd6c70e: 12 JavaScript scripts parsed, 18/18 static and lightweight DOM-contract checks passed (shared CSS/slots for all three lists, same tokens, old q links, report/print/export, fixture case counts, workspace mount, saved slot, collapse/draft, one apply and count, native count, clear-all). The DOM simulation is not an actual browser; 15/8 fixture checks and visual/layout acceptance remain to be run locally. No Python production code changed during this correction.
+
+### Phase 6R — user approval and documentation-only registration (2026-12-09)
+- User confirmed corrected invoice/quotation filter appearance but reported prior filters and widgets no longer available. User explicitly approved the proposed Phase 6R, seven substeps, complete migration of legacy filters, unchanged widget appearance/behavior, per-page inventory and parity matrix, mandatory functional/visual approval gate for every page, and permanent instructions for future development. Do not equate reported loss with a verified source deletion before audit.
+- Register approved scope under Approved Decisions and in Development Roadmap; cross-reference mandatory Phase 6R contract in Phase 2 UI/UX spec. Parent `83783be62d3182108cc4be0680d7cf2b78b834b9`. Documentation only; no application code, tests, database, branch creation, main or merge changes. No parity audit or implementation in this registration. Next action: 6R-1 source-based inventory and baseline verification. 6C-2 blocked until explicit acceptance.
