@@ -17,6 +17,7 @@
     <link href="{% static 'css/local/jquery.dataTables.min.css' %}" rel="stylesheet" type="text/css" />
     <link href="{% static 'css/local/buttons.dataTables.min.css' %}" rel="stylesheet" type="text/css" />
 
+    <link rel="stylesheet" href="{% static 'css/local/trade-payment-filters.css' %}">
     <link rel="stylesheet" href="{% static 'css/local/unified-filters.css' %}">
     <link rel="stylesheet" href="{% static 'css/local/unified-order-filters.css' %}">
     <style>
@@ -150,11 +151,14 @@
     <script src="{% static 'js/local/unified-filter-ui.js' %}"></script>
     <script src="{% static 'js/local/unified-order-facets.js' %}"></script>
     <script src="{% static 'js/local/unified-order-native-filters.js' %}"></script>
+    <script src="{% static 'js/local/unified-saved-filters.js' %}"></script>
     <script src="{% static 'js/local/unified-simple-list-filters.js' %}"></script>
+    <script src="{% static 'js/local/trade-payment-calendar.js' %}"></script>
+    <script src="{% static 'js/local/unified-simple-date-controls.js' %}"></script>
     <script language="javascript">
-    $(document).ready(function() {
+    $(document).ready(async function() {
         const url = new URL(window.location);
-        const q = url.searchParams.get("q");
+        const q = url.searchParams.get("q")||"";
         const host = document.getElementById("factorUnifiedFilters");
         const schema = JSON.parse(document.getElementById("factor-filter-schema").textContent);
         const language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
@@ -163,15 +167,56 @@
             cancelled:{fa:"کنسل شده",en:"Cancelled"},
             financial_confirmed:{fa:"تأیید مالی",en:"Accounting confirmed"},
             official:{fa:"فاکتور رسمی",en:"Official invoice"},
-            reserved:{fa:"تیک رزرو",en:"Reservation flag"}
+            reserved:{fa:"تیک رزرو",en:"Reservation flag"},
+            legacy_mode:{fa:"حالت لیست",en:"List mode"},
+            created_period:{fa:"بازه نسبی تاریخ ایجاد",en:"Relative creation period"},
+            created_from:{fa:"تاریخ ایجاد از",en:"Created from"},created_to:{fa:"تاریخ ایجاد تا",en:"Created through"}
         };
         schema.fields.forEach(field=>field.label=labels[field.key][language]);
-        host.querySelector("[data-factor-scope-hint]").textContent=language==="fa"?
-            "شروط جدید در محدوده دسترسی شما و فیلتر فعلی اعمال می‌شوند؛ با حذف همه شروط جدید، حالت قبلی لیست بازمی‌گردد.":
-            "Additional conditions are applied within your role access and current list mode. Clearing them restores the legacy list.";
-        PortalSimpleListFilters.mount(host,$('#factor_list'),schema,{
-            marker:"uf_factor_version",markerWhenFiltered:true,urlState:true,language,
-            choices:{yes:{fa:"بله",en:"Yes"},no:{fa:"خیر",en:"No"}},
+        const allowedModes=schema.fields.find(f=>f.key==="legacy_mode")?.choices||[];
+        // Old direct links not offered to this role retain their exact q.
+        // Do not save or expose prospective counts for these exceptional modes.
+        const supported=(!q||allowedModes.includes(q))&&url.searchParams.getAll("q").length<=1;
+        if(!supported){
+            schema.fields=schema.fields.filter(f=>f.key!=="legacy_mode");
+            host.querySelector("#uofSaved").hidden=true;
+        }
+        const scopeHint=host.querySelector("[data-factor-scope-hint]");
+        scopeHint.textContent=language==="fa"?
+            "شمارش گزینه‌ها و شروط جدید در محدوده دسترسی شما هستند؛ حالت قدیمی بدون شرط ممکن است نتایج بیشتری داشته باشد.":
+            "Option counts and new conditions use your authorized scope; an unfiltered legacy mode may show more rows.";
+        if(!supported)scopeHint.textContent+=language==="fa"?" ذخیره و شمارش برای این لینک قدیمی فعال نیست.":" Saving and counts are unavailable for this legacy link.";
+        const saved=supported?await PortalSavedFilters.prepare(host,{pageSizes:[15,25,50,-1],preservePk:true}):null;
+        const options={processing:true,autoWidth:false,full_row_select:false,scrollX:false,bFilter:true,dom:'Blfrtip',
+            buttons:['copyHtml5','excelHtml5','csvHtml5','pdfHtml5']};
+        const choices={yes:{fa:"بله",en:"Yes"},no:{fa:"خیر",en:"No"},
+            active:{fa:"در جریان",en:"Active"},all:{fa:"همه",en:"All"},
+            today:{fa:"امروز",en:"Today"},include_bazar:{fa:"بازار",en:"Bazar"},
+            include_trade:{fa:"خارج",en:"Trade"},all_wh:{fa:"موجود در انبار",en:"In warehouse"},
+            without_accounting_confirm:{fa:"بدون تأیید مالی",en:"Without accounting approval"},
+            not_delivered:{fa:"ارسال نشده",en:"Not delivered"},
+            not_delivered_items:{fa:"فاکتورهای ارسال نشده",en:"Undelivered items"},
+            ...PortalSimpleDateControls.choices};
+        const fieldKeys=new Set(schema.fields.map(f=>f.key));
+        const groups=["cancel_requested","cancelled","financial_confirmed","official","reserved"].filter(key=>fieldKeys.has(key));
+        const quick=[
+            {field:"cancel_requested",value:"yes",label:{fa:"درخواست کنسل",en:"Cancellation requested"}},
+            {field:"cancelled",value:"yes",label:{fa:"کنسل شده",en:"Cancelled"}},
+            {field:"financial_confirmed",value:"no",label:{fa:"تأیید مالی نشده",en:"Not accounting confirmed"}},
+            {field:"official",value:"yes",label:{fa:"رسمی",en:"Official"}},
+            {field:"reserved",value:"yes",label:{fa:"رزرو",en:"Reserved"}}
+        ].filter(item=>fieldKeys.has(item.field));
+        const table=$('#factor_list');
+        const controller=PortalSimpleListFilters.mount(host,table,schema,{
+            saved,options,preservePk:true,
+            marker:"uf_factor_version",markerWhenFiltered:true,urlState:true,language,nativeDates:true,
+            legacyModeField:supported?"legacy_mode":null,
+            validate:PortalSimpleDateControls.validate,
+            choices,facets:supported?{
+                url:"{% url 'factor:factor.list.facets' %}",groups,quick,
+                readyLabel:{fa:"شمارش در محدوده مجاز",en:"Counts in authorized scope"}
+            }:null,
+            onModeAccepted:mode=>table.trigger("portal:factor-mode-accepted",[mode]),
             columnLabels:{
                 q:["پیش‌فاکتور","Quotation"],q__customer_party_id:["مشتری","Customer"],
                 q__currency_ref:["ارز","Currency"],accounting_confirm:["تأیید مالی","Accounting confirmed"],
@@ -179,28 +224,10 @@
                 request_cancel:["درخواست کنسل","Cancellation requested"],cancel:["کنسل","Cancelled"]
             }
         });
-        AjaxDatatableViewUtils.initialize_table(
-            $('#factor_list'),
-            "{% url 'factor:factor.list.datatable' %}",
-            {
-                processing: true,
-                autoWidth: false,
-                full_row_select: false,
-                scrollX: false,
-                bFilter: true,
-                dom: 'Blfrtip',
-                buttons: [
-                    'copyHtml5',
-                    'excelHtml5',
-                    'csvHtml5',
-                    'pdfHtml5'
-                ]
-            }, {
-                // extra_data
-                // ...
-                q:q
-            },
-        );
+        PortalSimpleDateControls.mount(host,controller.state,labels,language);
+        // Supported modes are injected by preXhr, never a frozen extra_data q.
+        AjaxDatatableViewUtils.initialize_table(table,"{% url 'factor:factor.list.datatable' %}",options,
+            supported?{}:{q:q});
 
     $('#factor_list').on('init.dt', function () {
 
@@ -291,6 +318,8 @@ $(function () {
     const $table = $('#factor_list');
     const $all = $('#factor-bulk-all');
     const $print = $('#factor-bulk-print');
+    let acceptedQ=new URLSearchParams(location.search).get("q")||"";
+    $table.on("portal:factor-mode-accepted",(_event,mode)=>{acceptedQ=mode;selected.clear();updateState();});
 
     function updateState() {
         const $items = $table.find('tbody input.js-factor-bulk');
@@ -346,7 +375,7 @@ $(function () {
         q.type = 'hidden';
         q.className = 'factor-bulk-hidden';
         q.name = 'q';
-        q.value = new URLSearchParams(location.search).get('q') || '';
+        q.value = acceptedQ;
         form.appendChild(q);
         form.submit();
     });

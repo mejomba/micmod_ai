@@ -4,20 +4,20 @@
     const copy=v=>JSON.parse(JSON.stringify(v));
     const sizes=[10,20,50,-1];
     // ajax-datatable promotes id to pk; saved schema v1 keeps id.
-    const canonicalName=name=>name==="pk"?"id":name;
-    const safeName=c=>canonicalName(typeof c?.name==="string"&&c.name?c.name:typeof c?.data==="string"?c.data:"");
-    const dtName=c=>canonicalName(c.sName||(typeof c.mData==="string"?c.mData:""));
-    function captureNative(data,pageSizes=sizes){
+    const canonicalName=(name,preservePk=false)=>!preservePk&&name==="pk"?"id":name;
+    const safeName=(c,preservePk)=>canonicalName(typeof c?.name==="string"&&c.name?c.name:typeof c?.data==="string"?c.data:"",preservePk);
+    const dtName=(c,preservePk)=>canonicalName(c.sName||(typeof c.mData==="string"?c.mData:""),preservePk);
+    function captureNative(data,pageSizes=sizes,preservePk=false){
         const cols=Array.isArray(data.columns)?data.columns:[], order=[], columns={};
         const named=name=>/^[a-zA-Z][a-zA-Z0-9_]{0,127}$/.test(name);
         for(const row of Array.isArray(data.order)?data.order:[]){
-            const col=cols[Number(row.column)],name=safeName(col);
+            const col=cols[Number(row.column)],name=safeName(col,preservePk);
             if(!["asc","desc"].includes(row.dir))throw Error("invalid_table_sort");
             if(!named(name)||order.some(o=>o[0]===name))throw Error("incompatible_table");
             order.push([name,row.dir]);
         }
         for(const col of cols){
-            const name=safeName(col),value=col.search?.value;
+            const name=safeName(col,preservePk),value=col.search?.value;
             if(typeof value==="string"&&value){
                 if(!named(name)||Object.prototype.hasOwnProperty.call(columns,name))throw Error("incompatible_table");
                 columns[name]=value;
@@ -27,9 +27,9 @@
         if(!pageSizes.includes(length)||!Number.isInteger(start)||start<0||start>100000||(length!==-1&&start%length))throw Error("invalid_table_pagination");
         return {search:String(data.search?.value||""),order,length,start:length===-1?0:start,columns};
     }
-    function mapNative(native,columns){
+    function mapNative(native,columns,preservePk=false){
         const byName=new Map(),duplicates=new Set();
-        columns.forEach((c,i)=>{const name=dtName(c);if(!name)return;if(byName.has(name))duplicates.add(name);byName.set(name,i);});
+        columns.forEach((c,i)=>{const name=dtName(c,preservePk);if(!name)return;if(byName.has(name))duplicates.add(name);byName.set(name,i);});
         const order=native.order.map(([name,dir])=>{
             const index=byName.get(name);
             if(index===undefined||duplicates.has(name)||columns[index].bSortable===false)throw Error("incompatible_table");
@@ -39,7 +39,7 @@
             const index=byName.get(name);
             if(index===undefined||duplicates.has(name)||columns[index].bSearchable===false)throw Error("incompatible_table");
         }
-        return {order,searches:columns.map(c=>native.columns[dtName(c)]||"")};
+        return {order,searches:columns.map(c=>native.columns[dtName(c,preservePk)]||"")};
     }
     const searchState=value=>({search:value,smart:true,regex:false,caseInsensitive:true});
     function canonical(value){
@@ -57,13 +57,13 @@
         if(explicit||!initial.state)return null;
         return {state:initial.state,source:initial.source,id:initial.id};
     }
-    function makeTableState(native,columns,start=native.start){
-        const mapped=mapNative(native,columns);
+    function makeTableState(native,columns,start=native.start,preservePk=false){
+        const mapped=mapNative(native,columns,preservePk);
         return {time:Date.now(),start,length:native.length,order:mapped.order,
             search:searchState(native.search),columns:columns.map((c,i)=>({visible:c.bVisible!==false,search:searchState(mapped.searches[i])}))};
     }
-    function applyNative(table,native){
-        const dt=table.DataTable(),cols=dt.settings()[0].aoColumns,mapped=mapNative(native,cols);
+    function applyNative(table,native,preservePk=false){
+        const dt=table.DataTable(),cols=dt.settings()[0].aoColumns,mapped=mapNative(native,cols,preservePk);
         dt.search(native.search,false,true,true);
         dt.columns().every(function(index){this.search(mapped.searches[index],false,true,true);});
         dt.order(mapped.order);dt.page.len(native.length);
@@ -219,7 +219,7 @@
                 options.stateSave=true;options.stateDuration=0;
                 options.stateSaveCallback=()=>{}; // no DataTables localStorage cross-user state
                 options.stateLoadCallback=settings=>{
-                    try{return makeTableState(state.native,settings.aoColumns,source==="default"?0:state.native.start);}
+                    try{return makeTableState(state.native,settings.aoColumns,source==="default"?0:state.native.start,config.preservePk);}
                     catch(_){current="";onIncompatible?.();message("incompatible_table",true);return null;}
                 };
                 renderList();
@@ -228,7 +228,7 @@
             accepted(filters,data,relative){
                 firstDraw=false;
                 try{
-                    accepted={filters:copy(filters),native:captureNative(data,config.pageSizes||sizes),relative:copy(relative)};
+                    accepted={filters:copy(filters),native:captureNative(data,config.pageSizes||sizes,config.preservePk),relative:copy(relative)};
                     if(["incompatible_table","invalid_table_sort","invalid_table_pagination"].includes(lastMessage))message("");
                     renderRelative();renderList();remember(accepted);
                 }catch(error){accepted=null;renderRelative();renderList();

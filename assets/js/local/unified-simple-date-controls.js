@@ -1,0 +1,51 @@
+/* Attach the existing dual-calendar picker to a shared simple-list state. */
+(function(root){
+    "use strict";
+    function mount(host,state,labels,language,keys=["created_from","created_to"]){
+        const fields=keys.map(key=>{
+            const input=host.querySelector('[data-uf-field="'+key+'"]');
+            if(!input)throw Error("Missing date field");
+            const display=document.createElement("button"),equivalent=document.createElement("small");
+            display.type="button";display.className="uf-input";
+            display.setAttribute("aria-label",labels[key][language]);
+            equivalent.className="text-muted";input.after(display,equivalent);
+            return {input,display,equivalent};
+        });
+        const dates=document.createElement("div");dates.className="uf-toolbar";
+        const buttons=["jalali","gregorian"].map(mode=>{
+            const button=document.createElement("button");button.type="button";button.className="uf-button";
+            button.dataset.paymentCalendar=mode;
+            button.textContent=mode==="jalali"?(language==="fa"?"شمسی":"Jalali"):(language==="fa"?"میلادی":"Gregorian");
+            dates.append(button);return button;
+        });
+        const hint=document.createElement("small");hint.textContent=language==="fa"?"بازه نسبی یا تاریخ ثابت را انتخاب کنید؛ نه هر دو.":"Choose a relative period or fixed dates, not both.";
+        dates.append(hint);host.querySelector(".uf-fields").before(dates);
+        const calendar=TradePaymentCalendar.setup(()=>{},{
+            fields,buttons,language:()=>language,
+            today:()=>{
+                const parts=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+                return parts.year+"-"+parts.month+"-"+parts.day;
+            }
+        });
+        state.subscribe(()=>calendar.sync());
+        return calendar;
+    }
+    const choices={
+        today:{fa:"امروز",en:"Today"},yesterday:{fa:"دیروز",en:"Yesterday"},
+        last7:{fa:"۷ روز گذشته",en:"Last 7 days"},last30:{fa:"۳۰ روز گذشته",en:"Last 30 days"},
+        week_jalali:{fa:"هفته جاری (شمسی)",en:"Current week (Jalali)"},
+        month_jalali:{fa:"ماه جاری (شمسی)",en:"Current month (Jalali)"},
+        previous_month_jalali:{fa:"ماه قبل (شمسی)",en:"Previous month (Jalali)"},
+        year_jalali:{fa:"سال جاری (شمسی)",en:"Current year (Jalali)"},
+        week_gregorian:{fa:"هفته جاری (میلادی)",en:"Current week (Gregorian)"},
+        month_gregorian:{fa:"ماه جاری (میلادی)",en:"Current month (Gregorian)"},
+        previous_month_gregorian:{fa:"ماه قبل (میلادی)",en:"Previous month (Gregorian)"},
+        year_gregorian:{fa:"سال جاری (میلادی)",en:"Current year (Gregorian)"}
+    };
+    function validate(values){
+        if(values.created_period&&(values.created_from||values.created_to))return {created_period:"conflicting_date_range"};
+        if(values.created_from&&values.created_to&&values.created_from>values.created_to)return {created_to:"reversed_range"};
+        return {};
+    }
+    root.PortalSimpleDateControls=Object.freeze({mount,choices,validate});
+})(window);

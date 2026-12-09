@@ -1,9 +1,12 @@
 {% load i18n %}
 <fieldset id="factorUnifiedFilters" class="uf-core mb-3" disabled>
     {% csrf_token %}
+    {% include 'order/partial/saved_order_filters.html' with saved_filter_page="factor_list" %}
     <div data-simple-link-warning role="alert" hidden></div>
     <p class="text-muted mb-2" data-factor-scope-hint></p>
+    <div class="uf-toolbar" data-simple-quick aria-label="{% trans 'Quick filters' %}"></div>
     <div data-simple-fields></div>
+    <div class="uf-toolbar"><span data-simple-facet-status role="status" aria-live="polite"></span><button type="button" class="uf-button" data-simple-facet-retry hidden></button></div>
     <div class="uf-toolbar mt-2">
         <span data-simple-native-count></span>
         <button type="button" class="uf-button" data-simple-clear disabled></button>

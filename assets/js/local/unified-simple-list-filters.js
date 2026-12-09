@@ -24,16 +24,30 @@
         const adapter=api.createParameterAdapter(schema);
         const saved=config.saved, personalization=root.PortalSavedFilters;
         let initial={},invalidLink=false;
+        const modeField=config.legacyModeField;
+        const mode=filters=>modeField?(filters[modeField]||""):null;
+        const marked=filters=>!config.markerWhenFiltered||Object.keys(filters).some(key=>key!==modeField);
         const params=config.urlState?new URLSearchParams(location.search):null;
         if(params){
             try{
                 if(params.has(config.marker)&&
                     (params.getAll(config.marker).length!==1||params.get(config.marker)!=="1"))throw Error("Version");
                 initial=adapter.read(params);
-            }catch(_){invalidLink=true;}
+                if(modeField){
+                    const q=params.getAll("q");
+                    if(q.length>1)throw Error("Mode");
+                    if(q[0]&&initial[modeField]&&q[0]!==initial[modeField])throw Error("Mode conflict");
+                    if(q[0])initial[modeField]=q[0];
+                    initial=api.createState(schema,initial).snapshot().applied;
+                }
+            }catch(_){
+                initial={};invalidLink=true;
+                const q=params.get("q");
+                if(modeField&&q&&schema.fields.find(f=>f.key===modeField)?.choices.includes(q))initial[modeField]=q;
+            }
         }
-        if(config.validate&&Object.keys(config.validate(initial)).length){initial={};invalidLink=true;}
-        const explicit=params&&(params.has(config.marker)||[...params.keys()].some(k=>k.startsWith("uf.")));
+        if(config.validate&&Object.keys(config.validate(initial)).length){initial=modeField&&initial[modeField]?{[modeField]:initial[modeField]}:{};invalidLink=true;}
+        const explicit=params&&(params.has(config.marker)||(modeField&&params.has("q"))||[...params.keys()].some(k=>k.startsWith("uf.")));
         const choice=saved&&!invalidLink&&personalization.chooseInitial(saved.initial,explicit,
             params?.has("uf_restore"),history.state?.portalSimplePage===schema.page,initial);
         const state=api.createState(schema,initial);
@@ -44,6 +58,7 @@
             }catch(_){state.restore(initial);}
         }
         let latest=null,latestData=null,latestFilters=null,ready=false,accepted=false,resetPageOnInit=false;
+        let acceptedMode=modeField?(params?.get("q")||""):null;
         const controls=host.querySelector("[data-simple-fields]");
         const status=host.querySelector("[data-simple-status]");
         const warning=host.querySelector("[data-simple-link-warning]");
@@ -77,7 +92,7 @@
                 button.type="button";button.className="uf-button uf-chip";button.dataset.quickKey=item.field+":"+item.value;
                 const active=applied[item.field]===item.value;
                 const count=facetApi.count(facetResult,item.field,item.value);
-                button.textContent=config.choices[item.value][language]+(Number.isSafeInteger(count)?" ("+count.toLocaleString(language)+")":"");
+                button.textContent=(item.label?.[language]||config.choices[item.value]?.[language]||item.value)+(Number.isSafeInteger(count)?" ("+count.toLocaleString(language)+")":"");
                 button.setAttribute("aria-pressed",String(active));button.classList.toggle("active",active);
                 button.disabled=!ready;
                 button.onclick=()=>{if(ready&&state.commitFields([item.field],active?{}:{[item.field]:item.value}).changed)draw();};
@@ -95,7 +110,7 @@
             },
             onChange({phase,result}){
                 facetResult=result;ui.setFacetCounts(result);renderQuick();
-                facetStatus.textContent=phase==="loading"?(language==="fa"?"در حال شمارش گزینه‌ها…":"Loading counts…"):
+                facetStatus.textContent=phase==="ready"&&facetConfig.readyLabel?facetConfig.readyLabel[language]:phase==="loading"?(language==="fa"?"در حال شمارش گزینه‌ها…":"Loading counts…"):
                     phase==="error"?(language==="fa"?"شمارش گزینه‌ها در دسترس نیست.":"Counts unavailable."):"";
                 facetRetry.hidden=phase!=="error";
             }
@@ -137,10 +152,11 @@
         table.on("preXhr.dt.portalSimpleFilters",(_event,_settings,data)=>{
             latestFilters=state.snapshot().applied;
             adapter.inject(data,latestFilters);
+            if(modeField)data.q=mode(latestFilters);
             latestData=saved?JSON.parse(JSON.stringify(data)):null;
             prepareFacets(data);
             saved?.pending();
-            if(config.markerWhenFiltered&&!Object.keys(latestFilters).length)delete data[config.marker];
+            if(!marked(latestFilters))delete data[config.marker];
             else data[config.marker]="1";
             latest=Number(data.draw);
             native.capture(data);pending();showNative();
@@ -164,6 +180,10 @@
             }
             accepted=true;ui.showErrors();status.textContent=t.ready+json.recordsFiltered.toLocaleString(language);
             retry.hidden=true;facetController?.update(facetPayload);
+            if(modeField&&acceptedMode!==mode(latestFilters)){
+                acceptedMode=mode(latestFilters);
+                config.onModeAccepted?.(acceptedMode);
+            }
             if(saved&&latestData){
                 const start=Number(latestData.start);
                 if(start>0&&start>=json.recordsFiltered){
@@ -178,7 +198,11 @@
                     const url=new URL(location.href);
                     for(const k of [...url.searchParams.keys()])if(k.startsWith("uf."))url.searchParams.delete(k);
                     url.search=adapter.write(url.searchParams,latestFilters).toString();
-                    if(config.markerWhenFiltered&&!Object.keys(latestFilters).length)url.searchParams.delete(config.marker);
+                    if(modeField){
+                        url.searchParams.delete("q");
+                        if(mode(latestFilters))url.searchParams.set("q",mode(latestFilters));
+                    }
+                    if(!marked(latestFilters))url.searchParams.delete(config.marker);
                     else url.searchParams.set(config.marker,"1");
                     history.replaceState({...history.state,portalSimplePage:schema.page},"",url);
                 }catch(_){}
@@ -204,7 +228,7 @@
             restore(value){
                 api.createState(schema,value.filters);
                 if(config.validate&&Object.keys(config.validate(value.filters)).length)throw Error("invalid_filters");
-                const dt=personalization.applyNative(table,value.native);
+                const dt=personalization.applyNative(table,value.native,config.preservePk);
                 state.restore(value.filters);
                 if(warning)warning.hidden=true;
                 dt.page("first").draw();native.sync(true,language);
