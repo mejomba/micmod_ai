@@ -30,6 +30,7 @@ from order.scheduling_rules import TARGET
 
 
 TODAY = date(2026, 12, 7)
+BASELINE_PRESETS = ['all','active','dependent','need_sale_admin_confirmation','bazar_user','not_complete','is_wh','is_trade','quantity_difference','has_delay','has_error','pcb_item','back','is_sample','is_force_order','cancel_request','cancel','cancel_denied','gio_complete','gio_incomplete','payment_complete','payment_incomplete','packing_complete','packing_incomplete','has_customer_prepaid','duplicated_codes','commitment_date_difference','my_orders']
 
 
 class LegacyOrderPresentationParityTests(SimpleTestCase):
@@ -156,7 +157,11 @@ class LegacyOrderFunctionalParityTests(TestCase):
                 policy_version=policy.version, source_stage="order.trade", target_stage=TARGET,
                 as_of=as_of, forecast_status=status,
                 effective_estimated_at=day if status not in ("incomplete", "cancelled") else None,
-                forecast_source="actual" if status == "actual" else "calculated",
+                calculated_estimated_at=day if status in ("estimated", "provisional") else None,
+                declared_at=day if status == "declared" else None,
+                actual_at=day if status == "actual" else None,
+                forecast_source=("actual" if status == "actual" else "declared" if status == "declared"
+                                 else "calculated" if status in ("estimated", "provisional") else "none"),
             )
         # Summary must include rows outside the selected payment-date filter.
         OrderPaymentItem.objects.bulk_create([
@@ -189,8 +194,9 @@ class LegacyOrderFunctionalParityTests(TestCase):
                 self.assertNotIn(self.extra_ids[4], expected_ids)
 
     def test_every_legacy_preset_and_default_across_roles(self):
+        self.assertTrue(set(BASELINE_PRESETS).issubset(LEGACY_Q))
         for user in (self.trade, self.sales, self.mac, self.bazar, self.other, self.admin):
-            for mode in ("", *dict.fromkeys(LEGACY_Q)):
+            for mode in ("", *BASELINE_PRESETS):
                 with self.subTest(role=user.base_group, admin=user.is_superuser, mode=mode):
                     self.assert_parity(user, {"q": mode} if mode else {})
 
@@ -236,7 +242,7 @@ class LegacyOrderFunctionalParityTests(TestCase):
         self.assertEqual(wire.status_code, 200)
         definitions = json.loads(wire.content)["columns"]
         filters = {"q": "all", "payment_filter": "scheduled"}
-        cfg = scenario_config({"filters": filters, "length": 1,
+        cfg = scenario_config({"filters": filters, "length": 10,
                                "native": {"search": "", "columns": {"order_number": "UF5E"}},
                                "order": [["order_number", "asc"]]})
         data = table_payload(cfg, definitions)
@@ -279,3 +285,29 @@ class LegacyOrderFunctionalParityTests(TestCase):
         data = json.loads(response.content)
         self.assertEqual(data["count"], 1)
         self.assertEqual(data["res"], [self.widget_order_id])
+
+    def test_row_rendering_matches_original_formatters_on_real_table_dispatch(self):
+        # Isolate row rendering from predicate and column tests above. Use
+        # the same wire contract for both runs; the frozen methods use the
+        # old per-object rendering path, not current hydration helpers.
+        methods = {name: getattr(LegacyOrderListReference, name) for name in (
+            "customize_row", "customize_payment_columns", "customize_row_trade",
+            "customize_row_sales", "_sales_order_packing_numbers", "customize_row_mac",
+        )}
+        methods["prepare_results"] = AjaxDatatableView.prepare_results
+        for user in (self.trade, self.sales, self.mac, self.bazar):
+            with self.subTest(role=user.base_group):
+                wire = OrderDataTableListView.as_view()(self.request(user, {"action": "initialize"}))
+                self.assertEqual(wire.status_code, 200)
+                payload = table_payload(scenario_config({
+                    "filters": {"q": "all"},
+                    "native": {"search": "", "columns": {"order_number": "UF5E"}},
+                }), json.loads(wire.content)["columns"])
+                with patch("core.models.elapsed_time", return_value="fixed elapsed"):
+                    with patch("order.views.timezone.localdate", return_value=TODAY):
+                        with patch.multiple(OrderDataTableListView, **methods):
+                            expected = OrderDataTableListView.as_view()(self.request(user, payload))
+                        actual = OrderDataTableListView.as_view()(self.request(user, payload))
+                self.assertEqual(expected.status_code, 200)
+                self.assertEqual(actual.status_code, 200)
+                self.assertEqual(json.loads(actual.content), json.loads(expected.content))

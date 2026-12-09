@@ -3,14 +3,17 @@
 Frozen pre-migration Order list predicates and column definitions. Comments
 removed; class renamed, no mutation of production initial_order; scalar
 forecast filter frozen below. The class is never routed or used by production.
+Row rendering is also frozen, with the already corrected packing URL alias.
 Keep baseline fixed: do not update this oracle to match a regression.
 """
+import jdatetime
 from ajax_datatable.views import AjaxDatatableView
 from django.db.models import (
     Count, DurationField, ExpressionWrapper, F, FloatField, OuterRef,
     Prefetch, Q, Subquery, Sum, Value,
 )
 from django.db.models.functions import Coalesce, NullIf
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
@@ -18,6 +21,8 @@ from .models import Order, OrderPaymentItem, PackingItem
 from .forecast_presentation import STATUSES
 from .order_list_access import can_view_order_payments
 from .trade_payment_filters import apply_payment_filter
+from .trade_payment_schedule import render_payment_links, render_payment_schedule
+from tools.utils import parse_number
 
 
 def legacy_forecast_filter(qs, data):
@@ -561,3 +566,173 @@ class LegacyOrderListReference(AjaxDatatableView):
             ]
 
         return super().get_column_defs(request)
+
+
+    def customize_row(self, row, obj):
+        row['item__part_number'] = f'<span>{obj.item.part_number}</span>' if obj.item else ""
+        try:
+            row['customer_party_id'] = f'<span>{obj.qi.quotation.customer_party_id.title}</span>' if obj.qi else obj.customer_party_id.title
+        except Exception as e:
+            row['customer_party_id'] = ''
+        row['qi__quotation__id'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi else ""
+        row['item_trade__part_number'] = f'<span>{obj.item_trade.part_number}</span>' if obj.item_trade else ""
+        o = obj.workflows.filter(current_state_name='تایید مهندس').first()
+        row['co_conf'] = f'<span>{o.created_date.strftime("%Y-%b-%d %H:%m")}</span>' if o else ""
+
+        if obj.cancel or obj.sales_admin_cancel:
+            row['order_number'] = '<a class="fw-bold text-danger" target=_blank href="%s">%s</a>' % (
+                reverse('order:order.view.safe', args=(obj.id,)),
+                obj.order_number if obj.order_number else 'بدون عنوان'
+            )
+        else:
+            row['order_number'] = '<a class="fw-bold" target=_blank href="%s">%s</a>' % (
+                reverse('order:order.view.safe', args=(obj.id,)),
+                obj.order_number if obj.order_number else 'بدون عنوان'
+            )
+        row['qi'] = f'<span>{obj.qi.quotation.customer_party_id.title}</span>' if obj.qi else ""
+        row['total_price'] = f'<span>{parse_number(obj.total_price):,}</span>'
+        row['is_kasri'] = f'<span class="badge badge-success">بله</span>' if obj.is_kasri else f'<span class="badge badge-danger">خیر</span>'
+        row['is_force_order'] = f'<span class="badge badge-success">بله</span>' if obj.is_force_order else f'<span class="badge badge-danger">خیر</span>'
+        row['qi__quotation'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi else ""
+        from .forecast_presentation import order_forecast_cells, is_farsi
+        row.update(order_forecast_cells(obj, is_farsi(self.request)))
+        row['comments'] = '<hr>'.join([f"{x.comment_content} <br> ({x.elapsed_time})" for x in obj.comments.filter(comment_title='R')])  # "R" is order error from trade user
+        if not can_view_order_payments(self.request.user):
+            row['payment'] = '<hr>'.join([
+                                (
+                                    f"<a target='_blank' href='{reverse_lazy('order:order.payment.update', kwargs={'pk': x.payment.pk})}'>{x.total_amount} {x.payment.currency}</a>"
+                                    if x.payment
+                                    else "<span class='text-muted'>بدون پرداخت</span>"
+                                )
+                                for x in obj.order_payment_items.select_related('payment').all()
+                            ])
+        row['weight'] = f'{parse_number(obj.final_total_weight):,}'
+        row['item__purchase_group'] = obj.final_purchase_group
+        row['work_day'] = obj.trade_work_day
+
+        row['item_brand'] = obj.item.brand.title if obj.item.brand else ''
+        row['trade_item_brand'] = obj.item_trade.brand.title if obj.item_trade and obj.item_trade.brand else ''
+        row['commitment_date_difference'] = obj.commitment_date_difference if obj.commitment_date_difference else '-'
+
+        try:
+            status_rules = [
+                (obj.sales_admin_cancel, '❌'),
+                (obj.last_work_flow.current_state_name == 'مرحله نهایی' if obj.last_work_flow else '-', '✅'),
+                (obj.comments.filter(comment_title='R').exists(), '🚨'),
+                (obj.is_all_arrival is True, '🟥'),
+                (obj.is_partial_arrival, '🟧'),
+                (obj.packing_item_order.exists(), '🚢'),
+                (obj.gio_items.exists(), '🀄'),
+                (obj.has_customer_prepaid, '💴'),
+                (obj.last_work_flow.current_state_name == 'تایید نهایی بازرگانی' if obj.last_work_flow else '-', '🟩'),
+                (obj.last_work_flow.current_state_name == 'تایید تامین کننده' if obj.last_work_flow else '-',  '🟦'),
+                (obj.last_work_flow.current_state_name == 'ارسال به تامین کننده' if obj.last_work_flow else '-', '🤵'),
+                (obj.last_work_flow.current_state_name == 'پیش‌نویس' if obj.last_work_flow else '-', '😁'),
+            ]
+        except Exception as e:
+            status_rules = []
+
+
+
+        row['order_status_icon'] = next(
+            (f"<div class='font-size-20'>{icon}</div>" for condition, icon in status_rules if condition),
+            ''
+        )
+
+        base_group = self.request.user.base_group
+        if base_group == 'trade':
+            self.customize_row_trade(row, obj)
+        elif base_group == 'sales':
+            self.customize_row_sales(row, obj)
+        elif base_group == 'mac':
+            self.customize_row_mac(row, obj)
+        if base_group != 'trade' and can_view_order_payments(self.request.user):
+            self.customize_payment_columns(row, obj)
+
+
+    def customize_payment_columns(self, row, obj):
+        items = obj.list_payment_items
+        row['payment'] = render_payment_links(
+            items, obj.list_order_currency_title,
+            lambda pk: reverse('order:order.payment.update', kwargs={'pk': pk}),
+        )
+        row['future_payments'], row['past_payments'] = render_payment_schedule(items, obj.list_order_currency_title, timezone.localdate())
+
+    def customize_row_trade(self, row, obj):
+        self.customize_payment_columns(row, obj)
+        row['delay_reason__description'] = [d.description for d in obj.delay_reason.all()]
+        try:
+            t = getattr(obj.workflows.filter(state='تایید مدیر فروش', wf_status=3).order_by('id').first(), 'created_date', None)
+            row['trade_state_time'] = timezone.localtime(t).strftime('%m/%d/%Y \n%H:%M') if t else '-'
+            row['gio'] = '<hr>'.join([
+                f"<a target=_blank href='{reverse_lazy('''order:quick_gio''', kwargs={'''pk''': x.gio.pk})}'>{x.quantity} in {x.gio.pk}</a>"
+                for x in obj.gio_items.select_related('gio').all()])
+
+            row['packing'] = '<hr>'.join([
+                f"<a target=_blank href='{reverse_lazy('''order:packing.update''', kwargs={'''pk''': x.packing.pk})}'>{x.quantity} in {x.packing.pk}</a>"
+                for x in obj.packing_item_order.select_related('packing').all()])
+        except Exception as e:
+            pass
+
+    def customize_row_sales(self, row, obj):
+        quantity = obj.quantity
+        total_gio = sum([x.sum_gio for x in obj.gio_items.annotate(sum_gio=Sum('quantity'))])
+        total_packing = sum([x.sum_packing for x in obj.packing_item_order.annotate(sum_packing=Sum('quantity'))])
+        row['gio'] = f'{round((total_gio / quantity) * 100, 1)}%' if quantity else '-' #f'{(total_gio/obj.quantity)}'
+        row['packing'] = f'{round((total_packing / quantity) * 100, 1)}%' if quantity else '-'
+        if obj.trade_commitment_date:
+            row['trade_commitment_date'] = jdatetime.date.fromgregorian(
+                date=obj.trade_commitment_date
+            ).strftime('%Y/%m/%d')
+        else:
+            row['trade_commitment_date'] = '-'
+        if obj.commitment_date_to_customer:
+            row['commitment_date_to_customer'] = jdatetime.date.fromgregorian(
+                date=obj.commitment_date_to_customer
+            ).strftime('%Y/%m/%d')
+        else:
+            row['commitment_date_to_customer'] = '-'
+        row['packing'] = self._sales_order_packing_numbers(obj)
+        row['gio_quantity'] = total_gio
+        row['packing_quantity'] = total_packing
+
+    def _sales_order_packing_numbers(self, obj):
+        """Unique packing numbers attached to this order, as safe links."""
+        from django.utils.html import format_html_join
+        packings = {}
+        for packing_item in obj.packing_item_order.select_related('packing').all():
+            packing = packing_item.packing
+            if packing and packing.pk not in packings:
+                packings[packing.pk] = packing
+        if not packings:
+            return '-'
+        return format_html_join(
+            '، ',
+            '<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>',
+            ((reverse('order:packing.update', kwargs={'pk': packing.pk}),
+              packing.packing_number or packing.pk) for packing in packings.values()),
+        )
+
+    def customize_row_mac(self, row, obj):
+        order_wf_map = {
+            'پیش نویس': 'draft',
+            'تایید مدیر فروش': 'sale admin confirm',
+            'تایید بازرگانی': 'trade confirm',
+            'تایید مهندس': 'CEO conf',
+            'ارسال به تامین کننده': 'send to supplier',
+            'تایید تامین کننده': 'supplier confirm',
+            'تایید نهایی بازرگانی': 'trade final confirm',
+            'پرداخت / PACKING / GIO': 'pay/gio/pac',
+            'مرحله نهایی': 'finish',
+        }
+        try:
+            row['last_work_flow'] = order_wf_map.get(obj.last_work_flow.current_state_name)
+            row['gio'] = '<hr>'.join([
+                f"<a target=_blank href='{reverse_lazy('''order:quick_gio''', kwargs={'''pk''': x.gio.pk})}'>{x.quantity} in {x.gio.pk}</a>"
+                for x in obj.gio_items.select_related('gio').all()])
+
+            row['packing'] = '<hr>'.join([
+                f"<a target=_blank href='{reverse_lazy('''order:packing.update''', kwargs={'''pk''': x.packing.pk})}'>{x.quantity} in {x.packing.pk}</a>"
+                for x in obj.packing_item_order.select_related('packing').all()])
+        except Exception as e:
+            print(e)
