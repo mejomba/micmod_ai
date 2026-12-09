@@ -78,7 +78,26 @@ class SavedFilterApiTests(TestCase):
             self.assertEqual(self.client.get(self.url).json()["views"], [])
             for act, payload in [("load", {}), ("duplicate", {"name":"stolen"}), ("rename", {"name":"changed"}), ("delete", {}), ("default", {"enabled":True}), ("share", {"recipients":[]})]:
                 self.post(act, 404, id=id_, **payload)
-        self.assertEqual(self.client.get(reverse("core:saved_filters", args=["factor_list"])).status_code, 403)
+        # factor_list became a registered page in Phase 6B-2. Access to
+        # its catalog must not grant access to an order_list saved view.
+        self.url = reverse("core:saved_filters", args=["factor_list"])
+        for user in (self.owner, self.stranger, self.admin):
+            self.client.force_login(user)
+            catalog = self.client.get(self.url)
+            self.assertEqual(catalog.status_code, 200)
+            self.assertEqual(catalog.json()["views"], [])
+            for act, payload in [("load", {}), ("duplicate", {"name": "cross-page"}),
+                                 ("rename", {"name": "changed"}), ("delete", {}),
+                                 ("default", {"enabled": True}), ("share", {"recipients": []})]:
+                self.post(act, 404, id=id_, **payload)
+        self.assertTrue(SavedFilter.objects.filter(pk=id_, owner=self.owner, page="order_list").exists())
+
+        # An actually unregistered page must still fail closed.
+        self.url = reverse("core:saved_filters", args=["unregistered_test_page"])
+        for user in (self.owner, self.stranger, self.admin):
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(self.url).status_code, 403)
+            self.post("load", 403, id=id_)
 
     def test_explicit_share_read_only_duplicate_revoke_and_recent(self):
         id_ = self.create()
