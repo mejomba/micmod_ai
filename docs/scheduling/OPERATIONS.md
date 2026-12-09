@@ -177,3 +177,15 @@ python manage.py benchmark_scheduling_matrix --username YOUR_TEST_USER --kind pa
 ### 2026-12-07 — توقف توسعه و بازبینی صف Order
 
 کاربر تست‌های P3.3 را تأیید و توسعه را متوقف کرده است. اولویت فعلی [درک و بررسی صف سفارش‌ها](REVIEW_ORDER_FORECAST_QUEUE.md) است. دستور audit خواندنی نقطه شروع است، اما شمارش کلی forecast به معنی coverage سفارش نیست. قبل از هر enqueue/backfill/drain دامنه و روش پردازش با کاربر تأیید شود؛ --sweep/--backfill فعلی هر دو kind را enqueue و سپس drain می‌کند، --limit فقط drain/preview را محدود می‌کند نه enqueue. تابع enqueue_sweep فیلتر workflow_key دارد اما فرمان عمومی فعلی ندارد. هیچ write، تغییر worker/beat، policy، migration یا Sepidar در مرحله مستندسازی انجام نشده است. توقف توسعه کد به معنی توقف سرویس فعال نیست.
+
+## A1.1 — schema مرکزی تقویم و آزمون ایزوله (2026-12-09)
+Migration جدید workflow/0014_calendar_registry وابسته به 0013؛ دو جدول و دو trigger مستقل wf_cal_registry_guard، بدون data migration/seed، بدون تغییر guardهای قبلی. انتشار مرکزی فقط ساختار نسخه است؛ نه عملیات forecast. برای پذیرش روی DB آزمایشی ایزوله portal_test با worker/beat و ارتباط خارجی غیرفعال، پس از build/recreate نسخه جدید:
+```bash
+dc exec web python manage.py check
+dc exec web python manage.py makemigrations --check --dry-run
+dc exec web python manage.py migrate --plan
+dc exec web python manage.py migrate workflow 0014
+dc exec web python manage.py showmigrations workflow
+dc exec web python manage.py test workflow.test_calendar_registry workflow.test_scheduling_models workflow.test_scheduling_policies workflow.test_scheduling_engine workflow.test_scheduling_configuration workflow.test_configured_scheduler workflow.test_scheduling_protection workflow.test_scheduling_guard_migration workflow.test_scheduling_concurrency order.test_forecast_history -v 2
+```
+پیش از migrate plan، هدف واقعی DB و وابستگی‌ها بررسی شود؛ اگر plan حاوی rollback یا تغییر غیرمنتظره بود توقف. migration rollback کامل 0014 باعث حذف دو جدول و داده registry می‌شود؛ در DB واقعی بدون backup و تأیید مستقل انجام ندهید. تست DDL فقط uninstall/install guardهای جدید روی test DB با حفظ داده و 0013 را پوشش می‌دهد. no seed/queue/drain/backfill/Policy publish/worker changes/Merge. نتیجه واقعی تست‌ها و check/migration هنوز دریافت نشده است.

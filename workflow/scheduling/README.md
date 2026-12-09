@@ -54,3 +54,6 @@ policy or history data is rewritten. These guards protect against unintended
 ORM/SQL mutations, not privileged administrators who can disable triggers,
 truncate tables or deliberately enter internal write scopes. Other DB engines
 do not get the PostgreSQL triggers and are not supported for production scheduling.
+
+## A1.1: independent calendar registry
+CalendarDefinition and CalendarVersion in calendar_models.py are registered by workflow/models.py. Use calendars.py permission-checked services for draft creation, cloning, edits and publication. A stable definition row serializes version allocation and publication; last_version never decreases. Migration 0014 adds two tables and PostgreSQL guards; published versions are immutable, including their audit actor references (PROTECT; users with history cannot be hard-deleted). Direct SQL draft edits are not a validated application API. Internal transaction-local scopes prevent accidental publication/allocation, not a privileged database user bypass. No Policy/Forecast/queue integration or holiday datasets/seeds yet. See [A1 design and current implementation](../../docs/scheduling/REVIEW_A1_CALENDAR_DESIGN.md) and [test matrix](../../docs/scheduling/TEST_MATRIX.md); tests written, execution/acceptance pending.
