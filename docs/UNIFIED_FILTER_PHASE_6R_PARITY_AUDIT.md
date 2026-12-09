@@ -169,3 +169,29 @@ python manage.py test micmod_base.test_unified_quotation_filters micmod_base.tes
 ## ۸. وضعیت
 
 ممیزی استاتیک اولیه چهار صفحه و ماتریس برنامه اصلاح ثبت شد. 6R-1 آماده بررسی کاربر است، اما شواهد runtime و جزئیات dynamic role/column/deployment در زیرمرحله‌های مربوطه تکمیل می‌شوند. گزارش کاربر درباره حذف/اختلال ویجت‌ها رفع نشده است. هیچ تغییر اجرایی انجام نشده و 6R-2 هنوز شروع نشده است.
+
+## ۹. Phase 6R-2 — اجرای اصلاح صفحه اصلی سفارشات
+
+مرجع: base 3e845028f552c3c58c904d5310fa9b89cd5a3b5c؛ parent f93aa11e91ce6588241f55333e767f74bef75025. کاربر ورود به 6R-2 را تأیید کرد. گزارش پیشرفت تکمیلی ردیف‌های O-01 تا O-13 (نتیجه تست واقعی هنوز PENDING):
+
+| ردیف ممیزی | تغییر/شواهد جدید | معیار اجرایی | وضعیت |
+|---|---|---|---|
+| O-01 | 28 حالت legacy q از سورس مبنا مستقل از Registry فعلی استخراج شد؛ مرجع ثابت QuerySet و تست مقایسه شناسه‌ها در marked/unmarked و role | test_every_legacy_preset_and_default_across_roles | TEST ADDED / PENDING |
+| O-02–03 | فیلترهای my_orders و specific_expert، کارشناس و مرحله اختیاری؛ نام تاریخی مرحله نیز محفوظ | test_original_expert_and_forecast_filters و test_unified_order_experts_orm | TEST ADDED / PENDING |
+| O-04–05 | فیلتر scalar پیش‌بینی مبنا freeze شد؛ 7 وضعیت و بازه یک‌طرفه/دوطرفه و شروط جدید در تست‌های قبلی | test_original_expert_and_forecast_filters و test_unified_forecast_filters_orm | TEST ADDED / PENDING |
+| O-06–07 | 5 حالت پرداخت و ترکیب با q/کارشناس/پیش‌بینی، همان predicate قبلی | test_all_payment_modes_and_combined_scope و test_trade_payment_filters | TEST ADDED / PENDING |
+| O-08 | محل ویجت My Orders قبل از workspace به حالت مبنا بازگشت؛ فایل و API ویجت بدون تغییر؛ scope مستقل از جدول | test_widget_order_and_visibility_in_rendered_content_block و test_my_orders_widget_keeps_independent_legacy_scope؛ refresh دستی/خودکار و لینک در مرورگر | FIXED IN SOURCE / PENDING LIVE |
+| O-09 | پاسخ واقعی جدول یک‌ردیفی با خلاصه کل جمعیت legacy مقایسه می‌شود؛ پرداخت‌های خارج شرط تاریخ نیز در جمع | test_summary_and_excel_match_legacy_population_beyond_first_page | TEST ADDED / PENDING |
+| O-10 | Excel همه نتایج و شیت Payment details با خروجی مرجع، نه صفحه فعلی | همان تست؛ مجموعه trade_order_excel_orm و query_architecture | TEST ADDED / PENDING |
+| O-11 | مقایسه کامل raw column definitions از نسخه مبنا برای sales/trade/mac/bazar/accounting/office/wh/store/بدون گروه، superuser و fa/en، با حفظ اصلاح قبلی work_day. ترتیب، flags، lookup و عنوان‌ها و row tools؛ sort معتبر desc قبلی حفظ | test_role_column_definitions_match_pinned_baseline + native/initialized/export tests موجود | TEST ADDED / PENDING |
+| O-12 | مرجع formatters قبلی (فقط اصلاح مسیر packing) در اجرای واقعی DataTable با current render مقایسه می‌شود؛ fixture چند ردیفی و نقش‌ها | test_row_rendering_matches_original_formatters_on_real_table_dispatch + render_performance | TEST ADDED / PENDING |
+| O-13 | هیچ تغییر جدید در state/saved/facets/workspace یا طراحی | تست‌های فعلی core/order و browser fixtures | UNCHANGED / PENDING REGRESSION |
+
+### دستور اجرای محلی 6R-2
+
+```bash
+python manage.py test order.test_order_legacy_parity
+python manage.py test order.test_order_list_access order.test_order_list_access_orm order.test_unified_order_experts_orm order.test_unified_forecast_filters_orm order.test_trade_payment_filters order.test_trade_payment_schedule order.test_trade_payment_schedule_orm order.test_trade_order_excel order.test_trade_order_excel_orm order.test_order_query_architecture order.test_order_list_render_performance order.test_order_legacy_parity core.test_unified_filters core.test_saved_filters core.test_saved_bazar_filters core.test_saved_factor_filters order.test_unified_order_filters order.test_unified_bazar_filters order.test_order_facets order.test_bazar_facets factor.test_unified_factor_filters factor.test_legal_profile_print micmod_base.test_unified_quotation_filters micmod_base.test_legal_profile_print
+```
+
+هشت تست اختصاصی جدید expected؛ تعداد مجموعه کامل باید از اجرای واقعی خوانده شود. تمام ماژول‌های بالا در درخت فعلی یا در مراحل قبل تأیید شده‌اند. تست browser: tools/test_unified_order_filters_browser.html، tools/test_saved_filters_browser.html، tools/test_order_facets_controller.html. تست live: نقش trade و superuser ویجت سفارش‌های من در بالای فیلتر (داده و refresh و لینک)، خلاصه پرداخت در پایین فیلتر و اکسل اختصاصی قبل جدول؛ نقش sales/mac/bazar و دیگران همان visibility قبلی؛ همه quick filters، کارشناس، تاریخ و پرداخت مجاز، انتخاب‌ها و URL، ستون‌ها، چاپ/خروجی‌های موجود و modal. طراحی فاز دو در حالت باز/بسته، RTL/LTR، روشن/تاریک و عرض‌های مختلف بدون تغییر باشد. نتیجه واقعی هر ردیف ثبت شود؛ عدم دسترسی به runtime فعلی مانع تأیید است. 6R-3 شروع نشده است.

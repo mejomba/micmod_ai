@@ -23,6 +23,7 @@ from .order_list_access import can_view_order_payments
 from .trade_payment_filters import apply_payment_filter
 from .trade_payment_schedule import render_payment_links, render_payment_schedule
 from tools.utils import parse_number
+from translator import get_text as _
 
 
 def legacy_forecast_filter(qs, data):

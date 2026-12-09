@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from ajax_datatable.views import AjaxDatatableView
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.contrib.contenttypes.models import ContentType
 from django.template import engines
 from django.template.loader import get_template
@@ -15,7 +16,9 @@ from django.utils import timezone
 from openpyxl import load_workbook
 
 from comments.models import Comments
-from order.models import Order, OrderOrder, OrderPaymentItem
+from extra_data.models import Item, PurchaseGroup
+from order.models import (DelayReasonText, Order, OrderDelayReason, OrderOrder,
+                          OrderPaymentItem, PackingItem)
 from order.order_list_access import can_view_order_payments, visible_order_filters
 from order.test_order_legacy_reference import LegacyOrderListReference
 from order import test_order_list_render_performance as render_fixture
@@ -38,7 +41,7 @@ class LegacyOrderPresentationParityTests(SimpleTestCase):
         # Compare raw dictionaries, before library aliasing/defaults, including
         # row-tools, ordering, visibility, labels and native lookup fields.
         # The existing Phase 5 work_day correction is the sole exception.
-        for role in ("sales", "trade", "mac", "bazar", "accounting", "office", None):
+        for role in ("sales", "trade", "mac", "bazar", "accounting", "office", "wh", "store", None):
             for admin in (False, True):
                 for lang in ("fa", "en"):
                     with self.subTest(role=role, admin=admin, lang=lang):
@@ -70,7 +73,7 @@ class LegacyOrderPresentationParityTests(SimpleTestCase):
         block = source.split("{% block content %}", 1)[1].split("{% endblock content %}", 1)[0]
         template = engines["django"].from_string(
             "{% load static quotation_tag jalali_tags accounts_tag %}" + block)
-        for role in ("trade", "sales", "mac", "bazar", "accounting"):
+        for role in ("trade", "sales", "mac", "bazar", "accounting", "office", "wh", "store", None):
             for admin in (False, True):
                 with self.subTest(role=role, admin=admin):
                     request = RequestFactory().get("/order/list/")
@@ -110,13 +113,20 @@ class LegacyOrderFunctionalParityTests(TestCase):
             User(username="uf6r-admin", is_superuser=True),
             User(username="uf6r-other"),
         ])
-        wf_trade, wf_sales, wf_draft = WorkFlow.objects.bulk_create([
+        cls.fallback_users = []
+        for role, group in (("accounting", "accounting_user"), ("office", "office"),
+                            ("wh", "wh_user"), ("store", "store_user")):
+            member = User.objects.bulk_create([User(username="uf6r-" + role)])[0]
+            member.groups.add(Group.objects.get_or_create(name=group)[0])
+            cls.fallback_users.append(member)
+        wf_trade, wf_sales, wf_draft, wf_payment = WorkFlow.objects.bulk_create([
             WorkFlow(current_state_name="تایید بازرگانی", to_user=cls.trade),
             WorkFlow(current_state_name="تایید مدیر فروش", to_user=cls.sales, wf_status=2),
             WorkFlow(current_state_name="پیش نویس", to_user=cls.trade),
+            WorkFlow(current_state_name="پرداخت / PACKING / GIO", to_user=cls.trade),
         ])
         item_id = Order.objects.get(pk=cls.ids[0]).item_id
-        a, b, c, d, e, f = Order.objects.bulk_create([
+        a, b, c, d, e, f, g = Order.objects.bulk_create([
             Order(order_number="UF6R-A", item_id=item_id, quantity=10,
                   trade_user=cls.trade, creator_user=cls.sales, last_work_flow=wf_trade,
                   is_force_order=True, is_sample=True, has_customer_prepaid=True),
@@ -133,8 +143,28 @@ class LegacyOrderFunctionalParityTests(TestCase):
             Order(order_number="UF6R-F", quantity=10, trade_user=cls.other,
                   last_work_flow=wf_trade, order_title="خودکار",
                   sales_admin_cancel=True, cancel_check=False),
+            Order(order_number="UF6R-G", item_id=item_id, quantity=10, price=1,
+                  trade_user=cls.trade, last_work_flow=wf_payment),
         ])
-        cls.extra_ids = [r.pk for r in (a, b, c, d, e, f)]
+        cls.extra_ids = [r.pk for r in (a, b, c, d, e, f, g)]
+        # Nonempty legacy modes: PCB, delay, complete payment/packing,
+        # incomplete GIO. Keep these records outside the render fixture search.
+        pcb = PurchaseGroup.objects.filter(title="PCB").first()
+        if pcb is None:
+            pcb = PurchaseGroup.objects.bulk_create([PurchaseGroup(title="PCB")])[0]
+        Item.objects.filter(pk=item_id).update(purchase_group_id=pcb.pk)
+        reason = DelayReasonText.objects.create(title="UF6R test delay")
+        OrderDelayReason.objects.bulk_create([
+            OrderDelayReason(order=a, reason=reason, actor=cls.trade,
+                             start_date=timezone.now(), description="UF6R delayed"),
+        ])
+        OrderPaymentItem.objects.bulk_create([
+            OrderPaymentItem(order=g, pay_date=TODAY, total_amount=10),
+        ])
+        PackingItem.objects.bulk_create([
+            PackingItem(order=g, packing_id=cls.packing_id, quantity=10,
+                        wh_receipt_quantity=10),
+        ])
         cls.widget_order_id = a.pk
         OrderOrder.objects.bulk_create([
             OrderOrder(order_base_id=b.pk, sepidar_wh_code=2, quantity=2),
@@ -198,6 +228,10 @@ class LegacyOrderFunctionalParityTests(TestCase):
         for user in (self.trade, self.sales, self.mac, self.bazar, self.other, self.admin):
             for mode in ("", *BASELINE_PRESETS):
                 with self.subTest(role=user.base_group, admin=user.is_superuser, mode=mode):
+                    self.assert_parity(user, {"q": mode} if mode else {})
+        for user in self.fallback_users:
+            for mode in ("", "all", "active", "is_force_order"):
+                with self.subTest(role=user.base_group, mode=mode):
                     self.assert_parity(user, {"q": mode} if mode else {})
 
     def test_original_expert_and_forecast_filters(self):
