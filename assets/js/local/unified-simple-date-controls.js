@@ -2,24 +2,28 @@
 (function(root){
     "use strict";
     function mount(host,state,labels,language,keys=["created_from","created_to"]){
+        const workspace=host.hasAttribute("data-simple-workspace");
         const fields=keys.map(key=>{
             const input=host.querySelector('[data-uf-field="'+key+'"]');
             if(!input)throw Error("Missing date field");
             const display=document.createElement("button"),equivalent=document.createElement("small");
-            display.type="button";display.className="uf-input";
+            display.type="button";display.className=workspace?"uof-date-button":"uf-input";
             display.setAttribute("aria-label",labels[key][language]);
-            equivalent.className="text-muted";input.after(display,equivalent);
+            equivalent.className=workspace?"uof-date-equivalent":"text-muted";input.after(display,equivalent);
+            if(workspace){display.setAttribute("aria-haspopup","dialog");display.setAttribute("aria-expanded","false");input.dir="ltr";equivalent.dir="ltr";}
             return {input,display,equivalent};
         });
-        const dates=document.createElement("div");dates.className="uf-toolbar";
+        const dates=document.createElement("div");dates.className=workspace?"uof-calendar-choice uof-simple-calendar":"uf-toolbar";
+        const segment=document.createElement("div");segment.className="uof-segment";
         const buttons=["jalali","gregorian"].map(mode=>{
-            const button=document.createElement("button");button.type="button";button.className="uf-button";
+            const button=document.createElement("button");button.type="button";button.className=workspace?"":"uf-button";
             button.dataset.paymentCalendar=mode;
             button.textContent=mode==="jalali"?(language==="fa"?"شمسی":"Jalali"):(language==="fa"?"میلادی":"Gregorian");
-            dates.append(button);return button;
+            (workspace?segment:dates).append(button);return button;
         });
         const hint=document.createElement("small");hint.textContent=language==="fa"?"بازه نسبی یا تاریخ ثابت را انتخاب کنید؛ نه هر دو.":"Choose a relative period or fixed dates, not both.";
-        dates.append(hint);host.querySelector(".uf-fields").before(dates);
+        if(workspace){dates.append(segment,hint);host.querySelector(".uof-simple-grid").prepend(dates);}
+        else{dates.append(hint);host.querySelector(".uf-fields").before(dates);}
         const calendar=TradePaymentCalendar.setup(()=>{},{
             fields,buttons,language:()=>language,
             today:()=>{
@@ -27,6 +31,8 @@
                 return parts.year+"-"+parts.month+"-"+parts.day;
             }
         });
+        if(workspace){document.getElementById("tradePaymentCalendarPopup")?.classList.add("uf-order-calendar");
+            host.addEventListener("portal:filter-panel-close",()=>calendar.close());}
         state.subscribe(()=>calendar.sync());
         return calendar;
     }

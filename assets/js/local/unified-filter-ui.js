@@ -39,7 +39,9 @@
         const schema = state.schema();
         const fields = new Map(schema.fields.map(f => [f.key, f]));
         const controls = new Map();
-        const panel = element(doc, "div", "uf-core");
+        const workspace=options.workspace;
+        let compact=null;
+        const panel = element(doc, "div", workspace?"uof uf-workspace":"uf-core");
         const toolbar = element(doc, "div", "uf-toolbar");
         const details = element(doc, "details", "uf-details");
         const summary = element(doc, "summary", "uf-summary", labels.filters);
@@ -60,6 +62,91 @@
         details.append(summary, form, actions);
         toolbar.append(pending, chips);
         panel.append(toolbar, details, status);
+        let toggleText, clearAll, nativeChips, workspaceEmpty;
+        if(workspace){
+            // Same visual vocabulary and hierarchy as the accepted order pilot.
+            // Reuse the same input nodes, state and event handlers.
+            toolbar.className="uof-toolbar";
+            const heading=element(doc,"div","uof-heading");
+            const headingIcon=element(doc,"span","uof-heading-icon");
+            headingIcon.setAttribute("aria-hidden","true");
+            headingIcon.append(element(doc,"i","fas fa-sliders-h"));
+            const headingText=element(doc,"div");
+            headingText.append(element(doc,"h3","uof-title",labels.filters),
+                element(doc,"span","uof-heading-sub",workspace.subtitle));
+            heading.append(headingIcon,headingText);
+            const toolbarActions=element(doc,"div","uof-toolbar-actions");
+            const toggle=button(doc,"","toggle");
+            toggle.className="uof-toggle";toggle.id=prefix+"toggle";
+            toggle.setAttribute("aria-expanded","false");
+            toggle.setAttribute("aria-controls",prefix+"panel");
+            toggleText=element(doc,"span","",workspace.show);
+            count.className="uof-count";
+            const chevron=element(doc,"i","fas fa-chevron-down uof-chevron");
+            chevron.setAttribute("aria-hidden","true");
+            toggle.append(toggleText,count,chevron);
+            toolbarActions.append(toggle);
+            toolbar.replaceChildren(heading,toolbarActions);
+            const applied=element(doc,"div","uof-applied-row");
+            chips.className="uof-chips";chips.setAttribute("aria-label",workspace.applied);
+            nativeChips=element(doc,"div","uof-simple-native-chips");
+            workspaceEmpty=element(doc,"small","",labels.empty);
+            clearAll=button(doc,workspace.clearAll,"clear-all");
+            clearAll.className="uof-text-action";clearAll.disabled=true;
+            pending.className="uof-dirty";
+            applied.append(element(doc,"span","uof-applied-label",workspace.applied),chips,
+                nativeChips,workspaceEmpty,clearAll,pending,workspace.result);
+            workspace.result.className="uof-result";
+            workspace.nativeChips.hidden=true;
+            workspace.nativeCount.hidden=true;
+            workspace.nativeClear.hidden=true;
+            // Native and business chips share the same applied row; retain
+            // the actual native-chip host for the existing controller.
+            nativeChips.replaceWith(workspace.nativeChips);
+            workspace.nativeChips.className="uof-chips uof-simple-native-chips";
+            workspace.nativeChips.hidden=true;
+            workspace.retry.className="uof-secondary uof-retry";
+            const body=element(doc,"div","uof-panel");
+            body.id=prefix+"panel";body.hidden=true;
+            body.setAttribute("role","region");body.setAttribute("aria-labelledby",toggle.id);
+            form.className="uof-panel-grid uof-simple-grid";
+            actions.className="uof-footer-actions";
+            apply.className="uof-primary";
+            const tick=element(doc,"i","fas fa-check");tick.setAttribute("aria-hidden","true");
+            apply.prepend(tick);
+            reset.className="uof-secondary";discard.className="uof-text-action";
+            actions.replaceChildren(discard,reset,apply);
+            const footer=element(doc,"div","uof-panel-footer");
+            footer.append(element(doc,"div","uof-footer-hint",workspace.hint),actions);
+            status.className="uof-error";status.setAttribute("role","alert");
+            body.append(form,status,footer);
+            panel.replaceChildren(toolbar);
+            if(workspace.legacyLinks){
+                workspace.legacyLinks.className="uof-quick-actions uof-simple-legacy";
+                panel.append(workspace.legacyLinks);
+            }
+            if(workspace.quick){
+                workspace.quick.className="uof-quick-actions";panel.append(workspace.quick);
+            }
+            if(workspace.facetFeedback){
+                workspace.facetFeedback.className="uof-facet-feedback uof-simple-feedback";
+                panel.append(workspace.facetFeedback);
+            }
+            panel.append(applied,workspace.retry);
+            if(workspace.warning){workspace.warning.className="uof-error";panel.append(workspace.warning);}
+            if(workspace.scopeHint){workspace.scopeHint.className="uof-field-hint uof-simple-scope";panel.append(workspace.scopeHint);}
+            if(workspace.saved)panel.append(workspace.saved);
+            panel.append(body);
+            // Keep the focus target and expansion state accessible without
+            // making the entire workspace a nested, collapsible details.
+            summary.focus=()=>toggle.focus();
+            toggle.addEventListener("click",()=>{
+                const show=body.hidden;body.hidden=!show;
+                toggle.setAttribute("aria-expanded",String(show));
+                toggleText.textContent=show?workspace.hide:workspace.show;
+                if(!show){compact?.close();workspace.onClose?.();}
+            });
+        }
 
         function option(select, value, label) {
             const node = element(doc, "option", "", label);
@@ -67,12 +154,12 @@
             select.append(node);
         }
         for (const field of schema.fields) {
-            const wrapper = element(doc, "div", "uf-field");
-            const label = element(doc, "label", "uf-label", field.label);
+            const wrapper = element(doc, "div", workspace?"uof-simple-field":"uf-field");
+            const label = element(doc, "label", workspace?"form-label":"uf-label", field.label);
             const id = prefix + field.key;
             let input;
             if (["choice", "multichoice", "boolean"].includes(field.kind)) {
-                input = element(doc, "select", "uf-input");
+                input = element(doc, "select", workspace?"form-select":"uf-input");
                 input.multiple = field.kind === "multichoice";
                 if (!input.multiple) option(input, "", options.emptyChoiceLabel?.(field) || labels.any);
                 if (field.kind === "boolean") {
@@ -80,7 +167,7 @@
                     option(input, "false", labels.no);
                 } else for (const value of field.choices) option(input, value, choiceLabel(field, value));
             } else {
-                input = element(doc, "input", "uf-input");
+                input = element(doc, "input", workspace?"form-control":"uf-input");
                 input.type = field.kind === "date" && options.nativeDates ? "date" : "text";
                 input.maxLength = field.maxLength;
                 if (field.kind === "date") input.placeholder = "YYYY-MM-DD";
@@ -90,7 +177,7 @@
             input.id = id;
             input.dataset.ufField = field.key;
             label.htmlFor = id;
-            const error = element(doc, "div", "uf-field-error");
+            const error = element(doc, "div", workspace?"uof-error-text uof-field-hint":"uf-field-error");
             error.id = id + "-error";
             input.setAttribute("aria-describedby", error.id);
             wrapper.append(label, input, error);
@@ -107,7 +194,15 @@
             });
             status.textContent = Object.keys(errors).length ? labels.invalid : "";
         }
-        let lastApplied = null;
+        let lastApplied = null, nativeCount=0;
+        function syncSummary(){
+            if(!workspace)return;
+            const n=Object.keys(state.snapshot().applied).length;
+            count.textContent=String(n+nativeCount);
+            chips.hidden=!n;workspace.nativeChips.hidden=!nativeCount;
+            workspaceEmpty.hidden=!!(n+nativeCount);
+            clearAll.disabled=!(n+nativeCount);
+        }
         function sync(snapshot) {
             pending.hidden = !snapshot.dirty;
             apply.disabled = !snapshot.dirty;
@@ -128,19 +223,24 @@
                 chips.replaceChildren();
                 const keys = Object.keys(snapshot.applied);
                 count.textContent = String(keys.length);
-                if (!keys.length) chips.append(element(doc, "span", "uf-empty", labels.empty));
+                if (!keys.length&&!workspace) chips.append(element(doc, "span", "uf-empty", labels.empty));
                 keys.forEach(key => {
                     const field = fields.get(key), value = snapshot.applied[key];
                     const display = v => field.kind === "boolean" ? (v === "true" ? labels.yes : labels.no) :
                         ["choice","multichoice"].includes(field.kind) ? choiceLabel(field,v) : v;
                     const text = field.label + ": " + (Array.isArray(value) ? value.map(display).join(", ") : display(value));
                     const chip = button(doc, text + " ×", "remove");
-                    chip.classList.add("uf-chip");
+                    if(workspace){
+                        chip.className="uof-chip";
+                        const cross=element(doc,"span","uof-chip-x","×");cross.setAttribute("aria-hidden","true");
+                        chip.replaceChildren(element(doc,"span","",text),cross);
+                    }else chip.classList.add("uf-chip");
                     chip.dataset.ufKey = key;
                     chip.setAttribute("aria-label", labels.remove + " " + text);
                     chips.append(chip);
                 });
             }
+            syncSummary();compact?.refresh();
         }
         function edit(event) {
             const input = event.target;
@@ -164,6 +264,7 @@
                         if(Object.keys(errors).length){showErrors(errors);break;}
                         request(state.apply());break;
                     }
+                    case "clear-all": workspace?.onClearAll();break;
                     case "reset": state.clearDraft(); break;
                     case "discard": state.discard(); break;
                     case "remove": request(state.removeApplied(action.dataset.ufKey)); summary.focus(); break;
@@ -179,8 +280,10 @@
         host.append(panel);
         const unsubscribe = state.subscribe(sync);
         sync(state.snapshot());
+        if(workspace)compact=root.PortalOrderCompactSelects?.mount(panel,"select[data-uf-field].form-select");
         const handle = Object.freeze({
             showErrors,
+            setNativeCount(value){nativeCount=value;syncSummary();},
             setFacetCounts(result) {
                 controls.forEach(({input},key)=>{
                     const field=fields.get(key);
@@ -191,6 +294,7 @@
                         option.textContent=choiceLabel(field,option.value)+(Number.isSafeInteger(count)?" ("+count.toLocaleString(options.locale||"en")+")":"");
                     }
                 });
+                compact?.refresh();
             },
             setStatus(message) { status.textContent = message || ""; },
             destroy() {

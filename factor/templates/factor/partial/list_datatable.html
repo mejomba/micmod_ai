@@ -18,7 +18,7 @@
     <link href="{% static 'css/local/buttons.dataTables.min.css' %}" rel="stylesheet" type="text/css" />
 
     <link rel="stylesheet" href="{% static 'css/local/trade-payment-filters.css' %}">
-    <link rel="stylesheet" href="{% static 'css/local/unified-filters.css' %}">
+    <link rel="stylesheet" href="{% static 'css/local/unified-filter-workspace.css' %}">
     <link rel="stylesheet" href="{% static 'css/local/unified-order-filters.css' %}">
     <style>
 
@@ -149,6 +149,7 @@
 
     <script src="{% static 'js/local/unified-filter-core.js' %}"></script>
     <script src="{% static 'js/local/unified-filter-ui.js' %}"></script>
+    <script src="{% static 'js/local/unified-order-compact-selects.js' %}"></script>
     <script src="{% static 'js/local/unified-order-facets.js' %}"></script>
     <script src="{% static 'js/local/unified-order-native-filters.js' %}"></script>
     <script src="{% static 'js/local/unified-saved-filters.js' %}"></script>
@@ -209,6 +210,7 @@
         const table=$('#factor_list');
         const controller=PortalSimpleListFilters.mount(host,table,schema,{
             saved,options,preservePk:true,
+            subtitle:{fa:"شرایط نمایش فاکتورها",en:"Invoice conditions"},
             marker:"uf_factor_version",markerWhenFiltered:true,urlState:true,language,nativeDates:true,
             legacyModeField:supported?"legacy_mode":null,
             emptyChoiceLabels:{legacy_mode:{fa:"حالت پیش‌فرض (بدون q)",en:"Default mode (no q)"}},

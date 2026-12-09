@@ -3,7 +3,7 @@
  * No table, facet or saved-state requests originate in this component. */
 (function(root){
     "use strict";
-    function mount(host){
+    function mount(host,selector="#uofQuick, #uofPanel select.form-select"){
         if(!host||!root.MutationObserver)return {refresh(){},close(){},focus(select){select?.focus();}};
         const doc=host.ownerDocument,entries=new Map();
         let opened=null;
@@ -107,7 +107,7 @@
             refreshOne(entry);
             if(entry.wrap.getClientRects().length&&!entry.button.disabled)entry.button.focus({preventScroll:true});
         }
-        for(const select of host.querySelectorAll("#uofQuick, #uofPanel select.form-select")){
+        for(const select of host.querySelectorAll(selector)){
             if(!select.id||select.multiple||select.size>1||select.dataset.uofCompact)continue;
             const wrap=make("div","uof-select-shell");
             const button=make("button","uof-select-trigger form-select");button.type="button";

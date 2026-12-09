@@ -20,7 +20,7 @@
 {#    <link href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.dataTables.min.css" rel="stylesheet" type="text/css" />#}
     <link href="{% static 'css/local/buttons.dataTables.min.css' %}" rel="stylesheet" type="text/css" />
 
-    <link rel="stylesheet" href="{% static 'css/local/unified-filters.css' %}">
+    <link rel="stylesheet" href="{% static 'css/local/unified-filter-workspace.css' %}">
     <link rel="stylesheet" href="{% static 'css/local/unified-order-filters.css' %}">
     <style>
       .quotation-bulk-toolbar {display:flex;align-items:center;gap:12px;flex-wrap:wrap;
@@ -114,6 +114,7 @@
 
     <script src="{% static 'js/local/unified-filter-core.js' %}"></script>
     <script src="{% static 'js/local/unified-filter-ui.js' %}"></script>
+    <script src="{% static 'js/local/unified-order-compact-selects.js' %}"></script>
     <script src="{% static 'js/local/unified-order-facets.js' %}"></script>
     <script src="{% static 'js/local/unified-order-native-filters.js' %}"></script>
     <script src="{% static 'js/local/unified-simple-list-filters.js' %}"></script>
@@ -136,6 +137,7 @@
             "Additional conditions use your role access and the current list mode. Clearing them restores the legacy list.";
         PortalSimpleListFilters.mount(host,$('#quotation_list'),schema,{
             marker:"uf_quotation_version",markerWhenFiltered:true,urlState:true,language,
+            subtitle:{fa:"شرایط نمایش پیش‌فاکتورها",en:"Quotation conditions"},
             choices:{
                 active_record:{fa:"کنسل نشده",en:"Not cancelled"},cancelled:{fa:"کنسل شده",en:"Cancelled"},
                 approved:{fa:"تأیید شده",en:"Approved"},unapproved:{fa:"تأیید نشده",en:"Not approved"},

@@ -73,10 +73,24 @@
             if(!ready)return;
             table.DataTable().ajax.reload(null,true);
         }
+        const workspace=host.hasAttribute("data-simple-workspace");
         const ui=root.PortalUnifiedFilterUI.mount(controls,state,{
             labels:t,choiceLabel:(field,value)=>config.choices[value]?.[language]||value,
             emptyChoiceLabel:field=>config.emptyChoiceLabels?.[field.key]?.[language],
-            onApply:draw,nativeDates:config.nativeDates,validate:config.validate,locale:language
+            onApply:draw,nativeDates:config.nativeDates,validate:config.validate,locale:language,
+            workspace:workspace?{
+                subtitle:config.subtitle?.[language]||t.filters,
+                show:language==="fa"?"نمایش فیلترها":"Show filters",hide:language==="fa"?"بستن فیلترها":"Hide filters",
+                applied:language==="fa"?"شروط فعال":"Active filters",clearAll:language==="fa"?"پاک کردن همه":"Clear all",
+                hint:language==="fa"?"شرایط را انتخاب کنید و سپس اعمال کنید.":"Choose conditions, then apply filters.",
+                result:status,retry,warning,nativeChips:chips,nativeCount:count,nativeClear:clear,
+                quick:host.querySelector("[data-simple-quick]"),facetFeedback:host.querySelector("[data-simple-facet-feedback]"),
+                saved:host.querySelector("#uofSaved"),scopeHint:host.querySelector("[data-simple-scope-hint]"),
+                legacyLinks:host.querySelector("[data-simple-legacy]"),
+                onClose:()=>host.dispatchEvent(new Event("portal:filter-panel-close")),
+                onClearAll:()=>{if(!ready)return;const changed=Object.keys(state.snapshot().applied).length>0;
+                    const nativeChanged=native.clearAll();state.restore({});if(changed||nativeChanged){draw();native.sync(true,language);}}
+            }:null
         });
         const facetApi=root.PortalOrderFacets, facetConfig=config.facets;
         let facetKey=null,facetPayload=null,facetResult=null;
@@ -90,7 +104,7 @@
             quick.replaceChildren();
             for(const item of facetConfig.quick){
                 const button=document.createElement("button");
-                button.type="button";button.className="uf-button uf-chip";button.dataset.quickKey=item.field+":"+item.value;
+                button.type="button";button.className=workspace?"uof-secondary":"uf-button uf-chip";button.dataset.quickKey=item.field+":"+item.value;
                 const active=applied[item.field]===item.value;
                 const count=facetApi.count(facetResult,item.field,item.value);
                 button.textContent=(item.label?.[language]||config.choices[item.value]?.[language]||item.value)+(Number.isSafeInteger(count)?" ("+count.toLocaleString(language)+")":"");
@@ -134,8 +148,11 @@
             count.textContent=t.native+" ("+values.length+")";
             for(const item of values){
                 const button=document.createElement("button");
-                button.type="button";button.className="uf-button uf-chip";
-                button.textContent=item.label+": "+item.value+" ×";
+                button.type="button";button.className=workspace?"uof-chip uof-native-chip":"uf-button uf-chip";
+                const label=item.label+": "+item.value;
+                if(workspace){const span=document.createElement("span"),cross=document.createElement("span");
+                    span.textContent=label;cross.className="uof-chip-x";cross.textContent="×";cross.setAttribute("aria-hidden","true");button.append(span,cross);}
+                else button.textContent=label+" ×";
                 button.disabled=!ready;
                 button.setAttribute("aria-label",t.remove+" "+item.label);
                 button.addEventListener("click",()=>{
@@ -146,6 +163,7 @@
                 chips.append(button);
             }
             clear.disabled=!ready||!values.length;
+            ui.setNativeCount(values.length);
         }
         function pending(){
             accepted=false;retry.hidden=true;status.textContent=t.loading;

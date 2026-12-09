@@ -99,3 +99,18 @@ body[data-layout-mode="dark"] .uf-workspace,[data-bs-theme="dark"] .uf-workspace
 .uf-workspace #ufsManage{border-block-start:1px solid var(--uf-line);margin-top:12px;padding-top:8px;}
 .uf-workspace #ufsRecent:not(:empty){margin-top:12px;}
 @media(max-width:640px){.uf-workspace .uof-saved{padding-inline:12px;}.uf-workspace .uof-saved-panel{padding:10px;}}
+
+/* Simple lists use the exact same workspace tokens/components as the pilot.
+ * Only grid geometry and optional-slot layout differ; no second theme. */
+.uf-workspace .uof-simple-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px;}
+.uf-workspace .uof-simple-field{min-inline-size:0;}
+.uf-workspace .uof-simple-field .uof-field-hint:empty{display:none;}
+.uf-workspace .uof-simple-calendar{grid-column:1/-1;justify-content:flex-start;margin:0;}
+.uf-workspace .uof-simple-calendar small{font-size:13px;color:var(--uf-muted);}
+.uf-workspace .uof-simple-scope{padding:0 20px 10px;margin:0;}
+.uf-workspace .uof-simple-feedback:has([data-simple-facet-status]:empty):has([data-simple-facet-retry][hidden]),
+.uf-workspace [data-simple-quick]:empty,.uf-workspace .uof-simple-legacy:empty{display:none;}
+.uf-workspace .uof-simple-native-chips{flex:0 1 auto;}
+.uf-workspace .uof-simple-legacy a{text-decoration:none;min-block-size:40px;}
+.uf-workspace .uof-simple-legacy a[aria-current=true]{background:var(--uf-selected);color:var(--uf-accent);border-color:var(--uf-accent);}
+@media(max-width:640px){.uf-workspace .uof-simple-grid{grid-template-columns:minmax(0,1fr);}.uf-workspace .uof-simple-scope{padding-inline:12px;}}
