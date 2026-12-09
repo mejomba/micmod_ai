@@ -1,10 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Invoice list filters — offline</title>
-<link rel="stylesheet" href="../assets/css/local/unified-filters.css">
+<link rel="stylesheet" href="../assets/css/local/unified-filter-workspace.css">
+<link rel="stylesheet" href="../assets/css/local/unified-order-filters.css">
 </head><body>
 <h1>Invoice list filter tests (offline)</h1>
-<fieldset id="host" class="uf-core" disabled>
-<div data-simple-quick></div><span data-simple-facet-status></span><button data-simple-facet-retry hidden></button>
+<fieldset id="host" data-simple-workspace disabled>
+<div id="uofSaved" class="uof-saved">Saved filters fixture</div>
+<div data-simple-quick></div><div data-simple-facet-feedback><span data-simple-facet-status></span><button data-simple-facet-retry hidden></button></div>
 <div data-simple-fields></div><span data-simple-native-count></span>
 <button type="button" data-simple-clear disabled></button><div data-simple-chips></div>
 <span data-simple-status></span><button type="button" data-simple-retry hidden></button>
@@ -15,6 +17,7 @@
 <pre id="results"></pre>
 <script src="../assets/js/local/unified-filter-core.js"></script>
 <script src="../assets/js/local/unified-filter-ui.js"></script>
+<script src="../assets/js/local/unified-order-compact-selects.js"></script>
 <script src="../assets/js/local/unified-order-facets.js"></script>
 <script src="../assets/js/local/unified-order-native-filters.js"></script>
 <script src="../assets/js/local/unified-saved-filters.js"></script>
@@ -90,6 +93,17 @@ test("default list remains legacy; visible id and 15 rows can be saved",()=>{
  check(requests[0].q===""&&!requests[0].uf_factor_version,"legacy default");
  check(savedSnapshots[0].native.order[0][0]==="id"&&savedSnapshots[0].native.length===15,"native snapshot");
 });
+test("phase two workspace has the same header, saved region and collapsed inline panel",()=>{
+ const panel=el(".uof-panel"),toggle=el(".uof-toggle");
+ check(el(".uof.uf-workspace")&&el(".uof-heading-icon")&&el(".uof-applied-row")&&el(".uof-panel-footer"),"workspace classes");
+ check(el(".uof-workspace #uofSaved")&&panel.hidden&&toggle.getAttribute("aria-expanded")==="false","saved region or collapse");
+ check(el(".uof-simple-grid .uof-group")&&el("[data-simple-date-group]")&&el(".uof-select-trigger"),"grouped controls or compact selector");
+ const n=requests.length;toggle.click();
+ check(!panel.hidden&&toggle.getAttribute("aria-expanded")==="true"&&requests.length===n,"opening drew table");
+ edit("created_period","today");toggle.click();toggle.click();
+ check(!panel.hidden&&el('[data-uf-field="created_period"]').value==="today"&&requests.length===n,"draft lost on collapse");
+ el('[data-uf-action="discard"]').click();
+});
 test("mode-only change is unmarked and persisted; failed draw not accepted",()=>{
  edit("legacy_mode","include_bazar");fail=true;el('[data-uf-action="apply"]').click();
  check(!modes.length,"failed mode accepted");
@@ -123,6 +137,16 @@ test("fixed and relative date conflict does not draw",()=>{
  edit("created_period","today");edit("created_from","2026-12-08");
  const n=requests.length;el('[data-uf-action="apply"]').click();
  check(requests.length===n,"conflict applied");
+});
+test("clear all applies once and keeps the collapsed summary accessible",()=>{
+ const n=requests.length;
+ // The previous scenarios leave an applied condition or a native search.
+ el('[data-uf-action="clear-all"]').click();
+ check(requests.length===n+1&&!Object.keys(savedSnapshots.at(-1).filters).length,"clear-all draw/state");
+ check(!global&&searches.every(v=>!v),"native not cleared");
+ check(el(".uof-count").textContent==="0"&&el('[data-uf-action="clear-all"]').disabled,"summary count");
+ const toggle=el(".uof-toggle");toggle.click();
+ check(el(".uof-panel").hidden&&el(".uof-applied-row").isConnected,"collapsed summary");
 });
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();

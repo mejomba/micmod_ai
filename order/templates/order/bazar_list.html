@@ -63,7 +63,8 @@
         const table = $('#order_list');
         const q = new URL(window.location.href).searchParams.get("q");
         const schema = JSON.parse(document.getElementById("bazar-filter-schema").textContent);
-        const language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
+        let language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
+        try{language=(localStorage.getItem("Dason-language")||language).startsWith("fa")?"fa":"en";}catch(_){}
         const labels = {
             completion: {fa:"وضعیت خاتمه",en:"Completion"},
             cancellation: {fa:"وضعیت کنسلی",en:"Cancellation"},

@@ -74,6 +74,7 @@
             table.DataTable().ajax.reload(null,true);
         }
         const workspace=host.hasAttribute("data-simple-workspace");
+        if(workspace)host.dir=language==="fa"?"rtl":"ltr";
         const legacyLinks=host.querySelector("[data-simple-legacy]");
         function renderLegacy(q){
             for(const link of legacyLinks?.querySelectorAll("[data-simple-mode]")||[]){
@@ -85,7 +86,7 @@
         }
         renderLegacy(acceptedMode??(params?.get("q")||""));
         const ui=root.PortalUnifiedFilterUI.mount(controls,state,{
-            labels:t,choiceLabel:(field,value)=>config.choices[value]?.[language]||value,
+            labels:workspace?{...t,apply:language==="fa"?"اعمال فیلترها":"Apply filters",reset:language==="fa"?"پاک کردن انتخاب‌ها":"Clear draft",discard:language==="fa"?"لغو تغییرات":"Discard changes"}:t,choiceLabel:(field,value)=>config.choices[value]?.[language]||value,
             emptyChoiceLabel:field=>config.emptyChoiceLabels?.[field.key]?.[language],
             onApply:draw,nativeDates:config.nativeDates,validate:config.validate,locale:language,
             workspace:workspace?{

@@ -87,20 +87,23 @@
             toolbarActions.append(toggle);
             toolbar.replaceChildren(heading,toolbarActions);
             const applied=element(doc,"div","uof-applied-row");
-            chips.className="uof-chips";chips.setAttribute("aria-label",workspace.applied);
+            const chipRow=element(doc,"div","uof-chips");
+            chipRow.setAttribute("aria-label",workspace.applied);
+            chips.className="uof-simple-business-chips";
             workspaceEmpty=element(doc,"small","",labels.empty);
             clearAll=button(doc,workspace.clearAll,"clear-all");
             clearAll.className="uof-text-action";clearAll.disabled=true;
             pending.className="uof-dirty";
-            applied.append(element(doc,"span","uof-applied-label",workspace.applied),chips,
-                workspace.nativeChips,workspaceEmpty,clearAll,workspace.nativeClear,pending,workspace.result);
+            chipRow.append(chips,workspace.nativeChips,workspaceEmpty);
+            applied.append(element(doc,"span","uof-applied-label",workspace.applied),chipRow,
+                clearAll,workspace.nativeClear,pending,workspace.result);
             workspace.result.className="uof-result";
             workspace.nativeCount.hidden=true;
             workspace.nativeClear.className="uof-text-action";
             workspace.nativeClear.hidden=true;
             // Native and business chips share the same applied row; retain
             // the actual native-chip host for the existing controller.
-            workspace.nativeChips.className="uof-chips uof-simple-native-chips";
+            workspace.nativeChips.className="uof-simple-native-chips";
             workspace.nativeChips.hidden=true;
             workspace.retry.className="uof-secondary uof-retry";
             const body=element(doc,"div","uof-panel");
@@ -271,7 +274,7 @@
         }
         function click(event) {
             const action = event.target.closest("[data-uf-action]");
-            if (!action || !panel.contains(action)) return;
+            if (!action || !panel.contains(action) || action.dataset.ufAction==="toggle") return;
             showErrors();
             try {
                 switch (action.dataset.ufAction) {

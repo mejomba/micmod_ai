@@ -155,7 +155,8 @@
         const host = document.getElementById("factorUnifiedFilters");
         host.append(document.querySelector("[data-simple-legacy]"));
         const schema = JSON.parse(document.getElementById("factor-filter-schema").textContent);
-        const language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
+        let language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
+        try{language=(localStorage.getItem("Dason-language")||language).startsWith("fa")?"fa":"en";}catch(_){}
         const labels = {
             cancel_requested:{fa:"درخواست کنسل",en:"Cancellation requested"},
             cancelled:{fa:"کنسل شده",en:"Cancelled"},

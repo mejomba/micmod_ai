@@ -126,7 +126,8 @@
         const host = document.getElementById("quotationUnifiedFilters");
         host.append(document.querySelector("[data-simple-legacy]"));
         const schema = JSON.parse(document.getElementById("quotation-filter-schema").textContent);
-        const language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
+        let language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
+        try{language=(localStorage.getItem("Dason-language")||language).startsWith("fa")?"fa":"en";}catch(_){}
         const labels = {
             cancellation:{fa:"وضعیت کنسلی",en:"Cancellation"},
             sales_confirmation:{fa:"تیک تأیید مدیر فروش",en:"Sales manager approval flag"},
