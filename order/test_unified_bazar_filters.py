@@ -193,3 +193,31 @@ class BazarUnifiedFiltersTests(TestCase):
             QueryDict("uf_bazar_version=1&uf.legacy_mode=all"))
         self.assertEqual(errors, {})
         self.assertEqual(list(result.values_list("pk", flat=True)), [self.rows[0].pk])
+
+
+    def test_policy_snapshot_preserves_exact_group_union_without_extra_queries(self):
+        from django.contrib.auth.models import Group
+        from core.saved_filters import policy_user, validate_filters
+        from core.unified_filters import FilterValidationError
+        from order.unified_bazar_filters import bazar_page
+
+        self.user.groups.add(Group.objects.get_or_create(name="trade_user")[0],
+                             Group.objects.get_or_create(name="sales_admin")[0])
+        snapshot = policy_user(self.user)
+        self.assertEqual(snapshot.group_names, frozenset(("trade_user", "sales_admin")))
+        expected = bazar_page(self.user).schema(self.user)
+        with self.assertNumQueries(0):
+            self.assertIs(policy_user(snapshot), snapshot)
+            self.assertEqual(bazar_page(snapshot).schema(snapshot), expected)
+            self.assertEqual(validate_filters("bazar_order_list", snapshot,
+                             {"legacy_mode": "sales_admin"}), {"legacy_mode": "sales_admin"})
+            with self.assertRaises(FilterValidationError):
+                validate_filters("bazar_order_list", snapshot, {"legacy_mode": "is_wh"})
+        # The next snapshot reflects group revocation; no role is inferred
+        # from base_group or from a client-controlled saved filter.
+        self.user.groups.remove(Group.objects.get(name="sales_admin"))
+        fresh = policy_user(self.user)
+        self.assertEqual(bazar_page(fresh).fields[0].choices, ("all", "not_complete", "is_trade"))
+        self.assertEqual(bazar_page(SimpleNamespace(is_authenticated=True, is_active=True,
+                         is_superuser=False, base_group="sales")).fields[0].choices,
+                         ("all", "not_complete"))

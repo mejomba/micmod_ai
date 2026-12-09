@@ -216,3 +216,8 @@ python manage.py test order.test_order_list_access order.test_order_list_access_
 ```
 
 Browser: tools/test_unified_simple_list_filters_browser.html؛ نقش‌های گروهی، لینک q مجاز و غیرمجاز، apply/discard/clear، refresh، saved و facet، تاریخ، native search، export/modal، RTL/LTR، تم و mobile. مسیر انتخاب خرید smoke test. 6R-4 شروع نشده است.
+
+
+### 6R-3 corrective follow-up — saved policy snapshot
+
+User-reported 22 tests / 6 errors (1.146s), 222 tests / 8 errors (33.888s). Shared root cause: saved-filter SimpleNamespace had no groups. Immutable exact group_names added at policy creation; Bazar recognizes snapshot and ORM users, with common modes only if membership metadata absent. No permission expansion or changes to query semantics. Two regression methods added; expected 24/224 tests on rerun. Runtime pending; 6R-4 remains blocked.

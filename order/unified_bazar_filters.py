@@ -40,7 +40,14 @@ LEGACY_MODES = ("all", "not_complete", "sales_admin", "dependent",
 def visible_legacy_modes(user):
     if user.is_superuser:
         return LEGACY_MODES
-    groups = set(user.groups.values_list("name", flat=True))
+    # Saved-filter validation uses a permission snapshot, not an ORM User.
+    # For normal requests use exact Django group membership. If neither source
+    # is present, expose only the two universally visible legacy modes.
+    if getattr(user, "_saved_policy", False):
+        groups = getattr(user, "group_names", frozenset())
+    else:
+        manager = getattr(user, "groups", None)
+        groups = set(manager.values_list("name", flat=True)) if manager is not None else set()
     modes = ["all", "not_complete"]
     if "sales_admin" in groups:
         modes.extend(("sales_admin", "dependent"))

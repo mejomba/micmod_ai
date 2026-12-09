@@ -44,9 +44,15 @@ def policy_user(user):
     """Snapshot permission metadata once for the current request/catalog."""
     if getattr(user, "_saved_policy", False):
         return user
+    # The Bazar legacy menu depends on exact group names, not base_group.
+    # Snapshot membership once; subsequent catalog validations must not query
+    # per saved view. Other policy attributes retain their original semantics.
+    groups = getattr(user, "groups", None)
+    group_names = frozenset(groups.values_list("name", flat=True)) if groups is not None else frozenset()
     return SimpleNamespace(
         pk=user.pk, is_authenticated=user.is_authenticated, is_active=user.is_active,
-        base_group=user.base_group, is_superuser=user.is_superuser, _saved_policy=True,
+        base_group=user.base_group, is_superuser=user.is_superuser,
+        group_names=group_names, _saved_policy=True,
     )
 
 

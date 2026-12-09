@@ -95,3 +95,28 @@ class SavedBazarFilterTests(TestCase):
         self.assertEqual(self.post("load", id=pk)["state"]["filters"], state["filters"])
         state["filters"]["legacy_mode"] = "sales_admin"
         self.post("create", 400, name="Forbidden mode", state=state)
+
+
+    def test_group_restricted_saved_mode_and_recipient_revalidation(self):
+        from django.contrib.auth.models import Group
+        sales_admin = Group.objects.get_or_create(name="sales_admin")[0]
+        self.owner.groups.add(sales_admin)
+        state = self.state()
+        state["filters"]["legacy_mode"] = "sales_admin"
+        pk = self.post("create", name="Manager compatibility", state=state)["id"]
+        self.assertEqual(self.post("load", id=pk)["state"]["filters"]["legacy_mode"], "sales_admin")
+        # A recipient without the exact group cannot receive this saved mode.
+        self.post("share", 400, id=pk, recipients=[self.peer.username])
+        self.peer.groups.add(sales_admin)
+        self.post("share", id=pk, recipients=[self.peer.username])
+        self.client.force_login(self.peer)
+        self.assertEqual(self.post("load", id=pk)["state"]["filters"]["legacy_mode"], "sales_admin")
+        self.peer.groups.remove(sales_admin)
+        self.assertEqual(self.client.get(self.url).json()["views"], [])
+        self.post("load", 400, id=pk)
+        self.client.force_login(self.owner)
+        self.owner.groups.remove(sales_admin)
+        views = self.client.get(self.url).json()["views"]
+        self.assertEqual(len(views), 1)
+        self.assertFalse(views[0]["valid"])
+        self.post("load", 400, id=pk)
