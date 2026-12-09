@@ -35,6 +35,15 @@ class CustomerLegalProfileValidationTests(SimpleTestCase):
             with self.subTest(value=value), self.assertRaises(ValidationError):
                 normalize_customer_legal_profiles(value)
 
+    def test_optional_economic_number_normalizes_digits_and_keeps_legacy_profiles(self):
+        for value in ('', '   '):
+            self.assertEqual(normalize_customer_legal_profiles([dict(PROFILE, economic_number=value)]), [PROFILE])
+        data = dict(PROFILE, economic_number=' ۰۰۱۲۳۴۵۶۷۸۹۰ ')
+        self.assertEqual(normalize_customer_legal_profiles([data])[0]['economic_number'], '001234567890')
+        for value in ('abc', '1234567890123', 123):
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                normalize_customer_legal_profiles([dict(PROFILE, economic_number=value)])
+
     def test_rejects_too_many_rows(self):
         with self.assertRaises(ValidationError):
             normalize_customer_legal_profiles([PROFILE] * 101)
@@ -76,6 +85,18 @@ class CustomerLegalProfileFormTests(TestCase):
         emptied.save()
         customer.refresh_from_db()
         self.assertEqual(customer.legal_profiles, [])
+
+    def test_economic_number_saved_and_can_be_cleared(self):
+        form = self.customer_form([dict(PROFILE, economic_number='001234567890')])
+        self.assertTrue(form.is_valid(), form.errors.as_json())
+        customer = form.save()
+        customer.refresh_from_db()
+        self.assertEqual(customer.legal_profiles[0]['economic_number'], '001234567890')
+        edited = self.customer_form([dict(PROFILE, economic_number='')], instance=customer)
+        self.assertTrue(edited.is_valid(), edited.errors.as_json())
+        edited.save()
+        customer.refresh_from_db()
+        self.assertEqual(customer.legal_profiles, [PROFILE])
 
     def test_invalid_input_does_not_overwrite_existing_data(self):
         customer = Customer.objects.create(
@@ -130,7 +151,7 @@ class CustomerLegalProfileSalesStyleTests(SimpleTestCase):
         self.assertIn('data-legal-summary-card', customer)
         self.assertIn('id="customer-legal-profile-add"', customer)
         self.assertIn('data-legal-remove', customer)
-        for field in ('name', 'national_id', 'type', 'postal_code', 'address'):
+        for field in ('name', 'national_id', 'economic_number', 'type', 'postal_code', 'address'):
             self.assertIn('data-legal-field="' + field + '"', customer)
 
     def test_styles_match_sales_accent_and_responsive_columns(self):
