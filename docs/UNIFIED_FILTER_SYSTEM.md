@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 6R — APPROVED / NOT STARTED; mandatory functional-parity gate before Phase 6C-2 and subsequent rollout.** Phase 6C-1 is paused (seven new Django tests and quotation print regression pending). 6B-2: 107 Django tests PASS historically; user confirmed corrected filter appearance on invoices/quotations but reported missing legacy filters/widgets, so functional acceptance is NOT granted. 6A/6B live acceptance remains open. User explicitly requested continuation despite unavailable HTTP session headers; Phase 5 functional/direct-view targets accepted for continuation, formal HTTP baseline deferred (not passed). Bazar standalone list first.
+وضعیت فعلی: **Phase 6R-1 — STATIC AUDIT DOCUMENTED / AWAITING REVIEW; mandatory functional-parity gate before Phase 6C-2 and subsequent rollout.** User reports both previous test suites OK (counts/times not supplied); functional UI acceptance remains open and 6R-2 has not started. 6B-2: 107 Django tests PASS historically; user confirmed corrected filter appearance on invoices/quotations but reported missing legacy filters/widgets, so functional acceptance is NOT granted. 6A/6B live acceptance remains open. User explicitly requested continuation despite unavailable HTTP session headers; Phase 5 functional/direct-view targets accepted for continuation, formal HTTP baseline deferred (not passed). Bazar standalone list first.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -48,7 +48,7 @@
 
 | زیرمرحله | دامنه و تحویل‌دادنی | وضعیت |
 |---|---|---|
-| 6R-1 | تعیین SHA مرجع، بررسی نسخه اولیه و فعلی صفحات، فهرست جامع و ماتریس تطبیقی فیلترها/ویجت‌ها/امکانات بر اساس نقش و سورس واقعی؛ گزارش علت اختلاف و برنامه اصلاح | NOT STARTED |
+| 6R-1 | تعیین SHA مرجع، بررسی نسخه اولیه و فعلی صفحات، فهرست جامع و ماتریس تطبیقی فیلترها/ویجت‌ها/امکانات بر اساس نقش و سورس واقعی؛ گزارش علت اختلاف و برنامه اصلاح | STATIC AUDIT DOCUMENTED — [audit matrix](UNIFIED_FILTER_PHASE_6R_PARITY_AUDIT.md); AWAITING REVIEW; runtime verification pending |
 | 6R-2 | بررسی تطبیقی صفحه اصلی سفارشات؛ حفظ طراحی مرجع فاز دو، بازیابی هر قابلیت ازدست‌رفته پس از شناسایی | NOT STARTED |
 | 6R-3 | بررسی تطبیقی سفارشات بازار؛ انتقال کامل فیلترهای موجود و حفظ سایر امکانات | NOT STARTED |
 | 6R-4 | فاکتورها؛ بازگرداندن ویجت‌ها و امکانات با ظاهر و عملکرد سابق، انتقال کامل فیلترهای legacy به سیستم جدید | NOT STARTED |
@@ -181,7 +181,7 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | 6A | ACCEPTED FOR CONTINUATION — 67 DJANGO TESTS PASS; UI PENDING | Standalone Bazar order list; selection screens deferred |
 | 6B | ACCEPTED FOR CONTINUATION — 107 DJANGO TESTS PASS | Invoice filters; live parity/print/export pending |
 | 6C | PAUSED — 6C-1 TEST / FUNCTIONAL ACCEPTANCE PENDING | Main quotation list; 6C-2 blocked until Phase 6R accepted |
-| 6R | APPROVED — NOT STARTED; MANDATORY GATE | Legacy feature preservation and functional parity: audit, Order, Bazar, Factor, Quotation, regression and permanent rollout standard; complete before 6C-2 |
+| 6R | IN PROGRESS — 6R-1 STATIC AUDIT DOCUMENTED / AWAITING REVIEW; MANDATORY GATE | Legacy feature preservation and functional parity: audit, Order, Bazar, Factor, Quotation, regression and permanent rollout standard; complete before 6C-2 |
 | 6D–6K | NOT STARTED | Products/inventory, inquiry, packing, GIO, accounting, scheduling, contracts, other |
 | 7 | NOT STARTED — SCOPE APPROVED | Reusable per-model/page personal filter builder: allowlisted direct/related/computed fields, typed operators, field-to-field comparisons, AND/OR/NOT and nested groups, preview, versioned saved views, org presets, security/complexity tests; see Approved Decisions |
 | 8 | NOT STARTED | Regression/performance/security/RTL/LTR/accessibility/export review, user/dev docs, PR preparation; explicit merge approval |
@@ -995,3 +995,8 @@ Default scenario expects active trade user; adjust --origin/--table-path/--facet
 ### Phase 6R — user approval and documentation-only registration (2026-12-09)
 - User confirmed corrected invoice/quotation filter appearance but reported prior filters and widgets no longer available. User explicitly approved the proposed Phase 6R, seven substeps, complete migration of legacy filters, unchanged widget appearance/behavior, per-page inventory and parity matrix, mandatory functional/visual approval gate for every page, and permanent instructions for future development. Do not equate reported loss with a verified source deletion before audit.
 - Register approved scope under Approved Decisions and in Development Roadmap; cross-reference mandatory Phase 6R contract in Phase 2 UI/UX spec. Parent `83783be62d3182108cc4be0680d7cf2b78b834b9`. Documentation only; no application code, tests, database, branch creation, main or merge changes. No parity audit or implementation in this registration. Next action: 6R-1 source-based inventory and baseline verification. 6C-2 blocked until explicit acceptance.
+
+### Phase 6R-1 — source comparison and parity matrix (2026-12-09)
+- User reported both prior test suites OK and approved continuation. No exact count/time supplied for these runs; retain earlier 107/107 as historical result, no UI acceptance implied.
+- Authenticated ranadanesh; compare pinned project base 3e845028f552c3c58c904d5310fa9b89cd5a3b5c against 344a1c4c67fa1a1a7c7fc1315f14d7085b6ca720. Verified merge base, 140 commits ahead, 92 changed files; reviewed actual templates, list scopes, registries, role definitions, widgets and related APIs. See [Phase 6R-1 parity audit](UNIFIED_FILTER_PHASE_6R_PARITY_AUDIT.md) for role-based capability matrices, evidence, status, corrective plan and acceptance tests. Definite gaps: Bazar legacy select removed (original q did not affect endpoint), Quotation q outside shared state, legacy Factor links still separate navigation, Order My Orders widget moved relative to filters. Five Factor widget partials and compared API implementations remain unchanged in source; user-reported live absence not disproven, investigate runtime role/render/JS/API in 6R-4. Factor/Quotation marked scope differences require policy review; no silent expansion. Static evidence only, actual record parity/browser/deployment verification pending.
+- Documentation-only: no code or tests changed/executed; 6R-1 static inventory awaiting review; detailed per-role dynamic and runtime evidence to be completed during respective corrective substeps. 6R-2 not started. Do not start 6C-2 until 6R accepted.
