@@ -1873,9 +1873,9 @@ class BazarOrderListView(LoginRequiredMixin, ListView):
     template_name = 'order/bazar_list.html'
 
     def get_context_data(self, **kwargs):
-        from .unified_bazar_filters import PAGE
+        from .unified_bazar_filters import bazar_page
         context = super().get_context_data(**kwargs)
-        context['bazar_filter_schema'] = PAGE.schema(self.request.user)
+        context['bazar_filter_schema'] = bazar_page(self.request.user).schema(self.request.user)
         return context
 
 

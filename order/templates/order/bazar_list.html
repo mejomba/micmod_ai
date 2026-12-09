@@ -61,11 +61,11 @@
     <script>
     $(document).ready(async function() {
         const table = $('#order_list');
-        const q = new URL(window.location.href).searchParams.get("q");
         const schema = JSON.parse(document.getElementById("bazar-filter-schema").textContent);
         let language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
         try{language=(localStorage.getItem("Dason-language")||language).startsWith("fa")?"fa":"en";}catch(_){}
         const labels = {
+            legacy_mode:{fa:"حالت قدیمی (بدون اثر بر نتایج)",en:"Legacy mode (no effect on results)"},
             completion: {fa:"وضعیت خاتمه",en:"Completion"},
             cancellation: {fa:"وضعیت کنسلی",en:"Cancellation"},
             purchase_coverage: {fa:"تعداد ثبت‌شده در فاکتور خرید",en:"Purchase invoice quantity"},
@@ -75,13 +75,17 @@
         };
         schema.fields.forEach(field => field.label = labels[field.key][language]);
         const host = document.getElementById("bazarUnifiedFilters");
+        host.querySelector("[data-simple-scope-hint]").textContent=language==="fa"
+            ?"گزینه‌های حالت قدیمی فقط برای سازگاری لینک‌ها هستند و نتایج جدول را تغییر نمی‌دهند. برای محدود کردن نتایج از سایر فیلترها استفاده کنید."
+            :"Legacy modes preserve old links only and do not change table results. Use the other filters to narrow results.";
         const saved = await PortalSavedFilters.prepare(host,{pageSizes:[10,25,50,-1]});
         const options = {
             processing:true,autoWidth:false,full_row_select:false,scrollX:false,bFilter:true,dom:'Blfrtip',
             buttons:['copyHtml5','excelHtml5','csvHtml5','pdfHtml5']
         };
         const controller=PortalSimpleListFilters.mount(host, table, schema, {
-            saved, options, urlState:true,nativeDates:true,
+            saved, options, urlState:true,nativeDates:true,legacyModeField:"legacy_mode",
+            emptyChoiceLabels:{legacy_mode:{fa:"بدون حالت قدیمی",en:"No legacy mode"}},
             subtitle:{fa:"شرایط نمایش سفارشات بازار",en:"Bazar order conditions"},
             validate:PortalSimpleDateControls.validate,
             facets:{url:"{% url 'order:bazar.order.list.facets' %}",
@@ -90,6 +94,13 @@
                     {field:"warehouse_receipt",value:"not_received"},{field:"cancellation",value:"cancelled"}]},
             marker:"uf_bazar_version", language,
             choices:{
+                all:{fa:"همه (سفارش خارجی/داخلی و رزرو انبار)",en:"All (foreign/local orders and warehouse reservations)"},
+                not_complete:{fa:"تأمین ناقص",en:"Incomplete supply"},
+                sales_admin:{fa:"نیاز به بررسی مدیر فروش",en:"Needs sales manager review"},
+                dependent:{fa:"سفارش‌های وابسته",en:"Dependent orders"},
+                bazar_user:{fa:"سفارش بازار",en:"Bazar orders"},
+                is_wh:{fa:"رزرو انبار",en:"Warehouse reservation"},
+                is_trade:{fa:"سفارش خارج",en:"Foreign orders"},
                 open:{fa:"خاتمه نیافته",en:"Open"}, closed:{fa:"خاتمه یافته",en:"Closed"},
                 active:{fa:"کنسل نشده",en:"Not cancelled"}, cancelled:{fa:"کنسل شده",en:"Cancelled"},
                 remaining:{fa:"کمتر از تعداد سفارش یا ثبت نشده",en:"Below order quantity or missing"},
@@ -107,7 +118,7 @@
         });
         // Reuse the existing dual-calendar picker. Date values remain ISO in state.
         PortalSimpleDateControls.mount(host,controller.state,labels,language);
-        AjaxDatatableViewUtils.initialize_table(table, "{% url 'order:bazar.order.list.datatable' %}", options, {q:q});
+        AjaxDatatableViewUtils.initialize_table(table, "{% url 'order:bazar.order.list.datatable' %}", options, {});
     });
     </script>
 

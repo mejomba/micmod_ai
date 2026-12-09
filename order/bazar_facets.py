@@ -18,6 +18,8 @@ def bazar_facets(request, payload):
             or type(payload["version"]) is not int or payload["version"] != 1):
         raise ValueError("invalid_payload")
     filters = validate_filters(BAZAR_PAGE, user, payload["filters"])
+    # The validated legacy choice is compatibility metadata, not a facet.
+    filters.pop("legacy_mode", None)
     raw = payload["native"]
     if not isinstance(raw, dict) or set(raw) - {"search", "columns"}:
         raise ValueError("invalid_native")

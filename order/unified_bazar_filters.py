@@ -31,6 +31,28 @@ def creation_period(value, user):
 
 date_check = creation_date_check
 
+# The original Bazar dropdown changed q, but its DataTable ignored q.
+# Preserve the role menu as compatibility metadata, never a new predicate.
+LEGACY_MODES = ("all", "not_complete", "sales_admin", "dependent",
+                "bazar_user", "is_wh", "is_trade")
+
+
+def visible_legacy_modes(user):
+    if user.is_superuser:
+        return LEGACY_MODES
+    groups = set(user.groups.values_list("name", flat=True))
+    modes = ["all", "not_complete"]
+    if "sales_admin" in groups:
+        modes.extend(("sales_admin", "dependent"))
+    if groups & {"bazar_user", "sales_user"}:
+        modes.append("bazar_user")
+    if groups & {"sales_user", "wh_user"}:
+        modes.append("is_wh")
+    if groups & {"trade_user", "sales_user"}:
+        modes.append("is_trade")
+    return tuple(modes)
+
+
 PAGE = PageSpec(
     "bazar_order_list",
     (
@@ -52,6 +74,13 @@ PAGE = PageSpec(
 )
 
 
+def bazar_page(user):
+    PAGE.visible_fields(user)
+    mode = FieldSpec("legacy_mode", "choice", "Legacy mode (no effect on results)",
+                     visible_legacy_modes(user))
+    return PageSpec(PAGE.key, (mode,) + PAGE.fields, PAGE.permission, checks=PAGE.checks)
+
+
 def apply_bazar_filters(user, scoped, data):
     """Legacy q remains a no-op; marked requests fail closed on bad fields."""
     if MARKER not in data:
@@ -60,8 +89,18 @@ def apply_bazar_filters(user, scoped, data):
     if versions != ["1"]:
         return scoped.none(), {"_": "unsupported_version"}
     try:
-        adapter = ParameterAdapter(PAGE)
-        raw = adapter.extract(data)
+        # Old q-only requests (marked or not) retain the historical no-op.
+        # New metadata is validated against the original role menu, then
+        # removed before applying the existing predicates.
+        spec = bazar_page(user) if "uf.legacy_mode" in data else PAGE
+        raw = ParameterAdapter(spec).extract(data)
+        if "legacy_mode" in raw:
+            cleaned = spec.validate(user, raw)
+            if "q" in data:
+                q = data.getlist("q") if hasattr(data, "getlist") else [data["q"]]
+                if q != [cleaned.get("legacy_mode", "")]:
+                    raise FilterValidationError({"legacy_mode": "conflicting_legacy_mode"})
+            raw.pop("legacy_mode")
         return PAGE.apply_predicates(user, scoped, raw), {}
     except FilterAccessError:
         return scoped.none(), {"_": "forbidden"}

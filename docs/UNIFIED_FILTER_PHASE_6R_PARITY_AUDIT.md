@@ -195,3 +195,24 @@ python manage.py test order.test_order_list_access order.test_order_list_access_
 ```
 
 هشت تست اختصاصی جدید expected؛ تعداد مجموعه کامل باید از اجرای واقعی خوانده شود. تمام ماژول‌های بالا در درخت فعلی یا در مراحل قبل تأیید شده‌اند. تست browser: tools/test_unified_order_filters_browser.html، tools/test_saved_filters_browser.html، tools/test_order_facets_controller.html. تست live: نقش trade و superuser ویجت سفارش‌های من در بالای فیلتر (داده و refresh و لینک)، خلاصه پرداخت در پایین فیلتر و اکسل اختصاصی قبل جدول؛ نقش sales/mac/bazar و دیگران همان visibility قبلی؛ همه quick filters، کارشناس، تاریخ و پرداخت مجاز، انتخاب‌ها و URL، ستون‌ها، چاپ/خروجی‌های موجود و modal. طراحی فاز دو در حالت باز/بسته، RTL/LTR، روشن/تاریک و عرض‌های مختلف بدون تغییر باشد. نتیجه واقعی هر ردیف ثبت شود؛ عدم دسترسی به runtime فعلی مانع تأیید است. 6R-3 شروع نشده است.
+
+
+## ۱۰. Phase 6R-3 — Bazar compatibility implementation
+
+6R-2: user reports 217 tests in 37.432s, OK; explicit request to begin 6R-3. Separate browser/live acceptance not supplied. Baseline 3e845028f552c3c58c904d5310fa9b89cd5a3b5c; parent a0e2845fe131729cb432f440459308b18c274a75.
+
+| ردیف | تغییر / شواهد | وضعیت |
+|---|---|---|
+| B-01–06 | حالت‌های قدیمی all, not_complete, sales_admin, dependent, bazar_user, is_wh, is_trade با همان اجتماع گروه‌های سابق و بدون گزینه تکراری، در state جدید؛ برچسب و توضیح دو زبانه بدون اثر بر نتایج. q-only قدیمی بدون تغییر؛ انتخاب جدید اعتبارسنجی و پیش از ORM حذف می‌شود | IMPLEMENTED AS NO-OP / USER DECISION AND RUNTIME PENDING |
+| B-07 | جدول، تعریف ستون، رندر، صفحه‌بندی، مودال و export بدون تغییر | SOURCE UNCHANGED / LIVE PENDING |
+| B-08 | شروط جدید، تاریخ، saved و facet حفظ؛ legacy metadata ذخیره می‌شود، شمارش آن را پس از اعتبارسنجی حذف می‌کند | TEST ADDED / PENDING |
+| B-09 | مسیرهای انتخاب و ثبت خرید بدون تغییر | REGRESSION PENDING |
+
+تصمیم محافظه‌کارانه: چون مبنا هیچ predicate برای q نداشت، حالت‌های compatibility بدون اثر روی نتایج بازگردانده شدند؛ تأیید صریح کاربر برای این انتخاب هنوز لازم است. به هیچ عنوان نگاشت حدسی به coverage یا مدل Order انجام نشده است. در صورت درخواست عملکرد واقعی، تعریف تجاری مستقل تصویب شود. تست مرورگر و Django اجرا نشده‌اند.
+
+```bash
+python manage.py test order.test_unified_bazar_filters core.test_saved_bazar_filters order.test_bazar_facets
+python manage.py test order.test_order_list_access order.test_order_list_access_orm order.test_unified_order_experts_orm order.test_unified_forecast_filters_orm order.test_trade_payment_filters order.test_trade_payment_schedule order.test_trade_payment_schedule_orm order.test_trade_order_excel order.test_trade_order_excel_orm order.test_order_query_architecture order.test_order_list_render_performance order.test_order_legacy_parity core.test_unified_filters core.test_saved_filters core.test_saved_bazar_filters core.test_saved_factor_filters order.test_unified_order_filters order.test_unified_bazar_filters order.test_order_facets order.test_bazar_facets factor.test_unified_factor_filters factor.test_legal_profile_print micmod_base.test_unified_quotation_filters micmod_base.test_legal_profile_print
+```
+
+Browser: tools/test_unified_simple_list_filters_browser.html؛ نقش‌های گروهی، لینک q مجاز و غیرمجاز، apply/discard/clear، refresh، saved و facet، تاریخ، native search، export/modal، RTL/LTR، تم و mobile. مسیر انتخاب خرید smoke test. 6R-4 شروع نشده است.

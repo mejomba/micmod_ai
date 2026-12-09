@@ -137,3 +137,59 @@ class BazarUnifiedFiltersTests(TestCase):
                 rows, errors = self.numbers({"uf_bazar_version": "1", **raw})
                 self.assertEqual(rows, [])
                 self.assertTrue(errors)
+
+
+    def test_legacy_mode_schema_matches_original_group_menu(self):
+        from django.contrib.auth.models import Group
+        from order.unified_bazar_filters import bazar_page
+        expected = {
+            None: ("all", "not_complete"),
+            "sales_admin": ("all", "not_complete", "sales_admin", "dependent"),
+            "sales_user": ("all", "not_complete", "bazar_user", "is_wh", "is_trade"),
+            "bazar_user": ("all", "not_complete", "bazar_user"),
+            "wh_user": ("all", "not_complete", "is_wh"),
+            "trade_user": ("all", "not_complete", "is_trade"),
+        }
+        User = get_user_model()
+        for role, modes in expected.items():
+            user = User.objects.bulk_create([User(username="uf6r-bazar-" + str(role))])[0]
+            if role:
+                user.groups.add(Group.objects.get_or_create(name=role)[0])
+            schema = bazar_page(user).schema(user)
+            self.assertEqual(next(f for f in schema["fields"] if f["key"] == "legacy_mode")["choices"],
+                             list(modes))
+        user.groups.add(Group.objects.get_or_create(name="sales_admin")[0])
+        self.assertEqual(bazar_page(user).fields[0].choices,
+                         ("all", "not_complete", "sales_admin", "dependent", "is_trade"))
+        user.is_superuser = True
+        self.assertEqual(bazar_page(user).fields[0].choices,
+                         ("all", "not_complete", "sales_admin", "dependent", "bazar_user", "is_wh", "is_trade"))
+
+    def test_all_legacy_modes_are_noop_with_or_without_real_filters(self):
+        self.user.is_superuser = True
+        marker = {"uf_bazar_version": "1"}
+        # Independent reference: the pinned original view returns objects.all().
+        expected = list(OrderBazar.objects.filter(pk__in=[o.pk for o in self.rows])
+                        .order_by("order_number").values_list("order_number", flat=True))
+        for mode in ("all", "not_complete", "sales_admin", "dependent",
+                     "bazar_user", "is_wh", "is_trade"):
+            with self.subTest(mode=mode):
+                self.assertEqual(self.numbers({"q": mode}), (expected, {}))
+                self.assertEqual(self.numbers({**marker, "q": mode}), (expected, {}))
+                self.assertEqual(self.numbers({**marker, "q": mode, "uf.legacy_mode": mode}), (expected, {}))
+                self.assertEqual(self.numbers({**marker, "q": mode, "uf.legacy_mode": mode,
+                                              "uf.completion": "closed"}),
+                                 (["UF6A-C", "UF6A-D"], {}))
+
+    def test_legacy_metadata_validation_and_no_scope_expansion(self):
+        marker = {"uf_bazar_version": "1"}
+        for raw in ({"uf.legacy_mode": "sales_admin"}, {"uf.legacy_mode": "invalid"},
+                    {"uf.legacy_mode": ["all", "not_complete"]},
+                    {"uf.legacy_mode": "all", "q": "not_complete"}):
+            numbers, errors = self.numbers({**marker, **raw})
+            self.assertEqual(numbers, [])
+            self.assertTrue(errors)
+        result, errors = apply_bazar_filters(self.user, OrderBazar.objects.filter(pk=self.rows[0].pk),
+            QueryDict("uf_bazar_version=1&uf.legacy_mode=all"))
+        self.assertEqual(errors, {})
+        self.assertEqual(list(result.values_list("pk", flat=True)), [self.rows[0].pk])

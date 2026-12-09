@@ -29,8 +29,8 @@ def page_spec(page, user):
     if not user.is_authenticated or not user.is_active:
         raise PermissionDenied
     if page == BAZAR_PAGE:
-        from order.unified_bazar_filters import PAGE
-        return PAGE
+        from order.unified_bazar_filters import bazar_page
+        return bazar_page(user)
     if page == FACTOR_PAGE:
         from factor.unified_factor_filters import factor_page
         return factor_page(user)

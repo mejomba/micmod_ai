@@ -1,5 +1,5 @@
 <fieldset id="bazarUnifiedFilters" data-simple-workspace disabled>
     {% csrf_token %}
-    {% include 'order/partial/unified_simple_filter_slots.html' with saved_filter_page="bazar_order_list" with_facets=True %}
+    {% include 'order/partial/unified_simple_filter_slots.html' with saved_filter_page="bazar_order_list" with_facets=True scope_hint=True %}
 </fieldset>
 {{ bazar_filter_schema|json_script:"bazar-filter-schema" }}

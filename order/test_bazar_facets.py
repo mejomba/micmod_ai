@@ -92,3 +92,10 @@ class BazarFacetTests(TestCase):
         # One aggregate per facet and one distinct matched count; allow
         # initialization overhead but no per-row queries.
         self.assertLessEqual(len(captured), 10)
+
+
+    def test_legacy_mode_does_not_change_facet_counts(self):
+        baseline = self.post(self.payload({"completion": "closed"})).json()
+        result = self.post(self.payload({"completion": "closed", "legacy_mode": "not_complete"})).json()
+        self.assertEqual(result, baseline)
+        self.post(self.payload({"legacy_mode": "sales_admin"}), 400)

@@ -86,3 +86,12 @@ class SavedBazarFilterTests(TestCase):
         state = self.state()
         state["filters"].update({"created_period": "today", "created_from": "2026-12-08"})
         self.post("create", 400, name="Conflict", state=state)
+
+
+    def test_legacy_metadata_roundtrip_and_role_validation(self):
+        state = self.state()
+        state["filters"]["legacy_mode"] = "not_complete"
+        pk = self.post("create", name="Legacy compatibility", state=state)["id"]
+        self.assertEqual(self.post("load", id=pk)["state"]["filters"], state["filters"])
+        state["filters"]["legacy_mode"] = "sales_admin"
+        self.post("create", 400, name="Forbidden mode", state=state)

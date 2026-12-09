@@ -52,6 +52,7 @@ function request(){
  answer(draw);
 }
 const schema={page:"bazar_order_list",version:1,preset:null,fields:[
+ {key:"legacy_mode",kind:"choice",label:"Legacy mode (no effect on results)",choices:["all","not_complete"],maxLength:120,maxValues:30},
  {key:"completion",kind:"choice",label:"Completion",choices:["open","closed"],maxLength:120,maxValues:30},
  {key:"cancellation",kind:"choice",label:"Cancellation",choices:["active","cancelled"],maxLength:120,maxValues:30},
  {key:"created_period",kind:"choice",label:"Period",choices:["today"],maxLength:120,maxValues:30},
@@ -81,7 +82,7 @@ window.PortalOrderFacets={...realFacets,create({onChange}){
             if(key===facetKey)return;facetKey=key;facetRequests.push(payload);
             onChange({phase:"ready",result:{facets:{completion:{options:[{value:"open",count:2},{value:"closed",count:2}]}}}});}};
 }};
-PortalSimpleListFilters.mount(host,table,schema,{marker:"uf_bazar_version",language:"en",choices:{open:{en:"Open"}},columnLabels:{item:["کد کالا","SKU"]},saved,options:{},nativeDates:true,
+PortalSimpleListFilters.mount(host,table,schema,{marker:"uf_bazar_version",language:"en",legacyModeField:"legacy_mode",choices:{open:{en:"Open"}},columnLabels:{item:["کد کالا","SKU"]},saved,options:{},nativeDates:true,
  validate:v=>v.created_period&&(v.created_from||v.created_to)?{created_period:"conflict"}:{},
  facets:{url:"/stub/",groups:["completion"],quick:[{field:"completion",value:"open"}]}});
 test("initial marked draw; controls enabled after init",()=>{
@@ -193,6 +194,15 @@ test("clear all applies once and keeps the collapsed summary accessible",()=>{
  check(el(".uof-count").textContent==="0"&&el('[data-uf-action="clear-all"]').disabled,"summary count");
  const toggle=el(".uof-toggle");toggle.click();
  check(el(".uof-panel").hidden&&el(".uof-applied-row").isConnected,"collapsed summary");
+});
+test("legacy compatibility choice shares draft, wire, saved state and clear",()=>{
+ const n=requests.length;edit("legacy_mode","not_complete");
+ check(requests.length===n,"draft drew table");
+ el('[data-uf-action="apply"]').click();
+ check(requests.length===n+1&&requests.at(-1).q==="not_complete"&&requests.at(-1)["uf.legacy_mode"]==="not_complete","wire");
+ check(savedSnapshots.at(-1).filters.legacy_mode==="not_complete","saved metadata");
+ el('[data-uf-action="clear-all"]').click();
+ check(requests.length===n+2&&requests.at(-1).q===""&&!requests.at(-1)["uf.legacy_mode"],"clear");
 });
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();
