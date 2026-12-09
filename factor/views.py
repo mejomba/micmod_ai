@@ -585,8 +585,8 @@ class FactorsList(LoginRequiredMixin, View):
         greeting['heading'] = _("factor")
         greeting['pageview'] = _("factor")
         greeting['factor'] = factors
-        from .unified_factor_filters import PAGE
-        greeting['factor_filter_schema'] = PAGE.schema(request.user)
+        from .unified_factor_filters import factor_page
+        greeting['factor_filter_schema'] = factor_page(request.user).schema(request.user)
 
         return render(request, 'factor/partial/list_datatable.html', greeting)
 

@@ -13,6 +13,15 @@ BAZAR_COLUMNS = frozenset(("id", "item", "item__sepidar_id_0", "item__part_numbe
     "quantity", "buy_factor_quantity_in_sepidar", "order_bazar_fis__fi__factor__id",
     "creator_user", "created_date", "description", "is_over"))
 BAZAR_PAGE_SIZES = (10, 25, 50, -1)
+FACTOR_PAGE = "factor_list"
+FACTOR_PAGE_SIZES = (15, 25, 50, -1)
+# Explicit visible-data columns; exclude hidden pk, row tools and bulk_select.
+FACTOR_COLUMNS = frozenset(("id", "created_date", "q__customer_party_id", "last_work_flow__to_user",
+    "request_cancel", "q", "q__payment_method", "sale_type", "self_discount", "delivery_time",
+    "is_official", "official_value", "wh_user", "checker", "creator_user", "last_work_flow",
+    "cancel", "description", "accounting_confirm", "comments", "sepidar_number",
+    "sepidar_inventory_delivery_number", "is_reserve", "q__currency_ref", "total_price",
+    "official_factor_for_this_factor", "official_factor_send_with_this_factor"))
 RELATIVE_FIELDS = {"forecast": ("forecast_from", "forecast_to"), "payment": ("payment_start", "payment_end")}
 
 
@@ -22,6 +31,9 @@ def page_spec(page, user):
     if page == BAZAR_PAGE:
         from order.unified_bazar_filters import PAGE
         return PAGE
+    if page == FACTOR_PAGE:
+        from factor.unified_factor_filters import factor_page
+        return factor_page(user)
     if page == "order_list":
         from order.unified_order_filters import order_page
         return order_page(user)
@@ -47,6 +59,21 @@ def native_columns(user, page="order_list"):
             searchable=c.get("searchable", c.get("visible", True)),
             orderable=c.get("orderable", c.get("visible", True)))
             for c in definitions if c.get("name") in BAZAR_COLUMNS}
+    if page == FACTOR_PAGE:
+        if not hasattr(user, "_saved_factor_columns"):
+            from factor.views import FactorListDatatable
+            view = FactorListDatatable()
+            request = SimpleNamespace(user=user)
+            view.request = request
+            definitions = view.get_column_defs(request)
+            # Factor already defines BOTH hidden pk and visible id.
+            user._saved_factor_columns = {
+                c["name"]: dict(c, wire_name=c["name"],
+                    searchable=c.get("searchable", c.get("visible", True)),
+                    orderable=c.get("orderable", c.get("visible", True)))
+                for c in definitions if c.get("name") in FACTOR_COLUMNS
+            }
+        return user._saved_factor_columns
     if page != "order_list":
         raise PermissionDenied
     if not hasattr(user, "_saved_columns"):
@@ -102,14 +129,17 @@ def validate_filters(page, user, raw):
 
 
 def validate_native(raw, page="order_list"):
-    if page not in ("order_list", BAZAR_PAGE):
+    if page not in ("order_list", BAZAR_PAGE, FACTOR_PAGE):
         raise PermissionDenied
-    allowed_columns = BAZAR_COLUMNS if page == BAZAR_PAGE else ORDER_COLUMNS
-    allowed_sizes = BAZAR_PAGE_SIZES if page == BAZAR_PAGE else PAGE_SIZES
+    allowed_columns, allowed_sizes = {
+        "order_list": (ORDER_COLUMNS, PAGE_SIZES),
+        BAZAR_PAGE: (BAZAR_COLUMNS, BAZAR_PAGE_SIZES),
+        FACTOR_PAGE: (FACTOR_COLUMNS, FACTOR_PAGE_SIZES),
+    }[page]
     if not isinstance(raw, dict) or set(raw) - {"search", "order", "length", "start", "columns"}:
         invalid("invalid_table_state")
     search, order, length, start, columns = (raw.get("search", ""), raw.get("order", []),
-        raw.get("length", 10), raw.get("start", 0), raw.get("columns", {}))
+        raw.get("length", allowed_sizes[0]), raw.get("start", 0), raw.get("columns", {}))
     if not isinstance(search, str) or len(search) > 500 or "\x00" in search:
         invalid("invalid_search")
     if type(length) is not int or length not in allowed_sizes or type(start) is not int or not 0 <= start <= 100000:
@@ -127,7 +157,7 @@ def validate_native(raw, page="order_list"):
     for item in order:
         if not isinstance(item, list) or len(item) != 2 or not isinstance(item[0], str):
             invalid("invalid_sort")
-        name = "id" if item[0] == "pk" else item[0]
+        name = "id" if page != FACTOR_PAGE and item[0] == "pk" else item[0]
         if name not in allowed_columns or item[1] not in ("asc", "desc") or name in seen:
             invalid("invalid_sort")
         seen.add(name)
@@ -136,7 +166,7 @@ def validate_native(raw, page="order_list"):
         invalid("invalid_column_search")
     normalized_columns = {}
     for key, value in columns.items():
-        name = "id" if key == "pk" else key
+        name = "id" if page != FACTOR_PAGE and key == "pk" else key
         if name not in allowed_columns or name in normalized_columns or not isinstance(value, str) or len(value) > 500 or "\x00" in value:
             invalid("invalid_column_search")
         normalized_columns[name] = value

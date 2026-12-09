@@ -40,3 +40,39 @@ def date_range(preset, today, calendar):
     else:
         first, end = month_start(index), month_start(index + 1)
     return first, end - timedelta(days=1)
+
+
+
+# Shared creation-date field contract for simple lists. Values stay ISO
+# Gregorian; Jalali affects period boundaries, not persisted fixed dates.
+PAST_PERIODS = ("today", "yesterday", "last7", "last30", "week_jalali",
+                "month_jalali", "previous_month_jalali", "year_jalali",
+                "week_gregorian", "month_gregorian", "previous_month_gregorian", "year_gregorian")
+
+
+def civil_datetime_predicate(model_field, value, *, upper=False):
+    from datetime import datetime, time
+    from django.db.models import Q
+    if upper and value == date.max:
+        return Q(**{model_field + "__isnull": False})
+    boundary = value + timedelta(days=1) if upper else value
+    instant = datetime.combine(boundary, time.min, tzinfo=ZoneInfo("Asia/Tehran"))
+    return Q(**{model_field + ("__lt" if upper else "__gte"): instant})
+
+
+def period_datetime_predicate(model_field, value, today=None):
+    if value not in PAST_PERIODS:
+        raise ValueError("invalid_date_policy")
+    if value.endswith(("_jalali", "_gregorian")):
+        preset, calendar = value.rsplit("_", 1)
+    else:
+        preset, calendar = value, "jalali"
+    low, high = date_range(preset, today if today is not None else portal_today(), calendar)
+    return (civil_datetime_predicate(model_field, low)
+            & civil_datetime_predicate(model_field, high, upper=True))
+
+
+def creation_date_check(values):
+    if values.get("created_period") and (values.get("created_from") or values.get("created_to")):
+        return {"created_period": "conflicting_date_range"}
+    return {}

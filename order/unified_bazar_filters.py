@@ -1,8 +1,9 @@
 """Opt-in filter contract for the standalone OrderBazar list only."""
 from django.db.models import F, Q
-from zoneinfo import ZoneInfo
-from datetime import datetime, time, timedelta
-from core.saved_filter_dates import date_range, portal_today
+from core.saved_filter_dates import (
+    PAST_PERIODS, civil_datetime_predicate, period_datetime_predicate,
+    creation_date_check, portal_today,
+)
 from core.unified_filters import (
     FieldSpec, PageSpec, ParameterAdapter, FilterAccessError, FilterValidationError, ordered_range,
 )
@@ -12,37 +13,23 @@ REMAINING = Q(buy_factor_quantity_in_sepidar__lt=F("quantity")) | Q(
     buy_factor_quantity_in_sepidar__isnull=True)
 
 # Historical creation dates only. Relative periods persist symbolically.
-PERIODS = ("today", "yesterday", "last7", "last30", "week_jalali",
-           "month_jalali", "previous_month_jalali", "year_jalali",
-           "week_gregorian", "month_gregorian", "previous_month_gregorian", "year_gregorian")
+PERIODS = PAST_PERIODS
 FACET_GROUPS = ("completion", "cancellation", "purchase_coverage", "warehouse_receipt")
 
 
 def created_from(value, user):
-    return Q(created_date__gte=datetime.combine(value, time.min, tzinfo=ZoneInfo("Asia/Tehran")))
+    return civil_datetime_predicate("created_date", value)
 
 
 def created_to(value, user):
-    if value.year == 9999 and value.month == 12 and value.day == 31:
-        return Q(created_date__isnull=False)
-    return Q(created_date__lt=datetime.combine(value + timedelta(days=1), time.min,
-                                              tzinfo=ZoneInfo("Asia/Tehran")))
+    return civil_datetime_predicate("created_date", value, upper=True)
 
 
 def creation_period(value, user):
-    if value.endswith(("_jalali", "_gregorian")):
-        preset, calendar = value.rsplit("_", 1)
-    else:
-        preset, calendar = value, "jalali"
-    low, high = date_range(preset, portal_today(), calendar)
-    return created_from(low, user) & created_to(high, user)
+    return period_datetime_predicate("created_date", value, portal_today())
 
 
-def date_check(values):
-    if values.get("created_period") and (values.get("created_from") or values.get("created_to")):
-        return {"created_period": "conflicting_date_range"}
-    return {}
-
+date_check = creation_date_check
 
 PAGE = PageSpec(
     "bazar_order_list",
