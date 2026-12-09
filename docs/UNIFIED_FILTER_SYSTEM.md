@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 6B-2 — AWAITING TEST** (6B-1: 98 Django tests PASS; 6A/6B-1 browser/live acceptance pending). User explicitly requested continuation despite unavailable HTTP session headers; Phase 5 functional/direct-view targets accepted for continuation, formal HTTP baseline deferred (not passed). Bazar standalone list first.
+وضعیت فعلی: **Phase 6C-1 — AWAITING TEST** (6B-2: 107 Django tests PASS; 6A/6B live acceptance pending). User explicitly requested continuation despite unavailable HTTP session headers; Phase 5 functional/direct-view targets accepted for continuation, formal HTTP baseline deferred (not passed). Bazar standalone list first.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -148,8 +148,9 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | 4 | COMPLETED | User reported tests OK after CSRF regression correction and requested next phase design; browser/visual retest evidence not separately supplied |
 | 5 | ACCEPTED FOR CONTINUATION — HTTP GATE DEFERRED | Functional and direct-view performance targets met; user explicitly deferred HTTP comparison |
 | 6A | ACCEPTED FOR CONTINUATION — 67 DJANGO TESTS PASS; UI PENDING | Standalone Bazar order list; selection screens deferred |
-| 6B | IN PROGRESS — 6B-2 AWAITING TEST | 6B-1 98 tests PASS; dates, personalization, quick filters and scoped facets implemented; live parity/print/export pending |
-| 6C–6K | NOT STARTED | Quotations, products/inventory, inquiry, packing, GIO, accounting, scheduling, contracts, other |
+| 6B | ACCEPTED FOR CONTINUATION — 107 DJANGO TESTS PASS | Invoice filters; live parity/print/export pending |
+| 6C | IN PROGRESS — 6C-1 AWAITING TEST | Main quotation list, additive filter contract; dates, personalization and facets in 6C-2 |
+| 6D–6K | NOT STARTED | Products/inventory, inquiry, packing, GIO, accounting, scheduling, contracts, other |
 | 7 | NOT STARTED — SCOPE APPROVED | Reusable per-model/page personal filter builder: allowlisted direct/related/computed fields, typed operators, field-to-field comparisons, AND/OR/NOT and nested groups, preview, versioned saved views, org presets, security/complexity tests; see Approved Decisions |
 | 8 | NOT STARTED | Regression/performance/security/RTL/LTR/accessibility/export review, user/dev docs, PR preparation; explicit merge approval |
 
@@ -941,3 +942,9 @@ Default scenario expects active trade user; adjust --origin/--table-path/--facet
 ### Phase 6B-2 — saved-filter test expectation correction (2026-12-09)
 - Rana ran 107 tests in 7.415s: 106 passed, 1 failed. The only reported failure was core.test_saved_filters.SavedFilterApiTests.test_private_idor_even_superuser_and_unknown_page, which expected HTTP 403 for factor_list. Phase 6B-2 intentionally registered this page; authenticated catalog access is now HTTP 200. This is a stale test expectation, not a reason to remove the page or loosen ownership checks.
 - Update the existing test to use an actually unregistered page for GET/POST 403 assertions. Keep original private order-list IDOR checks; additionally assert that factor_list returns an empty catalog and rejects cross-page load/duplicate/rename/delete/default/share with 404, even for the original owner or superuser. Confirm the original order-list row remains intact. No production code, permissions, migration or main changes. Test count remains 107; local rerun pending, 6B-2 remains AWAITING TEST.
+
+### Phase 6C-1 — quotation list additive filter contract (2026-12-09)
+- Rana reported 1 corrected test in 1.533s OK and 107 full tests in 10.714s OK, then approved continuation. Preserve open 6A/6B live UI/print/export and Phase 5 formal HTTP gate. Parent 99d8910f618ecddf5ee0ffed78010481dd865b9b; ranadanesh.
+- Normal list uses Quotation.get_qs with role/team/workflow/direct-access and is_direct=False; q semantics include active, sales_user, is_inquiry, not_over, sales_admin_confirm, all, pay, delivery. is_inquiry uses completed required inquiries; not_over has aggregate quantity logic. Trade has a separate cancelled/foreign-inquiry-completed list; bulk print intersects both scopes. Preserve legacy modes, original materialization boundary and timing annotations. Marked new conditions validate version, modes and fields; never expand original list, trade additionally intersects Quotation.get_qs, like existing print. Old unmarked scope differences and row details remain outside this change, not a global authorization audit.
+- Add quotation_list PageSpec with cancellation, stored sales_admin_confirm, non-null Sepidar number and non-null expiration date. Presence is not proof of invoicing or validity. Shared simple UI, bilingual labels, draft/applied, native chips, accepted table count and URL state; old q navigation, page sizes 6/10/15/50/all, report modal, create-factor action, bulk print and native export preserved. Clearing all new conditions restores legacy list. Unknown marked q fails closed; unmarked unchanged.
+- 6C-2 after acceptance: created_date and expiration_date (different types), dual calendar, saved state and legacy q, quick filters and scoped facets. Visible pk and hidden id need page-specific mapping. No changes to pricing, inquiry operations, sales history, customer requests, print, row details or workflow. No migrations/dependencies/main. Materialization optimization and real performance measurement remain pending. Phase 7 decisions unchanged.

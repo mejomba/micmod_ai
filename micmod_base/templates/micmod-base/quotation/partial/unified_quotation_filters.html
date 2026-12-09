@@ -1,0 +1,16 @@
+<fieldset id="quotationUnifiedFilters" class="uf-core mb-3" disabled>
+    {% csrf_token %}
+    <div data-simple-link-warning role="alert" hidden></div>
+    <p class="text-muted mb-2" data-quotation-scope-hint></p>
+    <div data-simple-fields></div>
+    <div class="uf-toolbar mt-2">
+        <span data-simple-native-count></span>
+        <button type="button" class="uf-button" data-simple-clear disabled></button>
+    </div>
+    <div class="uf-chips" data-simple-chips></div>
+    <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+        <span data-simple-status role="status" aria-live="polite"></span>
+        <button type="button" class="uf-button" data-simple-retry hidden></button>
+    </div>
+</fieldset>
+{{ quotation_filter_schema|json_script:"quotation-filter-schema" }}

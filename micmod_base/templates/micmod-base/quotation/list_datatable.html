@@ -20,6 +20,8 @@
 {#    <link href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.dataTables.min.css" rel="stylesheet" type="text/css" />#}
     <link href="{% static 'css/local/buttons.dataTables.min.css' %}" rel="stylesheet" type="text/css" />
 
+    <link rel="stylesheet" href="{% static 'css/local/unified-filters.css' %}">
+    <link rel="stylesheet" href="{% static 'css/local/unified-order-filters.css' %}">
     <style>
       .quotation-bulk-toolbar {display:flex;align-items:center;gap:12px;flex-wrap:wrap;
           padding:10px 12px;margin-bottom:10px;background:#f4f8fc;border:1px solid #dbe5f0;border-radius:8px;}
@@ -67,6 +69,8 @@
     </div>
 
 
+    {% include 'micmod-base/quotation/partial/unified_quotation_filters.html' %}
+
         <!-- ============================================================== -->
         <!-- Start right Content here -->
         <!-- ============================================================== -->
@@ -108,10 +112,44 @@
 
 {% block extra_js %}
 
+    <script src="{% static 'js/local/unified-filter-core.js' %}"></script>
+    <script src="{% static 'js/local/unified-filter-ui.js' %}"></script>
+    <script src="{% static 'js/local/unified-order-facets.js' %}"></script>
+    <script src="{% static 'js/local/unified-order-native-filters.js' %}"></script>
+    <script src="{% static 'js/local/unified-simple-list-filters.js' %}"></script>
     <script language="javascript">
     $(document).ready(function() {
         const url = new URL(window.location);
-        const q = url.searchParams.get("q")
+        const q = url.searchParams.get("q");
+        const host = document.getElementById("quotationUnifiedFilters");
+        const schema = JSON.parse(document.getElementById("quotation-filter-schema").textContent);
+        const language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
+        const labels = {
+            cancellation:{fa:"وضعیت کنسلی",en:"Cancellation"},
+            sales_confirmation:{fa:"تیک تأیید مدیر فروش",en:"Sales manager approval flag"},
+            sepidar_number_presence:{fa:"شماره سپیدار",en:"Sepidar number"},
+            expiration_presence:{fa:"وجود تاریخ انقضا",en:"Expiration date presence"}
+        };
+        schema.fields.forEach(field=>field.label=labels[field.key][language]);
+        host.querySelector("[data-quotation-scope-hint]").textContent=language==="fa"?
+            "شروط جدید در محدوده دسترسی شما و حالت فعلی لیست اعمال می‌شوند؛ با حذف همه شروط جدید، حالت قبلی لیست بازمی‌گردد.":
+            "Additional conditions use your role access and the current list mode. Clearing them restores the legacy list.";
+        PortalSimpleListFilters.mount(host,$('#quotation_list'),schema,{
+            marker:"uf_quotation_version",markerWhenFiltered:true,urlState:true,language,
+            choices:{
+                active_record:{fa:"کنسل نشده",en:"Not cancelled"},cancelled:{fa:"کنسل شده",en:"Cancelled"},
+                approved:{fa:"تأیید شده",en:"Approved"},unapproved:{fa:"تأیید نشده",en:"Not approved"},
+                has_number:{fa:"دارای شماره",en:"Has number"},no_number:{fa:"بدون شماره",en:"No number"},
+                has_expiration:{fa:"دارای تاریخ",en:"Has date"},no_expiration:{fa:"بدون تاریخ",en:"No date"}
+            },
+            columnLabels:{
+                pk:["کد","Code"],id:["کد","Code"],customer_party_id:["مشتری","Customer"],
+                creator_user:["ایجادکننده","Creator"],last_work_flow__to_user:["متعلق به","Assigned to"],
+                last_work_flow:["آخرین وضعیت","Workflow"],sepidar_number:["شماره سپیدار","Sepidar number"],
+                quotation__goods_code_fk:["جستجوی کالا","Product search"],sales_admin_confirm:["تأیید مدیر فروش","Sales manager approval"],
+                description_sales:["توضیحات فروش","Sales notes"],cancel:["کنسلی","Cancellation"]
+            }
+        });
         AjaxDatatableViewUtils.initialize_table(
             $('#quotation_list'),
             "{% url 'micmod_base:quotation.list.datatable' %}",

@@ -154,6 +154,8 @@ class QuotationsList(LoginRequiredMixin,View):
         greeting['heading'] = _("quotation")
         greeting['pageview'] = _("micmod_base")
         greeting['time_form'] = TimeForm()
+        from .unified_quotation_filters import PAGE
+        greeting['quotation_filter_schema'] = PAGE.schema(request.user)
         # greeting['quotations'] = quotations_record
         # greeting['quotations'] = quotations_record_lst
         return render(request,'micmod-base/quotation/list_datatable.html',greeting)
@@ -1252,15 +1254,44 @@ class QuotationListDatatable(CustomAjaxDatatableView):
         {'name': 'sales_admin_confirm', 'visible': True, 'orderable': True},
     ]
 
-    def get_initial_queryset(self, request=None):
+    def _legacy_list_scope(self, request):
         if request.user.base_group == 'trade':
             qs = Quotation.objects.filter(cancel=True, is_deleted=False,
                                           quotation__need_foreign_price_inquiry=True,
                                           quotation__foreign_price_inquiry_done=True)
         else:
             qs = Quotation.get_qs(request)
-        qs = self.model.objects.filter(pk__in=[i.pk for i in qs])
-        return annotate_quotation_inquiry_timing(qs)
+        # Keep the original materialization boundary, especially not_over.
+        return self.model.objects.filter(pk__in=[i.pk for i in qs])
+
+    def get_initial_queryset(self, request=None):
+        from core.unified_filters import FilterAccessError, FilterValidationError
+        from .unified_quotation_filters import MARKER, PAGE, validate_request
+        self.quotation_filter_errors = {}
+        if MARKER not in request.POST:
+            return annotate_quotation_inquiry_timing(self._legacy_list_scope(request))
+        try:
+            if not (request.user.is_authenticated and request.user.is_active):
+                raise FilterAccessError("quotation_list")
+            raw = validate_request(request.user, request.POST)
+            scoped = self._legacy_list_scope(request)
+            if request.user.base_group == "trade":
+                # Match existing bulk-print authorization for the new path.
+                permitted = Quotation.get_qs(request)
+                scoped = scoped.filter(pk__in=permitted.order_by().values("pk"))
+            scoped = PAGE.apply_predicates(request.user, scoped, raw)
+            return annotate_quotation_inquiry_timing(scoped.distinct())
+        except FilterAccessError:
+            self.quotation_filter_errors = {"_": "forbidden"}
+        except FilterValidationError as exc:
+            self.quotation_filter_errors = exc.errors
+        return self.model.objects.none()
+
+    def get_response_dict(self, request, paginator, draw_idx, start_pos):
+        response = super().get_response_dict(request, paginator, draw_idx, start_pos)
+        if getattr(self, "quotation_filter_errors", None):
+            response["filter_errors"] = self.quotation_filter_errors
+        return response
 
     # @timer
     def customize_row(self, row, obj):
