@@ -645,14 +645,18 @@ class FactorListDatatable(AjaxDatatableView):
         if MARKER not in request.POST:
             return self._legacy_initial_queryset(request)
         try:
-            raw = validate_request(request.user, request.POST)
+            if not (request.user.is_authenticated and request.user.is_active):
+                raise FilterAccessError("factor_list")
+            from core.saved_filters import policy_user
+            policy = policy_user(request.user)
+            raw = validate_request(policy, request.POST)
             role_scope = self.model.get_qs(self.request, lst=False)
             legacy = self._legacy_initial_queryset(request, role_scope)
             # Match the existing bulk-print authorization intersection.
             # Some legacy q modes replace the queryset with a wider one.
             scoped = legacy.filter(pk__in=Subquery(
                 role_scope.order_by().values("pk").distinct()))
-            return PAGE.apply_predicates(request.user, scoped, raw).distinct()
+            return PAGE.apply_predicates(policy, scoped, raw).distinct()
         except FilterAccessError:
             self.factor_filter_errors = {"_": "forbidden"}
         except FilterValidationError as exc:

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Invoice list filters — offline</title>
+<link rel="stylesheet" href="../assets/css/local/unified-filters.css">
+</head><body>
+<h1>Invoice list filter tests (offline)</h1>
+<fieldset id="host" class="uf-core" disabled>
+<div data-simple-quick></div><span data-simple-facet-status></span><button data-simple-facet-retry hidden></button>
+<div data-simple-fields></div><span data-simple-native-count></span>
+<button type="button" data-simple-clear disabled></button><div data-simple-chips></div>
+<span data-simple-status></span><button type="button" data-simple-retry hidden></button>
+</fieldset>
+<div class="dataTables_wrapper"><div class="dataTables_filter"><input type="search"></div>
+<table id="table"><thead><tr><th>Hidden PK</th><th>ID</th><th>Description</th></tr>
+<tr class="datatable-column-filter-row"><th></th><th><input data-index="1"></th><th><input data-index="2"></th></tr></thead></table></div>
+<pre id="results"></pre>
+<script src="../assets/js/local/unified-filter-core.js"></script>
+<script src="../assets/js/local/unified-filter-ui.js"></script>
+<script src="../assets/js/local/unified-order-facets.js"></script>
+<script src="../assets/js/local/unified-order-native-filters.js"></script>
+<script src="../assets/js/local/unified-saved-filters.js"></script>
+<script src="../assets/js/local/unified-simple-list-filters.js"></script>
+<script>
+(function(){
+"use strict";
+const host=document.getElementById("host"),node=document.getElementById("table"),out=document.getElementById("results");
+const el=s=>host.querySelector(s),events={},requests=[],searches=["","",""],cols=[
+{sName:"pk",bVisible:false,bSearchable:false,bSortable:false,nTh:node.tHead.rows[0].cells[0]},
+{sName:"id",nTh:node.tHead.rows[0].cells[1]}, {sName:"description",nTh:node.tHead.rows[0].cells[2]}
+];
+let global="",draw=0,fail=false,hold=false,pending=[],sort=[[1,"desc"]],length=15,start=0;
+const dt={
+ search(v){if(v===undefined)return global;global=v;return this;},
+ column(i){return {search(v){if(v===undefined)return searches[i];searches[i]=v;return this;}};},
+ columns(){return {every(fn){searches.forEach((_,i)=>fn.call(dt.column(i),i));}};},
+ settings(){return [{aoColumns:cols}];},
+ order(v){sort=v;return this;},
+ page:Object.assign(function(v){if(v==="first")start=0;return dt;},{len(v){length=v;return dt;}}),
+ draw(){request();return this;},
+ ajax:{reload(){start=0;request();}}
+};
+const table={0:node,DataTable:()=>dt,on(event,fn){events[event.split(".")[0]]=fn;}};
+function emit(name,...args){events[name]?.({},...args);}
+function answer(id,count=4){emit("xhr",{iDraw:draw},{draw:id,recordsFiltered:count});emit("draw",{});}
+function request(){
+ const data={draw:++draw,start,length,order:sort.map(([column,dir])=>({column,dir})),search:{value:global},
+ columns:cols.map((c,i)=>({name:c.sName,search:{value:searches[i]}}))};
+ emit("preXhr",{iDraw:draw},data);requests.push(data);
+ if(fail){fail=false;emit("xhr",{iDraw:draw},null);return;}
+ if(hold){pending.push(draw);return;}
+ answer(draw);
+}
+const schema={page:"factor_list",version:1,preset:null,fields:[
+ {key:"legacy_mode",kind:"choice",label:"Mode",choices:["all","active","include_bazar"],maxLength:120,maxValues:30},
+ {key:"reserved",kind:"choice",label:"Reserved",choices:["yes","no"],maxLength:120,maxValues:30},
+ {key:"created_period",kind:"choice",label:"Period",choices:["today"],maxLength:120,maxValues:30},
+ {key:"created_from",kind:"date",label:"From",choices:[],maxLength:120,maxValues:30},
+ {key:"created_to",kind:"date",label:"Through",choices:[],maxLength:120,maxValues:30}
+]};
+function check(condition,message){if(!condition)throw Error(message);}
+let passed=0,failed=0;
+function test(name,fn){try{fn();passed++;out.textContent+="PASS "+name+"\n";}catch(e){failed++;out.textContent+="FAIL "+name+": "+e.message+"\n";}}
+function edit(key,value){const input=el('[data-uf-field="'+key+'"]');input.value=value;input.dispatchEvent(new Event("change",{bubbles:true}));}
+const savedSnapshots=[];
+let savedHandle, savedPending=false, savedReady=false;
+const saved={
+ initial:null,
+ connect(handle){savedHandle=handle;},
+ initialized(){savedReady=true;},
+ pending(){savedPending=true;},
+ accepted(filters,data,relative){savedPending=false;savedSnapshots.push({filters,native:PortalSavedFilters.captureNative(data,[15,25,50,-1],true),relative});}
+};
+// Synchronous integration stub; actual transport debounce/abort is tested by
+// test_order_facets_controller.html and its production controller.
+const facetRequests=[];let facetKey=null;
+const realFacets=window.PortalOrderFacets;
+window.PortalOrderFacets={...realFacets,create({onChange}){
+    return {clear(){facetKey=null;onChange({phase:"idle",result:null});},retry(){},
+        update(payload){if(!payload)return;const key=realFacets.signature(payload);
+            if(key===facetKey)return;facetKey=key;facetRequests.push(payload);
+            onChange({phase:"ready",result:{facets:{reserved:{options:[{value:"yes",count:2},{value:"no",count:2}]}}}});}};
+}};
+const modes=[];
+PortalSimpleListFilters.mount(host,table,schema,{marker:"uf_factor_version",markerWhenFiltered:true,legacyModeField:"legacy_mode",
+ language:"en",choices:{yes:{en:"Yes"}},saved,options:{},preservePk:true,nativeDates:true,
+ onModeAccepted:mode=>modes.push(mode),
+ validate:v=>v.created_period&&(v.created_from||v.created_to)?{created_period:"conflict"}:{},
+ facets:{url:"/stub/",groups:["reserved"],quick:[{field:"reserved",value:"yes",label:{en:"Reserved"}}]}});
+test("default list remains legacy; visible id and 15 rows can be saved",()=>{
+ request();emit("init",{});
+ check(requests[0].q===""&&!requests[0].uf_factor_version,"legacy default");
+ check(savedSnapshots[0].native.order[0][0]==="id"&&savedSnapshots[0].native.length===15,"native snapshot");
+});
+test("mode-only change is unmarked and persisted; failed draw not accepted",()=>{
+ edit("legacy_mode","include_bazar");fail=true;el('[data-uf-action="apply"]').click();
+ check(!modes.length,"failed mode accepted");
+ el("[data-simple-retry]").click();
+ check(requests.at(-1).q==="include_bazar"&&!requests.at(-1).uf_factor_version,"legacy mode wire");
+ check(modes.at(-1)==="include_bazar"&&savedSnapshots.at(-1).filters.legacy_mode==="include_bazar","mode snapshot");
+});
+test("quick condition scopes request and preserves unrelated date draft",()=>{
+ edit("created_period","today");const n=requests.length;
+ el("[data-simple-quick] button").click();
+ check(requests.length===n+1&&requests.at(-1).uf_factor_version==="1"&&requests.at(-1).q==="include_bazar","marked");
+ check(requests.at(-1)["uf.reserved"]==="yes"&&!requests.at(-1)["uf.created_period"],"draft leaked");
+ check(el('[data-uf-field="created_period"]').value==="today","draft lost");
+ check(el("[data-simple-quick] button").textContent==="Reserved (2)","count label");
+});
+test("restoring mode and native visible id draws exactly once",()=>{
+ const n=requests.length;
+ savedHandle.restore({filters:{legacy_mode:"active",created_period:"today"},native:{
+ search:"ABC",order:[["id","desc"]],length:25,start:50,columns:{description:"IC"}},relative:{}});
+ check(requests.length===n+1&&requests.at(-1).order[0].column===1,"sort mapped to hidden pk");
+ check(requests.at(-1).q==="active"&&requests.at(-1).uf_factor_version==="1","restored mode");
+ check(requests.at(-1)["uf.created_period"]==="today"&&requests.at(-1).length===25&&searches[2]==="IC"&&global==="ABC","restored state");
+ check(modes.at(-1)==="active","mode callback");
+});
+test("removing additive conditions returns to legacy mode",()=>{
+ el('[data-uf-key="created_period"]').click();
+ check(requests.at(-1).q==="active"&&!requests.at(-1).uf_factor_version,"legacy restored");
+ const n=facetRequests.length;request();check(facetRequests.length===n,"same criteria recounted");
+});
+test("fixed and relative date conflict does not draw",()=>{
+ edit("created_period","today");edit("created_from","2026-12-08");
+ const n=requests.length;el('[data-uf-action="apply"]').click();
+ check(requests.length===n,"conflict applied");
+});
+out.textContent+="\n"+passed+" passed, "+failed+" failed.";
+})();
+</script></body></html>

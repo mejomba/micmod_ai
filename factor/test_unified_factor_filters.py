@@ -124,3 +124,113 @@ class UnifiedFactorFiltersTests(TestCase):
         self.assertIn("excelHtml5", source)
         self.assertIn("?q=include_bazar", source)
         self.assertIn("?q=not_delivered_items", source)
+
+    def test_creation_date_boundaries_and_relative_period(self):
+        from datetime import date, datetime, timezone
+        for row, stamp in zip(self.rows, [
+            datetime(2026, 12, 7, 20, 29, tzinfo=timezone.utc),
+            datetime(2026, 12, 7, 20, 30, tzinfo=timezone.utc),
+            datetime(2026, 12, 8, 20, 30, tzinfo=timezone.utc),
+            datetime(2026, 12, 8, 12, tzinfo=timezone.utc),
+        ]):
+            Factor._base_manager.filter(pk=row.pk).update(created_date=stamp)
+        scope = Factor.objects.filter(pk__in=[row.pk for row in self.rows])
+        with patch.object(Factor, "get_qs", return_value=scope):
+            self.assertEqual(self.query({MARKER: "1", "uf.created_from": "2026-12-08",
+                                         "uf.created_to": "2026-12-08"}),
+                             ({self.rows[1].pk}, {}))
+            with patch("core.saved_filter_dates.portal_today", return_value=date(2026, 12, 8)):
+                self.assertEqual(self.query({MARKER: "1", "uf.created_period": "today"}),
+                                 ({self.rows[1].pk}, {}))
+            with patch("core.saved_filter_dates.portal_today", return_value=date(2026, 12, 9)):
+                self.assertEqual(self.query({MARKER: "1", "uf.created_period": "today"}),
+                                 ({self.rows[2].pk}, {}))
+
+    def test_creation_and_mode_validation(self):
+        from factor.unified_factor_filters import factor_page
+        modes = {f["key"]: f["choices"] for f in factor_page(self.sales).schema(self.sales)["fields"]}
+        self.assertIn("include_bazar", modes["legacy_mode"])
+        self.assertNotIn("not_delivered_items", modes["legacy_mode"])
+        self.assertNotIn("legacy_mode", {f["key"] for f in factor_page(self.wh).schema(self.wh)["fields"]})
+        for raw in (
+            {"uf.created_period": "today", "uf.created_to": "2026-12-08"},
+            {"uf.created_from": "2026-12-09", "uf.created_to": "2026-12-08"},
+            {"uf.created_from": "2026-02-29"},
+            {"uf.legacy_mode": "not_delivered_items", "q": "not_delivered_items"},
+            {"uf.legacy_mode": "include_bazar", "q": "all"},
+        ):
+            with self.subTest(raw=raw):
+                rows, errors = self.query({MARKER: "1", **raw})
+                self.assertEqual(rows, set())
+                self.assertTrue(errors)
+        rows, errors = self.query({MARKER: "1", "q": "include_bazar",
+                                   "uf.legacy_mode": "include_bazar", "uf.reserved": "yes"})
+        self.assertEqual((rows, errors), ({self.rows[0].pk}, {}))
+
+    def test_factor_facets_role_scope_and_self_exclusion(self):
+        from factor.factor_facets import factor_facets
+        request = RequestFactory().post("/factor/list/facets/")
+        request.user = self.sales
+        # The legacy include_bazar list has 3 rows. The authorized projection
+        # contains only the two sales-owned, non-deleted rows.
+        result = factor_facets(request, {
+            "version": 1, "filters": {"legacy_mode": "include_bazar", "reserved": "yes"},
+            "native": {"search": "", "columns": {}},
+            "groups": ["reserved", "official", "cancel_requested"],
+        })
+        self.assertEqual(result["page"], "factor_list")
+        self.assertEqual(result["matched_count"], 1)
+        def counts(group):
+            return {r["value"]: r["count"] for r in result["facets"][group]["options"]}
+        self.assertEqual(counts("reserved"), {"yes": 1, "no": 1})
+        self.assertEqual(counts("official"), {"yes": 0, "no": 1})
+        self.assertEqual(counts("cancel_requested"), {"yes": 1, "no": 0})
+
+    def test_factor_facets_native_search_distinct_and_bounded_queries(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from factor.factor_facets import factor_facets
+        Factor.objects.filter(pk=self.rows[0].pk).update(description="UF6B unique invoice")
+        self.rows[0].wh_user.add(self.sales, self.admin)
+        request = RequestFactory().post("/factor/list/facets/")
+        request.user = self.sales
+        filters = {"legacy_mode": "include_bazar"}
+        native = {"search": "UF6B unique invoice", "columns": {"wh_user": "uf6b-"}}
+        payload = {"version": 1, "filters": filters, "native": native, "groups": ["reserved"]}
+        with CaptureQueriesContext(connection) as one:
+            result = factor_facets(request, payload)
+        self.assertEqual(result["matched_count"], 1)
+        self.assertEqual(result["facets"]["reserved"]["options"],
+                         [{"value": "yes", "count": 1}, {"value": "no", "count": 0}])
+        payload["groups"] = ["cancel_requested", "cancelled", "financial_confirmed", "official", "reserved"]
+        with CaptureQueriesContext(connection) as all_groups:
+            result = factor_facets(request, payload)
+        self.assertEqual(result["matched_count"], 1)
+        # One extra aggregate per additional group, not repeated scope/native
+        # initialization or per-row queries. Allow small initialization variance.
+        self.assertLessEqual(len(all_groups), len(one) + 6)
+
+    def test_factor_facet_api_validation_and_access(self):
+        import json
+        from django.urls import reverse
+        from django.test import Client
+        url = reverse("factor:factor.list.facets")
+        self.client.force_login(self.sales)
+        payload = {"version": 1, "filters": {}, "native": {}, "groups": ["reserved"]}
+        def post(data, status, client=None):
+            response = (client or self.client).post(url, json.dumps(data), content_type="application/json")
+            self.assertEqual(response.status_code, status, response.content[:500])
+            return response
+        response = post(payload, 200)
+        self.assertIn("no-store", response["Cache-Control"])
+        post({**payload, "groups": ["reserved", "reserved"]}, 400)
+        post({**payload, "native": {"columns": {"bulk_select": "1"}}}, 400)
+        post({**payload, "filters": {"created_period": "today", "created_from": "2026-12-08"}}, 400)
+        self.client.force_login(self.wh)
+        post(payload, 403)
+        self.client.logout()
+        post(payload, 403)
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(self.sales)
+        post(payload, 403, csrf)
+        self.assertEqual(self.client.get(url).status_code, 405)

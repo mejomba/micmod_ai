@@ -6,6 +6,7 @@ from django.http import QueryDict
 from core.filter_facets import count_members, facet_members
 from core.saved_filters import FACTOR_PAGE, native_columns, policy_user, validate_filters, validate_native
 from core.unified_filters import FilterValidationError
+from core.saved_filter_dates import date_range, portal_today
 from .unified_factor_filters import FACET_GROUPS, MARKER, PAGE
 
 
@@ -21,6 +22,11 @@ def factor_facets(request, payload):
     policy = policy_user(user)
     filters = validate_filters(FACTOR_PAGE, policy, payload["filters"])
     mode = filters.pop("legacy_mode", "")
+    period = filters.pop("created_period", None)
+    if period:
+        preset, calendar = period.rsplit("_", 1) if period.endswith(("_jalali", "_gregorian")) else (period, "jalali")
+        low, high = date_range(preset, portal_today(), calendar)
+        filters.update(created_from=low.isoformat(), created_to=high.isoformat())
     raw = payload["native"]
     if not isinstance(raw, dict) or set(raw) - {"search", "columns"}:
         raise ValueError("invalid_native")
