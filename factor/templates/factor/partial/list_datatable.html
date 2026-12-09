@@ -211,6 +211,7 @@
             saved,options,preservePk:true,
             marker:"uf_factor_version",markerWhenFiltered:true,urlState:true,language,nativeDates:true,
             legacyModeField:supported?"legacy_mode":null,
+            emptyChoiceLabels:{legacy_mode:{fa:"حالت پیش‌فرض (بدون q)",en:"Default mode (no q)"}},
             validate:PortalSimpleDateControls.validate,
             choices,facets:supported?{
                 url:"{% url 'factor:factor.list.facets' %}",groups,quick,

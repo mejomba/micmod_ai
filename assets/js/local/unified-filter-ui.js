@@ -74,7 +74,7 @@
             if (["choice", "multichoice", "boolean"].includes(field.kind)) {
                 input = element(doc, "select", "uf-input");
                 input.multiple = field.kind === "multichoice";
-                if (!input.multiple) option(input, "", labels.any);
+                if (!input.multiple) option(input, "", options.emptyChoiceLabel?.(field) || labels.any);
                 if (field.kind === "boolean") {
                     option(input, "true", labels.yes);
                     option(input, "false", labels.no);

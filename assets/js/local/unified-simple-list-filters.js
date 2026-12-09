@@ -75,6 +75,7 @@
         }
         const ui=root.PortalUnifiedFilterUI.mount(controls,state,{
             labels:t,choiceLabel:(field,value)=>config.choices[value]?.[language]||value,
+            emptyChoiceLabel:field=>config.emptyChoiceLabels?.[field.key]?.[language],
             onApply:draw,nativeDates:config.nativeDates,validate:config.validate,locale:language
         });
         const facetApi=root.PortalOrderFacets, facetConfig=config.facets;
