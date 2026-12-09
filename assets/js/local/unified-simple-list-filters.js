@@ -74,6 +74,16 @@
             table.DataTable().ajax.reload(null,true);
         }
         const workspace=host.hasAttribute("data-simple-workspace");
+        const legacyLinks=host.querySelector("[data-simple-legacy]");
+        function renderLegacy(q){
+            for(const link of legacyLinks?.querySelectorAll("[data-simple-mode]")||[]){
+                const selected=link.dataset.simpleMode===q;
+                link.setAttribute("aria-current",String(selected));
+                const label=config.legacyLabels?.[link.dataset.simpleMode]?.[language];
+                if(label)link.textContent=label;
+            }
+        }
+        renderLegacy(acceptedMode??(params?.get("q")||""));
         const ui=root.PortalUnifiedFilterUI.mount(controls,state,{
             labels:t,choiceLabel:(field,value)=>config.choices[value]?.[language]||value,
             emptyChoiceLabel:field=>config.emptyChoiceLabels?.[field.key]?.[language],
@@ -82,6 +92,7 @@
                 subtitle:config.subtitle?.[language]||t.filters,
                 show:language==="fa"?"نمایش فیلترها":"Show filters",hide:language==="fa"?"بستن فیلترها":"Hide filters",
                 applied:language==="fa"?"شروط فعال":"Active filters",clearAll:language==="fa"?"پاک کردن همه":"Clear all",
+                conditions:language==="fa"?"وضعیت و مشخصات":"Status and details",dates:language==="fa"?"تاریخ‌ها":"Dates",
                 hint:language==="fa"?"شرایط را انتخاب کنید و سپس اعمال کنید.":"Choose conditions, then apply filters.",
                 result:status,retry,warning,nativeChips:chips,nativeCount:count,nativeClear:clear,
                 quick:host.querySelector("[data-simple-quick]"),facetFeedback:host.querySelector("[data-simple-facet-feedback]"),
@@ -201,6 +212,7 @@
             retry.hidden=true;facetController?.update(facetPayload);
             if(modeField&&acceptedMode!==mode(latestFilters)){
                 acceptedMode=mode(latestFilters);
+                renderLegacy(acceptedMode);
                 config.onModeAccepted?.(acceptedMode);
             }
             if(saved&&latestData){

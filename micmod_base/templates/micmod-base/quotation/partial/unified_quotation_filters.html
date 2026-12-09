@@ -1,12 +1,5 @@
 <fieldset id="quotationUnifiedFilters" data-simple-workspace disabled>
     {% csrf_token %}
-    <div data-simple-link-warning role="alert" hidden></div>
-    <p class="text-muted mb-2" data-quotation-scope-hint data-simple-scope-hint></p>
-    <div data-simple-fields></div>
-    <span data-simple-native-count></span>
-    <button type="button" class="uf-button" data-simple-clear disabled></button>
-    <div class="uf-chips" data-simple-chips></div>
-    <span data-simple-status role="status" aria-live="polite"></span>
-    <button type="button" class="uf-button" data-simple-retry hidden></button>
+    {% include 'order/partial/unified_simple_filter_slots.html' with saved_filter_page="" scope_hint=True %}
 </fieldset>
 {{ quotation_filter_schema|json_script:"quotation-filter-schema" }}

@@ -1,0 +1,16 @@
+{% load i18n %}
+{% if saved_filter_page %}
+    {% include 'order/partial/saved_order_filters.html' %}
+{% endif %}
+<div data-simple-link-warning role="alert" hidden></div>
+<div data-simple-scope-hint {% if not scope_hint %}hidden{% endif %}></div>
+{% if with_facets %}
+    <div data-simple-quick aria-label="{% trans 'Quick filters' %}"></div>
+    <div data-simple-facet-feedback><span class="uof-field-hint" data-simple-facet-status role="status" aria-live="polite"></span><button type="button" class="uof-text-action" data-simple-facet-retry hidden></button></div>
+{% endif %}
+<div data-simple-fields></div>
+<span data-simple-native-count hidden></span>
+<button type="button" data-simple-clear disabled hidden></button>
+<div data-simple-chips></div>
+<span data-simple-status role="status" aria-live="polite"></span>
+<button type="button" data-simple-retry hidden></button>

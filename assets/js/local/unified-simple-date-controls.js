@@ -22,7 +22,7 @@
             (workspace?segment:dates).append(button);return button;
         });
         const hint=document.createElement("small");hint.textContent=language==="fa"?"بازه نسبی یا تاریخ ثابت را انتخاب کنید؛ نه هر دو.":"Choose a relative period or fixed dates, not both.";
-        if(workspace){dates.append(segment,hint);host.querySelector(".uof-simple-grid").prepend(dates);}
+        if(workspace){dates.append(segment,hint);host.querySelector("[data-simple-date-group] .uof-fields").before(dates);}
         else{dates.append(hint);host.querySelector(".uf-fields").before(dates);}
         const calendar=TradePaymentCalendar.setup(()=>{},{
             fields,buttons,language:()=>language,

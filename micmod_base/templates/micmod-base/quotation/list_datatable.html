@@ -35,11 +35,6 @@
     <div class="border rounded mb-5 p-3">
         <div class="d-flex justify-content-between">
         <span class="d-flex align-items-center">
-            <span class="mt-3 me-3">استفاده از فیلتر</span>
-            <a href="{% url 'micmod_base:quotations.list' %}?q=active" class="btn btn-bordered btn-outline-primary mx-1 {% if request.GET.q == 'active' %} bg-primary {% endif %}">در جریان</a>
-            <a href="{% url 'micmod_base:quotations.list' %}?q=sales_user" class="btn btn-bordered btn-outline-primary mx-1 {% if request.GET.q == 'sales_user' %} bg-primary {% endif %}">همه</a>
-            <a href="{% url 'micmod_base:quotations.list' %}?q=is_inquiry" class="btn btn-bordered btn-outline-primary ms-3 mx-1 {% if request.GET.q == 'is_inquiry' %} bg-primary {% endif %}">پاسخ استعلام</a>
-            <a href="{% url 'micmod_base:quotations.list' %}?q=not_over" class="btn btn-bordered btn-outline-danger ms-3 mx-1 {% if request.GET.q == 'not_over' %} bg-danger {% endif %}">مستهلک نشده</a>
             {% if request.user|has_group:'sales_admin' %}
                 <a href="{% url 'micmod_base:quotation_item_approve' %}" class="btn btn-bordered btn-outline-secondary ms-3 mx-1">نمای تایید</a>
             {% endif %}
@@ -69,6 +64,12 @@
     </div>
 
 
+    <div data-simple-legacy>
+            <a href="{% url 'micmod_base:quotations.list' %}?q=active" class="uof-secondary" data-simple-mode="active">در جریان</a>
+            <a href="{% url 'micmod_base:quotations.list' %}?q=sales_user" class="uof-secondary" data-simple-mode="sales_user">همه</a>
+            <a href="{% url 'micmod_base:quotations.list' %}?q=is_inquiry" class="uof-secondary" data-simple-mode="is_inquiry">پاسخ استعلام</a>
+            <a href="{% url 'micmod_base:quotations.list' %}?q=not_over" class="uof-secondary" data-simple-mode="not_over">مستهلک نشده</a>
+    </div>
     {% include 'micmod-base/quotation/partial/unified_quotation_filters.html' %}
 
         <!-- ============================================================== -->
@@ -123,6 +124,7 @@
         const url = new URL(window.location);
         const q = url.searchParams.get("q");
         const host = document.getElementById("quotationUnifiedFilters");
+        host.append(document.querySelector("[data-simple-legacy]"));
         const schema = JSON.parse(document.getElementById("quotation-filter-schema").textContent);
         const language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
         const labels = {
@@ -132,12 +134,14 @@
             expiration_presence:{fa:"وجود تاریخ انقضا",en:"Expiration date presence"}
         };
         schema.fields.forEach(field=>field.label=labels[field.key][language]);
-        host.querySelector("[data-quotation-scope-hint]").textContent=language==="fa"?
+        host.querySelector("[data-simple-scope-hint]").textContent=language==="fa"?
             "شروط جدید در محدوده دسترسی شما و حالت فعلی لیست اعمال می‌شوند؛ با حذف همه شروط جدید، حالت قبلی لیست بازمی‌گردد.":
             "Additional conditions use your role access and the current list mode. Clearing them restores the legacy list.";
         PortalSimpleListFilters.mount(host,$('#quotation_list'),schema,{
             marker:"uf_quotation_version",markerWhenFiltered:true,urlState:true,language,
             subtitle:{fa:"شرایط نمایش پیش‌فاکتورها",en:"Quotation conditions"},
+            legacyLabels:{active:{fa:"در جریان",en:"Active"},sales_user:{fa:"همه",en:"All"},
+                is_inquiry:{fa:"پاسخ استعلام",en:"Inquiry answered"},not_over:{fa:"مستهلک نشده",en:"Not fully consumed"}},
             choices:{
                 active_record:{fa:"کنسل نشده",en:"Not cancelled"},cancelled:{fa:"کنسل شده",en:"Cancelled"},
                 approved:{fa:"تأیید شده",en:"Approved"},unapproved:{fa:"تأیید نشده",en:"Not approved"},

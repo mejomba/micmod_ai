@@ -1,16 +1,5 @@
-{% load i18n %}
 <fieldset id="factorUnifiedFilters" data-simple-workspace disabled>
     {% csrf_token %}
-    {% include 'order/partial/saved_order_filters.html' with saved_filter_page="factor_list" %}
-    <div data-simple-link-warning role="alert" hidden></div>
-    <p class="text-muted mb-2" data-factor-scope-hint data-simple-scope-hint></p>
-    <div class="uf-toolbar" data-simple-quick aria-label="{% trans 'Quick filters' %}"></div>
-    <div data-simple-fields></div>
-    <div data-simple-facet-feedback><span class="uof-field-hint" data-simple-facet-status role="status" aria-live="polite"></span><button type="button" class="uof-text-action" data-simple-facet-retry hidden></button></div>
-    <span data-simple-native-count></span>
-    <button type="button" class="uf-button" data-simple-clear disabled></button>
-    <div class="uf-chips" data-simple-chips></div>
-    <span data-simple-status role="status" aria-live="polite"></span>
-    <button type="button" class="uf-button" data-simple-retry hidden></button>
+    {% include 'order/partial/unified_simple_filter_slots.html' with saved_filter_page="factor_list" with_facets=True scope_hint=True %}
 </fieldset>
 {{ factor_filter_schema|json_script:"factor-filter-schema" }}

@@ -1,8 +1,6 @@
-/* Standalone accessible base controls. Mount explicitly on an empty host.
- * No document-level handlers, auto-init, network or framework dependency.
- * The final responsive drawer, Select2/calendar integrations and translated
- * page labels are introduced by the pilot/essential-feature phases.
- */
+/* Shared schema-driven controls. Production simple lists opt into the
+ * accepted Phase 2 inline workspace; the original bare renderer remains
+ * available for the base component fixture. State and events are shared. */
 (function (root) {
     "use strict";
     const mounted = new WeakMap();
@@ -62,7 +60,8 @@
         details.append(summary, form, actions);
         toolbar.append(pending, chips);
         panel.append(toolbar, details, status);
-        let toggleText, clearAll, nativeChips, workspaceEmpty;
+        let toggleText, clearAll, workspaceEmpty, focusTarget=summary;
+        let groups=null;
         if(workspace){
             // Same visual vocabulary and hierarchy as the accepted order pilot.
             // Reuse the same input nodes, state and event handlers.
@@ -89,20 +88,18 @@
             toolbar.replaceChildren(heading,toolbarActions);
             const applied=element(doc,"div","uof-applied-row");
             chips.className="uof-chips";chips.setAttribute("aria-label",workspace.applied);
-            nativeChips=element(doc,"div","uof-simple-native-chips");
             workspaceEmpty=element(doc,"small","",labels.empty);
             clearAll=button(doc,workspace.clearAll,"clear-all");
             clearAll.className="uof-text-action";clearAll.disabled=true;
             pending.className="uof-dirty";
             applied.append(element(doc,"span","uof-applied-label",workspace.applied),chips,
-                nativeChips,workspaceEmpty,clearAll,pending,workspace.result);
+                workspace.nativeChips,workspaceEmpty,clearAll,workspace.nativeClear,pending,workspace.result);
             workspace.result.className="uof-result";
-            workspace.nativeChips.hidden=true;
             workspace.nativeCount.hidden=true;
+            workspace.nativeClear.className="uof-text-action";
             workspace.nativeClear.hidden=true;
             // Native and business chips share the same applied row; retain
             // the actual native-chip host for the existing controller.
-            nativeChips.replaceWith(workspace.nativeChips);
             workspace.nativeChips.className="uof-chips uof-simple-native-chips";
             workspace.nativeChips.hidden=true;
             workspace.retry.className="uof-secondary uof-retry";
@@ -110,6 +107,21 @@
             body.id=prefix+"panel";body.hidden=true;
             body.setAttribute("role","region");body.setAttribute("aria-labelledby",toggle.id);
             form.className="uof-panel-grid uof-simple-grid";
+            groups=new Map();
+            function group(key,title,icon){
+                const box=element(doc,"fieldset","uof-group");
+                const legend=element(doc,"legend");
+                const mark=element(doc,"i","fas "+icon);mark.setAttribute("aria-hidden","true");
+                legend.append(mark,element(doc,"span","",title));
+                const grid=element(doc,"div","uof-fields");
+                box.append(legend,grid);form.append(box);groups.set(key,{box,grid});
+                return box;
+            }
+            group("conditions",workspace.conditions,"fa-layer-group");
+            if(schema.fields.some(f=>f.kind==="date")){
+                const box=group("dates",workspace.dates,"fa-calendar-alt");
+                box.dataset.simpleDateGroup="";
+            }
             actions.className="uof-footer-actions";
             apply.className="uof-primary";
             const tick=element(doc,"i","fas fa-check");tick.setAttribute("aria-hidden","true");
@@ -139,7 +151,7 @@
             panel.append(body);
             // Keep the focus target and expansion state accessible without
             // making the entire workspace a nested, collapsible details.
-            summary.focus=()=>toggle.focus();
+            focusTarget=toggle;
             toggle.addEventListener("click",()=>{
                 const show=body.hidden;body.hidden=!show;
                 toggle.setAttribute("aria-expanded",String(show));
@@ -181,7 +193,10 @@
             error.id = id + "-error";
             input.setAttribute("aria-describedby", error.id);
             wrapper.append(label, input, error);
-            form.append(wrapper);
+            if(groups){
+                const key=groups.has("dates")&&(field.kind==="date"||field.key.endsWith("_period"))?"dates":"conditions";
+                groups.get(key).grid.append(wrapper);
+            }else form.append(wrapper);
             controls.set(field.key, {input, error});
         }
 
@@ -201,6 +216,7 @@
             count.textContent=String(n+nativeCount);
             chips.hidden=!n;workspace.nativeChips.hidden=!nativeCount;
             workspaceEmpty.hidden=!!(n+nativeCount);
+            workspace.nativeClear.hidden=!nativeCount;
             clearAll.disabled=!(n+nativeCount);
         }
         function sync(snapshot) {
@@ -267,7 +283,7 @@
                     case "clear-all": workspace?.onClearAll();break;
                     case "reset": state.clearDraft(); break;
                     case "discard": state.discard(); break;
-                    case "remove": request(state.removeApplied(action.dataset.ufKey)); summary.focus(); break;
+                    case "remove": request(state.removeApplied(action.dataset.ufKey)); focusTarget.focus(); break;
                 }
             } catch (error) {
                 if (error.errors) showErrors(error.errors);

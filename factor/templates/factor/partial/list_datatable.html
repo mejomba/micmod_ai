@@ -38,32 +38,24 @@
 
 {% block content %}
 
-{% if request.user.base_group == 'sales' %}
-    <div class="border rounded mb-5 p-3">
-        <span>استفاده از فیلتر</span>
-        <a href="{% url 'factor:factor.list' %}?q=active" class="btn btn-primary mx-1">در جریان</a>
-        <a href="{% url 'factor:factor.list' %}?q=all" class="btn btn-bordered btn-outline-primary mx-1">همه</a>
-        <a href="{% url 'factor:factor.list' %}?q=today" class="btn btn-bordered btn-outline-primary mx-1">فاکتور های امروز</a>
-        <a href="{% url 'factor:factor.list' %}?q=include_bazar" class="btn btn-bordered btn-outline-primary mx-1">بازار</a>
-        <a href="{% url 'factor:factor.list' %}?q=include_trade" class="btn btn-bordered btn-outline-primary mx-1">خارج</a>
-        <a href="{% url 'factor:factor.list' %}?q=all_wh" class="btn btn-bordered btn-outline-success mx-1">موجود در انبار</a>
-        <a href="{% url 'factor:factor.list' %}?q=without_accounting_confirm" class="btn btn-bordered btn-outline-success mx-1">بدون تایید مالی</a>
-        <a href="{% url 'factor:factor.list' %}?q=not_delivered" class="btn btn-bordered btn-outline-success mx-1">ارسال نشده</a>
-    </div>
-    {% endif %}
-
-    {% include 'factor/partial/unified_factor_filters.html' %}
-
-        <!-- ============================================================== -->
-        <!-- Start right Content here -->
-        <!-- ============================================================== -->
-    <div class="d-flex align-items-baseline my-3">
-                    {% if request.user.base_group == 'accounting' %}
-                        <a href="{% url 'factor:factor.list' %}" class="btn btn-sm my-1 ms-3 {% if not request.GET.q %} btn-primary {% else %} btn-secondary {% endif %}" data-bs-toggle="tooltip" data-bs-title="فاکتور هایی که نیاز به تایید مالی دارند و هنوز تایید نشده اند">در جریان</a>
-                        <a href="{% url 'factor:factor.list' %}?q=all" class="btn btn-sm my-1 ms-3 {% if request.GET.q == 'all' %} btn-primary {% else %} btn-secondary {% endif %}" data-bs-toggle="tooltip" data-bs-title="تمام فاکتور های ثبت شده در پرتال">همه</a>
-                        <a href="{% url 'factor:factor.list' %}?q=not_delivered_items" class="btn btn-sm my-1 ms-3 {% if request.GET.q == 'all' %} btn-primary {% else %} btn-secondary {% endif %}" data-bs-toggle="tooltip" data-bs-title="فاکتورهایی که کالا هنوز ارسال نشده استه">فاکتور های ارسال نشده</a>
+    <div data-simple-legacy>
+        {% if request.user.base_group == 'sales' %}
+            <a href="{% url 'factor:factor.list' %}?q=active" class="uof-secondary" data-simple-mode="active">در جریان</a>
+        <a href="{% url 'factor:factor.list' %}?q=all" class="uof-secondary" data-simple-mode="all">همه</a>
+        <a href="{% url 'factor:factor.list' %}?q=today" class="uof-secondary" data-simple-mode="today">فاکتور های امروز</a>
+        <a href="{% url 'factor:factor.list' %}?q=include_bazar" class="uof-secondary" data-simple-mode="include_bazar">بازار</a>
+        <a href="{% url 'factor:factor.list' %}?q=include_trade" class="uof-secondary" data-simple-mode="include_trade">خارج</a>
+        <a href="{% url 'factor:factor.list' %}?q=all_wh" class="uof-secondary" data-simple-mode="all_wh">موجود در انبار</a>
+        <a href="{% url 'factor:factor.list' %}?q=without_accounting_confirm" class="uof-secondary" data-simple-mode="without_accounting_confirm">بدون تایید مالی</a>
+        <a href="{% url 'factor:factor.list' %}?q=not_delivered" class="uof-secondary" data-simple-mode="not_delivered">ارسال نشده</a>
+        {% endif %}
+        {% if request.user.base_group == 'accounting' %}
+                        <a href="{% url 'factor:factor.list' %}" class="uof-secondary" data-simple-mode="" data-bs-toggle="tooltip" data-bs-title="فاکتور هایی که نیاز به تایید مالی دارند و هنوز تایید نشده اند">در جریان</a>
+                        <a href="{% url 'factor:factor.list' %}?q=all" class="uof-secondary" data-simple-mode="all" data-bs-toggle="tooltip" data-bs-title="تمام فاکتور های ثبت شده در پرتال">همه</a>
+                        <a href="{% url 'factor:factor.list' %}?q=not_delivered_items" class="uof-secondary" data-simple-mode="not_delivered_items" data-bs-toggle="tooltip" data-bs-title="فاکتورهایی که کالا هنوز ارسال نشده استه">فاکتور های ارسال نشده</a>
                     {% endif %}
-                    </div>
+    </div>
+    {% include 'factor/partial/unified_factor_filters.html' %}
 
     {% if request.user|has_group:"sales_user" or request.user.pk == 52 %}
         <div class="row">
@@ -161,6 +153,7 @@
         const url = new URL(window.location);
         const q = url.searchParams.get("q")||"";
         const host = document.getElementById("factorUnifiedFilters");
+        host.append(document.querySelector("[data-simple-legacy]"));
         const schema = JSON.parse(document.getElementById("factor-filter-schema").textContent);
         const language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
         const labels = {
@@ -182,7 +175,7 @@
             schema.fields=schema.fields.filter(f=>f.key!=="legacy_mode");
             host.querySelector("#uofSaved").hidden=true;
         }
-        const scopeHint=host.querySelector("[data-factor-scope-hint]");
+        const scopeHint=host.querySelector("[data-simple-scope-hint]");
         scopeHint.textContent=language==="fa"?
             "شمارش گزینه‌ها و شروط جدید در محدوده دسترسی شما هستند؛ حالت قدیمی بدون شرط ممکن است نتایج بیشتری داشته باشد.":
             "Option counts and new conditions use your authorized scope; an unfiltered legacy mode may show more rows.";
@@ -215,7 +208,8 @@
             legacyModeField:supported?"legacy_mode":null,
             emptyChoiceLabels:{legacy_mode:{fa:"حالت پیش‌فرض (بدون q)",en:"Default mode (no q)"}},
             validate:PortalSimpleDateControls.validate,
-            choices,facets:supported?{
+            choices,legacyLabels:{...choices,"":{fa:"در جریان",en:"Active"},
+                today:{fa:"فاکتورهای امروز",en:"Today’s invoices"}},facets:supported?{
                 url:"{% url 'factor:factor.list.facets' %}",groups,quick,
                 readyLabel:{fa:"شمارش در محدوده مجاز",en:"Counts in authorized scope"}
             }:null,
