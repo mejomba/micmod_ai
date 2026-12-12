@@ -262,3 +262,8 @@ Django: python manage.py test micmod_base.test_unified_quotation_filters micmod_
 ### 6R-5 corrective follow-up — legacy not_over expression typing (2026-12-12)
 
 User reports dedicated 33 tests / 1 error (0.549s), full 229 / 1 error (33.617s). Existing manager not_over Coalesce mixes FloatField and IntegerField; verified unchanged from pinned source. Correct output types only (FloatField / BigIntegerField with corresponding zero fallback), preserve exact SUM paths, joins, scope, workflow states and strict >. Frozen list reference and failing test retained. Added one boundary regression method for fractional, equal, over, null/zero and missing-invoice quantities through both request paths. Historical join multiplicity not redesigned. Expected rerun 34/230; no migration; no other page code modified; shared manager branch change disclosed. 6R-6 remains gated.
+
+
+## ۱۳. Phase 6R-6 — Regression package
+
+User confirms all 6R-5 tests OK after 59b40f02d7cd3ca5e1ccec01899a499872fb2c14 (expected 34/230; no actual count/time). Source comparison at pinned baseline confirms Bazar/Factor/Quotation column definitions and customize_row unchanged, except earlier Bazar initial sort direction typo des corrected to desc. Five cross-page Django tests and six-fixture runner added. All earlier tests retained; expected 235. Evidence matrix and unresolved policy decisions: [live acceptance record](UNIFIED_FILTER_PHASE_6R_ACCEPTANCE.md). No production source changed. Django and real portal browser acceptance not executed here; 6R-7 pending. Historical matrix status lines describe their original phase, not fresh execution results.
