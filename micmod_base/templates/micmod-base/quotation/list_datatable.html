@@ -32,7 +32,15 @@
 
 {% block content %}
 
-    <div class="border rounded mb-5 p-3">
+    <div id="quotationLegacyModes" class="uof-quick-actions uof-simple-legacy" data-simple-legacy>
+            <a href="{% url 'micmod_base:quotations.list' %}?q=active" class="uof-secondary" data-simple-mode="active">در جریان</a>
+            <a href="{% url 'micmod_base:quotations.list' %}?q=sales_user" class="uof-secondary" data-simple-mode="sales_user">همه</a>
+            <a href="{% url 'micmod_base:quotations.list' %}?q=is_inquiry" class="uof-secondary" data-simple-mode="is_inquiry">پاسخ استعلام</a>
+            <a href="{% url 'micmod_base:quotations.list' %}?q=not_over" class="uof-secondary" data-simple-mode="not_over">مستهلک نشده</a>
+    </div>
+    {% include 'micmod-base/quotation/partial/unified_quotation_filters.html' %}
+
+    <div id="quotationLegacyActions" class="border rounded mb-5 p-3">
         <div class="d-flex justify-content-between">
         <span class="d-flex align-items-center">
             {% if request.user|has_group:'sales_admin' %}
@@ -63,14 +71,6 @@
 
     </div>
 
-
-    <div data-simple-legacy>
-            <a href="{% url 'micmod_base:quotations.list' %}?q=active" class="uof-secondary" data-simple-mode="active">در جریان</a>
-            <a href="{% url 'micmod_base:quotations.list' %}?q=sales_user" class="uof-secondary" data-simple-mode="sales_user">همه</a>
-            <a href="{% url 'micmod_base:quotations.list' %}?q=is_inquiry" class="uof-secondary" data-simple-mode="is_inquiry">پاسخ استعلام</a>
-            <a href="{% url 'micmod_base:quotations.list' %}?q=not_over" class="uof-secondary" data-simple-mode="not_over">مستهلک نشده</a>
-    </div>
-    {% include 'micmod-base/quotation/partial/unified_quotation_filters.html' %}
 
         <!-- ============================================================== -->
         <!-- Start right Content here -->
@@ -122,28 +122,45 @@
     <script language="javascript">
     $(document).ready(function() {
         const url = new URL(window.location);
-        const q = url.searchParams.get("q");
+        const q = url.searchParams.get("q")||"";
         const host = document.getElementById("quotationUnifiedFilters");
-        host.append(document.querySelector("[data-simple-legacy]"));
+        const legacyLinks = document.getElementById("quotationLegacyModes");
         const schema = JSON.parse(document.getElementById("quotation-filter-schema").textContent);
         let language = (document.documentElement.lang || "fa").startsWith("en") ? "en" : "fa";
         try{language=(localStorage.getItem("Dason-language")||language).startsWith("fa")?"fa":"en";}catch(_){}
         const labels = {
+            legacy_mode:{fa:"حالت لیست",en:"List mode"},
             cancellation:{fa:"وضعیت کنسلی",en:"Cancellation"},
             sales_confirmation:{fa:"تیک تأیید مدیر فروش",en:"Sales manager approval flag"},
             sepidar_number_presence:{fa:"شماره سپیدار",en:"Sepidar number"},
             expiration_presence:{fa:"وجود تاریخ انقضا",en:"Expiration date presence"}
         };
         schema.fields.forEach(field=>field.label=labels[field.key][language]);
-        host.querySelector("[data-simple-scope-hint]").textContent=language==="fa"?
-            "شروط جدید در محدوده دسترسی شما و حالت فعلی لیست اعمال می‌شوند؛ با حذف همه شروط جدید، حالت قبلی لیست بازمی‌گردد.":
-            "Additional conditions use your role access and the current list mode. Clearing them restores the legacy list.";
-        PortalSimpleListFilters.mount(host,$('#quotation_list'),schema,{
+        const allowedModes=schema.fields.find(f=>f.key==="legacy_mode")?.choices||[];
+        // Preserve historical/exceptional direct links exactly as before.
+        // On these links, the visible mode anchors remain navigation fallback.
+        const supported=(!q||allowedModes.includes(q))&&url.searchParams.getAll("q").length<=1;
+        if(!supported)schema.fields=schema.fields.filter(f=>f.key!=="legacy_mode");
+        const scopeHint=host.querySelector("[data-simple-scope-hint]");
+        scopeHint.textContent=language==="fa"?
+            "شروط جدید در محدوده دسترسی شما و حالت انتخاب‌شده اعمال می‌شوند؛ حذف شروط اضافی، رفتار قدیمی همان حالت را بازمی‌گرداند. پاک کردن همه، حالت پیش‌فرض را بازمی‌گرداند.":
+            "Additional conditions use your role access and selected mode. Removing additional conditions restores that legacy mode; Clear all restores the default.";
+        if(!supported)scopeHint.textContent=language==="fa"?
+            "این لینک از حالت تاریخی استفاده می‌کند. شروط جدید در محدوده دسترسی شما اعمال می‌شوند؛ برای تغییر حالت تاریخی یکی از گزینه‌های اصلی را انتخاب کنید.":
+            "This is a historical list link. Additional conditions use your role access; select an original mode to leave this historical link.";
+        const table=$('#quotation_list');
+        PortalSimpleListFilters.mount(host,table,schema,{
             marker:"uf_quotation_version",markerWhenFiltered:true,urlState:true,language,
+            legacyModeField:supported?"legacy_mode":null,
+            legacyLinks,interactiveLegacyLinks:supported,
+            emptyChoiceLabels:{legacy_mode:{fa:"حالت پیش‌فرض (بدون q)",en:"Default mode (no q)"}},
+            onModeAccepted:mode=>table.trigger("portal:quotation-mode-accepted",[mode]),
             subtitle:{fa:"شرایط نمایش پیش‌فاکتورها",en:"Quotation conditions"},
             legacyLabels:{active:{fa:"در جریان",en:"Active"},sales_user:{fa:"همه",en:"All"},
                 is_inquiry:{fa:"پاسخ استعلام",en:"Inquiry answered"},not_over:{fa:"مستهلک نشده",en:"Not fully consumed"}},
             choices:{
+                active:{fa:"در جریان",en:"Active"},sales_user:{fa:"همه",en:"All"},
+                is_inquiry:{fa:"پاسخ استعلام",en:"Inquiry answered"},not_over:{fa:"مستهلک نشده",en:"Not fully consumed"},
                 active_record:{fa:"کنسل نشده",en:"Not cancelled"},cancelled:{fa:"کنسل شده",en:"Cancelled"},
                 approved:{fa:"تأیید شده",en:"Approved"},unapproved:{fa:"تأیید نشده",en:"Not approved"},
                 has_number:{fa:"دارای شماره",en:"Has number"},no_number:{fa:"بدون شماره",en:"No number"},
@@ -173,11 +190,7 @@
                     'csvHtml5',
                     'pdfHtml5'
                 ]
-            }, {
-                // extra_data
-                // ...
-                q:q
-            },
+            }, supported?{}:{q:q},
         );
     });
 
@@ -251,6 +264,10 @@
         const $table = $('#quotation_list');
         const $all = $('#quotation-bulk-all');
         const $print = $('#quotation-bulk-print');
+        let acceptedQ=new URLSearchParams(location.search).get("q")||"";
+        $table.on("portal:quotation-mode-accepted",(_event,mode)=>{
+            acceptedQ=mode;selected.clear();refresh();
+        });
         function refresh() {
             const $items = $table.find('tbody input.js-quotation-bulk');
             $items.each(function () { this.checked = selected.has(String(this.value)); });
@@ -290,7 +307,9 @@
                 field.name = name; field.value = value; form.appendChild(field);
             }
             selected.forEach(id => add('ids', id));
-            add('q', new URLSearchParams(location.search).get('q') || '');
+            // A successful mode change is equivalent to the old navigation:
+            // clear selection and submit only the accepted legacy scope.
+            add('q', acceptedQ);
             form.submit();
         });
         refresh();

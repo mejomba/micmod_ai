@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Quotation list filters — offline</title>
+<link rel="stylesheet" href="../assets/css/local/unified-filter-workspace.css">
+<link rel="stylesheet" href="../assets/css/local/unified-order-filters.css">
+</head><body>
+<h1>Quotation list filter tests (offline)</h1>
+<fieldset id="host" data-simple-workspace disabled>
+<div data-simple-legacy><a href="?q=active" data-simple-mode="active">Active</a>
+<a href="?q=sales_user" data-simple-mode="sales_user">All</a>
+<a href="?q=is_inquiry" data-simple-mode="is_inquiry">Inquiry</a>
+<a href="?q=not_over" data-simple-mode="not_over">Not consumed</a>
+<a href="?" data-simple-mode="">Default</a></div>
+<div data-simple-quick></div><div data-simple-facet-feedback><span data-simple-facet-status></span><button data-simple-facet-retry hidden></button></div>
+<div data-simple-fields></div><span data-simple-native-count></span>
+<button type="button" data-simple-clear disabled></button><div data-simple-chips></div>
+<span data-simple-status></span><button type="button" data-simple-retry hidden></button>
+</fieldset>
+<div class="dataTables_wrapper"><div class="dataTables_filter"><input type="search"></div>
+<table id="table"><thead><tr><th>PK</th><th>Hidden ID</th><th>Description</th></tr>
+<tr class="datatable-column-filter-row"><th><input data-index="0"></th><th></th><th><input data-index="2"></th></tr></thead></table></div>
+<pre id="results"></pre>
+<script src="../assets/js/local/unified-filter-core.js"></script>
+<script src="../assets/js/local/unified-filter-ui.js"></script>
+<script src="../assets/js/local/unified-order-compact-selects.js"></script>
+<script src="../assets/js/local/unified-order-facets.js"></script>
+<script src="../assets/js/local/unified-order-native-filters.js"></script>
+<script src="../assets/js/local/unified-saved-filters.js"></script>
+<script src="../assets/js/local/unified-simple-list-filters.js"></script>
+<script>
+(function(){
+"use strict";
+const host=document.getElementById("host"),node=document.getElementById("table"),out=document.getElementById("results");
+const el=s=>host.querySelector(s),events={},requests=[],searches=["","",""],cols=[
+{sName:"pk",bVisible:true,bSearchable:true,bSortable:true,nTh:node.tHead.rows[0].cells[0]},
+{sName:"id",bVisible:false,bSearchable:false,nTh:node.tHead.rows[0].cells[1]}, {sName:"description",nTh:node.tHead.rows[0].cells[2]}
+];
+let global="",draw=0,fail=false,hold=false,pending=[],sort=[[0,"desc"]],length=6,start=0;
+const dt={
+ search(v){if(v===undefined)return global;global=v;return this;},
+ column(i){return {search(v){if(v===undefined)return searches[i];searches[i]=v;return this;}};},
+ columns(){return {every(fn){searches.forEach((_,i)=>fn.call(dt.column(i),i));}};},
+ settings(){return [{aoColumns:cols}];},
+ order(v){sort=v;return this;},
+ page:Object.assign(function(v){if(v==="first")start=0;return dt;},{len(v){length=v;return dt;}}),
+ draw(){request();return this;},
+ ajax:{reload(){start=0;request();}}
+};
+const table={0:node,DataTable:()=>dt,on(event,fn){events[event.split(".")[0]]=fn;}};
+function emit(name,...args){events[name]?.({},...args);}
+function answer(id,count=4){emit("xhr",{iDraw:draw},{draw:id,recordsFiltered:count});emit("draw",{});}
+function request(){
+ const data={draw:++draw,start,length,order:sort.map(([column,dir])=>({column,dir})),search:{value:global},
+ columns:cols.map((c,i)=>({name:c.sName,search:{value:searches[i]}}))};
+ emit("preXhr",{iDraw:draw},data);requests.push(data);
+ if(fail){fail=false;emit("xhr",{iDraw:draw},null);return;}
+ if(hold){pending.push(draw);return;}
+ answer(draw);
+}
+
+const schema={page:"quotation_list",version:1,preset:null,fields:[
+ {key:"legacy_mode",kind:"choice",label:"Mode",choices:["active","sales_user","is_inquiry","not_over"],maxLength:120,maxValues:30},
+ {key:"cancellation",kind:"choice",label:"Cancellation",choices:["active_record","cancelled"],maxLength:120,maxValues:30},
+ {key:"sales_confirmation",kind:"choice",label:"Approval",choices:["approved","unapproved"],maxLength:120,maxValues:30},
+ {key:"sepidar_number_presence",kind:"choice",label:"Sepidar",choices:["has_number","no_number"],maxLength:120,maxValues:30},
+ {key:"expiration_presence",kind:"choice",label:"Expiration",choices:["has_expiration","no_expiration"],maxLength:120,maxValues:30}
+]};
+function check(c,m){if(!c)throw Error(m);}
+let passed=0,failed=0;
+function test(name,fn){try{fn();passed++;out.textContent+="PASS "+name+"\n";}catch(e){failed++;out.textContent+="FAIL "+name+": "+e.message+"\n";}}
+function edit(key,value){const input=el('[data-uf-field="'+key+'"]');input.value=value;input.dispatchEvent(new Event("change",{bubbles:true}));}
+const modes=[], selected=new Set(["42"]);
+let acceptedQ="sales_user";
+// Use a local HTTP server to exercise history/URL behavior.
+history.replaceState(null,"","?q=sales_user");
+PortalSimpleListFilters.mount(host,table,schema,{
+ marker:"uf_quotation_version",markerWhenFiltered:true,legacyModeField:"legacy_mode",
+ language:"en",choices:{},urlState:true,interactiveLegacyLinks:true,
+ onModeAccepted:mode=>{modes.push(mode);acceptedQ=mode;selected.clear();}
+});
+test("old URL initializes original mode without marker",()=>{
+ request();emit("init",{});
+ check(requests[0].q==="sales_user"&&!requests[0].uf_quotation_version,"legacy request");
+ check(el('[data-simple-mode="sales_user"]').getAttribute("aria-current")==="true","active link");
+ check(new URLSearchParams(location.search).get("uf.legacy_mode")==="sales_user","shared URL");
+});
+test("quick link preserves other applied fields and unrelated draft; failure keeps accepted print mode",()=>{
+ el('[data-uf-action="toggle"]').click();
+ edit("cancellation","cancelled");el('[data-uf-action="apply"]').click();
+ edit("sales_confirmation","approved");const n=requests.length;
+ fail=true;const link=el('[data-simple-mode="is_inquiry"]');
+ const click=new MouseEvent("click",{bubbles:true,cancelable:true,button:0});link.dispatchEvent(click);
+ check(click.defaultPrevented&&requests.length===n+1,"one draw");
+ check(requests.at(-1).q==="is_inquiry"&&requests.at(-1)["uf.cancellation"]==="cancelled"&&requests.at(-1).uf_quotation_version==="1","combined wire");
+ check(!requests.at(-1)["uf.sales_confirmation"]&&el('[data-uf-field="sales_confirmation"]').value==="approved","draft preserved");
+ check(acceptedQ==="sales_user"&&selected.has("42")&&link.getAttribute("aria-current")==="false","failed mode accepted");
+ check(new URLSearchParams(location.search).get("q")==="sales_user","failed URL");
+ el("[data-simple-retry]").click();
+ check(acceptedQ==="is_inquiry"&&selected.size===0&&link.getAttribute("aria-current")==="true","accepted mode and selection");
+ check(new URLSearchParams(location.search).get("q")==="is_inquiry","accepted URL");
+});
+test("mode-only request returns to original scope; same mode and pagination preserve selection",()=>{
+ el('[data-uf-key="cancellation"]').click();
+ check(!requests.at(-1).uf_quotation_version&&requests.at(-1).q==="is_inquiry","unmarked mode");
+ selected.add("43");let n=requests.length;
+ el('[data-simple-mode="is_inquiry"]').click();
+ check(requests.length===n&&selected.has("43"),"same mode redrew");
+ start=6;request();check(selected.has("43"),"paging cleared selection");
+});
+test("visible pk native chip clears only visible pk",()=>{
+ searches[0]="123";request();
+ const chip=[...el("[data-simple-chips]").children].find(x=>x.textContent.includes("123"));
+ check(!!chip,"missing PK chip");chip.click();
+ check(searches[0]===""&&requests.at(-1).q==="is_inquiry","wrong column or mode");
+});
+test("clear all returns to unmarked default",()=>{
+ const n=requests.length;el('[data-uf-action="clear-all"]').click();
+ check(requests.length===n+1&&requests.at(-1).q===""&&!requests.at(-1).uf_quotation_version,"default");
+ check(!new URLSearchParams(location.search).has("q")&&!new URLSearchParams(location.search).has("uf.legacy_mode"),"URL not cleared");
+ check(acceptedQ===""&&selected.size===0,"print mode not cleared");
+});
+out.textContent+="\n"+passed+" passed, "+failed+" failed.";
+})();
+</script></body></html>

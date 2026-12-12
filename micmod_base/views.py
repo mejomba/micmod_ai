@@ -154,8 +154,8 @@ class QuotationsList(LoginRequiredMixin,View):
         greeting['heading'] = _("quotation")
         greeting['pageview'] = _("micmod_base")
         greeting['time_form'] = TimeForm()
-        from .unified_quotation_filters import PAGE
-        greeting['quotation_filter_schema'] = PAGE.schema(request.user)
+        from .unified_quotation_filters import quotation_page
+        greeting['quotation_filter_schema'] = quotation_page(request.user).schema(request.user)
         # greeting['quotations'] = quotations_record
         # greeting['quotations'] = quotations_record_lst
         return render(request,'micmod-base/quotation/list_datatable.html',greeting)

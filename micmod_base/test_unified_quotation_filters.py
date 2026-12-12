@@ -139,3 +139,126 @@ class UnifiedQuotationFiltersTests(TestCase):
                          "id_sale_user_report", "?q=active", "?q=sales_user",
                          "?q=is_inquiry", "?q=not_over"):
             self.assertIn(expected, source)
+
+
+    def test_visible_legacy_modes_and_metadata_validation(self):
+        from micmod_base.unified_quotation_filters import quotation_page
+        from django.http import QueryDict
+        from micmod_base.unified_quotation_filters import validate_request
+        for user in (self.sales, self.trade, self.other):
+            fields = quotation_page(user).schema(user)["fields"]
+            self.assertEqual(fields[0]["key"], "legacy_mode")
+            self.assertEqual(fields[0]["choices"], ["active", "sales_user", "is_inquiry", "not_over"])
+        self.assert_rows(self.query({MARKER: "1", "q": "sales_user",
+                                     "uf.legacy_mode": "sales_user", "uf.cancellation": "cancelled"}), [1])
+        for raw in (
+            {"q": "active", "uf.legacy_mode": "sales_user"},
+            {"uf.legacy_mode": "active"},
+            {"q": "active", "uf.legacy_mode": ["active", "active"]},
+            {"q": "sales_admin_confirm", "uf.legacy_mode": "sales_admin_confirm"},
+            {"q": "active", "uf.legacy_mode[]": "active"},
+        ):
+            with self.subTest(raw=raw), patch.object(Quotation, "get_qs") as get_qs:
+                rows, errors = self.query({MARKER: "1", **raw})
+                self.assertEqual(rows, [])
+                self.assertTrue(errors)
+                get_qs.assert_not_called()
+        for mode in ("sales_admin_confirm", "all", "pay", "delivery"):
+            data = QueryDict(MARKER + "=1&q=" + mode + "&uf.cancellation=cancelled")
+            self.assertEqual(validate_request(self.sales, data), {"cancellation": ["cancelled"]})
+
+    def test_pinned_legacy_scope_for_all_modes_and_trade_intersection(self):
+        from micmod_base.test_quotation_legacy_reference import legacy_initial_queryset
+        from workflow.models import WorkFlow
+        User = get_user_model()
+        manager, admin, direct = User.objects.bulk_create([
+            User(username="uf6r-quotation-manager"),
+            User(username="uf6r-quotation-admin", is_superuser=True),
+            User(username="uf6r-quotation-direct"),
+        ])
+        manager.groups.add(Group.objects.get_or_create(name="sales_admin")[0])
+        direct.groups.add(Group.objects.get_or_create(name="quotation_direct_access")[0])
+        inquiry, consumption = WorkFlow.objects.bulk_create([
+            WorkFlow(current_state_name="استعلام قیمت", to_user=self.sales),
+            WorkFlow(current_state_name="تایید کارشناس", to_user=self.sales),
+        ])
+        Quotation.objects.filter(pk=self.rows[0].pk).update(last_work_flow=inquiry)
+        Quotation.objects.filter(pk=self.rows[1].pk).update(last_work_flow=consumption, cancel=False)
+        QuotationItem.objects.bulk_create([
+            QuotationItem(quotation=self.rows[0], goods_code="UF6R-L", quantity=5,
+                          need_local_price_inquiry=True, local_price_inquiry_done=True),
+            QuotationItem(quotation=self.rows[0], goods_code="UF6R-F", quantity=5,
+                          need_foreign_price_inquiry=True, foreign_price_inquiry_done=True),
+            QuotationItem(quotation=self.rows[0], goods_code="UF6R-D", quantity=1, is_deleted=True,
+                          need_local_price_inquiry=True, local_price_inquiry_done=False),
+            QuotationItem(quotation=self.rows[1], goods_code="UF6R-Q", quantity=10),
+        ])
+        self.assert_rows(self.query({"q": "is_inquiry"}), [0])
+        self.assert_rows(self.query({"q": "not_over"}), [1])
+        self.assert_rows(self.query({"q": "active"}), [1])
+        ids = [row.pk for row in self.rows]
+        visible = ("active", "sales_user", "is_inquiry", "not_over")
+        for user in (self.sales, manager, self.trade, self.other, admin, direct):
+            for mode in ("", *visible, "sales_admin_confirm", "all", "pay", "delivery"):
+                with self.subTest(user=user.username, mode=mode):
+                    request = RequestFactory().post("/micmod_base/quotation/list/datatable", {"q": mode})
+                    request.user = user
+                    view = QuotationListDatatable()
+                    view.request = request
+                    expected = list(legacy_initial_queryset(view, request)
+                                    .filter(pk__in=ids).values_list("pk", flat=True))
+                    raw = {"q": mode}
+                    if mode in visible:
+                        raw["uf.legacy_mode"] = mode
+                    rows, errors = self.query(raw, user)
+                    self.assertEqual(errors, {})
+                    self.assertCountEqual(rows, expected)
+                    if user.base_group == "trade":
+                        permitted = set(Quotation.get_qs(request).filter(pk__in=ids)
+                                        .values_list("pk", flat=True))
+                        expected = [pk for pk in expected if pk in permitted]
+                    rows, errors = self.query({MARKER: "1", **raw}, user)
+                    self.assertEqual(errors, {})
+                    self.assertCountEqual(rows, expected)
+        # One unanswered active item excludes an otherwise answered inquiry.
+        QuotationItem.objects.bulk_create([QuotationItem(
+            quotation=self.rows[0], goods_code="UF6R-P", need_foreign_price_inquiry=True,
+            foreign_price_inquiry_done=False)])
+        self.assert_rows(self.query({"q": "is_inquiry"}), [])
+
+    def test_rendered_legacy_actions_report_and_role_visibility(self):
+        import re
+        from django.template import engines
+        from django.urls import reverse
+        from micmod_base.forms import TimeForm
+        from micmod_base.unified_quotation_filters import quotation_page
+        source = get_template("micmod-base/quotation/list_datatable.html").template.source
+        block = source.split("{% block content %}", 1)[1].split("{% endblock content %}", 1)[0]
+        template = engines["django"].from_string("{% load static quotation_tag jalali_tags accounts_tag %}" + block)
+        User = get_user_model()
+        manager, admin = User.objects.bulk_create([
+            User(username="uf6r-quotation-render-manager"),
+            User(username="uf6r-quotation-render-admin", is_superuser=True),
+        ])
+        manager.groups.add(Group.objects.get_or_create(name="sales_admin")[0])
+        for user, approve in ((self.sales, False), (self.trade, False), (self.other, False),
+                              (manager, True), (admin, True)):
+            with self.subTest(user=user.username):
+                request = RequestFactory().get("/micmod_base/quotation/list/")
+                request.user = user
+                html = template.render({"quotation_filter_schema": quotation_page(user).schema(user),
+                                        "time_form": TimeForm()}, request)
+                self.assertEqual(re.findall(r'data-simple-mode="([^"]*)"', html),
+                                 ["active", "sales_user", "is_inquiry", "not_over"])
+                self.assertEqual(html.count('href="' + reverse("micmod_base:quotation_item_approve") + '"'),
+                                 int(approve))
+                self.assertIn('href="' + reverse("micmod_base:quotations.create") + '"', html)
+                self.assertIn('href="' + reverse("micmod_base:sale_user_report") + '"', html)
+                self.assertIn('data-bs-target="#id_kt_empty_modal_lg"', html)
+                keys = ("quotationUnifiedFilters", "quotationLegacyActions", "id_sale_user_report",
+                        "id_from_time", "id_to_time", "quotation-bulk-toolbar", "quotation_list")
+                positions = [html.index('id="' + key + '"') for key in keys]
+                self.assertEqual(positions, sorted(positions))
+                for key in ("quotation-bulk-form", "id-empty-modal-body-lg"):
+                    self.assertIn('id="' + key + '"', html)
+                self.assertIn('action="' + reverse("micmod_base:quotation.bulk_print") + '"', html)

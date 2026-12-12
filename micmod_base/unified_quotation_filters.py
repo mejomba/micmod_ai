@@ -5,6 +5,9 @@ from core.unified_filters import (
 )
 
 MARKER = "uf_quotation_version"
+# Only the four original visible toolbar choices. Historical deep-link modes
+# remain q-only; do not promote commented or exceptional modes into the UI.
+VISIBLE_MODES = ("active", "sales_user", "is_inquiry", "not_over")
 LEGACY_MODES = frozenset(("", "active", "sales_user", "is_inquiry", "not_over",
                           "sales_admin_confirm", "all", "pay", "delivery"))
 
@@ -27,6 +30,12 @@ PAGE = PageSpec(
 )
 
 
+def quotation_page(user):
+    PAGE.visible_fields(user)
+    mode = FieldSpec("legacy_mode", "choice", "List mode", VISIBLE_MODES)
+    return PageSpec(PAGE.key, (mode,) + PAGE.fields, PAGE.permission, checks=PAGE.checks)
+
+
 def validate_request(user, data):
     PAGE.visible_fields(user)
     if data.getlist(MARKER) != ["1"]:
@@ -34,6 +43,11 @@ def validate_request(user, data):
     modes = data.getlist("q")
     if len(modes) > 1 or (modes and modes[0] not in LEGACY_MODES):
         raise FilterValidationError({"_": "invalid_legacy_mode"})
-    raw = ParameterAdapter(PAGE).extract(data)
-    PAGE.validate(user, raw)
+    spec = quotation_page(user)
+    raw = ParameterAdapter(spec).extract(data)
+    cleaned = spec.validate(user, raw)
+    if "legacy_mode" in cleaned and cleaned["legacy_mode"] != (modes[0] if modes else ""):
+        raise FilterValidationError({"legacy_mode": "conflicting_legacy_mode"})
+    # q remains the only legacy scope selector; never invent an ORM predicate.
+    raw.pop("legacy_mode", None)
     return raw

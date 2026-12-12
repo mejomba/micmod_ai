@@ -241,3 +241,19 @@ Scope difference q-only vs marked remains as before; no authorization expansion.
 ### 6R-4 corrective follow-up — superuser visibility expectation (2026-12-12)
 
 User reports dedicated 42 tests / 1 failure (2.541s) and full 226 tests / 1 failure (27.997s), same uf6b-admin subtest. Pinned and current accounts_tag.has_group implementation matches: superuser passes every group check. Correct test expectation for five widgets plus forceFactorBox, preserving explicit group and user.pk=52 exception; toolbar still uses base_group. Diagnostic identifies failing widget. Production templates, APIs and permissions unchanged. Await rerun (42/226) and live acceptance before 6R-5.
+
+
+## ۱۲. Phase 6R-5 — Quotation corrective parity
+
+User confirms all 6R-4 tests OK and requests 6R-5. Parent 03543da506e29403fb946984295dc84518726bb1; prior expected 42/226, actual count/time and live UI signoff not separately supplied.
+
+| ردیف | تغییر / شواهد | وضعیت |
+|---|---|---|
+| Q-01–04 | چهار q اصلی در state مشترک، quick و select یکپارچه، حفظ draft، URL و clear؛ metadata اعتبارسنجی شده و قبل از ORM حذف می‌شود | IMPLEMENTED / TEST PENDING |
+| Q-05–06 | لینک‌های تاریخی خارج از منو، q ثابت و fallback navigation؛ trade q-only بدون تغییر و marked همچنان تقاطع مجاز | SOURCE PRESERVED / SCOPE REVIEW OPEN |
+| Q-07–09 | نمای تأیید، ایجاد، گزارش کار و فرم تاریخ در نوار مستقل بعد از فیلترها؛ کد گزارش و modal/API دست‌نخورده | RENDER TEST ADDED / LIVE PENDING |
+| Q-10–13 | تعریف ستون‌ها، رندر، استعلام، لینک ایجاد فاکتور، export و جستجو بدون تغییر | SOURCE PRESERVED / LIVE PENDING |
+| Q-14 | q پذیرفته‌شده برای چاپ، پاک‌کردن انتخاب فقط بعد از تغییر موفق mode؛ backend بدون تغییر | BROWSER ACCEPTANCE PENDING |
+| Q-15 | چهار شرط جدید حفظ؛ تاریخ جدید/saved/facets به 6C-2 موکول شده | PRESERVED |
+
+Django: python manage.py test micmod_base.test_unified_quotation_filters micmod_base.test_legal_profile_print; full regression previous suite + 3 methods (expected 229). Browser fixture tools/test_unified_quotation_filters_browser.html served locally over HTTP, plus real role/RTL/LTR/report modal/row inquiry/create/approval/print/export smoke checks. No runtime execution here. 6R-6 remains gated.
