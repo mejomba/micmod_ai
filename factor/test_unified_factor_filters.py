@@ -282,14 +282,21 @@ class UnifiedFactorFiltersTests(TestCase):
                 request.user = user
                 html = template.render({"factor_filter_schema": factor_page(user).schema(user)}, request)
                 names = set(user.groups.values_list("name", flat=True))
+                # Frozen legacy has_group semantics: superusers pass every
+                # group check, even without explicit membership. Keep this
+                # expectation independent of the production template filter.
+                admin = user.is_superuser
                 expected = {
-                    "ttwBtn": "sales_user" in names or user.pk == 52,
-                    "ffBody": "wh_user" in names, "sfBody": "wh_user" in names,
-                    "acBody": "wh_user" in names, "sf1-body": "accounting_user" in names,
-                    "forceFactorBox": "wh_admin" in names,
+                    "ttwBtn": admin or "sales_user" in names or user.pk == 52,
+                    "ffBody": admin or "wh_user" in names,
+                    "sfBody": admin or "wh_user" in names,
+                    "acBody": admin or "wh_user" in names,
+                    "sf1-body": admin or "accounting_user" in names,
+                    "forceFactorBox": admin or "wh_admin" in names,
                 }
                 for identifier, visible in expected.items():
-                    self.assertEqual(html.count('id="' + identifier + '"'), int(visible))
+                    self.assertEqual(html.count('id="' + identifier + '"'), int(visible),
+                                     f"{user.username}: legacy widget {identifier}")
                 positions = [html.index('id="' + key + '"') for key in
                              ("factorUnifiedFilters", "factorLegacyWidgets", "total-price-dt",
                               "factor-bulk-toolbar", "factor_list")]

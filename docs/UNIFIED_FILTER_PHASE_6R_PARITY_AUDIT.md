@@ -236,3 +236,8 @@ User confirms all 6R-3 tests OK; actual time/count not provided, 24/224 expected
 | F-W7 | handler جمع قبل از initialize ثبت شد و debugger حذف؛ منطق قبلی index ثابت/صفحه جاری عمداً عوض نشده | TIMING FIX / AMOUNT SEMANTICS PENDING |
 
 Scope difference q-only vs marked remains as before; no authorization expansion. Reported live widget disappearance not reproduced: verify installed SHA, role, computed layout, network and console. Browser fixture tools/test_unified_factor_filters_browser.html. Dedicated Django: python manage.py test factor.test_unified_factor_filters core.test_saved_factor_filters factor.test_legal_profile_print. Full regression same as 6R-3 with two new methods (expected 226). No Django/browser runtime executed here. 6R-5 not started.
+
+
+### 6R-4 corrective follow-up — superuser visibility expectation (2026-12-12)
+
+User reports dedicated 42 tests / 1 failure (2.541s) and full 226 tests / 1 failure (27.997s), same uf6b-admin subtest. Pinned and current accounts_tag.has_group implementation matches: superuser passes every group check. Correct test expectation for five widgets plus forceFactorBox, preserving explicit group and user.pk=52 exception; toolbar still uses base_group. Diagnostic identifies failing widget. Production templates, APIs and permissions unchanged. Await rerun (42/226) and live acceptance before 6R-5.
