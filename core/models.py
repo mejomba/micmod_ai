@@ -128,8 +128,13 @@ class BaseManager(models.Manager):
             #                 break
             # return q
             quotations_record_lst = qry.filter(Q(last_work_flow__current_state_name='تایید کارشناس') | Q(last_work_flow__current_state_name='مرحله نهایی')).annotate(
-                factor_item_quantity=Coalesce(Sum('quotation__qi__quantity'), Value(0)),
-                qi_quantity=Coalesce(Sum('quotation__quantity'), Value(0)))\
+                # FactorItem.quantity is FloatField; QuotationItem.quantity
+                # is BigIntegerField. Keep the aggregate types explicit even
+                # when the joined quantity is NULL and falls back to zero.
+                factor_item_quantity=Coalesce(Sum('quotation__qi__quantity'), Value(0.0),
+                                              output_field=models.FloatField()),
+                qi_quantity=Coalesce(Sum('quotation__quantity'), Value(0),
+                                     output_field=models.BigIntegerField()))\
                 .filter(qi_quantity__gt=F('factor_item_quantity'))
         elif q == 'sales_admin_confirm':
             quotations_record_lst = qry.filter(sales_admin_confirm=False, cancel=False, is_deleted=False).filter(~Q(last_work_flow__current_state_name='پیش فاکتور اولیه') &

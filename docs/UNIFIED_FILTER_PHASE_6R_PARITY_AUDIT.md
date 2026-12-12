@@ -257,3 +257,8 @@ User confirms all 6R-4 tests OK and requests 6R-5. Parent 03543da506e29403fb9469
 | Q-15 | چهار شرط جدید حفظ؛ تاریخ جدید/saved/facets به 6C-2 موکول شده | PRESERVED |
 
 Django: python manage.py test micmod_base.test_unified_quotation_filters micmod_base.test_legal_profile_print; full regression previous suite + 3 methods (expected 229). Browser fixture tools/test_unified_quotation_filters_browser.html served locally over HTTP, plus real role/RTL/LTR/report modal/row inquiry/create/approval/print/export smoke checks. No runtime execution here. 6R-6 remains gated.
+
+
+### 6R-5 corrective follow-up — legacy not_over expression typing (2026-12-12)
+
+User reports dedicated 33 tests / 1 error (0.549s), full 229 / 1 error (33.617s). Existing manager not_over Coalesce mixes FloatField and IntegerField; verified unchanged from pinned source. Correct output types only (FloatField / BigIntegerField with corresponding zero fallback), preserve exact SUM paths, joins, scope, workflow states and strict >. Frozen list reference and failing test retained. Added one boundary regression method for fractional, equal, over, null/zero and missing-invoice quantities through both request paths. Historical join multiplicity not redesigned. Expected rerun 34/230; no migration; no other page code modified; shared manager branch change disclosed. 6R-6 remains gated.

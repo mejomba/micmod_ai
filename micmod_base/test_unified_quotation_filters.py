@@ -262,3 +262,52 @@ class UnifiedQuotationFiltersTests(TestCase):
                 for key in ("quotation-bulk-form", "id-empty-modal-body-lg"):
                     self.assertIn('id="' + key + '"', html)
                 self.assertIn('action="' + reverse("micmod_base:quotation.bulk_print") + '"', html)
+
+
+    def test_not_over_aggregate_types_and_fractional_consumption_boundaries(self):
+        from factor.models import Factor, FactorItem
+        from workflow.models import WorkFlow
+        workflow = WorkFlow.objects.bulk_create([
+            WorkFlow(current_state_name="مرحله نهایی", to_user=self.sales)
+        ])[0]
+        quotation = self.rows[0]
+        Quotation.objects.filter(pk=quotation.pk).update(last_work_flow=workflow)
+        item = QuotationItem.objects.bulk_create([
+            QuotationItem(quotation=quotation, goods_code="UF6R-FRACTION", quantity=10)
+        ])[0]
+
+        def check(indices):
+            self.assert_rows(self.query({"q": "not_over"}), indices)
+            self.assert_rows(self.query({MARKER: "1", "q": "not_over",
+                                         "uf.legacy_mode": "not_over",
+                                         "uf.cancellation": "active_record"}), indices)
+
+        # No invoice row -> typed zero. Preserve the integer quotation sum.
+        check([0])
+        qs = Quotation.objects.get_access_object(self.sales, q="not_over",
+                                                  quotation=True, lst=False)
+        row = qs.get(pk=quotation.pk)
+        self.assertIsInstance(row.factor_item_quantity, float)
+        self.assertEqual(row.factor_item_quantity, 0.0)
+        self.assertIsInstance(row.qi_quantity, int)
+        self.assertEqual(row.qi_quantity, 10)
+
+        invoice = Factor.objects.bulk_create([
+            Factor(q=quotation, sale_type=quotation.sale_type,
+                   currency_ref=quotation.currency_ref, creator_user=self.sales)
+        ])[0]
+        consumed = FactorItem.objects.bulk_create([
+            FactorItem(factor=invoice, qi=item, quantity=9.5)
+        ])[0]
+        check([0])
+        self.assertEqual(qs.get(pk=quotation.pk).factor_item_quantity, 9.5)
+        for quantity, expected in ((10.0, []), (10.5, []), (None, [0]), (0.0, [0])):
+            with self.subTest(quantity=quantity):
+                FactorItem.objects.filter(pk=consumed.pk).update(quantity=quantity)
+                check(expected)
+
+        # NULL/zero requested quantity must not satisfy the strict > test.
+        FactorItem.objects.filter(pk=consumed.pk).update(quantity=None)
+        for quantity in (None, 0):
+            QuotationItem.objects.filter(pk=item.pk).update(quantity=quantity)
+            check([])
