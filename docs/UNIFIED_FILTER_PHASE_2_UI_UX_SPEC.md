@@ -419,3 +419,7 @@ Chipهای فیلتر باید:
 - **Gate اجباری:** تأیید بصری (باز/بسته، عرض‌های مختلف، فارسی/انگلیسی، RTL/LTR، روشن/تاریک) و عملکردی هر صفحه توسط کاربر قبل از ورود به صفحه بعد. تست‌های اجرا نشده pending هستند. Phase 6R باید قبل از ادامه Phase 6C-2 کامل و تأیید شود. این الزام در تمام فازهای بعدی برقرار است.
 
 ثبت این بخش فقط تصویب دستورالعمل است و به معنای انجام ممیزی، بازیابی یا تأیید عملکرد نیست.
+
+
+### Permanent rollout gate (Phase 6R-7)
+The approved Phase 2 order workspace remains the visual reference. Every future page or shared filter change must follow the [permanent rollout gate](UNIFIED_FILTER_ROLLOUT_GATE.md) and its acceptance template. No removal or redesign of independent widgets/operations without explicit approval. The gate supplements, never replaces, the Phase 2 UI contract.

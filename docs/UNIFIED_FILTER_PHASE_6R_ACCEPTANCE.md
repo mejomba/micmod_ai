@@ -1,6 +1,6 @@
 # Phase 6R-6 — ثبت شواهد و پذیرش نهایی
 
-مرجع 3e845028f552c3c58c904d5310fa9b89cd5a3b5c؛ مبنای اجرای فاز 59b40f02d7cd3ca5e1ccec01899a499872fb2c14. کاربر موفقیت تست‌های 6R-5 را گزارش کرده و ادامه را تأیید کرده است. نتیجه Django و اجرای مجدد موفق مرورگر ثبت شده؛ پذیرش واقعی پرتال هنوز گزارش نشده است.
+مرجع 3e845028f552c3c58c904d5310fa9b89cd5a3b5c؛ مبنای اجرای فاز 59b40f02d7cd3ca5e1ccec01899a499872fb2c14. کاربر موفقیت تست‌های 6R-5 را گزارش کرده و ادامه را تأیید کرده است. نتیجه Django و اجرای مجدد موفق مرورگر ثبت شده؛ کاربر هر ۱۴ مورد چک‌لیست عملی را صریحاً تأیید کرد (2026-12-12).
 
 ## اجرای متمرکز
 
@@ -32,9 +32,11 @@ python tools/run_unified_filter_6r_regression.py --suite browser --report 6r-bro
 | Saved browser | 6 | PASS — 6/0 |
 | Facet controller browser | 1 suite | PASS |
 
-نتایج Django (235/235 در 32.818s؛ اختصاصی 5/5 در 0.683s) روی SHA 61bfe6eacd3be6f476105e7745f8cb4d3ca2f80a به گزارش کاربر است. اجرای مجدد مرورگر روی SHA 941f50d1ac046f3cdaa84d89683c7ac9b5cf4344 در 2026-12-12T13:30:50.976246+00:00: شش مجموعه PASS، مجموع 63/63 سناریو + Facet، همه errors خالی. Chrome نصب‌شده با --browser-executable استفاده شد. Django در این اجرای browser-only وضعیت NOT_RUN داشته؛ تغییرات میان دو SHA صرفاً تست و مستندات بوده است. پذیرش واقعی پرتال همچنان PENDING.
+نتایج Django (235/235 در 32.818s؛ اختصاصی 5/5 در 0.683s) روی SHA 61bfe6eacd3be6f476105e7745f8cb4d3ca2f80a به گزارش کاربر است. اجرای مجدد مرورگر روی SHA 941f50d1ac046f3cdaa84d89683c7ac9b5cf4344 در 2026-12-12T13:30:50.976246+00:00: شش مجموعه PASS، مجموع 63/63 سناریو + Facet، همه errors خالی. Chrome نصب‌شده با --browser-executable استفاده شد. Django در این اجرای browser-only وضعیت NOT_RUN داشته؛ تغییرات میان دو SHA صرفاً تست و مستندات بوده است. پذیرش عملی کاربر در بخش ثبت تأیید نهایی پایین سند آمده است.
 
-## پذیرش واقعی — همان SHA نصب‌شده
+## ماتریس پذیرش واقعی — جزئیات تکمیلی (عدم ارائه لاگ تفکیکی)
+
+تأیید کلی 14/14 کاربر در بخش بعد ثبت شده است. ردیف‌های PENDING زیر فقط به نبود جزئیات مستقل نقش/شناسه نمونه/محیط/نسخه نصب‌شده اشاره دارند، نه رد تأیید کلی کاربر.
 
 برای هر ردیف role، SHA، محیط تست، شناسه نمونه‌های مصنوعی/غیرحساس، نتیجه واقعی، PASS/FAIL/BLOCKED و توضیح را ثبت کنید. از تغییر داده عملیاتی یا چاپ/ارسال ناخواسته اجتناب کنید. شمارش به‌تنهایی برابری شناسه‌ها را اثبات نمی‌کند.
 
@@ -57,7 +59,7 @@ python tools/run_unified_filter_6r_regression.py --suite browser --report 6r-bro
 - HTTP benchmark رسمی Phase 5 (middleware/session) همچنان معوق؛ نتایج direct dispatch یا fixtures جایگزین نیست.
 - عدم ثبت تأیید UI قبلی به معنی شکست قطعی نیست و به معنی PASS هم نیست.
 
-6R-6 پس از نتیجه اجرای Django، fixtures و شواهد UI واقعی و تأیید صریح کاربر بسته می‌شود؛ 6R-7 در این commit شروع نشده است.
+6R-6 با گزارش موفق تست‌ها و تأیید صریح چک‌لیست عملی کاربر پذیرفته شد. جزئیات مستقل گزارش‌نشده و موارد باز تجاری جدا باقی می‌مانند. 6R-7 قرارداد دائمی و ابزار کنترل را تثبیت می‌کند.
 
 
 ### Phase 6R-6 — browser evidence correction (2026-12-12)
@@ -66,3 +68,31 @@ User-provided reports for 61bfe6eacd3be6f476105e7745f8cb4d3ca2f80a: Django 235/2
 
 ### Phase 6R-6 — successful browser rerun (2026-12-12)
 User-provided browser-only report at SHA 941f50d1ac046f3cdaa84d89683c7ac9b5cf4344, timestamp 2026-12-12T13:30:50.976246+00:00: browser PASS, all six fixtures PASS, Order 27/0, Bazar/simple 16/0, Factor 9/0, Quotation 5/0, Saved 6/0 (passed/failed), facet controller PASS; errors arrays empty throughout. Total 63/63 named scenarios plus the independent facet suite. Installed Chrome executable used; no live portal acceptance. Django NOT_RUN in this browser report; the earlier 235/235 and dedicated 5/5 PASS at 61bfe6eacd3be6f476105e7745f8cb4d3ca2f80a remain the recorded evidence, as only fixtures/runner/docs changed. Automated 6R-6 gate passed; live acceptance for all four pages and outstanding decisions remain open, not inferred from fixtures. 6R-7 not started. Documentation-only evidence update.
+
+
+## ثبت تأیید نهایی کاربر — 2026-12-12
+
+متن تأیید: «تمام موارد چک‌لیست پذیرش عملی Phase 6R-6 بررسی و تأیید شدند. Phase 6R-7 را پیاده سازی کن.»
+
+| صفحه | مورد تأیید عملی کاربر | نتیجه |
+|---|---|---|
+| سفارشات | حفظ تمام فیلترهای قدیمی و جدید | PASS (user) |
+| سفارشات | ویجت My Orders و خلاصه پرداخت‌ها | PASS (user) |
+| سفارشات | خروجی اکسل، جستجو و مرتب‌سازی | PASS (user) |
+| بازار | نمایش فیلترها و عملکرد شروط جدید | PASS (user) |
+| بازار | حفظ مسیر انتخاب سفارشات برای خرید | PASS (user) |
+| بازار | ذخیره فیلترها و شمارش نتایج | PASS (user) |
+| فاکتورها | حفظ تمامی فیلترهای قدیمی | PASS (user) |
+| فاکتورها | نمایش و عملکرد پنج ویجت قبلی | PASS (user) |
+| فاکتورها | چاپ گروهی و جمع مبلغ جدول | PASS (user) |
+| پیش‌فاکتورها | عملکرد چهار فیلتر قدیمی | PASS (user) |
+| پیش‌فاکتورها | گزارش کار، نمای تأیید و تقویم‌ها | PASS (user) |
+| پیش‌فاکتورها | ایجاد فاکتور و چاپ گروهی | PASS (user) |
+| مشترک | ظاهر یکپارچه و باز و بسته شدن پنل | PASS (user) |
+| مشترک | عدم حذف امکانات قبلی و حفظ دسترسی کاربران | PASS (user) |
+
+**6R-6 ACCEPTED (14/14).** تأیید کاربر جایگزین لاگ مستقل نقش/نسخه نصب‌شده/دستگاه نیست و معنای تصمیم جدید درباره موارد باز تجاری را ندارد.
+
+
+### Phase 6R-7 — explicit acceptance and permanent rollout gate (2026-12-12)
+User explicitly confirmed all 14 items in the Phase 6R-6 practical acceptance checklist and requested Phase 6R-7. The signoff covers the four pages and shared controls, as enumerated in the acceptance record. Prior evidence: 235/235 Django (32.818s), 5/5 dedicated (0.683s) at 61bfe6e; 63/63 browser plus facet suite at 941f50d. No independent live session, deployed SHA, per-role sample IDs or granular device/theme test log was supplied; do not infer them. Record acceptance as user-reported, not independently reproduced. Historical Bazar q no-op preserved and accepted in the existing UI as presented, not authorization for new predicates; Factor/Quotation scope differences, historical aggregate multiplicity, fixed-index amount calculation and formal HTTP benchmark remain separately tracked. No new business-rule or security policy approval inferred. Permanent workflow: [rollout gate](UNIFIED_FILTER_ROLLOUT_GATE.md), [record template](UNIFIED_FILTER_PAGE_ACCEPTANCE_TEMPLATE.json), tools/check_unified_filter_acceptance.py. Future pages require inventory before coding, both automated reports at same candidate revision and explicit live signoff, no silent exceptions. 6R-7 implementation is policy/test tooling only; no application, dependency, migration or main changes. The new checker has dedicated stdlib tests; execution in user checkout is pending. Next development step 6C-2 after confirmation of this tooling; not implemented here.

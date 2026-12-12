@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "phase": "",
+  "page": "",
+  "baseline_sha": "",
+  "candidate_sha": "",
+  "visual_reference": "Phase 2 Order workspace / UNIFIED_FILTER_PHASE_2_UI_UX_SPEC.md",
+  "environment": "",
+  "django_test_count": 0,
+  "inventory": [
+    {
+      "id": "",
+      "capability": "",
+      "source": "",
+      "roles": "",
+      "before": "",
+      "after": "",
+      "verification": "",
+      "evidence": "",
+      "result": "PENDING",
+      "approval": ""
+    }
+  ],
+  "live_checks": {
+    "legacy_filters": {
+      "result": "PENDING",
+      "evidence": "",
+      "approval": ""
+    },
+    "role_scope": {
+      "result": "PENDING",
+      "evidence": "",
+      "approval": ""
+    },
+    "independent_widgets": {
+      "result": "PENDING",
+      "evidence": "",
+      "approval": ""
+    },
+    "row_actions_reports_print_export": {
+      "result": "PENDING",
+      "evidence": "",
+      "approval": ""
+    },
+    "native_search_sort_paging": {
+      "result": "PENDING",
+      "evidence": "",
+      "approval": ""
+    },
+    "state_url_retry": {
+      "result": "PENDING",
+      "evidence": "",
+      "approval": ""
+    },
+    "saved_facets": {
+      "result": "PENDING",
+      "evidence": "",
+      "approval": ""
+    },
+    "visual_accessibility": {
+      "result": "PENDING",
+      "evidence": "",
+      "approval": ""
+    },
+    "no_unrelated_changes": {
+      "result": "PENDING",
+      "evidence": "",
+      "approval": ""
+    }
+  },
+  "open_issues": [],
+  "user_approval": {
+    "accepted": false,
+    "candidate_sha": "",
+    "by": "",
+    "date": "",
+    "evidence": ""
+  }
+}

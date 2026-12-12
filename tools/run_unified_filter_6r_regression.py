@@ -140,14 +140,23 @@ def browser_suite(executable=None):
         result["status"] == "PASS" for result in results) else "FAIL", "fixtures": results}
 
 
+def git_state():
+    """Capture tracked/staged worktree state; untracked local reports are ignored."""
+    revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
+    status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                            cwd=ROOT, capture_output=True, text=True)
+    return {"revision": revision.stdout.strip() if revision.returncode == 0 else None,
+            "tracked_clean": status.returncode == 0 and not status.stdout.strip()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite", choices=("django", "browser", "all"), default="django")
     parser.add_argument("--browser-executable", help="Optional path to an installed Chromium")
     parser.add_argument("--report", type=Path, help="Optional local JSON evidence output")
     args = parser.parse_args()
-    git = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
-    report = {"revision": git.stdout.strip() if git.returncode == 0 else None,
+    before = git_state()
+    report = {"revision": before["revision"], "git_before": before,
               "timestamp": datetime.now(timezone.utc).isoformat(),
               "requested_suite": args.suite,
               "scope": "Django test DB / isolated fixtures; no live portal acceptance",
@@ -156,6 +165,7 @@ def main():
         report["django"] = django_suite()
     if args.suite in ("browser", "all"):
         report["browser"] = browser_suite(args.browser_executable)
+    report["git_after"] = git_state()
     if args.report:
         args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=True, indent=2))
