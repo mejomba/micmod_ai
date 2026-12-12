@@ -92,7 +92,9 @@ test("initial marked draw; controls enabled after init",()=>{
 test("phase two workspace has the same header, saved region and collapsed inline panel",()=>{
  const panel=el(".uof-panel"),toggle=el(".uof-toggle");
  check(el(".uof.uf-workspace")&&el(".uof-heading-icon")&&el(".uof-applied-row")&&el(".uof-panel-footer"),"workspace classes");
- check(el(".uof-workspace #uofSaved")&&panel.hidden&&toggle.getAttribute("aria-expanded")==="false","saved region or collapse");
+ // Match the production renderer's "uof uf-workspace" root.
+ check(el(".uf-workspace #uofSaved"),"saved region missing from workspace");
+ check(panel.hidden&&toggle.getAttribute("aria-expanded")==="false","initial panel is not collapsed");
  check(el(".uof-simple-grid .uof-group")&&el("[data-simple-date-group]")&&el(".uof-select-trigger"),"grouped controls or compact selector");
  const n=requests.length;toggle.click();
  check(!panel.hidden&&toggle.getAttribute("aria-expanded")==="true"&&requests.length===n,"opening drew table");
@@ -186,14 +188,19 @@ test("date conflict does not draw; symbolic period saved",()=>{
  check(requests.length===n+1&&savedSnapshots.at(-1).filters.created_period==="today","period not saved");
 });
 test("clear all applies once and keeps the collapsed summary accessible",()=>{
+ const panel=el(".uof-panel"),toggle=el(".uof-toggle"),summary=el(".uof-applied-row");
+ const beforeCollapse=requests.length;
+ // Establish the starting state independently of earlier scenario success.
+ if(!panel.hidden)toggle.click();
+ check(panel.hidden&&toggle.getAttribute("aria-expanded")==="false"&&requests.length===beforeCollapse,"collapse setup");
+ check(summary.isConnected&&!panel.contains(summary)&&summary.getClientRects().length>0,"collapsed summary before clear");
  const n=requests.length;
  // The previous scenarios leave an applied condition or a native search.
  el('[data-uf-action="clear-all"]').click();
  check(requests.length===n+1&&!Object.keys(savedSnapshots.at(-1).filters).length,"clear-all draw/state");
  check(!global&&searches.every(v=>!v),"native not cleared");
  check(el(".uof-count").textContent==="0"&&el('[data-uf-action="clear-all"]').disabled,"summary count");
- const toggle=el(".uof-toggle");toggle.click();
- check(el(".uof-panel").hidden&&el(".uof-applied-row").isConnected,"collapsed summary");
+ check(panel.hidden&&toggle.getAttribute("aria-expanded")==="false"&&summary.isConnected&&summary.getClientRects().length>0,"collapsed summary after clear");
 });
 test("legacy compatibility choice shares draft, wire, saved state and clear",()=>{
  const n=requests.length;edit("legacy_mode","not_complete");

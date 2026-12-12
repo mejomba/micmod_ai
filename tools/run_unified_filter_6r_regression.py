@@ -50,7 +50,9 @@ FIXTURES = [
     "test_saved_filters_browser.html",
     "test_order_facets_controller.html"
 ]
-EXPECTED = dict(zip(FIXTURES, (30, 16, 9, 5, 7, None)))
+# Counts of actual scenarios on the default fixture URLs, not regex .test()
+# calls, helper declarations, or Order's optional expert deep-link branch.
+EXPECTED = dict(zip(FIXTURES, (27, 16, 9, 5, 6, None)))
 SUMMARY = re.compile(r"(\d+) passed, (\d+) failed\.")
 
 
@@ -106,8 +108,17 @@ def browser_suite(executable=None):
                         output = page.locator("#results").inner_text()
                         match = SUMMARY.search(output)
                         expected = EXPECTED[name]
-                        ok = (output.startswith("PASS facet controller:") if expected is None else
-                              bool(match and int(match.group(1)) == expected and int(match.group(2)) == 0))
+                        if expected is None:
+                            ok = output.startswith("PASS facet controller:")
+                        elif match:
+                            passed, failed = map(int, match.groups())
+                            actual = passed + failed
+                            if actual != expected:
+                                errors.append(f"Scenario count mismatch: expected {expected}, executed {actual}")
+                            ok = actual == expected and failed == 0
+                        else:
+                            errors.append("Missing fixture completion summary")
+                            ok = False
                         ok = ok and not errors and "FATAL " not in output
                     except Exception as exc:
                         ok = False

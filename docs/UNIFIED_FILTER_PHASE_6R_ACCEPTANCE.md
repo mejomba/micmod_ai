@@ -1,6 +1,6 @@
 # Phase 6R-6 — ثبت شواهد و پذیرش نهایی
 
-مرجع 3e845028f552c3c58c904d5310fa9b89cd5a3b5c؛ مبنای اجرای فاز 59b40f02d7cd3ca5e1ccec01899a499872fb2c14. کاربر موفقیت تست‌های 6R-5 را گزارش کرده و ادامه را تأیید کرده است. اجرای جدید و تأیید مستقل مرورگر هنوز ثبت نشده است.
+مرجع 3e845028f552c3c58c904d5310fa9b89cd5a3b5c؛ مبنای اجرای فاز 59b40f02d7cd3ca5e1ccec01899a499872fb2c14. کاربر موفقیت تست‌های 6R-5 را گزارش کرده و ادامه را تأیید کرده است. نتیجه Django و اولین اجرای مرورگر ثبت شده؛ اجرای مجدد مرورگر پس از اصلاح تست‌ها و پذیرش واقعی پرتال هنوز انجام نشده است.
 
 ## اجرای متمرکز
 
@@ -24,13 +24,15 @@ python tools/run_unified_filter_6r_regression.py --suite browser --report 6r-bro
 
 | مجموعه | شمار مورد انتظار | وضعیت اجرای 6R-6 |
 |---|---:|---|
-| Django | 235 | PENDING |
-| Order browser | 30 | PENDING |
-| Bazar/simple browser | 16 | PENDING |
-| Factor browser | 9 | PENDING |
-| Quotation browser | 5 | PENDING |
-| Saved browser | 7 | PENDING |
-| Facet controller browser | 1 suite | PENDING |
+| Django | 235 | PASS — 32.818s |
+| Order browser | 27 | 27/0, runner count mismatch corrected; RERUN |
+| Bazar/simple browser | 16 | 14/2, fixture corrected; RERUN |
+| Factor browser | 9 | 7/2, fixture corrected; RERUN |
+| Quotation browser | 5 | PASS — 5/0 |
+| Saved browser | 6 | 6/0, runner count mismatch corrected; RERUN |
+| Facet controller browser | 1 suite | PASS |
+
+نتیجه تست اختصاصی 5/5 در 0.683s. همه نتایج فوق روی SHA 61bfe6eacd3be6f476105e7745f8cb4d3ca2f80a به گزارش کاربر است. مجموع مورد انتظار URLهای پیش‌فرض 63 سناریو + مجموعه Facet. مرورگر نصب‌شده Chrome با --browser-executable قابل استفاده است؛ دانلود CDN الزامی نیست. اجرای مجدد همه شش مجموعه پس از اصلاح الزامی است. پذیرش واقعی پرتال همچنان PENDING.
 
 ## پذیرش واقعی — همان SHA نصب‌شده
 
@@ -56,3 +58,7 @@ python tools/run_unified_filter_6r_regression.py --suite browser --report 6r-bro
 - عدم ثبت تأیید UI قبلی به معنی شکست قطعی نیست و به معنی PASS هم نیست.
 
 6R-6 پس از نتیجه اجرای Django، fixtures و شواهد UI واقعی و تأیید صریح کاربر بسته می‌شود؛ 6R-7 در این commit شروع نشده است.
+
+
+### Phase 6R-6 — browser evidence correction (2026-12-12)
+User-provided reports for 61bfe6eacd3be6f476105e7745f8cb4d3ca2f80a: Django 235/235 PASS (32.818s), dedicated 5/5 PASS (0.683s). Playwright installed; bundled Chromium download returned CDN location restriction HTTP 403; initial browser run BLOCKED. Existing Chrome executable successfully launched, completing all six fixtures. Results: Order 27/0, Bazar/simple 14/2, Factor 7/2, Quotation 5/0, Saved 6/0 (passed/failed), facet controller PASS; no page errors. Order and Saved runner FAIL were incorrect expected counts (30 and 7 instead of 27 and 6). Order's optional expert deep-link branch is not included in default URL count. Bazar and Factor fixture assertions used .uof-workspace rather than actual .uf-workspace, stopping the initial toggle sequence and making a later collapse check dependent on that failed sequence. Correct the selectors and independently establish a collapsed starting state; assert summary visibility before and after clear, no extra draw, and preserve all existing scenarios. Runner keeps exact count and zero-failure requirements, adds explicit count-mismatch diagnostics. Expected 63 individual scenarios plus facet-controller suite. Only test harness/docs changed, no production JS/CSS/Django logic. Browser rerun on installed Chrome and live portal acceptance still required; no fresh PASS claimed. 6R-7 remains gated.
