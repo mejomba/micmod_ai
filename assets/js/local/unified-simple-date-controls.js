@@ -53,5 +53,13 @@
         if(values.created_from&&values.created_to&&values.created_from>values.created_to)return {created_to:"reversed_range"};
         return {};
     }
-    root.PortalSimpleDateControls=Object.freeze({mount,choices,validate});
+    function validateQuotation(values){
+        const errors=validate(values);
+        if(values.expiration_period&&(values.expiration_from||values.expiration_to))errors.expiration_period="conflicting_date_range";
+        if(values.expiration_from&&values.expiration_to&&values.expiration_from>values.expiration_to)errors.expiration_to="reversed_range";
+        if(values.expiration_presence==="no_expiration"&&(values.expiration_period||values.expiration_from||values.expiration_to))
+            errors.expiration_presence="conflicting_date_range";
+        return errors;
+    }
+    root.PortalSimpleDateControls=Object.freeze({mount,choices,validate,validateQuotation});
 })(window);

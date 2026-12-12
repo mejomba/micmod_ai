@@ -119,7 +119,8 @@ class UnifiedQuotationFiltersTests(TestCase):
     def test_page_schema_and_original_timing_annotation(self):
         self.assertEqual({f["key"] for f in PAGE.schema(self.sales)["fields"]},
                          {"cancellation", "sales_confirmation", "sepidar_number_presence",
-                          "expiration_presence"})
+                          "expiration_presence", "created_period", "created_from", "created_to",
+                          "expiration_period", "expiration_from", "expiration_to"})
         request = RequestFactory().post("/micmod_base/quotation/list/datatable",
                                         {MARKER: "1", "uf.cancellation": "active_record"})
         request.user = self.sales
@@ -311,3 +312,88 @@ class UnifiedQuotationFiltersTests(TestCase):
         for quantity in (None, 0):
             QuotationItem.objects.filter(pk=item.pk).update(quantity=quantity)
             check([])
+
+
+    def test_creation_and_expiration_date_boundaries(self):
+        from datetime import datetime, timezone
+        for row, stamp in zip(self.rows[:2], [
+                datetime(2026, 12, 7, 20, 29, tzinfo=timezone.utc),
+                datetime(2026, 12, 7, 20, 30, tzinfo=timezone.utc)]):
+            Quotation._base_manager.filter(pk=row.pk).update(created_date=stamp)
+        mark = {MARKER: "1", "q": "sales_user"}
+        self.assert_rows(self.query({**mark, "uf.created_from": "2026-12-08",
+                                     "uf.created_to": "2026-12-08"}), [1])
+        self.assert_rows(self.query({**mark, "uf.expiration_from": "2026-12-20",
+                                     "uf.expiration_to": "2026-12-20"}), [0])
+        self.assert_rows(self.query({**mark, "uf.created_to": "2026-12-07",
+                                     "uf.expiration_from": "2026-12-20"}), [0])
+        with patch("micmod_base.unified_quotation_filters.portal_today", return_value=date(2026, 12, 8)):
+            self.assert_rows(self.query({**mark, "uf.created_period": "today"}), [1])
+            self.assert_rows(self.query({**mark, "uf.expiration_period": "next7"}, self.trade), [2])
+            self.assert_rows(self.query({**mark, "uf.expiration_period": "next3"}), [])
+        with patch("micmod_base.unified_quotation_filters.portal_today", return_value=date(2026, 12, 19)):
+            self.assert_rows(self.query({**mark, "uf.expiration_period": "next3"}), [0])
+
+    def test_date_validation_fail_closed(self):
+        for raw in (
+            {"uf.created_period": "next7"},
+            {"uf.created_from": "2026-12-09", "uf.created_to": "2026-12-08"},
+            {"uf.expiration_from": "2026-02-29"},
+            {"uf.expiration_period": "next7", "uf.expiration_to": "2026-12-08"},
+            {"uf.expiration_from": "2026-12-09", "uf.expiration_to": "2026-12-08"},
+            {"uf.expiration_presence": "no_expiration", "uf.expiration_from": "2026-12-08"},
+        ):
+            with self.subTest(raw=raw), patch.object(Quotation, "get_qs") as get_qs:
+                rows, errors = self.query({MARKER: "1", **raw})
+                self.assertEqual(rows, [])
+                self.assertTrue(errors)
+                get_qs.assert_not_called()
+
+    def test_quotation_facets_scope_self_exclusion_and_native(self):
+        from micmod_base.quotation_facets import quotation_facets
+        request = RequestFactory().post("/")
+        request.user = self.sales
+        payload = {"version": 1, "filters": {"legacy_mode": "sales_user", "cancellation": "cancelled"},
+                   "native": {}, "groups": ["cancellation", "expiration_presence"]}
+        result = quotation_facets(request, payload)
+        self.assertEqual(result["page"], "quotation_list")
+        self.assertEqual(result["matched_count"], 1)
+        self.assertEqual({o["value"]: o["count"] for o in result["facets"]["cancellation"]["options"]},
+                         {"active_record": 1, "cancelled": 1})
+        self.assertEqual({o["value"]: o["count"] for o in result["facets"]["expiration_presence"]["options"]},
+                         {"has_expiration": 0, "no_expiration": 1})
+        request.user = self.trade
+        payload["native"] = {"columns": {"pk": str(self.rows[2].pk)}}
+        result = quotation_facets(request, payload)
+        self.assertEqual(result["matched_count"], 1)
+        self.assertEqual(result["facets"]["cancellation"]["options"],
+                         [{"value": "active_record", "count": 0}, {"value": "cancelled", "count": 1}])
+        payload["native"] = {"columns": {"pk": str(self.rows[3].pk)}}
+        self.assertEqual(quotation_facets(request, payload)["matched_count"], 0)
+
+    def test_quotation_facet_api_validation(self):
+        import json
+        from django.urls import reverse
+        from django.test import Client
+        url = reverse("micmod_base:quotation.list.facets")
+        payload = {"version": 1, "filters": {}, "native": {}, "groups": ["cancellation"]}
+        self.client.force_login(self.sales)
+        def post(data, status, client=None):
+            response = (client or self.client).post(url, json.dumps(data), content_type="application/json")
+            self.assertEqual(response.status_code, status, response.content[:500])
+            return response
+        self.assertIn("no-store", post(payload, 200)["Cache-Control"])
+        for bad in (
+            {**payload, "groups": ["cancellation", "cancellation"]},
+            {**payload, "groups": ["legacy_mode"]},
+            {**payload, "filters": {"legacy_mode": "pay"}},
+            {**payload, "native": {"columns": {"id": "1"}}},
+            {**payload, "native": {"columns": {"bulk_select": "1"}}},
+        ):
+            post(bad, 400)
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(self.sales)
+        post(payload, 403, csrf)
+        self.client.logout()
+        post(payload, 403)
+        self.assertEqual(self.client.get(url).status_code, 405)

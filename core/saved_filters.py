@@ -22,6 +22,14 @@ FACTOR_COLUMNS = frozenset(("id", "created_date", "q__customer_party_id", "last_
     "cancel", "description", "accounting_confirm", "comments", "sepidar_number",
     "sepidar_inventory_delivery_number", "is_reserve", "q__currency_ref", "total_price",
     "official_factor_for_this_factor", "official_factor_send_with_this_factor"))
+QUOTATION_PAGE = "quotation_list"
+QUOTATION_PAGE_SIZES = (6, 10, 15, 50, -1)
+# The visible identifier is pk; the separate hidden id and row actions are
+# never persisted or accepted as native facet inputs.
+QUOTATION_COLUMNS = frozenset(("pk", "title", "customer_party_id", "created_date",
+    "expiration_date", "creator_user", "last_work_flow__to_user", "description",
+    "last_work_flow", "sepidar_number", "cancel", "description_sales",
+    "quotation__goods_code_fk", "sales_admin_confirm"))
 RELATIVE_FIELDS = {"forecast": ("forecast_from", "forecast_to"), "payment": ("payment_start", "payment_end")}
 
 
@@ -34,6 +42,9 @@ def page_spec(page, user):
     if page == FACTOR_PAGE:
         from factor.unified_factor_filters import factor_page
         return factor_page(user)
+    if page == QUOTATION_PAGE:
+        from micmod_base.unified_quotation_filters import quotation_page
+        return quotation_page(user)
     if page == "order_list":
         from order.unified_order_filters import order_page
         return order_page(user)
@@ -80,6 +91,12 @@ def native_columns(user, page="order_list"):
                 for c in definitions if c.get("name") in FACTOR_COLUMNS
             }
         return user._saved_factor_columns
+    if page == QUOTATION_PAGE:
+        from micmod_base.views import QuotationListDatatable
+        return {c["name"]: dict(c, wire_name=c["name"],
+            searchable=c.get("searchable", c.get("visible", True)),
+            orderable=c.get("orderable", c.get("visible", True)))
+            for c in QuotationListDatatable.column_defs if c.get("name") in QUOTATION_COLUMNS}
     if page != "order_list":
         raise PermissionDenied
     if not hasattr(user, "_saved_columns"):
@@ -135,12 +152,13 @@ def validate_filters(page, user, raw):
 
 
 def validate_native(raw, page="order_list"):
-    if page not in ("order_list", BAZAR_PAGE, FACTOR_PAGE):
+    if page not in ("order_list", BAZAR_PAGE, FACTOR_PAGE, QUOTATION_PAGE):
         raise PermissionDenied
     allowed_columns, allowed_sizes = {
         "order_list": (ORDER_COLUMNS, PAGE_SIZES),
         BAZAR_PAGE: (BAZAR_COLUMNS, BAZAR_PAGE_SIZES),
         FACTOR_PAGE: (FACTOR_COLUMNS, FACTOR_PAGE_SIZES),
+        QUOTATION_PAGE: (QUOTATION_COLUMNS, QUOTATION_PAGE_SIZES),
     }[page]
     if not isinstance(raw, dict) or set(raw) - {"search", "order", "length", "start", "columns"}:
         invalid("invalid_table_state")
@@ -163,7 +181,7 @@ def validate_native(raw, page="order_list"):
     for item in order:
         if not isinstance(item, list) or len(item) != 2 or not isinstance(item[0], str):
             invalid("invalid_sort")
-        name = "id" if page != FACTOR_PAGE and item[0] == "pk" else item[0]
+        name = "id" if page not in (FACTOR_PAGE, QUOTATION_PAGE) and item[0] == "pk" else item[0]
         if name not in allowed_columns or item[1] not in ("asc", "desc") or name in seen:
             invalid("invalid_sort")
         seen.add(name)
@@ -172,7 +190,7 @@ def validate_native(raw, page="order_list"):
         invalid("invalid_column_search")
     normalized_columns = {}
     for key, value in columns.items():
-        name = "id" if page != FACTOR_PAGE and key == "pk" else key
+        name = "id" if page not in (FACTOR_PAGE, QUOTATION_PAGE) and key == "pk" else key
         if name not in allowed_columns or name in normalized_columns or not isinstance(value, str) or len(value) > 500 or "\x00" in value:
             invalid("invalid_column_search")
         normalized_columns[name] = value

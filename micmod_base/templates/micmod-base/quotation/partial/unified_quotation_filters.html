@@ -1,5 +1,5 @@
 <fieldset id="quotationUnifiedFilters" data-simple-workspace disabled>
     {% csrf_token %}
-    {% include 'order/partial/unified_simple_filter_slots.html' with saved_filter_page="" scope_hint=True %}
+    {% include 'order/partial/unified_simple_filter_slots.html' with saved_filter_page="quotation_list" with_facets=True scope_hint=True %}
 </fieldset>
 {{ quotation_filter_schema|json_script:"quotation-filter-schema" }}

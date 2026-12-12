@@ -5,6 +5,7 @@
 </head><body>
 <h1>Quotation list filter tests (offline)</h1>
 <fieldset id="host" data-simple-workspace disabled>
+<div id="uofSaved" class="uof-saved">Saved filters fixture</div>
 <div data-simple-legacy><a href="?q=active" data-simple-mode="active">Active</a>
 <a href="?q=sales_user" data-simple-mode="sales_user">All</a>
 <a href="?q=is_inquiry" data-simple-mode="is_inquiry">Inquiry</a>
@@ -26,6 +27,8 @@
 <script src="../assets/js/local/unified-order-native-filters.js"></script>
 <script src="../assets/js/local/unified-saved-filters.js"></script>
 <script src="../assets/js/local/unified-simple-list-filters.js"></script>
+<script src="../assets/js/local/trade-payment-calendar.js"></script>
+<script src="../assets/js/local/unified-simple-date-controls.js"></script>
 <script>
 (function(){
 "use strict";
@@ -47,7 +50,7 @@ const dt={
 };
 const table={0:node,DataTable:()=>dt,on(event,fn){events[event.split(".")[0]]=fn;}};
 function emit(name,...args){events[name]?.({},...args);}
-function answer(id,count=4){emit("xhr",{iDraw:draw},{draw:id,recordsFiltered:count});emit("draw",{});}
+function answer(id,count=12){emit("xhr",{iDraw:draw},{draw:id,recordsFiltered:count});emit("draw",{});}
 function request(){
  const data={draw:++draw,start,length,order:sort.map(([column,dir])=>({column,dir})),search:{value:global},
  columns:cols.map((c,i)=>({name:c.sName,search:{value:searches[i]}}))};
@@ -62,7 +65,9 @@ const schema={page:"quotation_list",version:1,preset:null,fields:[
  {key:"cancellation",kind:"choice",label:"Cancellation",choices:["active_record","cancelled"],maxLength:120,maxValues:30},
  {key:"sales_confirmation",kind:"choice",label:"Approval",choices:["approved","unapproved"],maxLength:120,maxValues:30},
  {key:"sepidar_number_presence",kind:"choice",label:"Sepidar",choices:["has_number","no_number"],maxLength:120,maxValues:30},
- {key:"expiration_presence",kind:"choice",label:"Expiration",choices:["has_expiration","no_expiration"],maxLength:120,maxValues:30}
+ {key:"expiration_presence",kind:"choice",label:"Expiration",choices:["has_expiration","no_expiration"],maxLength:120,maxValues:30},
+ ...["created_period","expiration_period"].map(key=>({key,kind:"choice",label:key,choices:key==="created_period"?["today"]:["today","next7"],maxLength:120,maxValues:30})),
+ ...["created_from","created_to","expiration_from","expiration_to"].map(key=>({key,kind:"date",label:key,choices:[],maxLength:120,maxValues:30}))
 ]};
 function check(c,m){if(!c)throw Error(m);}
 let passed=0,failed=0;
@@ -72,11 +77,29 @@ const modes=[], selected=new Set(["42"]);
 let acceptedQ="sales_user";
 // Use a local HTTP server to exercise history/URL behavior.
 history.replaceState(null,"","?q=sales_user");
-PortalSimpleListFilters.mount(host,table,schema,{
+const savedSnapshots=[],facetRequests=[];
+let savedHandle,savedPending=false;
+const saved={initial:null,connect(handle){savedHandle=handle;},initialized(){},pending(){savedPending=true;},
+ accepted(filters,data,relative){savedPending=false;savedSnapshots.push({filters,native:PortalSavedFilters.captureNative(data,[6,10,15,50,-1],true),relative});}};
+const realFacets=window.PortalOrderFacets;
+let facetKey=null;
+window.PortalOrderFacets={...realFacets,create({onChange}){
+ return {clear(){facetKey=null;onChange({phase:"idle",result:null});},retry(){},
+ update(payload){if(!payload)return;const key=realFacets.signature(payload);
+ if(key===facetKey)return;facetKey=key;facetRequests.push(payload);
+ onChange({phase:"ready",result:{facets:{expiration_presence:{options:[{value:"has_expiration",count:2},{value:"no_expiration",count:0}]}}}});}};
+}};
+const controller=PortalSimpleListFilters.mount(host,table,schema,{
  marker:"uf_quotation_version",markerWhenFiltered:true,legacyModeField:"legacy_mode",
- language:"en",choices:{},urlState:true,interactiveLegacyLinks:true,
+ language:"en",choices:PortalSimpleDateControls.choices,urlState:true,interactiveLegacyLinks:true,
+ saved,options:{},preservePk:true,nativeDates:true,
+ validate:PortalSimpleDateControls.validateQuotation,validateQuick:PortalSimpleDateControls.validateQuotation,
+ facets:{url:"/stub/",groups:["expiration_presence"],quick:[{field:"expiration_presence",value:"no_expiration"}]},
  onModeAccepted:mode=>{modes.push(mode);acceptedQ=mode;selected.clear();}
 });
+const dateKeys=["created_from","created_to","expiration_from","expiration_to"];
+const labels=Object.fromEntries(dateKeys.map(key=>[key,{en:key,fa:key}]));
+PortalSimpleDateControls.mount(host,controller.state,labels,"en",dateKeys);
 test("old URL initializes original mode without marker",()=>{
  request();emit("init",{});
  check(requests[0].q==="sales_user"&&!requests[0].uf_quotation_version,"legacy request");
@@ -117,6 +140,35 @@ test("clear all returns to unmarked default",()=>{
  check(requests.length===n+1&&requests.at(-1).q===""&&!requests.at(-1).uf_quotation_version,"default");
  check(!new URLSearchParams(location.search).has("q")&&!new URLSearchParams(location.search).has("uf.legacy_mode"),"URL not cleared");
  check(acceptedQ===""&&selected.size===0,"print mode not cleared");
+});
+test("one calendar for all four date bounds; draft does not draw",()=>{
+ const n=requests.length;
+ check(document.querySelectorAll("#tradePaymentCalendarPopup").length===1,"duplicate calendar");
+ check(el(".uf-workspace #uofSaved")&&host.querySelectorAll("[data-payment-calendar]").length===2,"shared controls");
+ edit("created_from","2026-12-08");edit("expiration_to","2026-12-20");
+ check(requests.length===n,"draft drew");
+ el('[data-uf-action="apply"]').click();
+ check(requests.length===n+1&&requests.at(-1)["uf.created_from"]==="2026-12-08"&&requests.at(-1)["uf.expiration_to"]==="2026-12-20","date wire");
+});
+test("conflicting expiry period or absence cannot draw, including quick filters",()=>{
+ const n=requests.length;
+ edit("expiration_period","next7");el('[data-uf-action="apply"]').click();
+ check(requests.length===n,"invalid range drew");
+ el('[data-quick-key="expiration_presence:no_expiration"]').click();
+ check(requests.length===n,"invalid quick drew");
+ el('[data-uf-action="discard"]').click();
+ edit("expiration_to","");el('[data-uf-action="apply"]').click();
+ const m=requests.length;el('[data-quick-key="expiration_presence:no_expiration"]').click();
+ check(requests.length===m+1&&requests.at(-1)["uf.expiration_presence"]==="no_expiration","quick not applied");
+ check(facetRequests.at(-1).filters.expiration_presence==="no_expiration","facet snapshot");
+});
+test("saved mode and symbolic dates restore visible pk and accepted print scope",()=>{
+ const n=requests.length;
+ savedHandle.restore({filters:{legacy_mode:"active",created_period:"today",expiration_period:"next7"},
+ native:{search:"",order:[["pk","desc"]],length:6,start:0,columns:{pk:"123"}},relative:{}});
+ check(requests.length===n+1&&requests.at(-1).q==="active"&&acceptedQ==="active","saved mode");
+ check(requests.at(-1)["uf.expiration_period"]==="next7"&&savedSnapshots.at(-1).native.order[0][0]==="pk"&&savedSnapshots.at(-1).native.columns.pk==="123","saved native/period");
+ check(!savedPending&&facetRequests.at(-1).native.columns.pk==="123","accepted facet native");
 });
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();

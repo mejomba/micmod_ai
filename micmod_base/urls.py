@@ -1,6 +1,7 @@
 from django.urls import path, include
 
 from .views import *
+from .quotation_facet_views import quotation_facets_api
 
 from rest_framework.routers import DefaultRouter
 
@@ -45,6 +46,7 @@ urlpatterns = [
     path('quotationitem/list/form/pending/', QuotationItemFormPending2.as_view(), name='quotationitem.form.pending'),
     path('quotationitem/past/quotationitems', QuotationItemFormPending2.as_view(), name='quotationitem.form.past'),
     path('quotation/list/datatable', QuotationListDatatable.as_view(), name='quotation.list.datatable'),
+    path('quotation/list/facets/', quotation_facets_api, name='quotation.list.facets'),
     path('quotationitem/sales_history', QuotationsSalesHistoryList.as_view(), name='quotationitem.list.sales.history'),
     path('quotationitem/list/sales_history/datatable', QuotationSalesHistoryDatatable.as_view(), name='quotationitem.sales.history.datatable'),
     path('get_sku/', get_sku, name='get_sku'),

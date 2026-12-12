@@ -140,7 +140,15 @@
                 button.textContent=(item.label?.[language]||config.choices[item.value]?.[language]||item.value)+(Number.isSafeInteger(count)?" ("+count.toLocaleString(language)+")":"");
                 button.setAttribute("aria-pressed",String(active));button.classList.toggle("active",active);
                 button.disabled=!ready;
-                button.onclick=()=>{if(ready&&state.commitFields([item.field],active?{}:{[item.field]:item.value}).changed)draw();};
+                button.onclick=()=>{
+                    if(!ready)return;
+                    const next={...state.snapshot().applied};
+                    if(active)delete next[item.field];else next[item.field]=item.value;
+                    if(config.validateQuick&&Object.keys(config.validateQuick(next)).length){
+                        ui.showErrors(config.validateQuick(next));status.textContent=t.invalid;return;
+                    }
+                    if(state.commitFields([item.field],active?{}:{[item.field]:item.value}).changed)draw();
+                };
                 quick.append(button);
                 if(focused===button.dataset.quickKey&&!button.disabled)button.focus();
             }

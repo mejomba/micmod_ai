@@ -40,3 +40,7 @@ python -m unittest tools.test_unified_filter_acceptance -v
 - 6R-6: 235/235 Django، 63/63 مرورگر و Facet، 14/14 تأیید عملی کاربر. گزارش‌های تاریخی به دلیل اجرای قبل از این ابزار، metadata جدید git_before/git_after ندارند؛ این پذیرش تاریخی با SHAهای ثبت‌شده و تغییر صرفاً تست/مستندات حفظ می‌شود، نه با تولید گزارش جعلی. از فاز بعد فرمت جدید الزامی است.
 - 6R-7: قرارداد، قالب و ابزار کنترل پیاده شده‌اند؛ تست اختصاصی ابزار در محیط محلی کاربر هنوز اجرا نشده. پس از تأیید آن، مرحله بعد 6C-2 (تاریخ‌ها، Saved/Facet پیش‌فاکتور با حفظ چهار q و عملیات) است. هیچ قابلیت Phase 7 یا مرحله دیگر جلو انداخته نمی‌شود.
 - [موارد باز](UNIFIED_FILTER_PHASE_6R_ACCEPTANCE.md): رفتار no-op بازار، تفاوت q-only/marked، جمع مبلغ تاریخی، multiplicity تجمیع، HTTP benchmark رسمی؛ هیچ سیاست جدیدی تصویب نشده است. هنگام تأثیر تغییر جدید، قبل از اجرا تعیین تکلیف شوند.
+
+
+### 6R-7 verification
+User reported all tooling tests OK and requested 6C-2. 6R accepted. Future evidence gate applies from 6C-2; historical minimum counts remain lower bounds and runner current module/fixture counts govern.

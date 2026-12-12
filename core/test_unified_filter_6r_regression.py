@@ -110,10 +110,10 @@ class UnifiedFilterCrossPageIsolationTests(TestCase):
             with self.assertRaises(FilterValidationError):
                 validate(user, QueryDict(query))
         policy = policy_user(user)
-        for spec, key, value in specs[:3]:
+        for spec, key, value in specs:
             self.assertEqual(validate_filters(spec.key, policy, {key: value}), {key: value})
         with self.assertRaises(PermissionDenied):
-            page_spec("quotation_list", policy)  # Saved support is still 6C-2.
+            page_spec("unregistered_test_page", policy)
 
     def test_all_supported_saved_catalogs_are_mutually_isolated(self):
         self.client.force_login(self.user)
@@ -121,6 +121,7 @@ class UnifiedFilterCrossPageIsolationTests(TestCase):
             "order_list": {"q": "all"},
             "bazar_order_list": {"legacy_mode": "not_complete", "completion": "open"},
             "factor_list": {"legacy_mode": "active", "reserved": "yes"},
+            "quotation_list": {"legacy_mode": "sales_user", "expiration_presence": "has_expiration"},
         }
         def post(page, action, **data):
             return self.client.post(reverse("core:saved_filters", args=[page]),
@@ -142,7 +143,7 @@ class UnifiedFilterCrossPageIsolationTests(TestCase):
                     with self.subTest(page=page, foreign=other):
                         self.assertEqual(post(page, "load", id=foreign_pk).status_code, 404)
                         self.assertEqual(post(page, "delete", id=foreign_pk).status_code, 404)
-        self.assertEqual(self.client.get(reverse("core:saved_filters", args=["quotation_list"])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("core:saved_filters", args=["unregistered_test_page"])).status_code, 403)
 
     def test_actual_initialize_wire_id_and_native_contracts(self):
         # Real DataTables initialize dispatch, no row rendering or middleware.
@@ -170,8 +171,7 @@ class UnifiedFilterCrossPageIsolationTests(TestCase):
                     self.assertFalse(by_name[hidden_id]["visible"])
                     self.assertFalse(by_name["bulk_select"]["searchable"])
                     self.assertFalse(by_name["bulk_select"]["orderable"])
-                if page != "quotation_list":
-                    for name, col in native_columns(policy_user(user), page).items():
-                        self.assertIn(col["wire_name"], by_name, name)
-                        self.assertEqual(col["searchable"], by_name[col["wire_name"]]["searchable"], name)
-                        self.assertEqual(col["orderable"], by_name[col["wire_name"]]["orderable"], name)
+                for name, col in native_columns(policy_user(user), page).items():
+                    self.assertIn(col["wire_name"], by_name, name)
+                    self.assertEqual(col["searchable"], by_name[col["wire_name"]]["searchable"], name)
+                    self.assertEqual(col["orderable"], by_name[col["wire_name"]]["orderable"], name)

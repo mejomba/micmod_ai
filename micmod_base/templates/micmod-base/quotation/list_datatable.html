@@ -118,9 +118,12 @@
     <script src="{% static 'js/local/unified-order-compact-selects.js' %}"></script>
     <script src="{% static 'js/local/unified-order-facets.js' %}"></script>
     <script src="{% static 'js/local/unified-order-native-filters.js' %}"></script>
+    <script src="{% static 'js/local/unified-saved-filters.js' %}"></script>
     <script src="{% static 'js/local/unified-simple-list-filters.js' %}"></script>
+    <script src="{% static 'js/local/trade-payment-calendar.js' %}"></script>
+    <script src="{% static 'js/local/unified-simple-date-controls.js' %}"></script>
     <script language="javascript">
-    $(document).ready(function() {
+    $(document).ready(async function() {
         const url = new URL(window.location);
         const q = url.searchParams.get("q")||"";
         const host = document.getElementById("quotationUnifiedFilters");
@@ -133,14 +136,21 @@
             cancellation:{fa:"وضعیت کنسلی",en:"Cancellation"},
             sales_confirmation:{fa:"تیک تأیید مدیر فروش",en:"Sales manager approval flag"},
             sepidar_number_presence:{fa:"شماره سپیدار",en:"Sepidar number"},
-            expiration_presence:{fa:"وجود تاریخ انقضا",en:"Expiration date presence"}
+            expiration_presence:{fa:"وجود تاریخ انقضا",en:"Expiration date presence"},
+            created_period:{fa:"بازه نسبی تاریخ ایجاد",en:"Creation period"},
+            created_from:{fa:"تاریخ ایجاد از",en:"Created from"},created_to:{fa:"تاریخ ایجاد تا",en:"Created through"},
+            expiration_period:{fa:"بازه نسبی تاریخ انقضا",en:"Expiration period"},
+            expiration_from:{fa:"تاریخ انقضا از",en:"Expiration from"},expiration_to:{fa:"تاریخ انقضا تا",en:"Expiration through"}
         };
         schema.fields.forEach(field=>field.label=labels[field.key][language]);
         const allowedModes=schema.fields.find(f=>f.key==="legacy_mode")?.choices||[];
         // Preserve historical/exceptional direct links exactly as before.
         // On these links, the visible mode anchors remain navigation fallback.
         const supported=(!q||allowedModes.includes(q))&&url.searchParams.getAll("q").length<=1;
-        if(!supported)schema.fields=schema.fields.filter(f=>f.key!=="legacy_mode");
+        if(!supported){
+            schema.fields=schema.fields.filter(f=>f.key!=="legacy_mode");
+            host.querySelector("#uofSaved").hidden=true;
+        }
         const scopeHint=host.querySelector("[data-simple-scope-hint]");
         scopeHint.textContent=language==="fa"?
             "شروط جدید در محدوده دسترسی شما و حالت انتخاب‌شده اعمال می‌شوند؛ حذف شروط اضافی، رفتار قدیمی همان حالت را بازمی‌گرداند. پاک کردن همه، حالت پیش‌فرض را بازمی‌گرداند.":
@@ -148,8 +158,21 @@
         if(!supported)scopeHint.textContent=language==="fa"?
             "این لینک از حالت تاریخی استفاده می‌کند. شروط جدید در محدوده دسترسی شما اعمال می‌شوند؛ برای تغییر حالت تاریخی یکی از گزینه‌های اصلی را انتخاب کنید.":
             "This is a historical list link. Additional conditions use your role access; select an original mode to leave this historical link.";
+        scopeHint.textContent+=supported?(language==="fa"?" شمارش گزینه‌ها در محدوده مجاز است و ممکن است با حالت قدیمی بدون شرط تفاوت داشته باشد.":" Counts use authorized scope and may differ from the unmarked legacy list."):(language==="fa"?" ذخیره و شمارش برای این لینک فعال نیست.":" Saving and counts are unavailable for this link.");
+        const saved=supported?await PortalSavedFilters.prepare(host,{pageSizes:[6,10,15,50,-1],preservePk:true}):null;
+        const options={processing:true,autoWidth:false,full_row_select:false,scrollX:false,bFilter:true,dom:'Blfrtip',
+            buttons:['copyHtml5','excelHtml5','csvHtml5','pdfHtml5']};
         const table=$('#quotation_list');
-        PortalSimpleListFilters.mount(host,table,schema,{
+        const controller=PortalSimpleListFilters.mount(host,table,schema,{
+            saved,options,preservePk:true,nativeDates:true,
+            validate:PortalSimpleDateControls.validateQuotation,validateQuick:PortalSimpleDateControls.validateQuotation,
+            facets:supported?{
+                url:"{% url 'micmod_base:quotation.list.facets' %}",
+                groups:["cancellation","sales_confirmation","sepidar_number_presence","expiration_presence"],
+                quick:[{field:"cancellation",value:"cancelled"},{field:"sales_confirmation",value:"unapproved"},
+                    {field:"sepidar_number_presence",value:"no_number"},{field:"expiration_presence",value:"no_expiration"}],
+                readyLabel:{fa:"شمارش در محدوده مجاز",en:"Counts in authorized scope"}
+            }:null,
             marker:"uf_quotation_version",markerWhenFiltered:true,urlState:true,language,
             legacyModeField:supported?"legacy_mode":null,
             legacyLinks,interactiveLegacyLinks:supported,
@@ -164,7 +187,10 @@
                 active_record:{fa:"کنسل نشده",en:"Not cancelled"},cancelled:{fa:"کنسل شده",en:"Cancelled"},
                 approved:{fa:"تأیید شده",en:"Approved"},unapproved:{fa:"تأیید نشده",en:"Not approved"},
                 has_number:{fa:"دارای شماره",en:"Has number"},no_number:{fa:"بدون شماره",en:"No number"},
-                has_expiration:{fa:"دارای تاریخ",en:"Has date"},no_expiration:{fa:"بدون تاریخ",en:"No date"}
+                has_expiration:{fa:"دارای تاریخ",en:"Has date"},no_expiration:{fa:"بدون تاریخ",en:"No date"},
+                ...PortalSimpleDateControls.choices,
+                next3:{fa:"۳ روز آینده (از فردا)",en:"Next 3 days (from tomorrow)"},
+                next7:{fa:"۷ روز آینده (از فردا)",en:"Next 7 days (from tomorrow)"}
             },
             columnLabels:{
                 pk:["کد","Code"],id:["کد","Code"],customer_party_id:["مشتری","Customer"],
@@ -174,24 +200,10 @@
                 description_sales:["توضیحات فروش","Sales notes"],cancel:["کنسلی","Cancellation"]
             }
         });
-        AjaxDatatableViewUtils.initialize_table(
-            $('#quotation_list'),
-            "{% url 'micmod_base:quotation.list.datatable' %}",
-            {
-                processing: true,
-                autoWidth: false,
-                full_row_select: false,
-                scrollX: false,
-                bFilter: true,
-                dom: 'Blfrtip',
-                buttons: [
-                    'copyHtml5',
-                    'excelHtml5',
-                    'csvHtml5',
-                    'pdfHtml5'
-                ]
-            }, supported?{}:{q:q},
-        );
+        PortalSimpleDateControls.mount(host,controller.state,labels,language,
+            ["created_from","created_to","expiration_from","expiration_to"]);
+        AjaxDatatableViewUtils.initialize_table(table,"{% url 'micmod_base:quotation.list.datatable' %}",
+            options,supported?{}:{q:q});
     });
 
     const SaleUserReportBtn = document.querySelector("#id_sale_user_report")
