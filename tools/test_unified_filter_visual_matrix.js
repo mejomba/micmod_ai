@@ -5,6 +5,22 @@
     const visible=n=>!!n?.getClientRects().length;
     const rect=n=>n.getBoundingClientRect();
     function require(ok,msg){if(!ok)throw Error(msg);}
+    // Bootstrap enables smooth scrolling by default. Geometry assertions must
+    // run after the target is actually in view, not during an animation.
+    async function centerControl(node){
+        node.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+        await new Promise(resolve=>root.requestAnimationFrame(resolve));
+        const r=rect(node);
+        require(r.top>=-2&&r.bottom<=root.innerHeight+2,
+            "control outside viewport after scroll: "+node.id+" "+JSON.stringify(r.toJSON()));
+    }
+    function popupGeometry(trigger,popup){
+        const vv=root.visualViewport;
+        return JSON.stringify({trigger:rect(trigger).toJSON(),
+            anchor:rect(trigger.parentElement).toJSON(),popup:rect(popup).toJSON(),
+            viewport:{width:root.innerWidth,height:root.innerHeight,
+                offsetTop:vv?.offsetTop,heightVisual:vv?.height},scrollY:root.scrollY});
+    }
     function rgb(value){
         const nums=value.match(/[\d.]+/g)?.slice(0,3).map(Number);
         require(nums?.length===3,"unexpected color "+value);
@@ -47,14 +63,16 @@
             assertFits(workspace);
             const select=[...panel.querySelectorAll(".uof-select-trigger")].find(n=>visible(n)&&!n.disabled);
             if(select){
-                select.scrollIntoView({block:"center",inline:"nearest"});
+                await centerControl(select);
                 select.click();
                 const list=document.getElementById(select.getAttribute("aria-controls"));
                 require(visible(list),"dropdown not visible");
                 const r=rect(list);
-                require(r.top>=-2&&r.bottom<=root.innerHeight+2,"dropdown vertical overflow");
+                const fits=r.top>=-2&&r.bottom<=root.innerHeight+2;
+                const geometry=fits?"":popupGeometry(select,list);
                 select.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
                 require(list.hidden&&!panel.hidden,"Escape closed wrong panel");
+                require(fits,"dropdown vertical overflow: "+geometry);
             }
             // Simple fixtures always have a calendar; Order's dependent date
             // controls may be hidden according to its current applied draft.
@@ -66,7 +84,7 @@
                 if(!wasJalali)jalali.click();
                 const date=[...panel.querySelectorAll(".uof-date-button")].find(visible);
                 require(date,"Jalali field missing");
-                date.scrollIntoView({block:"center",inline:"nearest"});date.click();
+                await centerControl(date);date.click();
                 const popup=document.getElementById("tradePaymentCalendarPopup");
                 require(visible(popup),"calendar not visible");
                 const r=rect(popup);
