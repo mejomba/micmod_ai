@@ -103,3 +103,22 @@ body[data-layout-mode="dark"] :is(.uof-native-table,.uof-native-table-body),
 
 /* Physical SVG chevrons must never inherit theme RTL icon mirroring. */
 .tp-calendar-popup .tp-nav-icon{display:block;direction:ltr;transform:none!important;flex-shrink:0;pointer-events:none;}
+
+/* Keep portal calendar within small/short visual viewports. No change to
+ * legacy calendar styling outside the opt-in workspace. */
+.tp-calendar-popup.uf-order-calendar{
+    box-sizing:border-box;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);
+    overflow-y:auto;overscroll-behavior:contain;
+}
+.uf-order-calendar .tp-calendar-head-selects select{min-width:0;}
+.uf-order-calendar :is(button,select):focus-visible{outline:2px solid #2859ba;outline-offset:1px;}
+body[data-layout-mode="dark"] .uf-order-calendar .tp-day:is(:hover,:focus-visible),
+[data-bs-theme="dark"] .uf-order-calendar .tp-day:is(:hover,:focus-visible){
+    background:#304564;color:#f2f5fb;
+}
+body[data-layout-mode="dark"] .uf-order-calendar .tp-day.is-selected,
+[data-bs-theme="dark"] .uf-order-calendar .tp-day.is-selected{
+    background:#a7c4ff;color:#14233b;
+}
+body[data-layout-mode="dark"] .uf-order-calendar :is(button,select):focus-visible,
+[data-bs-theme="dark"] .uf-order-calendar :is(button,select):focus-visible{outline-color:#a7c4ff;}

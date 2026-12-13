@@ -113,9 +113,9 @@
             
             <fieldset class="uof-group">
                 <legend><i class="fas fa-calendar-alt" aria-hidden="true"></i> <span data-uof-text="forecast">پیش‌بینی رسید</span></legend>
-                <label for="forecast-status" class="form-label" data-key="forecast_status_label">وضعیت پیش‌بینی</label>
+                <label for="forecast-status" class="form-label" data-uof-text="forecast_status_label">وضعیت پیش‌بینی</label>
                 <select id="forecast-status" data-uof-field="forecast_status" class="form-select">
-                    <option value="" data-key="forecast_all">همه وضعیت‌ها</option><option value="estimated" data-key="forecast_estimated">پیش‌بینی‌شده</option><option value="provisional" data-key="forecast_provisional">مشروط</option><option value="incomplete" data-key="forecast_incomplete">ناقص</option><option value="declared" data-key="forecast_declared">اعلامی</option><option value="actual" data-key="forecast_actual">رسیده</option><option value="cancelled" data-key="forecast_cancelled">لغوشده</option><option value="missing" data-key="forecast_missing">بدون پیش‌بینی</option>
+                    <option value="" data-uof-text="forecast_all">همه وضعیت‌ها</option><option value="estimated" data-uof-text="forecast_estimated">پیش‌بینی‌شده</option><option value="provisional" data-uof-text="forecast_provisional">مشروط</option><option value="incomplete" data-uof-text="forecast_incomplete">ناقص</option><option value="declared" data-uof-text="forecast_declared">اعلامی</option><option value="actual" data-uof-text="forecast_actual">رسیده</option><option value="cancelled" data-uof-text="forecast_cancelled">لغوشده</option><option value="missing" data-uof-text="forecast_missing">بدون پیش‌بینی</option>
                 </select>
                 <details id="uofForecastMulti" class="uof-multi">
                     <summary data-uof-text="multi_status">انتخاب چند وضعیت</summary>
@@ -262,5 +262,9 @@
 <script src="../assets/js/local/unified-order-compact-selects.js"></script>
 <script src="../assets/js/local/unified-order-native-filters.js"></script>
 <script src="../assets/js/local/unified-order-filters.js"></script>
+<script src="../assets/lang/translate.js"></script>
+<a class="language" data-lang="fa" href="javascript:void(0)">FA</a>
+<a class="language" data-lang="en" href="javascript:void(0)">EN</a>
+<script src="test_unified_filter_visual_matrix.js"></script>
 <script src="test_unified_order_filters_browser.js"></script>
 </body></html>

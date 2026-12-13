@@ -69,6 +69,21 @@ function toJalaali(a,i,d){return"[object Date]"===Object.prototype.toString.call
         function position() {
             if (!active) return;
             const rect = active.display.getBoundingClientRect();
+            if(config&&popup.classList.contains("uf-order-calendar")){
+                if(!active.display.getClientRects().length){close();return;}
+                const viewport=window.visualViewport;
+                const left=viewport?.offsetLeft||0,top=viewport?.offsetTop||0;
+                const right=left+(viewport?.width||window.innerWidth),bottom=top+(viewport?.height||window.innerHeight);
+                popup.style.maxWidth=Math.max(0,right-left-16)+"px";
+                popup.style.maxHeight=Math.max(0,bottom-top-16)+"px";
+                const w=popup.offsetWidth,h=popup.offsetHeight;
+                const rtl=localized("rtl","ltr")==="rtl";
+                const anchor=rtl?rect.right-w:rect.left;
+                const desired=rect.bottom+h+5>bottom&&rect.top-top>h?rect.top-h-5:rect.bottom+5;
+                popup.style.left=Math.max(left+8,Math.min(right-w-8,anchor))+"px";
+                popup.style.top=Math.max(top+8,Math.min(bottom-h-8,desired))+"px";
+                return;
+            }
             const width = popup.offsetWidth, height = popup.offsetHeight;
             popup.style.left = Math.max(8,Math.min(window.innerWidth-width-8,rect.right-width))+'px';
             popup.style.top = Math.max(8,Math.min(window.innerHeight-height-8,
@@ -188,6 +203,10 @@ function toJalaali(a,i,d){return"[object Date]"===Object.prototype.toString.call
         document.addEventListener('pointerdown',event=>{if(active&&!popup.contains(event.target)&&!fields.some(f=>f.display.contains(event.target)))close();});
         document.addEventListener('keydown',event=>{if(active&&event.key==='Escape'){event.preventDefault();close(true);}});
         window.addEventListener('resize',position);window.addEventListener('scroll',position,true);
+        if(config){
+            window.visualViewport?.addEventListener('resize',position);
+            window.visualViewport?.addEventListener('scroll',position);
+        }
         sync();
         return {sync,close, mode:()=>mode};
     }

@@ -181,11 +181,17 @@
             host.querySelector("#uofSaved").hidden=true;
         }
         const scopeHint=host.querySelector("[data-simple-scope-hint]");
-        scopeHint.textContent=language==="fa"?
-            "شمارش گزینه‌ها و شروط جدید در محدوده دسترسی شما هستند؛ حالت قدیمی بدون شرط ممکن است نتایج بیشتری داشته باشد.":
-            "Option counts and new conditions use your authorized scope; an unfiltered legacy mode may show more rows.";
-        if(!supported)scopeHint.textContent+=language==="fa"?" ذخیره و شمارش برای این لینک قدیمی فعال نیست.":" Saving and counts are unavailable for this legacy link.";
+        function translateScope(next){
+            scopeHint.textContent=next==="fa"?
+                "شمارش گزینه‌ها و شروط جدید در محدوده دسترسی شما هستند؛ حالت قدیمی بدون شرط ممکن است نتایج بیشتری داشته باشد.":
+                "Option counts and new conditions use your authorized scope; an unfiltered legacy mode may show more rows.";
+            if(!supported)scopeHint.textContent+=next==="fa"?" ذخیره و شمارش برای این لینک قدیمی فعال نیست.":" Saving and counts are unavailable for this legacy link.";
+        }
         const saved=supported?await PortalSavedFilters.prepare(host,{pageSizes:[15,25,50,-1],preservePk:true}):null;
+        try{language=(localStorage.getItem("Dason-language")||language).startsWith("fa")?"fa":"en";}catch(_){}
+        schema.fields.forEach(field=>field.label=labels[field.key][language]);
+        translateScope(language);
+        let calendar;
         const options={processing:true,autoWidth:false,full_row_select:false,scrollX:false,bFilter:true,dom:'Blfrtip',
             buttons:['copyHtml5','excelHtml5','csvHtml5','pdfHtml5']};
         const choices={yes:{fa:"بله",en:"Yes"},no:{fa:"خیر",en:"No"},
@@ -207,7 +213,8 @@
         ].filter(item=>fieldKeys.has(item.field));
         const table=$('#factor_list');
         const controller=PortalSimpleListFilters.mount(host,table,schema,{
-            saved,options,preservePk:true,
+            saved,options,preservePk:true,fieldLabels:labels,
+            onLanguageChange:next=>{translateScope(next);calendar?.translate(next);},
             subtitle:{fa:"شرایط نمایش فاکتورها",en:"Invoice conditions"},
             marker:"uf_factor_version",markerWhenFiltered:true,urlState:true,language,nativeDates:true,
             legacyModeField:supported?"legacy_mode":null,
@@ -229,7 +236,7 @@
                 request_cancel:["درخواست کنسل","Cancellation requested"],cancel:["کنسل","Cancelled"]
             }
         });
-        PortalSimpleDateControls.mount(host,controller.state,labels,language);
+        calendar=PortalSimpleDateControls.mount(host,controller.state,labels,language);
     $('#factor_list').on('init.dt', function () {
 
         const table = $('#factor_list').DataTable();

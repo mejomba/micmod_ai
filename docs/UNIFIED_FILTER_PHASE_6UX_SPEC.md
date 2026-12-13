@@ -14,8 +14,8 @@ Approved by user on 2026-12-13 after reviewing quotation screenshot and the inte
 |---|---|---|
 | 6UX-1 | Shared toolbar, adjacent disclosure dock, exclusive accordion, accepted Apply close, focus and affordances | Automated PASS; separate live signoff pending |
 | 6UX-2 | Compact field geometry, date pairs, explanatory hints, density, space usage | Automated PASS; separate live signoff pending |
-| 6UX-3 | Quick/applied/personal shortcuts and saved-count presentation | Implemented; retest/live pending |
-| 6UX-4 | Responsive/RTL/LTR/theme final visual verification and adjustments | Not started |
+| 6UX-3 | Quick/applied/personal shortcuts and saved-count presentation | Automated PASS; separate live signoff pending |
+| 6UX-4 | Responsive/RTL/LTR/theme final visual verification and adjustments | Implemented; matrix/retest/live pending |
 | 6UX-5 | All-page regression, real browser acceptance, permanent visual standard update | Not started |
 
 ## 6UX-1 preservation inventory and implementation
@@ -73,3 +73,24 @@ Baseline 8045e796a111f4bf9b58d7e5732790a0e3e8a1ca. Existing quick containers (Or
 | UX-22 | No extra draw/requests; responsive wrapping | Fixtures & live 6UX-4 matrix | PENDING |
 
 Expected 247 Django, 86 browser (30 Order, 20 Bazar, 12 Factor, 15 Quotation, 9 Saved) plus independent Facet Controller and 11 tooling. Syntax checked only; runtime reports and practical four-page signoff pending. 6UX-4/5 remain before 6D.
+
+
+### 6UX-3 automated evidence and explicit continuation (2026-12-13)
+User supplied full logs for de321046156a6898c81923d92a7c4ebfe6fdd335, tracked_clean true before/after both suites: Django 247/247 PASS (43.169s, 2026-12-13T12:01:08.538916Z), browser 86/86 PASS (30 Order, 20 Bazar, 12 Factor, 15 Quotation, 9 Saved; 2026-12-13T12:01:18.490396Z), independent Facet Controller PASS, empty page error arrays, tooling 11/11 PASS (0.001s). User explicitly requested next phase. No separate granular four-page live signoff or completed gate JSON supplied. Do not claim formal 6R-7 closure.
+
+
+### 6UX-4 — language, theme, responsive and popup verification
+Baseline de321046156a6898c81923d92a7c4ebfe6fdd335. Bazar and Factor production templates previously only set language at startup; now use the same live fieldLabels/onLanguageChange path as Quotation, re-read language after async saved catalog, translate scope help and existing calendar without changing filter state or requests. Order forecast date ARIA labels and calendar group labels translated; close open popups on language change. Logical sizing and container-query responsive rules scoped to shared workspace, preserve all existing widgets/actions/role visibility; dark calendar selected/hover/focus contrast and visualViewport-constrained positioning scoped to opt-in calendar, no date semantics or arrow geometry changes. Dropdowns adapt to available space and visual viewport. No backend/API/DB/model/dependency changes. Actual portal layout and user role acceptance still required; isolated browser stubs cannot establish exact live layout.
+
+| ID | Before / approved change | Verification | Status |
+|---|---|---|---|
+| UX-23 | Bazar/Factor live language and translated calendar/scope, preserve exceptional links | real menu fixture + live pages | PENDING |
+| UX-24 | Order/Quotation live language, RTL and popup focus | regression + real menu, live | PENDING |
+| UX-25 | Metronic light/dark palette and keyboard focus | contrast and geometry matrix | PENDING |
+| UX-26 | Logical narrow-container layout and visible controls | viewport matrix 1440x900, 1024x768, 768x900, 390x640, fa/en, light/dark | PENDING |
+| UX-27 | Compact dropdown visible within viewport and Escape, panel exclusivity | matrix and previous calendar tests | PENDING |
+| UX-28 | No new table draw from visual changes; previous behavior preserved | all regression and practical acceptance | PENDING |
+
+Expected 247 Django, 89 named browser (31 Order, 21 Bazar, 13 Factor, 15 Quotation, 9 Saved), independent Facet Controller, and 64 additional matrix combinations (16 per list) required by browser runner. Matrix logs closed workspace heights at each width, not live pixel reductions; no screenshot baseline claimed. 11 gate tooling tests. Candidate only syntax-checked by assistant; new tests must run locally. 6UX-5 final acceptance and full original inventory remain before 6D.
+
+6UX-4 review addendum: forecast filter labels are now owned exclusively by the Order controller (data-uof-text), avoiding asynchronous generic data-key translations replacing facet counts. All three simple fixtures use the real date picker by the matrix stage. The matrix checks calendar viewport containment, direction, navigation sides and Escape focus where date controls are visible; Order's conditionally hidden dates are recorded with calendarChecked=false, not misreported as exercised. Existing 6UX-3 cases remain unchanged in count; three new live language tests plus the matrix.

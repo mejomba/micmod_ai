@@ -342,6 +342,8 @@
             host.querySelectorAll("[data-uof-text]").forEach(node=>{node.textContent=t(node.dataset.uofText);});
             el("uofToggleText").textContent=t(panel.hidden?"show_filters":"hide_filters");
             el("uofChips").setAttribute("aria-label",t("applied"));
+            el("uofQuickActions")?.setAttribute("aria-label",t("quick"));
+            el("uofPaymentFacetActions")?.setAttribute("aria-label",t("facet_payment"));
             expertSearch.placeholder=t("search_placeholder");
             const forecast=el("forecast-status");
             if(forecast){
@@ -351,8 +353,10 @@
                     forecast_from:["از تاریخ میلادی","From (Gregorian)"],
                     forecast_to:["تا تاریخ میلادی","To (Gregorian)"]
                 };
-                host.querySelectorAll("[data-key]").forEach(node=>{
-                    const key=node.dataset.key;if(translations[key])node.textContent=pair(translations,key);
+                // Forecast labels are owned by this controller, not the
+                // asynchronous global translation JSON handler.
+                host.querySelectorAll("[data-uof-text]").forEach(node=>{
+                    const key=node.dataset.uofText;if(translations[key])node.textContent=pair(translations,key);
                 });
                 [...forecast.options].filter(o=>o.value).forEach(o=>{o.textContent=pair(forecastLabels,o.value);});
             }
@@ -360,6 +364,11 @@
                 [...select.options].filter(o=>o.value).forEach(o=>{o.textContent=(o.dataset.uofTemporary?t("legacy")+": ":"")+pair(qLabels,o.value);});
             });
             [...el("stageSelect").options].filter(o=>o.value).forEach(o=>{o.textContent=language==="en"?(stageLabels[o.value]||o.value):o.value;});
+            [["forecast-from","date_from"],["forecast-to","date_to"]].forEach(([id,key])=>{
+                el(id)?.setAttribute("aria-label",t(key));
+                el(id+"Jalali")?.setAttribute("aria-label",t(key)+(language==="fa"?" (شمسی)":" (Jalali)"));
+            });
+            host.querySelectorAll(".uof-calendar-choice[role=group]").forEach(node=>node.setAttribute("aria-label",t("calendar_type")));
             host.querySelectorAll("[data-payment-calendar]").forEach(btn=>{btn.textContent=language==="en"?(btn.dataset.paymentCalendar==="jalali"?"Jalali":"Gregorian"):(btn.dataset.paymentCalendar==="jalali"?"شمسی":"میلادی");});
             if(paymentPanel){
                 paymentPanel.dir=host.dir;
@@ -742,6 +751,7 @@
         });
          document.addEventListener("dason:language-changed",event=>{
             language=String(event.detail?.language||"fa").startsWith("fa")?"fa":"en";
+            compactSelects?.close();calendar?.close();
             updateLabels();sync(state.snapshot());nativeFilters?.sync(false,language);
         });
         if(saved)saved.connect({

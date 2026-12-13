@@ -23,8 +23,10 @@
             const top=viewport?.offsetTop||0,bottom=top+(viewport?.height||root.innerHeight);
             const below=Math.max(0,bottom-rect.bottom-12),above=Math.max(0,rect.top-top-12);
             const up=below<224&&above>below;
+            const room=up?above:below;
+            if(room<24){close();return;}
             entry.wrap.classList.toggle("uof-select-up",up);
-            entry.list.style.setProperty("--uof-options-height",Math.min(224,Math.max(48,Math.floor(up?above:below)))+"px");
+            entry.list.style.setProperty("--uof-options-height",Math.min(224,Math.floor(room))+"px");
         }
         function disabled(option){return option.disabled||(option.parentElement?.tagName==="OPTGROUP"&&option.parentElement.disabled);}
         function highlight(entry,index,scroll=true){
@@ -174,7 +176,10 @@
             refreshOne(entry);
         }
         doc.addEventListener("pointerdown",event=>{if(opened&&!opened.wrap.contains(event.target))close();},true);
-        root.addEventListener("resize",()=>{if(opened)position(opened);});
+        const reposition=()=>{if(opened)position(opened);};
+        root.addEventListener("resize",reposition);
+        root.visualViewport?.addEventListener("resize",reposition);
+        root.visualViewport?.addEventListener("scroll",reposition);
         doc.addEventListener("scroll",event=>{if(opened&&!opened.list.contains(event.target))position(opened);},true);
         return {refresh(){for(const entry of entries.values())refreshOne(entry);},close,
             focus(select){const entry=entries.get(select);if(entry){refreshOne(entry);entry.button.focus();}else select?.focus();}};

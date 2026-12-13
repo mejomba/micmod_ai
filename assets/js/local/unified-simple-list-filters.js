@@ -312,7 +312,9 @@
         // Opt in per page. Translation is presentation-only: no table draw,
         // saved restore, facet refresh or draft mutation.
         if(config.fieldLabels)document.addEventListener("dason:language-changed",event=>{
-            language=String(event.detail?.language||"fa").startsWith("fa")?"fa":"en";t=text[language];
+            const next=String(event.detail?.language||"fa").startsWith("fa")?"fa":"en";
+            if(next===language)return;
+            language=next;t=text[language];
             if(workspace)host.dir=language==="fa"?"rtl":"ltr";
             ui.translate(uiLabels(),presentation(),Object.fromEntries(Object.entries(config.fieldLabels).map(([key,pair])=>[key,pair[language]])),language);
             clear.textContent=t.clear;retry.textContent=t.retry;

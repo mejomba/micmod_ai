@@ -75,16 +75,23 @@
         };
         schema.fields.forEach(field => field.label = labels[field.key][language]);
         const host = document.getElementById("bazarUnifiedFilters");
-        host.querySelector("[data-simple-scope-hint]").textContent=language==="fa"
-            ?"گزینه‌های حالت قدیمی فقط برای سازگاری لینک‌ها هستند و نتایج جدول را تغییر نمی‌دهند. برای محدود کردن نتایج از سایر فیلترها استفاده کنید."
-            :"Legacy modes preserve old links only and do not change table results. Use the other filters to narrow results.";
+        function translateScope(next){
+            host.querySelector("[data-simple-scope-hint]").textContent=next==="fa"
+                ?"گزینه‌های حالت قدیمی فقط برای سازگاری لینک‌ها هستند و نتایج جدول را تغییر نمی‌دهند. برای محدود کردن نتایج از سایر فیلترها استفاده کنید."
+                :"Legacy modes preserve old links only and do not change table results. Use the other filters to narrow results.";
+        }
         const saved = await PortalSavedFilters.prepare(host,{pageSizes:[10,25,50,-1]});
+        try{language=(localStorage.getItem("Dason-language")||language).startsWith("fa")?"fa":"en";}catch(_){}
+        schema.fields.forEach(field=>field.label=labels[field.key][language]);
+        translateScope(language);
+        let calendar;
         const options = {
             processing:true,autoWidth:false,full_row_select:false,scrollX:false,bFilter:true,dom:'Blfrtip',
             buttons:['copyHtml5','excelHtml5','csvHtml5','pdfHtml5']
         };
         const controller=PortalSimpleListFilters.mount(host, table, schema, {
-            saved, options, urlState:true,nativeDates:true,legacyModeField:"legacy_mode",
+            saved, options, urlState:true,nativeDates:true,legacyModeField:"legacy_mode",fieldLabels:labels,
+            onLanguageChange:next=>{translateScope(next);calendar?.translate(next);},
             emptyChoiceLabels:{legacy_mode:{fa:"بدون حالت قدیمی",en:"No legacy mode"}},
             subtitle:{fa:"شرایط نمایش سفارشات بازار",en:"Bazar order conditions"},
             validate:PortalSimpleDateControls.validate,
@@ -117,7 +124,7 @@
             }
         });
         // Reuse the existing dual-calendar picker. Date values remain ISO in state.
-        PortalSimpleDateControls.mount(host,controller.state,labels,language);
+        calendar=PortalSimpleDateControls.mount(host,controller.state,labels,language);
         AjaxDatatableViewUtils.initialize_table(table, "{% url 'order:bazar.order.list.datatable' %}", options, {});
     });
     </script>

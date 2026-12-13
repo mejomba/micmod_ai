@@ -309,3 +309,32 @@ body[data-layout-mode="dark"] .uf-workspace,[data-bs-theme="dark"] .uf-workspace
     .uf-workspace.uof-shortcuts-v3 .uof-chip{min-block-size:44px;}
     .uf-workspace.uof-shortcuts-v3 .uof-result{margin-inline-start:0;}
 }
+
+/* 6UX-4: logical sizing, narrow CONTAINER (not only viewport), actual
+ * Metronic data-bs-theme tokens, and accessible keyboard focus. */
+.uf-workspace.uof-disclosure-workspace{container-type:inline-size;box-sizing:border-box;max-inline-size:100%;}
+.uf-workspace.uof-disclosure-workspace :is(.uof-toolbar,.uof-heading,.uof-heading>div,.uof-toolbar-actions,.uof-applied-row,.uof-footer-actions,.uof-saved-grid>div,.uof-saved-actions,.uof-quick){
+    min-inline-size:0;max-inline-size:100%;
+}
+.uf-workspace.uof-disclosure-workspace :is(.uof-title,.uof-heading-sub,.uof-field-hint,.uof-footer-hint,.form-label,.uof-dirty,.uof-error,.uof-result,.uof-toggle,.uof-primary,.uof-secondary,.uof-text-action,.uof-choice){
+    overflow-wrap:anywhere;white-space:normal;
+}
+.uf-workspace.uof-disclosure-workspace :is(.form-control,.form-select,.uof-date-button,.uof-select-shell){min-inline-size:0;max-inline-size:100%;box-sizing:border-box;}
+.uf-workspace.uof-disclosure-workspace .uof-quick>.uof-select-shell{min-inline-size:0;max-inline-size:100%;}
+.uf-workspace.uof-disclosure-workspace :is(button,a,summary,input,select):focus-visible{
+    outline:2px solid var(--uf-accent);outline-offset:2px;
+}
+.uf-workspace.uof-disclosure-workspace .uof-inline-help summary{color:var(--uf-accent);}
+.uf-workspace.uof-disclosure-workspace .uof-saved-count{color:var(--uf-ink);}
+.uf-workspace.uof-disclosure-workspace .uof-view-shortcut{white-space:normal;overflow-wrap:anywhere;}
+@container (max-width:640px){
+    .uf-workspace.uof-disclosure-workspace .uof-toolbar-actions{flex:1 1 100%;justify-content:flex-start;}
+    .uf-workspace.uof-disclosure-workspace .uof-toolbar-actions>.uof-toggle{flex:1 1 auto;min-inline-size:0;}
+    .uf-workspace.uof-disclosure-workspace .uof-quick{flex:1 1 100%;}
+    .uf-workspace.uof-disclosure-workspace .uof-quick>.uof-select-shell{flex:1 1 120px;inline-size:auto;}
+    .uf-workspace.uof-disclosure-workspace :is(.uof-panel-grid,.uof-simple-grid,.uof-saved-grid){grid-template-columns:minmax(0,1fr);}
+    .uf-workspace.uof-disclosure-workspace .uof-footer-actions{flex:1 1 100%;justify-content:flex-start;}
+}
+@media (forced-colors:active){
+    .uf-workspace.uof-disclosure-workspace :is([aria-pressed=true],[aria-current=true],[aria-expanded=true]){outline:2px solid Highlight;outline-offset:-2px;}
+}

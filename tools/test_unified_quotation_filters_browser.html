@@ -31,6 +31,7 @@
 <tr class="datatable-column-filter-row"><th><input data-index="0"></th><th></th><th><input data-index="2"></th></tr></thead></table></div>
 <pre id="results"></pre>
 <script src="../assets/lang/translate.js"></script>
+<script src="test_unified_filter_visual_matrix.js"></script>
 <script src="../assets/js/local/unified-filter-core.js"></script>
 <script src="../assets/js/local/unified-filter-ui.js"></script>
 <script src="../assets/js/local/unified-order-compact-selects.js"></script>
@@ -348,6 +349,7 @@ test("shared shortcut strip wraps and preserves facet text and active conditions
  root.style.width=width;
  check(el(".uof-applied-row").isConnected&&requests.length===n,"summary or draw changed");
 });
+PortalFilterVisualMatrix.install(el(".uf-workspace"),()=>requests.length);
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();
 </script></body></html>

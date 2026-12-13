@@ -456,6 +456,18 @@
             }
             root.style.width=width;assert(reloads===before,"layout drew table");
         });
+        await test("real language menu updates Order labels without table draw",async()=>{
+            get_translation_data=async()=>({});
+            localStorage.setItem("Dason-language","fa");get_translate();
+            const n=reloads;
+            document.querySelector('.language[data-lang="en"]').click();
+            assert(el("unifiedOrderFilters").dir==="ltr"&&el("uofExpertSearch").placeholder==="Expert name or ID");
+            await flush();
+            assert(el("forecast-status").options[0].textContent==="All statuses","async generic translation overwrote forecast label");
+            document.querySelector('.language[data-lang="fa"]').click();
+            assert(el("unifiedOrderFilters").dir==="rtl"&&reloads===n,"language draw or direction");
+        });
+        PortalFilterVisualMatrix.install(el("unifiedOrderFilters"),()=>reloads);
         output.textContent=rows.join("\n")+"\n"+passed+" passed, "+failed+" failed. Production DOM/controller; Expert/facet APIs and DataTables stubbed.";
         el("theme").onclick=()=>document.body.dataset.layoutMode=document.body.dataset.layoutMode==="dark"?"light":"dark";
         el("language").onclick=()=>document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:el("unifiedOrderFilters").dir==="rtl"?"en":"fa"}}));

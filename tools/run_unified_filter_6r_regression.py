@@ -53,7 +53,7 @@ FIXTURES = [
 ]
 # Counts of actual scenarios on the default fixture URLs, not regex .test()
 # calls, helper declarations, or Order's optional expert deep-link branch.
-EXPECTED = dict(zip(FIXTURES, (30, 20, 12, 15, 9, None)))
+EXPECTED = dict(zip(FIXTURES, (31, 21, 13, 15, 9, None)))
 SUMMARY = re.compile(r"(\d+) passed, (\d+) failed\.")
 
 
@@ -120,6 +120,22 @@ def browser_suite(executable=None):
                         else:
                             errors.append("Missing fixture completion summary")
                             ok = False
+                        if ok and name in FIXTURES[:4]:
+                            measurements = []
+                            for width, height in ((1440, 900), (1024, 768), (768, 900), (390, 640)):
+                                page.set_viewport_size({"width": width, "height": height})
+                                for lang in ("fa", "en"):
+                                    for theme in ("light", "dark"):
+                                        try:
+                                            measurements.append(page.evaluate(
+                                                "([lang,theme]) => window.portalVisualMatrix(lang,theme)", [lang, theme]))
+                                        except Exception as exc:
+                                            errors.append(f"Visual matrix {width}x{height} {lang}/{theme}: {exc}")
+                            output += "\nVisual matrix measurements: " + json.dumps(measurements, ensure_ascii=False)
+                            if len(measurements) == 16:
+                                output += "\nPASS visual matrix: 16 viewport/language/theme combinations"
+                            else:
+                                errors.append(f"Visual matrix passed {len(measurements)}/16 combinations")
                         ok = ok and not errors and "FATAL " not in output
                     except Exception as exc:
                         ok = False

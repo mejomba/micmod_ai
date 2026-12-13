@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Simple list filters — offline</title>
 <link rel="stylesheet" href="../assets/css/local/unified-filter-workspace.css">
+<link rel="stylesheet" href="../assets/css/local/trade-payment-filters.css">
 <link rel="stylesheet" href="../assets/css/local/unified-order-filters.css">
+<style>.d-none{display:none!important}</style>
 </head><body>
 <h1>Simple list filter tests (offline)</h1>
 <fieldset id="host" data-simple-workspace disabled>
@@ -20,6 +22,10 @@
 <table id="table"><thead><tr><th>ID</th><th>SKU</th></tr>
 <tr class="datatable-column-filter-row"><th><input data-index="0"></th><th><input data-index="1"></th></tr></thead></table></div>
 <pre id="results"></pre>
+<script src="../assets/lang/translate.js"></script>
+<a class="language" data-lang="fa" href="javascript:void(0)">FA</a>
+<a class="language" data-lang="en" href="javascript:void(0)">EN</a>
+<script src="test_unified_filter_visual_matrix.js"></script>
 <script src="../assets/js/local/unified-filter-core.js"></script>
 <script src="../assets/js/local/unified-filter-ui.js"></script>
 <script src="../assets/js/local/unified-order-compact-selects.js"></script>
@@ -27,6 +33,8 @@
 <script src="../assets/js/local/unified-order-native-filters.js"></script>
 <script src="../assets/js/local/unified-saved-filters.js"></script>
 <script src="../assets/js/local/unified-simple-list-filters.js"></script>
+<script src="../assets/js/local/trade-payment-calendar.js"></script>
+<script src="../assets/js/local/unified-simple-date-controls.js"></script>
 <script>
 (function(){
 "use strict";
@@ -87,7 +95,9 @@ window.PortalOrderFacets={...realFacets,create({onChange}){
             if(key===facetKey)return;facetKey=key;facetRequests.push(payload);
             onChange({phase:"ready",result:{facets:{completion:{options:[{value:"open",count:2},{value:"closed",count:2}]}}}});}};
 }};
-PortalSimpleListFilters.mount(host,table,schema,{marker:"uf_bazar_version",language:"en",legacyModeField:"legacy_mode",choices:{open:{en:"Open"}},columnLabels:{item:["کد کالا","SKU"]},saved,options:{},nativeDates:true,
+const translated=Object.fromEntries(schema.fields.map(field=>[field.key,{en:field.label,fa:"FA "+field.key}]));
+let calendar;
+const controller=PortalSimpleListFilters.mount(host,table,schema,{fieldLabels:translated,onLanguageChange:next=>calendar?.translate(next),marker:"uf_bazar_version",language:"en",legacyModeField:"legacy_mode",choices:{open:{fa:"خاتمه نیافته",en:"Open"}},columnLabels:{item:["کد کالا","SKU"]},saved,options:{},nativeDates:true,
  validate:v=>v.created_period&&(v.created_from||v.created_to)?{created_period:"conflict"}:{},
  facets:{url:"/stub/",groups:["completion"],quick:[{field:"completion",value:"open"}]}});
 test("initial marked draw; controls enabled after init",()=>{
@@ -299,6 +309,19 @@ test("shared shortcut strip wraps and preserves facet text and active conditions
  root.style.width=width;
  check(el(".uof-applied-row").isConnected&&requests.length===n,"summary or draw changed");
 });
+calendar=PortalSimpleDateControls.mount(host,controller.state,translated,"en");
+test("real language menu updates fields and quick labels without changing filter state",()=>{
+ get_translation_data=async()=>({});
+ localStorage.setItem("Dason-language","en");get_translate();
+ const n=requests.length,field=el('[data-uf-field="created_from"]'),before=field.value;
+ document.querySelector('.language[data-lang="fa"]').click();
+ check(host.dir==="rtl"&&field.labels[0].textContent==="FA created_from","live Persian labels");
+ check(el('[data-payment-calendar="jalali"]').textContent==="شمسی","Persian calendar label");
+ document.querySelector('.language[data-lang="en"]').click();
+ check(host.dir==="ltr"&&field.labels[0].textContent==="From"&&field.value===before&&requests.length===n,"English labels or draw");
+ check(el('[data-payment-calendar="jalali"]').textContent==="Jalali","English calendar label");
+});
+PortalFilterVisualMatrix.install(el(".uf-workspace"),()=>requests.length);
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();
 </script></body></html>
