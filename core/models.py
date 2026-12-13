@@ -468,6 +468,7 @@ class NoUserBaseModel(models.Model, BaseModelAuto, BaseFunctions):
     objects = BaseManager()
 
     def save_comment(self, request, COMMENT_FORM):
+        """Return the comment created by this request, or None if none was saved."""
         # ToDo make dynamic
         app_label = self._meta.app_label
         model_name = self._meta.model_name
@@ -500,8 +501,8 @@ class NoUserBaseModel(models.Model, BaseModelAuto, BaseFunctions):
                 obj=cmnt,
                 input_prefix=f'{prefix}-file',
             )
-        else:
-            self.save_comment_(request)
+            return cmnt
+        return self.save_comment_(request)
 
     def get_content_type_forms(self):
         self.content_type_forms = list()
@@ -696,6 +697,8 @@ class NoUserBaseModel(models.Model, BaseModelAuto, BaseFunctions):
                 obj=comment,
                 input_prefix=file_prefix,
             )
+            return comment
+        return None
 
     """***NEW***"""
 

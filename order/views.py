@@ -216,18 +216,17 @@ class SafeOrderView(LoginRequiredMixin, BaseView):
                                       obj=self.object,
                                       input_prefix='file'
                                       )
-            self.object.save_comment(self.request, CommentsForm)
-            canceled_order = Order.objects.filter(pk=self.object.pk, comments__comment_title='T').order_by('-id').first()
-            if canceled_order:
-                # wf = WorkFlow.objects.create(action='back', flow_name='order', creator_user=self.request.user,
-                #                              editor_user=self.request.user, wf_status=2,
-                #                              from_user=self.object.last_work_flow.to_user,
-                #                              to_user=self.object.last_work_flow.to_user,
-                #                              content_type=self.model.content_type(), object_id=self.object.pk,
-                #                              belong_to_group='sales', current_state_name='تایید مدیر فروش',
-                #                              wf_description=self.request.POST.get('wf_description'),
-                #                              state=self.object.last_work_flow.current_state_name)
-                # self.object.last_work_flow = wf
+            saved_comment = self.object.save_comment(self.request, CommentsForm)
+            # Cancellation approval is an event, not a condition on comment history.
+            # Only a newly persisted approval for this order may activate the flag.
+            if (
+                saved_comment is not None
+                and saved_comment.pk is not None
+                and saved_comment.comment_title == 'T'
+                and not saved_comment.is_deleted
+                and saved_comment.object_id == self.object.pk
+                and saved_comment.content_type_id == ContentType.objects.get_for_model(Order).pk
+            ):
                 self.object.sales_admin_cancel = True
                 self.object.extra_data.request = self.request
                 self.object.save()
