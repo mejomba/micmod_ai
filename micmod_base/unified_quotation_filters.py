@@ -15,7 +15,8 @@ LEGACY_MODES = frozenset(("", "active", "sales_user", "is_inquiry", "not_over",
 
 
 EXPIRATION_PERIODS = PAST_PERIODS + ("next3", "next7")
-FACET_GROUPS = ("cancellation", "sales_confirmation", "sepidar_number_presence", "expiration_presence")
+MODE_FACET_CHOICES = ("sales_user", "active")
+FACET_GROUPS = ("legacy_mode", "cancellation", "sales_confirmation", "sepidar_number_presence", "expiration_presence")
 
 
 def period_bounds(value, today=None):

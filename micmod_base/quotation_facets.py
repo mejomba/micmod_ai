@@ -7,7 +7,7 @@ from core.filter_facets import facet_members
 from core.saved_filters import QUOTATION_PAGE, native_columns, policy_user, validate_filters, validate_native
 from core.unified_filters import FilterValidationError
 from core.saved_filter_dates import portal_today
-from .unified_quotation_filters import FACET_GROUPS, MARKER, PAGE, period_bounds
+from .unified_quotation_filters import FACET_GROUPS, MODE_FACET_CHOICES, MARKER, PAGE, period_bounds
 
 
 def quotation_facets(request, payload):
@@ -42,7 +42,7 @@ def quotation_facets(request, payload):
             or len(set(groups)) != len(groups)):
         raise ValueError("invalid_groups")
     fields = {field.key: field for field in PAGE.visible_fields(policy)}
-    if any(group not in fields for group in groups):
+    if any(group != "legacy_mode" and group not in fields for group in groups):
         raise PermissionDenied
 
     # Reuse the exact marked scope and native DataTables search, once.
@@ -62,16 +62,23 @@ def quotation_facets(request, payload):
                      prefix + "[search][value]": native["columns"].get(name, ""),
                      prefix + "[search][regex]": "false"})
     data.update({"order[0][column]": "0", "order[0][dir]": "asc"})
-    req = copy(request)
-    req.POST = data
-    view = QuotationListDatatable()
-    view.setup(req)
-    view.initialize(req)
-    params = view.read_parameters(data)
-    scoped = view._quotation_filter_scope(req)
-    if view.quotation_filter_errors:
-        raise FilterValidationError(view.quotation_filter_errors)
-    members = facet_members(view.filter_queryset(deepcopy(params), scoped).prefetch_related(None))
+    def members_for_mode(value):
+        # q is a scope selector, not a direct field. Re-evaluate the exact
+        # marked authorization for each requested alternative (including
+        # trade intersection); never count outside that scope.
+        req = copy(request)
+        req.POST = data.copy()
+        req.POST["q"] = value
+        view = QuotationListDatatable()
+        view.setup(req)
+        view.initialize(req)
+        params = view.read_parameters(req.POST)
+        scoped = view._quotation_filter_scope(req)
+        if view.quotation_filter_errors:
+            raise FilterValidationError(view.quotation_filter_errors)
+        return facet_members(view.filter_queryset(deepcopy(params), scoped).prefetch_related(None))
+
+    members = members_for_mode(mode)
 
     # All registered conditions here are direct fields, so intersecting the
     # unique searched IDs with these predicates is equivalent to table AND
@@ -90,7 +97,8 @@ def quotation_facets(request, payload):
         return result
 
     aggregates = {"matched": Count("pk", filter=condition())}
-    for group in groups:
+    direct_groups = [group for group in groups if group != "legacy_mode"]
+    for group in direct_groups:
         base = condition(group)
         for value in fields[group].choices:
             aggregates[group + "__" + value] = Count(
@@ -98,6 +106,13 @@ def quotation_facets(request, payload):
     counts = members.aggregate(**aggregates)
     facets = {group: {"options": [
         {"value": value, "count": counts[group + "__" + value]}
-        for value in fields[group].choices]} for group in groups}
+        for value in fields[group].choices]} for group in direct_groups}
+    if "legacy_mode" in groups:
+        # Keep all additive conditions and native search; replace only q.
+        # Reuse the current matched count when its mode is requested.
+        facets["legacy_mode"] = {"options": [
+            {"value": value, "count": counts["matched"] if value == mode else
+                members_for_mode(value).filter(condition()).count()}
+            for value in MODE_FACET_CHOICES]}
     return {"version": 1, "page": QUOTATION_PAGE,
             "matched_count": counts["matched"], "facets": facets}

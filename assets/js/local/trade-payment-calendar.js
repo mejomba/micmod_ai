@@ -101,8 +101,14 @@ function toJalaali(a,i,d){return"[object Date]"===Object.prototype.toString.call
             popup.setAttribute('aria-label',localized('تقویم شمسی','Jalali calendar'));
             // Keep Saturday-first grid in both languages; labels remain localized.
             const header = document.createElement('div'); header.className='tp-calendar-head';
-            add(header,'»',localized('سال قبل','Previous year'),()=>shift(-12));
-            add(header,'›',localized('ماه قبل','Previous month'),()=>shift(-1));
+            if(config){
+                header.classList.add('tp-calendar-head-selects');
+                popup.dir=localized('rtl','ltr');
+            }
+            // In RTL previous points right, next left; LTR is mirrored.
+            const prevYear=add(header,localized('»','«'),localized('سال قبل','Previous year'),()=>shift(-12));
+            const prevMonth=add(header,localized('›','‹'),localized('ماه قبل','Previous month'),()=>shift(-1));
+            prevYear.dataset.calendarStep='-12';prevMonth.dataset.calendarStep='-1';
             if(config){
                 const month=document.createElement('select'),year=document.createElement('select');
                 month.setAttribute('aria-label',localized('ماه','Month'));year.setAttribute('aria-label',localized('سال','Year'));
@@ -116,8 +122,9 @@ function toJalaali(a,i,d){return"[object Date]"===Object.prototype.toString.call
             }else{
                 const label=document.createElement('strong');label.textContent=months[shown.jm-1]+' '+shown.jy;header.appendChild(label);
             }
-            add(header,'‹',localized('ماه بعد','Next month'),()=>shift(1));
-            add(header,'«',localized('سال بعد','Next year'),()=>shift(12));
+            const nextMonth=add(header,localized('‹','›'),localized('ماه بعد','Next month'),()=>shift(1));
+            const nextYear=add(header,localized('«','»'),localized('سال بعد','Next year'),()=>shift(12));
+            nextMonth.dataset.calendarStep='1';nextYear.dataset.calendarStep='12';
             popup.appendChild(header);
             const grid=document.createElement('div'); grid.className='tp-calendar-grid';
             localized(['ش','ی','د','س','چ','پ','ج'],['Sa','Su','Mo','Tu','We','Th','Fr']).forEach(day=>{const e=document.createElement('small');e.className='text-muted';e.textContent=day;grid.appendChild(e);});

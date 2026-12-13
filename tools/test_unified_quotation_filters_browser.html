@@ -6,6 +6,9 @@
 <style>.d-none{display:none!important}</style>
 </head><body>
 <h1>Quotation list filter tests (offline)</h1>
+<!-- Actual production language menu selector and translator, not a synthetic event. -->
+<a class="dropdown-item notify-item language" data-lang="fa" href="javascript:void(0)">FA</a>
+<a class="dropdown-item notify-item language" data-lang="en" href="javascript:void(0)">EN</a>
 <fieldset id="host" data-simple-workspace disabled>
 <div id="uofSaved" class="uof-saved">Saved filters fixture</div>
 <div data-simple-legacy><a href="?q=active" data-simple-mode="active">Active</a>
@@ -22,6 +25,7 @@
 <table id="table"><thead><tr><th>PK</th><th>Hidden ID</th><th>Description</th></tr>
 <tr class="datatable-column-filter-row"><th><input data-index="0"></th><th></th><th><input data-index="2"></th></tr></thead></table></div>
 <pre id="results"></pre>
+<script src="../assets/lang/translate.js"></script>
 <script src="../assets/js/local/unified-filter-core.js"></script>
 <script src="../assets/js/local/unified-filter-ui.js"></script>
 <script src="../assets/js/local/unified-order-compact-selects.js"></script>
@@ -34,6 +38,10 @@
 <script>
 (function(){
 "use strict";
+// The actual get_translate click path works even without theme plugins or
+// network translation JSON. Filter labels are locally defined, not fetched.
+get_translation_data=async()=>({});
+localStorage.setItem("Dason-language","en");get_translate();
 const host=document.getElementById("host"),node=document.getElementById("table"),out=document.getElementById("results");
 const el=s=>host.querySelector(s),events={},requests=[],searches=["","",""],cols=[
 {sName:"pk",bVisible:true,bSearchable:true,bSortable:true,nTh:node.tHead.rows[0].cells[0]},
@@ -89,7 +97,8 @@ window.PortalOrderFacets={...realFacets,create({onChange}){
  return {clear(){facetKey=null;onChange({phase:"idle",result:null});},retry(){},
  update(payload){if(!payload)return;const key=realFacets.signature(payload);
  if(key===facetKey)return;facetKey=key;facetRequests.push(payload);
- onChange({phase:"ready",result:{facets:{expiration_presence:{options:[{value:"has_expiration",count:2},{value:"no_expiration",count:0}]}}}});}};
+ onChange({phase:"ready",result:{facets:{expiration_presence:{options:[{value:"has_expiration",count:2},{value:"no_expiration",count:0}]},
+ legacy_mode:{options:[{value:"sales_user",count:12},{value:"active",count:3}]}}}});}};
 }};
 const translated=Object.fromEntries(schema.fields.map(field=>[field.key,{en:field.label,fa:"FA "+field.key}]));
 let calendar;
@@ -102,7 +111,8 @@ const controller=PortalSimpleListFilters.mount(host,table,schema,{
  saved,options:{},preservePk:true,nativeDates:true,fieldLabels:translated,
  onLanguageChange:next=>calendar.translate(next),
  validate:PortalSimpleDateControls.validateQuotation,validateQuick:PortalSimpleDateControls.validateQuotation,
- facets:{url:"/stub/",groups:["expiration_presence"],quick:[{field:"expiration_presence",value:"no_expiration"}]},
+ legacyLabels:{active:{fa:"در جریان",en:"Active"},sales_user:{fa:"همه",en:"All"}},
+ facets:{url:"/stub/",legacyGroup:"legacy_mode",groups:["legacy_mode","expiration_presence"],quick:[{field:"expiration_presence",value:"no_expiration"}]},
  onModeAccepted:mode=>{modes.push(mode);acceptedQ=mode;selected.clear();}
 });
 const dateKeys=["created_from","created_to","expiration_from","expiration_to"];
@@ -196,21 +206,62 @@ test("live language switch translates controls, chips, dates and preserves draft
  const n=requests.length,k=facetRequests.length;
  edit("sales_confirmation","approved");
  const before=JSON.stringify(controller.state.snapshot());
- document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"fa"}}));
+ document.querySelector('.language[data-lang="fa"]').click();
  check(host.dir==="rtl"&&el(".uof-title").textContent==="فیلترها","Persian heading");
  check(el('[data-uf-field="sales_confirmation"]').labels[0].textContent==="FA sales_confirmation","field label");
  check(el('[data-payment-calendar="jalali"]').textContent==="شمسی","calendar label");
  check(el('[data-uf-field="sales_confirmation"] option[value="approved"]').textContent==="تأیید شده","choice not translated");
  check(el('[data-uf-key="legacy_mode"]').textContent.includes("در جریان"),"applied chip not translated");
  check(el('[data-quick-key="expiration_presence:no_expiration"]').textContent.includes("بدون تاریخ"),"quick button not translated");
- document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"en"}}));
+ document.querySelector('.language[data-lang="en"]').click();
  check(host.dir==="ltr"&&el(".uof-title").textContent==="Filters","English heading");
  check(el('[data-uf-action="apply"]').textContent.trim()==="Apply filters","English apply");
+ check(localStorage.getItem("Dason-language")==="en"&&document.documentElement.lang==="en","real language producer");
+ check(el('[data-simple-mode="active"]').textContent.includes("Active (3)"),"English legacy count");
  check(el('[data-payment-calendar="jalali"]').textContent==="Jalali","English calendar");
  check(el('[data-uf-field="sales_confirmation"] option[value="approved"]').textContent==="Approved","English choice");
  check(el('[data-uf-key="legacy_mode"]').textContent.includes("Active"),"English chip");
  check(el('[data-quick-key="expiration_presence:no_expiration"]').textContent.includes("No date"),"English quick button");
  check(JSON.stringify(controller.state.snapshot())===before&&requests.length===n&&facetRequests.length===k,"state or request changed");
+});
+test("mode counts render on legacy links and keep counts on language changes",()=>{
+ const n=requests.length;
+ check(el('[data-simple-mode="sales_user"]').textContent==="All (12)","all count missing");
+ check(el('[data-simple-mode="active"]').textContent==="Active (3)","active count missing");
+ check(facetRequests.at(-1).groups.includes("legacy_mode"),"mode group not requested");
+ check(el('[data-uf-field="legacy_mode"] option[value="active"]').textContent.includes("(3)"),"select count missing");
+ document.querySelector('.language[data-lang="fa"]').click();
+ check(el('[data-simple-mode="sales_user"]').textContent.includes("همه")&&el('[data-simple-mode="active"]').textContent.includes("در جریان"),"Persian legacy labels");
+ document.querySelector('.language[data-lang="en"]').click();
+ check(requests.length===n,"language change drew table");
+});
+test("calendar previous and next pairs stay on one row in both directions and navigate correctly",()=>{
+ const panel=el(".uof-panel");
+ if(panel.hidden)el(".uof-toggle").click();
+ const button=el('[data-uf-field="expiration_from"]').nextElementSibling;
+ const popup=document.getElementById("tradePaymentCalendarPopup");
+ for(const lang of ["fa","en"]){
+    document.querySelector('.language[data-lang="'+lang+'"]').click();
+    el('[data-payment-calendar="jalali"]').click();
+    button.scrollIntoView({block:"center"});button.click();
+    const header=popup.querySelector(".tp-calendar-head");
+    const nav=[...header.querySelectorAll("[data-calendar-step]")];
+    const rects=nav.map(e=>e.getBoundingClientRect());
+    check(nav.length===4&&rects.every(r=>Math.abs(r.top-rects[0].top)<2),"arrows wrap "+lang);
+    check(lang==="fa"?rects[0].left>rects[3].left:rects[0].left<rects[3].left,"wrong arrow sides "+lang);
+    const selects=()=>[...popup.querySelectorAll(".tp-calendar-head select")].map(e=>Number(e.value));
+    const before=selects();
+    popup.querySelector('[data-calendar-step="-1"]').click();
+    const prev=selects();
+    check(prev[1]*12+prev[0]===before[1]*12+before[0]-1,"previous month");
+    popup.querySelector('[data-calendar-step="1"]').click();
+    check(JSON.stringify(selects())===JSON.stringify(before),"next month");
+    popup.querySelector('[data-calendar-step="-12"]').click();
+    check(selects()[1]===before[1]-1,"previous year");
+    popup.querySelector('[data-calendar-step="12"]').click();
+    check(JSON.stringify(selects())===JSON.stringify(before),"next year");
+    document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+ }
 });
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();

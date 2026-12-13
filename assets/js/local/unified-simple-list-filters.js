@@ -79,13 +79,18 @@
         // workspace mounts. Only an opted-in page intercepts ordinary clicks.
         const legacyLinks=config.legacyLinks||host.querySelector("[data-simple-legacy]");
         const modeChoices=schema.fields.find(f=>f.key===modeField)?.choices||[];
+        let facetResult=null;
         function renderLegacy(q){
             for(const link of legacyLinks?.querySelectorAll("[data-simple-mode]")||[]){
                 const selected=link.dataset.simpleMode===q;
                 link.setAttribute("aria-current",String(selected));
                 link.classList.toggle("active",selected);
                 const label=config.legacyLabels?.[link.dataset.simpleMode]?.[language];
-                if(label)link.textContent=label;
+                if(label){
+                    const group=config.facets?.legacyGroup;
+                    const count=group?root.PortalOrderFacets.count(facetResult,group,link.dataset.simpleMode):undefined;
+                    link.textContent=label+(Number.isSafeInteger(count)?" ("+count.toLocaleString(language)+")":"");
+                }
             }
         }
         renderLegacy(acceptedMode??(params?.get("q")||""));
@@ -127,7 +132,7 @@
             });
         }
         const facetApi=root.PortalOrderFacets, facetConfig=config.facets;
-        let facetKey=null,facetPayload=null,facetResult=null,facetPhase="idle";
+        let facetKey=null,facetPayload=null,facetPhase="idle";
         const quick=host.querySelector("[data-simple-quick]");
         const facetStatus=host.querySelector("[data-simple-facet-status]");
         const facetRetry=host.querySelector("[data-simple-facet-retry]");
@@ -167,6 +172,7 @@
             },
             onChange({phase,result}){
                 facetPhase=phase;facetResult=result;ui.setFacetCounts(result);renderQuick();renderFacetStatus();
+                if(facetConfig.legacyGroup)renderLegacy(acceptedMode??(params?.get("q")||""));
             }
         });
         function renderFacetStatus(){

@@ -1,5 +1,16 @@
+// Metronic loads this file, not assets/js/app.js. Publish the chosen
+// language synchronously, even if a translation JSON request fails.
+let portalTranslationLanguage = null;
+function publish_portal_language(lang){
+    if(lang !== "fa" && lang !== "en")return;
+    try{localStorage.setItem("Dason-language", lang);}catch(_){}
+    document.documentElement.lang = lang;
+    if(portalTranslationLanguage === lang)return;
+    portalTranslationLanguage = lang;
+    document.dispatchEvent(new CustomEvent("dason:language-changed", {detail:{language:lang}}));
+}
+
 async function get_translation_data(file_path){
-    debugger
     try {
         const response = await fetch('/assets/lang/' + file_path + '.json');
 
@@ -20,8 +31,8 @@ async function get_translation_data(file_path){
 function translate_handler(lang){
     const elements_for_translate = document.querySelectorAll('[data-key]')
     get_translation_data(lang).then(data => {
+        if(!data || (portalTranslationLanguage && portalTranslationLanguage !== lang))return;
         elements_for_translate && elements_for_translate.forEach(function (item){
-            debugger
             if (item.dataset.key in data){
                 item.innerText = data[item.dataset.key]
             } else {
@@ -38,15 +49,19 @@ function translate_handler(lang){
     }).catch(error => console.error('Error:', error));
 }
 
+function handle_portal_language_click(event){
+    const lang=event.currentTarget.dataset.lang;
+    publish_portal_language(lang);
+    translate_handler(lang);
+}
 function get_translate(){
-    const languages = document.querySelectorAll('[class$="language"]')
-    languages && languages.forEach(function (item){
-        item.addEventListener('click', () => translate_handler(item.dataset.lang))
-        console.log(item.dataset.lang)
-    })
-
-    const current_lang = localStorage.getItem('Dason-language')
-    current_lang && translate_handler(current_lang)
+    document.querySelectorAll(".language[data-lang]").forEach(item=>{
+        item.addEventListener("click", handle_portal_language_click);
+    });
+    let current_lang="en";
+    try{current_lang=localStorage.getItem("Dason-language")||"en";}catch(_){}
+    publish_portal_language(current_lang);
+    translate_handler(current_lang);
 }
 try {
 !function (n) {
@@ -54,8 +69,10 @@ try {
     var e, t, a, o = localStorage.getItem("Dason-language"), r = "en";
 
     function d(t) {
-        document.getElementById("header-lang-img") && ("fa" == t ? document.getElementById("header-lang-img").src = "/assets/media/flags/iran.jpg" : "en" == t ? document.getElementById("header-lang-img").src = "/assets/media/flags/us.jpg" : "sp" == t ? document.getElementById("header-lang-img").src = "/assets/media/flags/spain.jpg" : "gr" == t ? document.getElementById("header-lang-img").src = "/assets/media/flags/germany.jpg" : "it" == t ? document.getElementById("header-lang-img").src = "/assets/media/flags/italy.jpg" : "ru" == t && (document.getElementById("header-lang-img").src = "/assets/media/flags/russia.jpg"), localStorage.setItem("Dason-language", t), null == (o = localStorage.getItem("Dason-language")) && d(r), n.getJSON("/assets/lang/" + o + ".json", function (t) {
-            n("html").attr("lang", o), n.each(t, function (t, e) {
+        publish_portal_language(t);
+        document.getElementById("header-lang-img") && ("fa" == t ? document.getElementById("header-lang-img").src = "/assets/media/flags/iran.jpg" : "en" == t ? document.getElementById("header-lang-img").src = "/assets/media/flags/us.jpg" : "sp" == t ? document.getElementById("header-lang-img").src = "/assets/media/flags/spain.jpg" : "gr" == t ? document.getElementById("header-lang-img").src = "/assets/media/flags/germany.jpg" : "it" == t ? document.getElementById("header-lang-img").src = "/assets/media/flags/italy.jpg" : "ru" == t && (document.getElementById("header-lang-img").src = "/assets/media/flags/russia.jpg"), localStorage.setItem("Dason-language", t), null == (o = localStorage.getItem("Dason-language")) && d(r), n.getJSON("/assets/lang/" + o + ".json", function (translations) {
+            if (o !== localStorage.getItem("Dason-language") || t !== o) return;
+            n("html").attr("lang", o), n.each(translations, function (t, e) {
                 "head" === t && n(document).attr("title", e.title), n("[data-key='" + t + "']").text(e)
             })
         }))

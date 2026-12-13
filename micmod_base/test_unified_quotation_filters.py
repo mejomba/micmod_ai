@@ -385,7 +385,7 @@ class UnifiedQuotationFiltersTests(TestCase):
         self.assertIn("no-store", post(payload, 200)["Cache-Control"])
         for bad in (
             {**payload, "groups": ["cancellation", "cancellation"]},
-            {**payload, "groups": ["legacy_mode"]},
+            {**payload, "groups": ["unknown_mode_group"]},
             {**payload, "filters": {"legacy_mode": "pay"}},
             {**payload, "native": {"columns": {"id": "1"}}},
             {**payload, "native": {"columns": {"bulk_select": "1"}}},
@@ -406,10 +406,17 @@ class UnifiedQuotationFiltersTests(TestCase):
         request = RequestFactory().post("/", {MARKER: "1", "q": "sales_user"})
         request.user = self.sales
         view = QuotationListDatatable()
-        with patch.object(Quotation, "get_qs", return_value=Quotation.objects.filter(pk=self.rows[0].pk)):
+        # base_group is a property which reads auth_user_groups. Isolate that
+        # known authorization metadata access from the laziness assertion.
+        from unittest.mock import PropertyMock
+        scope = Quotation.objects.filter(pk=self.rows[0].pk)
+        with patch.object(type(self.sales), "base_group", new_callable=PropertyMock, return_value="sales"), \
+                patch.object(Quotation, "get_qs", return_value=scope):
             with CaptureQueriesContext(connection) as captured:
                 qs = view._legacy_list_scope(request)
             self.assertEqual(len(captured), 0)
+            self.assertIsNone(scope._result_cache)
+            self.assertIsNone(qs._result_cache)
             self.assertIn("SELECT", str(qs.query))
             self.assertEqual(list(qs.values_list("pk", flat=True)), [self.rows[0].pk])
         with patch("micmod_base.views.annotate_quotation_inquiry_timing", side_effect=AssertionError("display annotation in facets")):
@@ -431,3 +438,39 @@ class UnifiedQuotationFiltersTests(TestCase):
             self.assertIn("css/local/trade-payment-filters.css", source)
             self.assertLess(source.index("css/local/trade-payment-filters.css"),
                             source.index("css/local/unified-order-filters.css"))
+
+
+    def test_mode_facets_replace_only_q_keep_native_and_authorized_filters(self):
+        from micmod_base.quotation_facets import quotation_facets
+        from workflow.models import WorkFlow
+        flow = WorkFlow.objects.bulk_create([
+            WorkFlow(current_state_name="تایید کارشناس", to_user=self.sales)
+        ])[0]
+        Quotation.objects.filter(pk=self.rows[1].pk).update(
+            last_work_flow=flow, cancel=False)
+        request = RequestFactory().post("/")
+        request.user = self.sales
+
+        def counts(result):
+            return {option["value"]: option["count"]
+                    for option in result["facets"]["legacy_mode"]["options"]}
+
+        payload = {"version": 1, "filters": {"legacy_mode": "sales_user"},
+                   "native": {}, "groups": ["legacy_mode", "cancellation"]}
+        result = quotation_facets(request, payload)
+        self.assertEqual(result["matched_count"], 2)
+        self.assertEqual(counts(result), {"sales_user": 2, "active": 1})
+        payload["filters"] = {"legacy_mode": "active", "expiration_presence": "has_expiration"}
+        result = quotation_facets(request, payload)
+        self.assertEqual(result["matched_count"], 0)
+        self.assertEqual(counts(result), {"sales_user": 1, "active": 0})
+        payload["filters"] = {"legacy_mode": "sales_user", "expiration_presence": "no_expiration"}
+        payload["native"] = {"columns": {"pk": str(self.rows[1].pk)}}
+        self.assertEqual(counts(quotation_facets(request, payload)), {"sales_user": 1, "active": 1})
+        payload["native"] = {"columns": {"pk": str(self.rows[3].pk)}}
+        self.assertEqual(counts(quotation_facets(request, payload)), {"sales_user": 0, "active": 0})
+        # Trade must use the marked scope intersection for BOTH alternatives.
+        request.user = self.trade
+        payload["filters"] = {"legacy_mode": "sales_user"}
+        payload["native"] = {"columns": {"pk": str(self.rows[3].pk)}}
+        self.assertEqual(counts(quotation_facets(request, payload)), {"sales_user": 0, "active": 0})

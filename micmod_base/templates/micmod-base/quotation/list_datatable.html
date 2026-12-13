@@ -178,9 +178,10 @@
             validate:PortalSimpleDateControls.validateQuotation,validateQuick:PortalSimpleDateControls.validateQuotation,
             facets:supported?{
                 url:"{% url 'micmod_base:quotation.list.facets' %}",
-                groups:["cancellation","sales_confirmation","sepidar_number_presence","expiration_presence"],
+                groups:["legacy_mode","cancellation","sales_confirmation","sepidar_number_presence","expiration_presence"],
                 quick:[{field:"cancellation",value:"cancelled"},{field:"sales_confirmation",value:"unapproved"},
                     {field:"sepidar_number_presence",value:"no_number"},{field:"expiration_presence",value:"no_expiration"}],
+                legacyGroup:"legacy_mode",
                 readyLabel:{fa:"شمارش در محدوده مجاز",en:"Counts in authorized scope"}
             }:null,
             marker:"uf_quotation_version",markerWhenFiltered:true,urlState:true,language,
