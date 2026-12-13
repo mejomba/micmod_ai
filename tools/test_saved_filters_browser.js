@@ -115,6 +115,20 @@
             await click("ufsPin");assert(shortcut(),"unpin lost personal shortcut");
             await click("ufsDelete");assert(!shortcut()&&!stored[id],"deleted view remains");
         });
+        await test("saved guidance stays accessible and translated in compact disclosure",()=>{
+            const panel=el("ufsPanel");
+            if(panel.hidden)el("ufsToggle").click();
+            const help=panel.querySelector('[data-ufs-text="save_help"]'),details=help.closest("details"),text=details.querySelector('[data-ufs-text="save_hint"]');
+            const before=calls.length;
+            document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"fa"}}));
+            assert(help.textContent==="راهنمای ذخیره","Persian summary");
+            details.open=false;
+            assert(help.getClientRects().length>0&&!text.getClientRects().length,"compact help");
+            help.click();assert(details.open&&text.getClientRects().length>0&&text.textContent.includes("اعمال‌نشده"),"full guidance");
+            document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"en"}}));
+            assert(help.textContent==="Saving help"&&text.textContent.includes("unapplied edits"),"English guidance");
+            help.click();assert(!details.open&&calls.length===before,"guidance sent a request");
+        });
         output.textContent=logs.join("\n")+"\n"+passed+" passed, "+failed+" failed. Saved API stub only.";
     }catch(error){output.textContent=logs.join("\n")+"\nFATAL "+error.stack;throw error;}
 })();

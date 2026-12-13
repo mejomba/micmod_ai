@@ -412,6 +412,32 @@
             assert(el("ufsPanel").hidden&&document.activeElement===el("ufsToggle")&&reloads===before);
             open();el("uofDiscard").click();close();
         });
+        await test("compact Order fields preserve paired forecast/payment dates and readable controls",()=>{
+            const root=el("unifiedOrderFilters"),oldWidth=root.style.width;
+            const before=reloads;
+            open();el("uofForecastMulti").open=false;
+            change("uofPaymentMode","date_range");
+            change("uofForecastPresence","has_date");
+            const forecast=el("forecast-from").closest(".uof-date-pair");
+            const payment=el("tradePaymentStart").closest(".uof-date-pair");
+            assert(root.classList.contains("uof-density-v2")&&forecast.contains(el("forecast-to"))&&payment.contains(el("tradePaymentEnd")),"date pairs");
+            const wide=Math.min(1180,document.documentElement.clientWidth-32);
+            root.style.width=wide+"px";
+            assert(parseFloat(getComputedStyle(el("uofOpen")).fontSize)>=14&&el("uofOpen").getBoundingClientRect().height>=40,"header readability");
+            for(const pair of [forecast,payment]){
+                assert(pair.getBoundingClientRect().width>0,"date pair hidden");
+                const children=[...pair.children].filter(n=>n.getClientRects().length);
+                assert(children.length===2&&children.every(n=>n.getBoundingClientRect().width<=pair.getBoundingClientRect().width+1),"wide pair overflow");
+            }
+            root.style.width="340px";
+            for(const pair of [forecast,payment]){
+                const r=pair.getBoundingClientRect();
+                assert([...pair.children].every(n=>{const b=n.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1;}),"narrow pair overflow");
+            }
+            root.style.width=oldWidth;
+            assert(reloads===before,"layout drew table");
+            el("uofDiscard").click();close();
+        });
         output.textContent=rows.join("\n")+"\n"+passed+" passed, "+failed+" failed. Production DOM/controller; Expert/facet APIs and DataTables stubbed.";
         el("theme").onclick=()=>document.body.dataset.layoutMode=document.body.dataset.layoutMode==="dark"?"light":"dark";
         el("language").onclick=()=>document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:el("unifiedOrderFilters").dir==="rtl"?"en":"fa"}}));

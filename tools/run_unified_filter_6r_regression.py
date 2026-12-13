@@ -53,7 +53,7 @@ FIXTURES = [
 ]
 # Counts of actual scenarios on the default fixture URLs, not regex .test()
 # calls, helper declarations, or Order's optional expert deep-link branch.
-EXPECTED = dict(zip(FIXTURES, (28, 18, 10, 13, 7, None)))
+EXPECTED = dict(zip(FIXTURES, (29, 19, 11, 14, 8, None)))
 SUMMARY = re.compile(r"(\d+) passed, (\d+) failed\.")
 
 

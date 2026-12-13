@@ -82,7 +82,7 @@
         const savedPanel=savedToggle?saved.querySelector("#ufsPanel"):null;
         const dock=document.createElement("div");
         dock.className="uof-disclosure-dock";
-        workspace.classList.add("uof-disclosure-workspace");
+        workspace.classList.add("uof-disclosure-workspace","uof-density-v2");
         toolbar.after(dock);dock.append(filterPanel);
         if(savedToggle&&savedPanel){
             savedToggle.classList.add("uof-toggle","uof-saved-toggle");
@@ -149,7 +149,8 @@
         const el=id=>elements.get(id),csrf=host.querySelector('input[name="csrfmiddlewaretoken"]').value;
         let lang=(document.documentElement.lang||"fa").startsWith("fa")?"fa":"en";
         try{lang=(localStorage.getItem("Dason-language")||lang).startsWith("fa")?"fa":"en";}catch(_){}
-        const t=k=>labels[lang][k]||labels[lang].failed;
+        const helpLabels={fa:{save_help:"راهنمای ذخیره",share_help:"راهنمای اشتراک‌گذاری"},en:{save_help:"Saving help",share_help:"Sharing help"}};
+        const t=k=>helpLabels[lang][k]||labels[lang][k]||labels[lang].failed;
         let views=[],recent=[],initial=null,available=false,busy=false,accepted=null,ready=false,handle=null,selected="",current="",lastMessage="",error=false;
         let timer=null,queued=null,writing=false,lastRemember="",choiceSignature="",firstDraw=true;
         const relativeChecks={};

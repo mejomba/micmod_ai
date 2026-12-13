@@ -61,7 +61,8 @@
         toolbar.append(pending, chips);
         panel.append(toolbar, details, status);
         let toggleText, clearAll, workspaceEmpty, focusTarget=summary;
-        let groups=null,disclosure=null;
+        let groups=null,disclosure=null,scopeSummary=null;
+        const dateRows=new Map();
         if(workspace){
             // Same visual vocabulary and hierarchy as the accepted order pilot.
             // Reuse the same input nodes, state and event handlers.
@@ -149,7 +150,15 @@
             }
             panel.append(applied,workspace.retry);
             if(workspace.warning){workspace.warning.className="uof-error";panel.append(workspace.warning);}
-            if(workspace.scopeHint){workspace.scopeHint.className="uof-field-hint uof-simple-scope";panel.append(workspace.scopeHint);}
+            if(workspace.scopeHint){
+                // Keep the full explanation in the DOM, accessible with a
+                // native keyboard-operable disclosure. Never hide errors.
+                const scope=element(doc,"details","uof-inline-help uof-scope-help");
+                scope.hidden=workspace.scopeHint.hidden;
+                scopeSummary=element(doc,"summary","",workspace.help||"Access and filter help");
+                workspace.scopeHint.className="uof-field-hint uof-simple-scope";
+                scope.append(scopeSummary,workspace.scopeHint);applied.append(scope);
+            }
             if(workspace.saved)panel.append(workspace.saved);
             panel.append(body);
             // Keep the focus target and expansion state accessible without
@@ -206,7 +215,25 @@
             wrapper.append(label, input, error);
             if(groups){
                 const key=groups.has("dates")&&(field.kind==="date"||field.key.endsWith("_period"))?"dates":"conditions";
-                groups.get(key).grid.append(wrapper);
+                const grid=groups.get(key).grid;
+                // Pair the existing controls by date family. This changes
+                // presentation only: IDs, state keys and events stay intact.
+                const match=key==="dates"?field.key.match(/^(.+)_(period|from|to)$/):null;
+                if(match){
+                    const [,family,part]=match;
+                    if(!dateRows.has(family)){
+                        const row=element(doc,"div","uof-date-range");
+                        row.dataset.dateFamily=family;
+                        const period=element(doc,"div","uof-date-period");
+                        const pair=element(doc,"div","uof-date-pair");
+                        row.append(period,pair);grid.append(row);
+                        dateRows.set(family,{row,period,pair});
+                        grid.classList.add("uof-date-grid");
+                    }
+                    const range=dateRows.get(family);
+                    wrapper.dataset.datePart=part;
+                    (part==="period"?range.period:range.pair).append(wrapper);
+                }else grid.append(wrapper);
             }else form.append(wrapper);
             controls.set(field.key, {input, error});
         }
@@ -329,6 +356,7 @@
                     workspaceEmpty.textContent=labels.empty;
                     for(const [key,group] of groups)group.box.querySelector("legend span").textContent=workspace[key];
                     panel.querySelector(".uof-footer-hint").textContent=workspace.hint;
+                    if(scopeSummary)scopeSummary.textContent=workspace.help||"Access and filter help";
                     apply.lastChild.textContent=labels.apply;
                 }else{summary.firstChild.textContent=labels.filters;apply.textContent=labels.apply;}
                 reset.textContent=labels.reset;discard.textContent=labels.discard;pending.textContent=labels.pending;

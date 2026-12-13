@@ -11,6 +11,7 @@
     <div id="ufsPanel" class="uof-saved-panel" hidden><label>Saved name <input id="fixtureSavedName"></label></div>
 </div>
 <div data-simple-quick></div><div data-simple-facet-feedback><span data-simple-facet-status></span><button data-simple-facet-retry hidden></button></div>
+<div data-simple-scope-hint>Fixture access rules: conditions apply only to authorized rows.</div>
 <div data-simple-fields></div><span data-simple-native-count></span>
 <button type="button" data-simple-clear disabled></button><div data-simple-chips></div>
 <span data-simple-status></span><button type="button" data-simple-retry hidden></button>
@@ -248,6 +249,40 @@ test("Apply waits for successful draw, errors stay open, newer drafts and disclo
  savedToggle.click();toggle.click();hold=false;answer(third);
  check(!panel.hidden&&el("#ufsPanel").hidden,"older intent closed reopened panel");
  toggle.click();
+});
+test("compact date families, readable controls and accessible scope help without table draw",()=>{
+ const root=el(".uf-workspace"),panel=el(".uof-panel"),toggle=el(".uof-toggle:not(.uof-saved-toggle)");
+ if(panel.hidden)toggle.click();
+ const n=requests.length,oldWidth=root.style.width;
+ const families=["created"];
+ const dates=el("[data-simple-date-group]");
+ check(root.classList.contains("uof-density-v2")&&dates.querySelectorAll("[data-date-family]").length===families.length,"date families");
+ for(const family of families){
+    const row=el('[data-date-family="'+family+'"]'),pair=row.querySelector(".uof-date-pair");
+    check(row.querySelector('[data-uf-field="'+family+'_period"]')&&pair.contains(el('[data-uf-field="'+family+'_from"]'))&&pair.contains(el('[data-uf-field="'+family+'_to"]')),"misgrouped "+family);
+ }
+ const help=el(".uof-scope-help"),summary=help.querySelector("summary"),description=help.querySelector("[data-simple-scope-hint]");
+ check(!help.open&&summary.getClientRects().length>0&&!description.getClientRects().length,"closed help");
+ summary.click();check(help.open&&description.getClientRects().length>0&&description.textContent.includes("authorized rows"),"full accessible explanation");
+ summary.click();check(!help.open,"help not closed");
+ root.style.width=Math.min(1160,document.documentElement.clientWidth-24)+"px";
+ for(const family of families){
+    const row=el('[data-date-family="'+family+'"]'),pair=row.querySelector(".uof-date-pair");
+    const a=pair.children[0].getBoundingClientRect(),b=pair.children[1].getBoundingClientRect();
+    check(a.width>0&&b.width>0&&Math.abs(a.top-b.top)<2,"wide date pair "+family);
+ }
+ const trigger=el(".uof-select-trigger");
+ check(parseFloat(getComputedStyle(trigger).fontSize)>=14&&trigger.getBoundingClientRect().height>=40,"unreadable controls");
+ root.style.width="340px";
+ for(const family of families){
+    const row=el('[data-date-family="'+family+'"]'),bounds=row.getBoundingClientRect();
+    for(const child of row.querySelectorAll(".uof-date-pair>div")){
+       const r=child.getBoundingClientRect();check(r.left>=bounds.left-1&&r.right<=bounds.right+1,"narrow overflow "+family);
+    }
+ }
+ root.style.width=oldWidth;
+ check(requests.length===n,"presentation drew table");
+ if(!panel.hidden)toggle.click();
 });
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();

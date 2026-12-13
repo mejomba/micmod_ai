@@ -29,7 +29,10 @@
                     <button id="ufsUpdate" type="button" class="uof-secondary" data-ufs-text="update">به‌روزرسانی با فیلتر فعلی</button>
                     <button id="ufsRename" type="button" class="uof-text-action" data-ufs-text="rename">تغییر نام</button>
                 </div>
-                <p class="uof-field-hint" data-ufs-text="save_hint">فقط آخرین نتیجه معتبر جدول ذخیره می‌شود؛ انتخاب‌های اعمال‌نشده ذخیره نمی‌شوند.</p>
+                <details class="uof-inline-help">
+                    <summary data-ufs-text="save_help">راهنمای ذخیره</summary>
+                    <p class="uof-field-hint" data-ufs-text="save_hint">فقط آخرین نتیجه معتبر جدول ذخیره می‌شود؛ انتخاب‌های اعمال‌نشده ذخیره نمی‌شوند.</p>
+                </details>
             </div>
         </div>
         <div id="ufsManage" hidden>
@@ -43,7 +46,10 @@
             <input id="ufsRecipients" class="form-control" type="text" maxlength="3020" autocomplete="off">
             <div class="uof-saved-actions">
                 <button id="ufsShare" type="button" class="uof-secondary" data-ufs-text="share">ثبت اشتراک‌گذاری</button>
-                <span class="uof-field-hint" data-ufs-text="share_hint">خالی کردن فهرست، دسترسی گیرندگان را لغو می‌کند.</span>
+                <details class="uof-inline-help">
+                    <summary data-ufs-text="share_help">راهنمای اشتراک‌گذاری</summary>
+                    <span class="uof-field-hint" data-ufs-text="share_hint">خالی کردن فهرست، دسترسی گیرندگان را لغو می‌کند.</span>
+                </details>
             </div>
         </div>
         <div id="ufsRecent" class="uof-saved-pinned"></div>

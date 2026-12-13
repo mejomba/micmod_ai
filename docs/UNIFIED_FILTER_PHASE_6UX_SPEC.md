@@ -12,8 +12,8 @@ Approved by user on 2026-12-13 after reviewing quotation screenshot and the inte
 ## زیرفازها
 | Subphase | Scope | Status |
 |---|---|---|
-| 6UX-1 | Shared toolbar, adjacent disclosure dock, exclusive accordion, accepted Apply close, focus and affordances | Implemented; test/live pending |
-| 6UX-2 | Compact field geometry, date pairs, explanatory hints, density, space usage | Not started |
+| 6UX-1 | Shared toolbar, adjacent disclosure dock, exclusive accordion, accepted Apply close, focus and affordances | Automated PASS; separate live signoff pending |
+| 6UX-2 | Compact field geometry, date pairs, explanatory hints, density, space usage | Implemented; retest/live pending |
 | 6UX-3 | Quick/applied/personal shortcuts and saved-count presentation | Not started |
 | 6UX-4 | Responsive/RTL/LTR/theme final visual verification and adjustments | Not started |
 | 6UX-5 | All-page regression, real browser acceptance, permanent visual standard update | Not started |
@@ -33,3 +33,23 @@ Existing 6R rows O-01–13, B-01–09, F-01–14/F-W1–7, Q-01–15 and 6C-2 Q-
 | UX-08 | Existing role, query, facet, print/export, independent widgets | All regression suites + original inventory | PENDING |
 
 Run Django (expected 247), browser (28 Order, 18 Bazar, 10 Factor, 13 Quotation, 7 Saved = 76 plus independent facet suite), 11 acceptance-tool tests. On same clean candidate SHA record actual counts, console reports and four-page live signoff using 6R-7; no claimed PASS until run. Actual height/pixel and HTTP performance not benchmarked in this subphase. No next subphase or 6D before test/acceptance.
+
+
+### 6UX-1 automated evidence and explicit continuation (2026-12-13)
+User supplied full logs on exact 0046d524dbb52d46e25c4bb461e6d2b464a8f142, tracked_clean true before/after both suites: Django 247/247 PASS (36.281s, 2026-12-13T09:26:33.761960Z), browser 76/76 PASS (28 Order, 18 Bazar, 10 Factor, 13 Quotation, 7 Saved; 2026-12-13T09:26:41.951825Z), independent Facet Controller PASS, empty page error arrays, acceptance tooling 11/11 PASS (0.002s). No separate four-page live signoff or completed gate JSON supplied. User explicitly requested next phase; retain this limitation, do not claim formal 6R-7 closure. Combined candidate evidence and live acceptance required before further phases. No 6D work.
+
+
+### 6UX-2 — compact shared geometry and accessible help
+Baseline 0046d524dbb52d46e25c4bb461e6d2b464a8f142. Density opt-in class applied by the shared disclosure controller on all four pages. Desktop control targets min 40px, 14px type; 44px on small viewport/coarse pointers, 36px calendar segment desktop, retain previous popup/keyboard and actual calendar behavior. Shared padding/gaps and responsive grid reduce whitespace, simple date families keep existing period/from/to inputs and labels together (creation and expiry distinct). Order forecast and payment pairs use same sizing; dependent visibility stays unchanged. Native details/summary preserves full access explanation and saved save/share instructions with translated labels, no hidden validation/errors. Existing quick/active/personal content and counts remain; final arrangement/count styling reserved for 6UX-3; comprehensive responsive/theme work 6UX-4. No backend/schema/API/model/migration/dependency or independent widget change; no new requests from layout or help. No verified live pixel/percentage reduction; actual portal acceptance pending.
+
+| ID | Before / approved change | Verification | Status |
+|---|---|---|---|
+| UX-09 | Order group spacing and paired dates compact | Order fixture & live Order | PENDING |
+| UX-10 | Bazar compact groups and creation dates | Bazar fixture & live Bazar | PENDING |
+| UX-11 | Factor compact groups and creation dates, preserve widgets | Factor fixture & live Factor | PENDING |
+| UX-12 | Quotation creation/expiration family rows | Quotation fixture & live Quotation | PENDING |
+| UX-13 | Full scope/save/share explanations via accessible disclosure | Four-page fixtures + real saved manager, live keyboard | PENDING |
+| UX-14 | Min control sizes and no pair overflow, wider and narrower workspace | Browser fixtures, full 6UX-4 matrix later | PENDING |
+| UX-15 | No new table request from presentation; prior contracts preserved | All regression suites + original inventory | PENDING |
+
+Expected 247 Django, 81 browser (29 Order, 19 Bazar, 11 Factor, 14 Quotation, 8 Saved) plus independent Facet Controller and 11 tooling. Candidate not runtime-tested by assistant; only JavaScript syntax checked. Prior 6UX-1 test results do not imply this candidate PASS. Record actual reports and four-page live acceptance before 6UX-3.

@@ -102,6 +102,7 @@
             show:language==="fa"?"نمایش فیلترها":"Show filters",hide:language==="fa"?"بستن فیلترها":"Hide filters",
             applied:language==="fa"?"شروط فعال":"Active filters",clearAll:language==="fa"?"پاک کردن همه":"Clear all",
             conditions:language==="fa"?"وضعیت و مشخصات":"Status and details",dates:language==="fa"?"تاریخ‌ها":"Dates",
+            help:language==="fa"?"راهنمای دسترسی و فیلترها":"Access and filter help",
             hint:language==="fa"?"شرایط را انتخاب کنید و سپس اعمال کنید.":"Choose conditions, then apply filters."
         });
         const ui=root.PortalUnifiedFilterUI.mount(controls,state,{

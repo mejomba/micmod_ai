@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 6UX-1 — APPROVED DESIGN / SHARED DISCLOSURE IMPLEMENTED; REGRESSION AND MULTI-PAGE ACCEPTANCE PENDING.** User requested 6R-2 after the static 6R-1 audit; both prior test suites reported OK (counts/times not supplied). Order My Orders widget placement restored; user reported 217 tests OK in 37.432s and requested 6R-3; separate live UI acceptance not reported. Bazar historical q controls restored as explicitly labelled no-op compatibility metadata; no new business predicates. 6B-2: 107 Django tests PASS historically; user confirmed corrected filter appearance on invoices/quotations but reported missing legacy filters/widgets, so functional acceptance is NOT granted. 6A/6B live acceptance remains open. User explicitly requested continuation despite unavailable HTTP session headers; Phase 5 functional/direct-view targets accepted for continuation, formal HTTP baseline deferred (not passed). Bazar standalone list first.
+وضعیت فعلی: **Phase 6UX-2 — COMPACT SHARED GEOMETRY IMPLEMENTED; REGRESSION AND MULTI-PAGE ACCEPTANCE PENDING.** User requested 6R-2 after the static 6R-1 audit; both prior test suites reported OK (counts/times not supplied). Order My Orders widget placement restored; user reported 217 tests OK in 37.432s and requested 6R-3; separate live UI acceptance not reported. Bazar historical q controls restored as explicitly labelled no-op compatibility metadata; no new business predicates. 6B-2: 107 Django tests PASS historically; user confirmed corrected filter appearance on invoices/quotations but reported missing legacy filters/widgets, so functional acceptance is NOT granted. 6A/6B live acceptance remains open. User explicitly requested continuation despite unavailable HTTP session headers; Phase 5 functional/direct-view targets accepted for continuation, formal HTTP baseline deferred (not passed). Bazar standalone list first.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -182,7 +182,7 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | 6B | ACCEPTED FOR CONTINUATION — 107 DJANGO TESTS PASS | Invoice filters; live parity/print/export pending |
 | 6C | 6C-1 ACCEPTED VIA 6R; 6C-2R USER LIVE ACCEPTANCE REPORTED / AUTOMATED EVIDENCE PENDING | Main quotation list; user confirmed all requested behavior on 5c2f72d; formal gate not closed |
 | 6R | ACCEPTED — 6R-6 user signoff and 6R-7 tooling tests OK; permanent gate applies | Legacy feature preservation and functional parity: audit, Order, Bazar, Factor, Quotation, regression and permanent rollout standard; complete before 6C-2 |
-| 6UX | 6UX-1 IMPLEMENTED / TESTS & LIVE ACCEPTANCE PENDING | Shared visual improvement across Order, Bazar, Factor, Quotation; 6UX-2–5 next, before 6D |
+| 6UX | 6UX-1 AUTOMATED PASS; 6UX-2 IMPLEMENTED / RETEST & LIVE ACCEPTANCE PENDING | Shared visual improvement across Order, Bazar, Factor, Quotation; 6UX-3–5 next, before 6D |
 | 6D–6K | NOT STARTED | Products/inventory, inquiry, packing, GIO, accounting, scheduling, contracts, other |
 | 7 | NOT STARTED — SCOPE APPROVED | Reusable per-model/page personal filter builder: allowlisted direct/related/computed fields, typed operators, field-to-field comparisons, AND/OR/NOT and nested groups, preview, versioned saved views, org presets, security/complexity tests; see Approved Decisions |
 | 8 | NOT STARTED | Regression/performance/security/RTL/LTR/accessibility/export review, user/dev docs, PR preparation; explicit merge approval |
@@ -1080,3 +1080,23 @@ User reports all other practical items OK after 4dfddc083d2fe0ce8a981e4dba3649ed
 
 ### Phase 6UX — approved shared UI improvement (2026-12-13)
 User confirmed previous 6C-2R behavior works as intended at 5c2f72d4f2ae73417a13f93aeec95451a94967c5, then supplied quotation screenshot and requested compact, discoverable adjacent disclosure controls on every page. User explicitly approved proposed 6UX-1–5 plan and asked to record and implement next phase. See [6UX specification and acceptance](UNIFIED_FILTER_PHASE_6UX_SPEC.md). 6UX-1 implemented with one shared disclosure dock for all four pages; previous 6C-2R final automated evidence and new full regression/real multi-page verification are pending, not fabricated. No 6D work.
+
+
+### 6UX-1 automated evidence and explicit continuation (2026-12-13)
+User supplied full logs on exact 0046d524dbb52d46e25c4bb461e6d2b464a8f142, tracked_clean true before/after both suites: Django 247/247 PASS (36.281s, 2026-12-13T09:26:33.761960Z), browser 76/76 PASS (28 Order, 18 Bazar, 10 Factor, 13 Quotation, 7 Saved; 2026-12-13T09:26:41.951825Z), independent Facet Controller PASS, empty page error arrays, acceptance tooling 11/11 PASS (0.002s). No separate four-page live signoff or completed gate JSON supplied. User explicitly requested next phase; retain this limitation, do not claim formal 6R-7 closure. Combined candidate evidence and live acceptance required before further phases. No 6D work.
+
+
+### 6UX-2 — compact shared geometry and accessible help
+Baseline 0046d524dbb52d46e25c4bb461e6d2b464a8f142. Density opt-in class applied by the shared disclosure controller on all four pages. Desktop control targets min 40px, 14px type; 44px on small viewport/coarse pointers, 36px calendar segment desktop, retain previous popup/keyboard and actual calendar behavior. Shared padding/gaps and responsive grid reduce whitespace, simple date families keep existing period/from/to inputs and labels together (creation and expiry distinct). Order forecast and payment pairs use same sizing; dependent visibility stays unchanged. Native details/summary preserves full access explanation and saved save/share instructions with translated labels, no hidden validation/errors. Existing quick/active/personal content and counts remain; final arrangement/count styling reserved for 6UX-3; comprehensive responsive/theme work 6UX-4. No backend/schema/API/model/migration/dependency or independent widget change; no new requests from layout or help. No verified live pixel/percentage reduction; actual portal acceptance pending.
+
+| ID | Before / approved change | Verification | Status |
+|---|---|---|---|
+| UX-09 | Order group spacing and paired dates compact | Order fixture & live Order | PENDING |
+| UX-10 | Bazar compact groups and creation dates | Bazar fixture & live Bazar | PENDING |
+| UX-11 | Factor compact groups and creation dates, preserve widgets | Factor fixture & live Factor | PENDING |
+| UX-12 | Quotation creation/expiration family rows | Quotation fixture & live Quotation | PENDING |
+| UX-13 | Full scope/save/share explanations via accessible disclosure | Four-page fixtures + real saved manager, live keyboard | PENDING |
+| UX-14 | Min control sizes and no pair overflow, wider and narrower workspace | Browser fixtures, full 6UX-4 matrix later | PENDING |
+| UX-15 | No new table request from presentation; prior contracts preserved | All regression suites + original inventory | PENDING |
+
+Expected 247 Django, 81 browser (29 Order, 19 Bazar, 11 Factor, 14 Quotation, 8 Saved) plus independent Facet Controller and 11 tooling. Candidate not runtime-tested by assistant; only JavaScript syntax checked. Prior 6UX-1 test results do not imply this candidate PASS. Record actual reports and four-page live acceptance before 6UX-3.
