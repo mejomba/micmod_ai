@@ -204,6 +204,7 @@
         }
 
         function showErrors(errors = {}) {
+            lastErrors=errors||{};
             controls.forEach(({input,error}, key) => {
                 const code = Object.prototype.hasOwnProperty.call(errors, key) ? errors[key] : "";
                 error.textContent = code ? (options.errorLabel ? options.errorLabel(code, key) : labels.invalid) : "";
@@ -212,7 +213,7 @@
             });
             status.textContent = Object.keys(errors).length ? labels.invalid : "";
         }
-        let lastApplied = null, nativeCount=0;
+        let lastApplied = null, nativeCount=0, lastErrors={}, lastFacetResult=null;
         function syncSummary(){
             if(!workspace)return;
             const n=Object.keys(state.snapshot().applied).length;
@@ -303,7 +304,40 @@
         const handle = Object.freeze({
             showErrors,
             setNativeCount(value){nativeCount=value;syncSummary();},
+            // Re-label existing controls, never remount or touch filter state.
+            translate(newLabels, presentation, fieldLabels, locale) {
+                Object.assign(labels,newLabels);
+                options.locale=locale;
+                if(workspace){
+                    Object.assign(workspace,presentation);
+                    panel.querySelector(".uof-title").textContent=labels.filters;
+                    panel.querySelector(".uof-heading-sub").textContent=workspace.subtitle;
+                    toggleText.textContent=focusTarget.getAttribute("aria-expanded")==="true"?workspace.hide:workspace.show;
+                    panel.querySelector(".uof-applied-label").textContent=workspace.applied;
+                    panel.querySelector(".uof-applied-row .uof-chips").setAttribute("aria-label",workspace.applied);
+                    clearAll.textContent=workspace.clearAll;
+                    workspaceEmpty.textContent=labels.empty;
+                    for(const [key,group] of groups)group.box.querySelector("legend span").textContent=workspace[key];
+                    panel.querySelector(".uof-footer-hint").textContent=workspace.hint;
+                    apply.lastChild.textContent=labels.apply;
+                }else{summary.firstChild.textContent=labels.filters;apply.textContent=labels.apply;}
+                reset.textContent=labels.reset;discard.textContent=labels.discard;pending.textContent=labels.pending;
+                controls.forEach(({input},key)=>{
+                    const field=fields.get(key);
+                    if(fieldLabels?.[key])field.label=fieldLabels[key];
+                    input.labels[0].textContent=field.label;
+                    if(input.tagName==="SELECT"){
+                        for(const option of input.options){
+                            if(!option.value)option.textContent=options.emptyChoiceLabel?.(field)||labels.any;
+                            else if(field.kind==="boolean")option.textContent=option.value==="true"?labels.yes:labels.no;
+                        }
+                    }
+                });
+                handle.setFacetCounts(lastFacetResult);
+                lastApplied=null;sync(state.snapshot());showErrors(lastErrors);
+            },
             setFacetCounts(result) {
+                lastFacetResult=result;
                 controls.forEach(({input},key)=>{
                     const field=fields.get(key);
                     if(field.kind!=="choice"&&field.kind!=="multichoice")return;

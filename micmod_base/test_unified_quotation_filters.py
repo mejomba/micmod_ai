@@ -397,3 +397,37 @@ class UnifiedQuotationFiltersTests(TestCase):
         self.client.logout()
         post(payload, 403)
         self.assertEqual(self.client.get(url).status_code, 405)
+
+
+    def test_scope_is_lazy_identity_query_and_facet_skips_timing(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from micmod_base.quotation_facets import quotation_facets
+        request = RequestFactory().post("/", {MARKER: "1", "q": "sales_user"})
+        request.user = self.sales
+        view = QuotationListDatatable()
+        with patch.object(Quotation, "get_qs", return_value=Quotation.objects.filter(pk=self.rows[0].pk)):
+            with CaptureQueriesContext(connection) as captured:
+                qs = view._legacy_list_scope(request)
+            self.assertEqual(len(captured), 0)
+            self.assertIn("SELECT", str(qs.query))
+            self.assertEqual(list(qs.values_list("pk", flat=True)), [self.rows[0].pk])
+        with patch("micmod_base.views.annotate_quotation_inquiry_timing", side_effect=AssertionError("display annotation in facets")):
+            with CaptureQueriesContext(connection) as one:
+                result = quotation_facets(request, {"version": 1, "filters": {"legacy_mode": "sales_user"},
+                    "native": {}, "groups": ["cancellation"]})
+            with CaptureQueriesContext(connection) as all_groups:
+                expanded = quotation_facets(request, {"version": 1, "filters": {"legacy_mode": "sales_user"},
+                    "native": {}, "groups": ["cancellation", "sales_confirmation", "sepidar_number_presence", "expiration_presence"]})
+        self.assertEqual(result["matched_count"], 2)
+        self.assertEqual(expanded["matched_count"], 2)
+        self.assertEqual(expanded["facets"]["cancellation"], result["facets"]["cancellation"])
+        self.assertLessEqual(len(all_groups), len(one) + 1)
+
+    def test_calendar_stylesheets_present_in_production(self):
+        from django.template.loader import get_template
+        for template in ("micmod-base/quotation/list_datatable.html", "factor/partial/list_datatable.html"):
+            source = get_template(template).template.source
+            self.assertIn("css/local/trade-payment-filters.css", source)
+            self.assertLess(source.index("css/local/trade-payment-filters.css"),
+                            source.index("css/local/unified-order-filters.css"))

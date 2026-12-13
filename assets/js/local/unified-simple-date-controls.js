@@ -34,7 +34,13 @@
         if(workspace){document.getElementById("tradePaymentCalendarPopup")?.classList.add("uf-order-calendar");
             host.addEventListener("portal:filter-panel-close",()=>calendar.close());}
         state.subscribe(()=>calendar.sync());
-        return calendar;
+        return Object.assign(calendar,{translate(next){
+            calendar.close();language=next;
+            fields.forEach(({display},index)=>display.setAttribute("aria-label",labels[keys[index]][language]));
+            buttons.forEach(button=>button.textContent=button.dataset.paymentCalendar==="jalali"?(language==="fa"?"شمسی":"Jalali"):(language==="fa"?"میلادی":"Gregorian"));
+            hint.textContent=language==="fa"?"بازه نسبی یا تاریخ ثابت را انتخاب کنید؛ نه هر دو.":"Choose a relative period or fixed dates, not both.";
+            calendar.sync();
+        }});
     }
     const choices={
         today:{fa:"امروز",en:"Today"},yesterday:{fa:"دیروز",en:"Yesterday"},

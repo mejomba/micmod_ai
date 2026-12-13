@@ -1,9 +1,9 @@
 """Read-only facet projections for the main Quotation list."""
 from copy import copy, deepcopy
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import QueryDict
-from core.filter_facets import count_members, facet_members
+from core.filter_facets import facet_members
 from core.saved_filters import QUOTATION_PAGE, native_columns, policy_user, validate_filters, validate_native
 from core.unified_filters import FilterValidationError
 from core.saved_filter_dates import portal_today
@@ -68,7 +68,7 @@ def quotation_facets(request, payload):
     view.setup(req)
     view.initialize(req)
     params = view.read_parameters(data)
-    scoped = view.get_initial_queryset(req)
+    scoped = view._quotation_filter_scope(req)
     if view.quotation_filter_errors:
         raise FilterValidationError(view.quotation_filter_errors)
     members = facet_members(view.filter_queryset(deepcopy(params), scoped).prefetch_related(None))
@@ -76,17 +76,28 @@ def quotation_facets(request, payload):
     # All registered conditions here are direct fields, so intersecting the
     # unique searched IDs with these predicates is equivalent to table AND
     # filtering before native search. Remove only the facet's own condition.
-    facets = {}
+    # Resolve each projection to a trusted Q; all these predicates are
+    # direct fields. Count all options in a single aggregate over unique
+    # authorized members, rather than evaluating the scope for each group.
+    cleaned = PAGE.validate(policy, filters)
+    predicates = {key: fields[key].predicate(value, policy)
+                  for key, value in cleaned.items()}
+    def condition(exclude=None):
+        result = Q()
+        for key, predicate in predicates.items():
+            if key != exclude:
+                result &= predicate
+        return result
+
+    aggregates = {"matched": Count("pk", filter=condition())}
     for group in groups:
-        projected = {key: value for key, value in filters.items() if key != group}
-        qs = PAGE.apply_predicates(policy, members, projected)
-        field = fields[group]
-        counts = qs.aggregate(**{
-            value: Count("pk", filter=field.predicate(value, policy), distinct=True)
-            for value in field.choices
-        })
-        facets[group] = {"options": [{"value": value, "count": counts[value]}
-                                     for value in field.choices]}
+        base = condition(group)
+        for value in fields[group].choices:
+            aggregates[group + "__" + value] = Count(
+                "pk", filter=base & fields[group].predicate(value, policy))
+    counts = members.aggregate(**aggregates)
+    facets = {group: {"options": [
+        {"value": value, "count": counts[group + "__" + value]}
+        for value in fields[group].choices]} for group in groups}
     return {"version": 1, "page": QUOTATION_PAGE,
-            "matched_count": count_members(PAGE.apply_predicates(policy, members, filters)),
-            "facets": facets}
+            "matched_count": counts["matched"], "facets": facets}

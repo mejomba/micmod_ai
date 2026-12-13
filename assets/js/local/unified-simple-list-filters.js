@@ -19,7 +19,7 @@
     };
     function mount(host,table,schema,config){
         if(mounted.has(host))throw Error("Already mounted");
-        const language=config.language==="en"?"en":"fa",t=text[language];
+        let language=config.language==="en"?"en":"fa",t=text[language];
         const api=root.PortalUnifiedFilters;
         const adapter=api.createParameterAdapter(schema);
         const saved=config.saved, personalization=root.PortalSavedFilters;
@@ -89,16 +89,20 @@
             }
         }
         renderLegacy(acceptedMode??(params?.get("q")||""));
+        const uiLabels=()=>workspace?{...t,apply:language==="fa"?"اعمال فیلترها":"Apply filters",reset:language==="fa"?"پاک کردن انتخاب‌ها":"Clear draft",discard:language==="fa"?"لغو تغییرات":"Discard changes"}:t;
+        const presentation=()=>({
+            subtitle:config.subtitle?.[language]||t.filters,
+            show:language==="fa"?"نمایش فیلترها":"Show filters",hide:language==="fa"?"بستن فیلترها":"Hide filters",
+            applied:language==="fa"?"شروط فعال":"Active filters",clearAll:language==="fa"?"پاک کردن همه":"Clear all",
+            conditions:language==="fa"?"وضعیت و مشخصات":"Status and details",dates:language==="fa"?"تاریخ‌ها":"Dates",
+            hint:language==="fa"?"شرایط را انتخاب کنید و سپس اعمال کنید.":"Choose conditions, then apply filters."
+        });
         const ui=root.PortalUnifiedFilterUI.mount(controls,state,{
-            labels:workspace?{...t,apply:language==="fa"?"اعمال فیلترها":"Apply filters",reset:language==="fa"?"پاک کردن انتخاب‌ها":"Clear draft",discard:language==="fa"?"لغو تغییرات":"Discard changes"}:t,choiceLabel:(field,value)=>config.choices[value]?.[language]||value,
+            labels:uiLabels(),choiceLabel:(field,value)=>config.choices[value]?.[language]||value,
             emptyChoiceLabel:field=>config.emptyChoiceLabels?.[field.key]?.[language],
             onApply:draw,nativeDates:config.nativeDates,validate:config.validate,locale:language,
             workspace:workspace?{
-                subtitle:config.subtitle?.[language]||t.filters,
-                show:language==="fa"?"نمایش فیلترها":"Show filters",hide:language==="fa"?"بستن فیلترها":"Hide filters",
-                applied:language==="fa"?"شروط فعال":"Active filters",clearAll:language==="fa"?"پاک کردن همه":"Clear all",
-                conditions:language==="fa"?"وضعیت و مشخصات":"Status and details",dates:language==="fa"?"تاریخ‌ها":"Dates",
-                hint:language==="fa"?"شرایط را انتخاب کنید و سپس اعمال کنید.":"Choose conditions, then apply filters.",
+                ...presentation(),
                 result:status,retry,warning,nativeChips:chips,nativeCount:count,nativeClear:clear,
                 quick:host.querySelector("[data-simple-quick]"),facetFeedback:host.querySelector("[data-simple-facet-feedback]"),
                 saved:host.querySelector("#uofSaved"),scopeHint:host.querySelector("[data-simple-scope-hint]"),
@@ -123,7 +127,7 @@
             });
         }
         const facetApi=root.PortalOrderFacets, facetConfig=config.facets;
-        let facetKey=null,facetPayload=null,facetResult=null;
+        let facetKey=null,facetPayload=null,facetResult=null,facetPhase="idle";
         const quick=host.querySelector("[data-simple-quick]");
         const facetStatus=host.querySelector("[data-simple-facet-status]");
         const facetRetry=host.querySelector("[data-simple-facet-retry]");
@@ -145,7 +149,7 @@
                     const next={...state.snapshot().applied};
                     if(active)delete next[item.field];else next[item.field]=item.value;
                     if(config.validateQuick&&Object.keys(config.validateQuick(next)).length){
-                        ui.showErrors(config.validateQuick(next));status.textContent=t.invalid;return;
+                        ui.showErrors(config.validateQuick(next));resultPhase="invalid";renderStatus();return;
                     }
                     if(state.commitFields([item.field],active?{}:{[item.field]:item.value}).changed)draw();
                 };
@@ -162,12 +166,15 @@
                 return response.json();
             },
             onChange({phase,result}){
-                facetResult=result;ui.setFacetCounts(result);renderQuick();
-                facetStatus.textContent=phase==="ready"&&facetConfig.readyLabel?facetConfig.readyLabel[language]:phase==="loading"?(language==="fa"?"در حال شمارش گزینه‌ها…":"Loading counts…"):
-                    phase==="error"?(language==="fa"?"شمارش گزینه‌ها در دسترس نیست.":"Counts unavailable."):"";
-                facetRetry.hidden=phase!=="error";
+                facetPhase=phase;facetResult=result;ui.setFacetCounts(result);renderQuick();renderFacetStatus();
             }
         });
+        function renderFacetStatus(){
+            if(!facetConfig)return;
+            facetStatus.textContent=facetPhase==="ready"&&facetConfig.readyLabel?facetConfig.readyLabel[language]:facetPhase==="loading"?(language==="fa"?"در حال شمارش گزینه‌ها…":"Loading counts…"):
+                facetPhase==="error"?(language==="fa"?"شمارش گزینه‌ها در دسترس نیست.":"Counts unavailable."):"";
+            facetRetry.hidden=facetPhase!=="error";
+        }
         if(facetController){
             facetRetry.textContent=t.retry;facetRetry.onclick=()=>facetController.retry();
             state.subscribe(renderQuick);renderQuick();
@@ -203,8 +210,12 @@
             clear.disabled=!ready||!values.length;
             ui.setNativeCount(values.length);
         }
+        let resultPhase="loading",resultCount=0;
+        function renderStatus(){
+            status.textContent=resultPhase==="ready"?t.ready+resultCount.toLocaleString(language):t[resultPhase];
+        }
         function pending(){
-            accepted=false;retry.hidden=true;status.textContent=t.loading;
+            accepted=false;retry.hidden=true;resultPhase="loading";renderStatus();
         }
         table.on("preXhr.dt.portalSimpleFilters",(_event,_settings,data)=>{
             latestFilters=state.snapshot().applied;
@@ -223,19 +234,19 @@
                 // DataTables may report a failed older XHR without a draw.
                 // Do not replace a successfully accepted result with that error.
                 if(!accepted&&Number(settings.iDraw)===latest){
-                    status.textContent=t.failed;retry.hidden=false;facetController?.clear();
+                    resultPhase="failed";renderStatus();retry.hidden=false;facetController?.clear();
                 }
                 return;
             }
             if(Number(json.draw)!==latest)return;
             if(json.filter_errors||json.error){
-                ui.showErrors(json.filter_errors);status.textContent=t.invalid;
+                ui.showErrors(json.filter_errors);resultPhase="invalid";renderStatus();
                 retry.hidden=false;facetController?.clear();return;
             }
             if(!Number.isSafeInteger(json.recordsFiltered)||json.recordsFiltered<0){
-                status.textContent=t.failed;retry.hidden=false;facetController?.clear();return;
+                resultPhase="failed";renderStatus();retry.hidden=false;facetController?.clear();return;
             }
-            accepted=true;ui.showErrors();status.textContent=t.ready+json.recordsFiltered.toLocaleString(language);
+            accepted=true;ui.showErrors();resultPhase="ready";resultCount=json.recordsFiltered;renderStatus();
             retry.hidden=true;facetController?.update(facetPayload);
             if(modeField&&acceptedMode!==mode(latestFilters)){
                 acceptedMode=mode(latestFilters);
@@ -280,7 +291,20 @@
         retry.addEventListener("click",draw);
         status.textContent=t.loading;
         showNative();
-        const handle={state};
+        const handle={state,language:()=>language};
+        // Opt in per page. Translation is presentation-only: no table draw,
+        // saved restore, facet refresh or draft mutation.
+        if(config.fieldLabels)document.addEventListener("dason:language-changed",event=>{
+            language=String(event.detail?.language||"fa").startsWith("fa")?"fa":"en";t=text[language];
+            if(workspace)host.dir=language==="fa"?"rtl":"ltr";
+            ui.translate(uiLabels(),presentation(),Object.fromEntries(Object.entries(config.fieldLabels).map(([key,pair])=>[key,pair[language]])),language);
+            clear.textContent=t.clear;retry.textContent=t.retry;
+            if(facetRetry)facetRetry.textContent=t.retry;
+            if(warning&&invalidLink)warning.textContent=language==="fa"?"لینک فیلتر معتبر نبود؛ شروط آن اعمال نشد.":"Invalid filter link; its conditions were not applied.";
+            renderLegacy(acceptedMode??(params?.get("q")||""));renderQuick();renderFacetStatus();renderStatus();
+            showNative();native.sync(false,language);
+            config.onLanguageChange?.(language);
+        });
         saved?.connect({
             dirty:()=>state.snapshot().dirty,
             restore(value){

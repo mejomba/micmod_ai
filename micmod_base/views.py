@@ -1261,15 +1261,17 @@ class QuotationListDatatable(CustomAjaxDatatableView):
                                           quotation__foreign_price_inquiry_done=True)
         else:
             qs = Quotation.get_qs(request)
-        # Keep the original materialization boundary, especially not_over.
-        return self.model.objects.filter(pk__in=[i.pk for i in qs])
+        # Preserve the identity boundary (including grouped HAVING for
+        # not_over) in SQL; do not instantiate every matching quotation.
+        # Removing ordering does not alter membership of this unsliced scope.
+        return self.model.objects.filter(pk__in=qs.order_by().values("pk"))
 
-    def get_initial_queryset(self, request=None):
+    def _quotation_filter_scope(self, request):
         from core.unified_filters import FilterAccessError, FilterValidationError
         from .unified_quotation_filters import MARKER, PAGE, validate_request
         self.quotation_filter_errors = {}
         if MARKER not in request.POST:
-            return annotate_quotation_inquiry_timing(self._legacy_list_scope(request))
+            return self._legacy_list_scope(request)
         try:
             if not (request.user.is_authenticated and request.user.is_active):
                 raise FilterAccessError("quotation_list")
@@ -1280,14 +1282,37 @@ class QuotationListDatatable(CustomAjaxDatatableView):
                 permitted = Quotation.get_qs(request)
                 scoped = scoped.filter(pk__in=permitted.order_by().values("pk"))
             scoped = PAGE.apply_predicates(request.user, scoped, raw)
-            return annotate_quotation_inquiry_timing(scoped.distinct())
+            # Retain the marked distinct contract for subsequent native
+            # searches, which may introduce joins. Facet identity projection
+            # and the guarded paginator count strip display expressions.
+            return scoped.distinct()
         except FilterAccessError:
             self.quotation_filter_errors = {"_": "forbidden"}
         except FilterValidationError as exc:
             self.quotation_filter_errors = exc.errors
         return self.model.objects.none()
 
+    def get_initial_queryset(self, request=None):
+        scoped = self._quotation_filter_scope(request)
+        if self.quotation_filter_errors:
+            return scoped
+        return annotate_quotation_inquiry_timing(scoped)
+
     def get_response_dict(self, request, paginator, draw_idx, start_pos):
+        # Exclude display-only correlated timing subqueries from a distinct
+        # paginator count. Retain all WHERE/native search conditions.
+        from core.filter_facets import count_members
+        from django.db.models import QuerySet
+        qs = paginator.object_list
+        timing = {"_inq_first_entry", "_inq_latest_exit", "_inq_latest_local_reply",
+                  "_inq_latest_foreign_reply", "_inq_latest_result_reply", "_inq_current_state"}
+        if isinstance(qs, QuerySet) and "count" not in paginator.__dict__:
+            query = qs.query
+            if (query.distinct and not query.distinct_fields and not query.is_sliced
+                    and query.group_by is None and not query.combinator
+                    and not query.values_select and not query.extra and not query.extra_tables
+                    and set(query.annotations).issubset(timing)):
+                paginator.count = count_members(qs)
         response = super().get_response_dict(request, paginator, draw_idx, start_pos)
         if getattr(self, "quotation_filter_errors", None):
             response["filter_errors"] = self.quotation_filter_errors

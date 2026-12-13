@@ -21,6 +21,7 @@
     <link href="{% static 'css/local/buttons.dataTables.min.css' %}" rel="stylesheet" type="text/css" />
 
     <link rel="stylesheet" href="{% static 'css/local/unified-filter-workspace.css' %}">
+    <link rel="stylesheet" href="{% static 'css/local/trade-payment-filters.css' %}">
     <link rel="stylesheet" href="{% static 'css/local/unified-order-filters.css' %}">
     <style>
       .quotation-bulk-toolbar {display:flex;align-items:center;gap:12px;flex-wrap:wrap;
@@ -152,6 +153,7 @@
             host.querySelector("#uofSaved").hidden=true;
         }
         const scopeHint=host.querySelector("[data-simple-scope-hint]");
+        function translateScope(language){
         scopeHint.textContent=language==="fa"?
             "شروط جدید در محدوده دسترسی شما و حالت انتخاب‌شده اعمال می‌شوند؛ حذف شروط اضافی، رفتار قدیمی همان حالت را بازمی‌گرداند. پاک کردن همه، حالت پیش‌فرض را بازمی‌گرداند.":
             "Additional conditions use your role access and selected mode. Removing additional conditions restores that legacy mode; Clear all restores the default.";
@@ -159,12 +161,20 @@
             "این لینک از حالت تاریخی استفاده می‌کند. شروط جدید در محدوده دسترسی شما اعمال می‌شوند؛ برای تغییر حالت تاریخی یکی از گزینه‌های اصلی را انتخاب کنید.":
             "This is a historical list link. Additional conditions use your role access; select an original mode to leave this historical link.";
         scopeHint.textContent+=supported?(language==="fa"?" شمارش گزینه‌ها در محدوده مجاز است و ممکن است با حالت قدیمی بدون شرط تفاوت داشته باشد.":" Counts use authorized scope and may differ from the unmarked legacy list."):(language==="fa"?" ذخیره و شمارش برای این لینک فعال نیست.":" Saving and counts are unavailable for this link.");
+        }
+        translateScope(language);
         const saved=supported?await PortalSavedFilters.prepare(host,{pageSizes:[6,10,15,50,-1],preservePk:true}):null;
+        let calendar;
+        // The language may have changed during the saved-catalog request.
+        try{language=(localStorage.getItem("Dason-language")||language).startsWith("fa")?"fa":"en";}catch(_){}
+        schema.fields.forEach(field=>field.label=labels[field.key][language]);
+        translateScope(language);
         const options={processing:true,autoWidth:false,full_row_select:false,scrollX:false,bFilter:true,dom:'Blfrtip',
             buttons:['copyHtml5','excelHtml5','csvHtml5','pdfHtml5']};
         const table=$('#quotation_list');
         const controller=PortalSimpleListFilters.mount(host,table,schema,{
-            saved,options,preservePk:true,nativeDates:true,
+            saved,options,preservePk:true,nativeDates:true,fieldLabels:labels,
+            onLanguageChange:next=>{translateScope(next);calendar?.translate(next);},
             validate:PortalSimpleDateControls.validateQuotation,validateQuick:PortalSimpleDateControls.validateQuotation,
             facets:supported?{
                 url:"{% url 'micmod_base:quotation.list.facets' %}",
@@ -200,7 +210,7 @@
                 description_sales:["توضیحات فروش","Sales notes"],cancel:["کنسلی","Cancellation"]
             }
         });
-        PortalSimpleDateControls.mount(host,controller.state,labels,language,
+        calendar=PortalSimpleDateControls.mount(host,controller.state,labels,language,
             ["created_from","created_to","expiration_from","expiration_to"]);
         AjaxDatatableViewUtils.initialize_table(table,"{% url 'micmod_base:quotation.list.datatable' %}",
             options,supported?{}:{q:q});

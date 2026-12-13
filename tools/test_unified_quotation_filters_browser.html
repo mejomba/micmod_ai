@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Quotation list filters — offline</title>
 <link rel="stylesheet" href="../assets/css/local/unified-filter-workspace.css">
+<link rel="stylesheet" href="../assets/css/local/trade-payment-filters.css">
 <link rel="stylesheet" href="../assets/css/local/unified-order-filters.css">
+<style>.d-none{display:none!important}</style>
 </head><body>
 <h1>Quotation list filter tests (offline)</h1>
 <fieldset id="host" data-simple-workspace disabled>
@@ -89,17 +91,23 @@ window.PortalOrderFacets={...realFacets,create({onChange}){
  if(key===facetKey)return;facetKey=key;facetRequests.push(payload);
  onChange({phase:"ready",result:{facets:{expiration_presence:{options:[{value:"has_expiration",count:2},{value:"no_expiration",count:0}]}}}});}};
 }};
+const translated=Object.fromEntries(schema.fields.map(field=>[field.key,{en:field.label,fa:"FA "+field.key}]));
+let calendar;
 const controller=PortalSimpleListFilters.mount(host,table,schema,{
  marker:"uf_quotation_version",markerWhenFiltered:true,legacyModeField:"legacy_mode",
- language:"en",choices:PortalSimpleDateControls.choices,urlState:true,interactiveLegacyLinks:true,
- saved,options:{},preservePk:true,nativeDates:true,
+ language:"en",choices:{...PortalSimpleDateControls.choices,
+ active:{fa:"در جریان",en:"Active"},approved:{fa:"تأیید شده",en:"Approved"},
+ unapproved:{fa:"تأیید نشده",en:"Unapproved"},no_expiration:{fa:"بدون تاریخ",en:"No date"},
+ next7:{fa:"۷ روز آینده",en:"Next 7 days"}},urlState:true,interactiveLegacyLinks:true,
+ saved,options:{},preservePk:true,nativeDates:true,fieldLabels:translated,
+ onLanguageChange:next=>calendar.translate(next),
  validate:PortalSimpleDateControls.validateQuotation,validateQuick:PortalSimpleDateControls.validateQuotation,
  facets:{url:"/stub/",groups:["expiration_presence"],quick:[{field:"expiration_presence",value:"no_expiration"}]},
  onModeAccepted:mode=>{modes.push(mode);acceptedQ=mode;selected.clear();}
 });
 const dateKeys=["created_from","created_to","expiration_from","expiration_to"];
 const labels=Object.fromEntries(dateKeys.map(key=>[key,{en:key,fa:key}]));
-PortalSimpleDateControls.mount(host,controller.state,labels,"en",dateKeys);
+calendar=PortalSimpleDateControls.mount(host,controller.state,labels,"en",dateKeys);
 test("old URL initializes original mode without marker",()=>{
  request();emit("init",{});
  check(requests[0].q==="sales_user"&&!requests[0].uf_quotation_version,"legacy request");
@@ -169,6 +177,40 @@ test("saved mode and symbolic dates restore visible pk and accepted print scope"
  check(requests.length===n+1&&requests.at(-1).q==="active"&&acceptedQ==="active","saved mode");
  check(requests.at(-1)["uf.expiration_period"]==="next7"&&savedSnapshots.at(-1).native.order[0][0]==="pk"&&savedSnapshots.at(-1).native.columns.pk==="123","saved native/period");
  check(!savedPending&&facetRequests.at(-1).native.columns.pk==="123","accepted facet native");
+});
+test("Jalali popup is fixed, visible near its field, seven columns and closes on Escape",()=>{
+ const panel=el(".uof-panel");
+ if(panel.hidden)el(".uof-toggle").click();
+ const toggle=el('[data-payment-calendar="jalali"]');toggle.click();
+ const button=el('[data-uf-field="expiration_from"]').nextElementSibling;
+ button.scrollIntoView({block:"center"});button.click();
+ const popup=document.getElementById("tradePaymentCalendarPopup"),rect=popup.getBoundingClientRect();
+ check(!popup.hidden&&getComputedStyle(popup).position==="fixed","popup positioning");
+ check(rect.top>=0&&rect.bottom<=innerHeight+1&&rect.left>=0&&rect.right<=innerWidth+1,"offscreen");
+ check(getComputedStyle(popup.querySelector(".tp-calendar-grid")).gridTemplateColumns.split(" ").length===7,"not a seven-column grid");
+ check(popup.querySelectorAll("select").length===2,"month/year selectors");
+ document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+ check(popup.hidden&&button.getAttribute("aria-expanded")==="false","did not close");
+});
+test("live language switch translates controls, chips, dates and preserves draft without drawing",()=>{
+ const n=requests.length,k=facetRequests.length;
+ edit("sales_confirmation","approved");
+ const before=JSON.stringify(controller.state.snapshot());
+ document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"fa"}}));
+ check(host.dir==="rtl"&&el(".uof-title").textContent==="فیلترها","Persian heading");
+ check(el('[data-uf-field="sales_confirmation"]').labels[0].textContent==="FA sales_confirmation","field label");
+ check(el('[data-payment-calendar="jalali"]').textContent==="شمسی","calendar label");
+ check(el('[data-uf-field="sales_confirmation"] option[value="approved"]').textContent==="تأیید شده","choice not translated");
+ check(el('[data-uf-key="legacy_mode"]').textContent.includes("در جریان"),"applied chip not translated");
+ check(el('[data-quick-key="expiration_presence:no_expiration"]').textContent.includes("بدون تاریخ"),"quick button not translated");
+ document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"en"}}));
+ check(host.dir==="ltr"&&el(".uof-title").textContent==="Filters","English heading");
+ check(el('[data-uf-action="apply"]').textContent.trim()==="Apply filters","English apply");
+ check(el('[data-payment-calendar="jalali"]').textContent==="Jalali","English calendar");
+ check(el('[data-uf-field="sales_confirmation"] option[value="approved"]').textContent==="Approved","English choice");
+ check(el('[data-uf-key="legacy_mode"]').textContent.includes("Active"),"English chip");
+ check(el('[data-quick-key="expiration_presence:no_expiration"]').textContent.includes("No date"),"English quick button");
+ check(JSON.stringify(controller.state.snapshot())===before&&requests.length===n&&facetRequests.length===k,"state or request changed");
 });
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();
