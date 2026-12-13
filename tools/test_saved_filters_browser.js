@@ -84,7 +84,18 @@
             const quotation=await PortalSavedFilters.prepare(host,{pageSizes:[6,10,15,50,-1],preservePk:true});
             quotation.connect({dirty:()=>false,restore:value=>{restored=value;}});
             quotation.initialized();quotation.accepted({legacy_mode:"active",expiration_period:"next7"},data,{});
+            // Test actual saved manager after its nodes move into the dock.
+            const toolbar=document.createElement("div");toolbar.className="uof-toolbar";
+            const actions=document.createElement("div");actions.className="uof-toolbar-actions";
+            const filterToggle=document.createElement("button");filterToggle.type="button";filterToggle.textContent="Filters";
+            const filterPanel=document.createElement("div");filterPanel.hidden=true;
+            actions.append(filterToggle);toolbar.append(actions);host.prepend(toolbar,filterPanel);
+            PortalSavedFilters.mountDisclosure(host,filterToggle,filterPanel);
             el("ufsToggle").click();
+            assert(el("ufsPanel").parentNode===toolbar.nextElementSibling&&!el("ufsPanel").hidden,"manager disclosure not moved");
+            document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"fa"}}));
+            assert(el("ufsToggle").textContent.includes("فیلترهای ذخیره‌شده")&&el("ufsCreate").textContent==="ذخیره فیلتر فعلی","moved labels");
+            document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"en"}}));
             assert(!el("ufsCreate").disabled,"quotation create unavailable");
             const before=calls.filter(x=>x.action==="create").length;
             el("ufsName").value="My quotation";omitCatalogOnce=true;

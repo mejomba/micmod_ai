@@ -122,3 +122,27 @@ body[data-layout-mode="dark"] .uf-workspace,[data-bs-theme="dark"] .uf-workspace
 .uf-workspace .uof-saved-personal{margin-block-start:8px;max-block-size:136px;overflow:auto;align-content:flex-start;}
 .uf-workspace .uof-saved-personal[hidden]{display:none!important;}
 .uf-workspace .uof-saved-personal button{max-inline-size:100%;overflow-wrap:anywhere;}
+
+/* Phase 6UX-1: shared, adjacent disclosure panels; field sizing follows
+ * separately in 6UX-2. Keep the existing 40-44px hit areas and tokens. */
+.uf-workspace.uof-disclosure-workspace .uof-toolbar{padding-block:10px;gap:8px 12px;}
+.uf-workspace.uof-disclosure-workspace .uof-toolbar-actions{gap:8px;}
+.uf-workspace.uof-disclosure-workspace .uof-heading-icon{width:36px;height:36px;}
+.uf-workspace .uof-disclosure-dock{min-inline-size:0;}
+.uf-workspace .uof-disclosure-dock:has(>[hidden]):not(:has(>:not([hidden]))){display:none;}
+.uf-workspace .uof-disclosure-dock>.uof-panel,
+.uf-workspace .uof-disclosure-dock .uof-panel-footer{border-radius:0;}
+.uf-workspace .uof-disclosure-dock>.uof-disclosure-saved{
+    margin:0;padding:14px 20px;border-radius:0;border-block-start:1px solid var(--uf-line);
+    border-block-end:1px solid var(--uf-line);
+}
+.uf-workspace .uof-disclosure-saved [aria-pressed=true]{
+    background:var(--uf-selected);color:var(--uf-accent);border-color:var(--uf-accent);
+}
+.uf-workspace .uof-saved-shortcuts:not(:has(#ufsPinned:not(:empty),#ufsCurrent:not(:empty),#ufsPersonal:not([hidden]))){display:none;}
+.uf-workspace .uof-saved-shortcuts .uof-saved-top:not(:has(>:not(:empty))){display:none;}
+.uf-workspace .uof-saved-toggle{white-space:normal;text-align:start;min-inline-size:0;}
+@media(max-width:640px){
+    .uf-workspace .uof-disclosure-dock>.uof-disclosure-saved{padding-inline:12px;}
+    .uf-workspace .uof-toolbar-actions>.uof-toggle{flex:1 1 auto;min-inline-size:0;}
+}

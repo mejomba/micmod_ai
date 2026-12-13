@@ -61,6 +61,11 @@
     </div>
     <div id="uofStatus" class="uof-error small" role="alert"></div>
     <button type="button" id="uofRetry" class="uof-secondary uof-retry" hidden data-uof-text="retry">تلاش مجدد</button>
+    <div id="uofSaved" class="uof-saved">
+        <div class="uof-saved-top"><button type="button" id="ufsToggle" aria-expanded="false" aria-controls="ufsPanel">Saved views</button>
+        <div id="ufsPinned"><button type="button">Pinned fixture</button></div><span id="ufsCurrent"></span></div>
+        <div id="ufsPanel" class="uof-saved-panel" hidden><label>Saved name <input id="fixtureSavedName"></label></div>
+    </div>
     <div id="uofPanel" class="uof-panel" role="region" aria-labelledby="uofOpen" hidden>
         <div class="uof-panel-grid">
             

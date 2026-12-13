@@ -75,7 +75,7 @@
         const paymentMode=el("uofPaymentMode");
         const expert=el("expertSelect"),paymentPanel=el("tradePaymentPanel");
         const expertSearch=el("uofExpertSearch"),expertMode=el("uofExpertMode");
-        let compactSelects=null;
+        let compactSelects=null,disclosure=null,applyIntent=null;
         const searchable=root.PortalFilterControls;
         if(!searchable)throw new Error("Missing shared filter controls");
         let language="fa";
@@ -489,18 +489,19 @@
                 state.setDraft("filter_value","");state.setDraft("filter_stage","");
             }else loadExperts();
         }
-        function showPanel(show,returnFocus=false){
+        function onFilterVisibility(show){
             compactSelects?.close();
             if(!show&&calendar)calendar.close();
-            panel.hidden=!show;
-            openButton.setAttribute("aria-expanded",String(show));
             el("uofToggleText").textContent=t(show?"hide_filters":"show_filters");
             // One visible status selector at a time: quick when collapsed, draft when expanded.
             if(quick)el("uofQuickWrap").hidden=show;
             if(quickActions)quickActions.hidden=show;
              if(show&&state.snapshot().draft.filter_type==="specific_expert")loadExperts();
             refreshFacets();
-            if(returnFocus)openButton.focus();
+        }
+        function showPanel(show,returnFocus=false){
+            if(show)disclosure.set("filters",returnFocus);
+            else if(disclosure.current()==="filters")disclosure.set(null,returnFocus);
         }
         function reload(){
             if(!ready)return;
@@ -556,6 +557,7 @@
         }
         function requestStarted(draw){
             latestDraw=draw;latestRequest=state.snapshot().applied;latestNative=null;latestPolicies=policiesFor(latestRequest);
+            if(applyIntent&&applyIntent.signature!==JSON.stringify(latestRequest))applyIntent=null;
             if(saved)saved.pending();
             pending=true;failed=false;lastCount=null;status("");countResult();
         }
@@ -593,6 +595,10 @@
                 }
                 if(start===0)correctedPage=false;
                 saved.accepted(latestRequest,latestNative,latestPolicies);
+            }
+            if(applyIntent){
+                if(lastCount!==null&&!state.snapshot().dirty)disclosure.finishApply(applyIntent.token);
+                applyIntent=null;
             }
             try{
                 const url=new URL(location.href);
@@ -686,7 +692,7 @@
         });
         el("uofFacetRetry")?.addEventListener("click",()=>facetController?.retry());
         el("uofFacetRefresh")?.addEventListener("click",()=>facetController?.refresh());
-        openButton.addEventListener("click",()=>showPanel(panel.hidden));
+        disclosure=root.PortalSavedFilters.mountDisclosure(host,openButton,panel,onFilterVisibility);
          expertSearch.addEventListener("input",()=>{renderExperts(state.snapshot().draft);refreshFacets();renderFacetCounts();});
          if(quick)quick.addEventListener("change",()=>quickCommit("q",quick.value?{q:quick.value}:{}));
         el("uofChips").addEventListener("click",event=>{
@@ -726,20 +732,14 @@
                 return;
             }
             try{
-                const result=state.apply();errors();showPanel(false,true);
-                if(result.changed)reload();
+                const result=state.apply();errors();
+                if(result.changed){
+                    applyIntent={signature:JSON.stringify(result.applied),token:disclosure.applyToken()};
+                    reload();
+                }else showPanel(false,true);
             }catch(error){errors(error.errors||{_:"invalid"});}
         });
-        host.addEventListener("keydown",event=>{
-            // A non-modal region must not trap Tab or intercept other page controls.
-            // The calendar handles its own Escape while open (it lives under body).
-            if(!panel.hidden&&!event.defaultPrevented&&event.key==="Escape"){
-                const popup=el("tradePaymentCalendarPopup");
-                if(popup&&!popup.hidden)return;
-                event.preventDefault();showPanel(false,true);
-            }
-        });
-        document.addEventListener("dason:language-changed",event=>{
+         document.addEventListener("dason:language-changed",event=>{
             language=String(event.detail?.language||"fa").startsWith("fa")?"fa":"en";
             updateLabels();sync(state.snapshot());nativeFilters?.sync(false,language);
         });
@@ -763,7 +763,7 @@
             if(resetPageOnInit){resetPageOnInit=false;table.DataTable().page("first").draw("page");}
         });
         compactSelects=root.PortalOrderCompactSelects?.mount(host)||null;
-        state.subscribe(sync);updateLabels();sync(state.snapshot());showPanel(false);
+        state.subscribe(sync);updateLabels();sync(state.snapshot());onFilterVisibility(false);
         if(state.snapshot().applied.filter_type==="specific_expert")loadExperts();
         return {extraData};
     }

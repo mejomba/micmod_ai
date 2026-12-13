@@ -1,7 +1,8 @@
 <div id="uofSaved" class="uof-saved" data-url="{% url 'core:saved_filters' saved_filter_page|default:'order_list' %}">
     <div class="uof-saved-top">
-        <button type="button" class="uof-secondary" id="ufsToggle" aria-expanded="false" aria-controls="ufsPanel">
+        <button type="button" class="uof-toggle uof-saved-toggle" id="ufsToggle" aria-expanded="false" aria-controls="ufsPanel">
             <i class="fas fa-bookmark" aria-hidden="true"></i><span data-ufs-text="title">فیلترهای ذخیره‌شده</span>
+            <i class="fas fa-chevron-down uof-chevron" aria-hidden="true"></i>
         </button>
         <div id="ufsPinned" class="uof-saved-pinned" aria-label="Pinned views"></div>
         <span id="ufsCurrent" class="uof-field-hint" aria-live="polite"></span>

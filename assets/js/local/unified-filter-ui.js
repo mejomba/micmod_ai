@@ -61,7 +61,7 @@
         toolbar.append(pending, chips);
         panel.append(toolbar, details, status);
         let toggleText, clearAll, workspaceEmpty, focusTarget=summary;
-        let groups=null;
+        let groups=null,disclosure=null;
         if(workspace){
             // Same visual vocabulary and hierarchy as the accepted order pilot.
             // Reuse the same input nodes, state and event handlers.
@@ -155,12 +155,20 @@
             // Keep the focus target and expansion state accessible without
             // making the entire workspace a nested, collapsible details.
             focusTarget=toggle;
-            toggle.addEventListener("click",()=>{
-                const show=body.hidden;body.hidden=!show;
-                toggle.setAttribute("aria-expanded",String(show));
+            function visibility(show){
                 toggleText.textContent=show?workspace.hide:workspace.show;
                 if(!show){compact?.close();workspace.onClose?.();}
-            });
+            }
+            if(root.PortalSavedFilters?.mountDisclosure){
+                disclosure=root.PortalSavedFilters.mountDisclosure(panel,toggle,body,visibility);
+            }else{
+                // Bare component consumers without personalization script.
+                toolbar.after(body);
+                toggle.addEventListener("click",()=>{
+                    const show=body.hidden;body.hidden=!show;
+                    toggle.setAttribute("aria-expanded",String(show));visibility(show);
+                });
+            }
         }
 
         function option(select, value, label) {
@@ -270,8 +278,8 @@
             const value = input.multiple ? Array.from(input.selectedOptions).map(o => o.value) : input.value;
             state.setDraft(key, value);
         }
-        function request(result) {
-            if (result.changed) options.onApply(result.applied);
+        function request(result, action) {
+            if (result.changed) options.onApply(result.applied, action);
         }
         function click(event) {
             const action = event.target.closest("[data-uf-action]");
@@ -282,7 +290,7 @@
                     case "apply": {
                         const errors=options.validate?.(state.snapshot().draft)||{};
                         if(Object.keys(errors).length){showErrors(errors);break;}
-                        request(state.apply());break;
+                        request(state.apply(),"apply");break;
                     }
                     case "clear-all": workspace?.onClearAll();break;
                     case "reset": state.clearDraft(); break;
@@ -303,6 +311,8 @@
         if(workspace)compact=root.PortalOrderCompactSelects?.mount(panel,"select[data-uf-field].form-select");
         const handle = Object.freeze({
             showErrors,
+            applyToken:()=>disclosure?.applyToken()??null,
+            finishApply(token){disclosure?.finishApply(token);},
             setNativeCount(value){nativeCount=value;syncSummary();},
             // Re-label existing controls, never remount or touch filter state.
             translate(newLabels, presentation, fieldLabels, locale) {

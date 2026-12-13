@@ -10,7 +10,11 @@
 <a class="dropdown-item notify-item language" data-lang="fa" href="javascript:void(0)">FA</a>
 <a class="dropdown-item notify-item language" data-lang="en" href="javascript:void(0)">EN</a>
 <fieldset id="host" data-simple-workspace disabled>
-<div id="uofSaved" class="uof-saved">Saved filters fixture</div>
+<div id="uofSaved" class="uof-saved">
+    <div class="uof-saved-top"><button type="button" id="ufsToggle" aria-controls="ufsPanel" aria-expanded="false">Saved filters</button>
+    <div id="ufsPinned"><button type="button">Pinned fixture</button></div><span id="ufsCurrent"></span></div>
+    <div id="ufsPanel" class="uof-saved-panel" hidden><label>Saved name <input id="fixtureSavedName"></label></div>
+</div>
 <div data-simple-legacy><a href="?q=active" data-simple-mode="active">Active</a>
 <a href="?q=sales_user" data-simple-mode="sales_user">All</a>
 <a href="?q=is_inquiry" data-simple-mode="is_inquiry">Inquiry</a>
@@ -274,6 +278,21 @@ test("calendar previous and next pairs stay on one row in both directions and na
     check(JSON.stringify(selects())===JSON.stringify(before),"next year");
     document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
  }
+});
+test("shared accordion is adjacent and exclusive; drafts and saved name survive without a draw",()=>{
+ const toolbar=el(".uof-toolbar"),dock=toolbar.nextElementSibling,panel=el(".uof-panel"),toggle=el(".uof-toggle:not(.uof-saved-toggle)"),savedToggle=el("#ufsToggle"),savedPanel=el("#ufsPanel");
+ check(dock.classList.contains("uof-disclosure-dock")&&panel.parentNode===dock&&savedPanel.parentNode===dock,"dock not adjacent");
+ check(toggle.nextElementSibling===savedToggle,"buttons not adjacent");
+ const n=requests.length;
+ if(panel.hidden)toggle.click();
+ edit("expiration_period","today");savedToggle.click();
+ check(panel.hidden&&!savedPanel.hidden&&savedToggle.getAttribute("aria-expanded")==="true"&&savedToggle.querySelector(".uof-chevron"),"saved disclosure");
+ el("#fixtureSavedName").value="Draft name";toggle.click();
+ check(!panel.hidden&&savedPanel.hidden&&el('[data-uf-field="expiration_period"]').value==="today","draft lost");
+ savedToggle.click();check(el("#fixtureSavedName").value==="Draft name","name lost");
+ el("#fixtureSavedName").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+ check(savedPanel.hidden&&document.activeElement===savedToggle&&requests.length===n,"Escape or unwanted draw");
+ toggle.click();el('[data-uf-action="discard"]').click();toggle.click();
 });
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();

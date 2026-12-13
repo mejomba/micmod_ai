@@ -73,9 +73,80 @@
         fa:{title:"فیلترهای ذخیره‌شده",choose:"انتخاب فیلتر ذخیره‌شده",name:"نام فیلتر",load:"اعمال فیلتر",duplicate:"ایجاد نسخه شخصی",create:"ذخیره فیلتر فعلی",update:"به‌روزرسانی با فیلتر فعلی",rename:"تغییر نام",default:"پیش‌فرض",favorite:"علاقه‌مندی",pin:"سنجاق",delete:"حذف",share_label:"اشتراک با نام‌های کاربری (جداشده با کاما)",share:"ثبت اشتراک‌گذاری",share_hint:"خالی کردن فهرست، دسترسی گیرندگان را لغو می‌کند.",save_hint:"فقط آخرین نتیجه معتبر جدول ذخیره می‌شود؛ انتخاب‌های اعمال‌نشده ذخیره نمی‌شوند.",retry:"تلاش مجدد",none:"انتخاب کنید",mine:"فیلترهای من",shared:"اشتراک‌گذاری‌شده با من",recent:"اخیر:",invalid:"ناسازگار با دسترسی یا نسخه فعلی",loading:"در حال دریافت فیلترها…",success:"تغییرات ثبت شد.",failed:"ذخیره یا دریافت فیلتر انجام نشد.",conflict:"نام تکراری یا تغییر همزمان؛ دوباره تلاش کنید.",forbidden:"دسترسی مجاز نیست یا تعریف فیلتر با دسترسی فعلی سازگار نیست.",invalid_request:"نام، تنظیمات یا گیرندگان معتبر نیستند.",invalid_filters:"شرایط فیلتر معتبر نیستند.",not_found:"فیلتر در دسترس نیست.",incompatible_table:"ستون‌های جدول با فیلتر ذخیره‌شده سازگار نیستند.",invalid_table_sort:"جهت مرتب‌سازی جدول معتبر نیست؛ مرتب‌سازی را تغییر دهید و دوباره تلاش کنید.",invalid_table_pagination:"اندازه صفحه یا موقعیت صفحه‌بندی جدول معتبر نیست.",confirm_delete:"این فیلتر حذف شود؟",confirm_load:"تغییرات اعمال‌نشده کنار گذاشته شوند؟",relative_forecast:"بازه پیش‌بینی هنگام فراخوانی دوباره محاسبه شود",relative_payment:"بازه پرداخت هنگام فراخوانی دوباره محاسبه شود",last:"آخرین وضعیت بازیابی شد",default_loaded:"فیلتر پیش‌فرض بازیابی شد",warning:"فیلتر قبلی ناسازگار بود و اعمال نشد.",remember_failed:"آخرین وضعیت ذخیره نشد؛ فیلتر جدول همچنان قابل استفاده است."},
         en:{title:"Saved filters",choose:"Choose a saved view",name:"Filter name",load:"Apply view",duplicate:"Duplicate to my views",create:"Save current view",update:"Update from current view",rename:"Rename",default:"Default",favorite:"Favorite",pin:"Pin",delete:"Delete",share_label:"Share with usernames (comma-separated)",share:"Save sharing",share_hint:"Clear the list to revoke recipients' access.",save_hint:"Only the last accepted table result is saved; unapplied edits are excluded.",retry:"Retry",none:"Select a view",mine:"My views",shared:"Shared with me",recent:"Recent:",invalid:"Incompatible with current permissions or version",loading:"Loading saved filters…",success:"Changes saved.",failed:"Could not save or load the view.",conflict:"Duplicate name or concurrent change. Try again.",forbidden:"Not permitted or incompatible with current access.",invalid_request:"Invalid name, settings or recipients.",invalid_filters:"Invalid filter conditions.",not_found:"View not available.",incompatible_table:"Saved columns are incompatible with this table.",invalid_table_sort:"Invalid table sort direction. Change the sorting and retry.",invalid_table_pagination:"Invalid table page size or position.",confirm_delete:"Delete this saved view?",confirm_load:"Discard unapplied changes?",relative_forecast:"Recalculate forecast range when applied",relative_payment:"Recalculate payment range when applied",last:"Last state restored",default_loaded:"Default view restored",warning:"An incompatible saved state was not applied.",remember_failed:"Last state could not be saved; table filtering is still available."}
     };
+    // 6UX-1: one shared disclosure dock for the Order and schema-driven
+    // workspaces. Reparent existing DOM; never recreate controls or state.
+    function mountDisclosure(workspace,filterToggle,filterPanel,onFilterChange){
+        const toolbar=workspace.querySelector(".uof-toolbar");
+        const saved=workspace.querySelector("#uofSaved");
+        const savedToggle=saved&&!saved.hidden?saved.querySelector("#ufsToggle"):null;
+        const savedPanel=savedToggle?saved.querySelector("#ufsPanel"):null;
+        const dock=document.createElement("div");
+        dock.className="uof-disclosure-dock";
+        workspace.classList.add("uof-disclosure-workspace");
+        toolbar.after(dock);dock.append(filterPanel);
+        if(savedToggle&&savedPanel){
+            savedToggle.classList.add("uof-toggle","uof-saved-toggle");
+            savedToggle.setAttribute("aria-controls",savedPanel.id);
+            savedPanel.classList.add("uof-disclosure-saved");
+            savedPanel.setAttribute("role","region");
+            savedPanel.setAttribute("aria-labelledby",savedToggle.id);
+            if(!savedToggle.querySelector(".uof-chevron")){
+                const icon=document.createElement("i");
+                icon.className="fas fa-chevron-down uof-chevron";
+                icon.setAttribute("aria-hidden","true");savedToggle.append(icon);
+            }
+            filterToggle.after(savedToggle);dock.append(savedPanel);
+            saved.classList.add("uof-saved-shortcuts");
+        }
+        let current=null,epoch=0;
+        function set(next,focus=false){
+            if(next==="saved"&&(!savedToggle||!savedPanel))return;
+            if(next!==null&&next!=="filters"&&next!=="saved")return;
+            const previous=current;
+            current=next;
+            if(previous!==next)epoch++;
+            filterPanel.hidden=next!=="filters";
+            filterToggle.setAttribute("aria-expanded",String(next==="filters"));
+            if(savedPanel){
+                savedPanel.hidden=next!=="saved";
+                savedToggle.setAttribute("aria-expanded",String(next==="saved"));
+            }
+            if((previous==="filters")!==(next==="filters"))onFilterChange?.(next==="filters");
+            if(focus){
+                const button=(next||previous)==="saved"?savedToggle:filterToggle;
+                button?.focus();
+            }
+        }
+        filterToggle.addEventListener("click",()=>set(current==="filters"?null:"filters"));
+        if(savedToggle&&savedPanel){
+            // Supersede the manager's standalone toggle without touching
+            // any CRUD or saved-state event handlers.
+            savedToggle.onclick=()=>set(current==="saved"?null:"saved");
+        }
+        workspace.addEventListener("keydown",event=>{
+            if(event.key!=="Escape"||event.defaultPrevented||!current)return;
+            const popup=document.getElementById("tradePaymentCalendarPopup");
+            if(popup&&!popup.hidden)return;
+            const activePanel=current==="filters"?filterPanel:savedPanel;
+            const activeToggle=current==="filters"?filterToggle:savedToggle;
+            if(!activePanel?.contains(event.target)&&event.target!==activeToggle)return;
+            event.preventDefault();set(null,true);
+        });
+        set(null);
+        return Object.freeze({
+            set,current:()=>current,
+            applyToken:()=>current==="filters"?epoch:null,
+            finishApply(token){
+                if(token!==null&&token===epoch&&current==="filters")set(null,true);
+            }
+        });
+    }
     async function prepare(host,config={}){
         const node=host.querySelector("#uofSaved");if(!node)return null;
-        const el=id=>node.querySelector("#"+id),csrf=host.querySelector('input[name="csrfmiddlewaretoken"]').value;
+        // The shared disclosure may move the toggle and settings panel
+        // outside #uofSaved after initialization. Keep stable node handles.
+        const elements=new Map([...node.querySelectorAll("[id]")].map(n=>[n.id,n]));
+        const el=id=>elements.get(id),csrf=host.querySelector('input[name="csrfmiddlewaretoken"]').value;
         let lang=(document.documentElement.lang||"fa").startsWith("fa")?"fa":"en";
         try{lang=(localStorage.getItem("Dason-language")||lang).startsWith("fa")?"fa":"en";}catch(_){}
         const t=k=>labels[lang][k]||labels[lang].failed;
@@ -167,7 +238,10 @@
             }
         }
         function translate(){
-            node.querySelectorAll("[data-ufs-text]").forEach(n=>n.textContent=t(n.dataset.ufsText));
+            const texts=new Set([...node.querySelectorAll("[data-ufs-text]"),
+                ...el("ufsToggle").querySelectorAll("[data-ufs-text]"),
+                ...el("ufsPanel").querySelectorAll("[data-ufs-text]")]);
+            texts.forEach(n=>n.textContent=t(n.dataset.ufsText));
             message(lastMessage,error);renderList();renderRelative();
         }
         function snapshot(){
@@ -269,5 +343,5 @@
             },
         };
     }
-    root.PortalSavedFilters=Object.freeze({prepare,captureNative,mapNative,makeTableState,applyNative,chooseInitial,sameFilters});
+    root.PortalSavedFilters=Object.freeze({prepare,captureNative,mapNative,makeTableState,applyNative,chooseInitial,sameFilters,mountDisclosure});
 })(window);

@@ -58,6 +58,7 @@
             }catch(_){state.restore(initial);}
         }
         let latest=null,latestData=null,latestFilters=null,ready=false,accepted=false,resetPageOnInit=false;
+        let applyIntent=null;
         let acceptedMode=modeField?(params?.get("q")||""):null;
         const controls=host.querySelector("[data-simple-fields]");
         const status=host.querySelector("[data-simple-status]");
@@ -69,8 +70,9 @@
         const count=host.querySelector("[data-simple-native-count]");
         clear.textContent=t.clear;retry.textContent=t.retry;
         const native=root.PortalOrderNativeFilters.create(table,root.PortalOrderFacets.nativeSearch,config.columnLabels);
-        function draw(){
+        function draw(applied,action){
             if(!ready)return;
+            if(action==="apply")applyIntent={signature:JSON.stringify(applied),token:ui.applyToken()};
             table.DataTable().ajax.reload(null,true);
         }
         const workspace=host.hasAttribute("data-simple-workspace");
@@ -225,6 +227,7 @@
         }
         table.on("preXhr.dt.portalSimpleFilters",(_event,_settings,data)=>{
             latestFilters=state.snapshot().applied;
+            if(applyIntent&&applyIntent.signature!==JSON.stringify(latestFilters))applyIntent=null;
             adapter.inject(data,latestFilters);
             if(modeField)data.q=mode(latestFilters);
             latestData=saved?JSON.parse(JSON.stringify(data)):null;
@@ -267,6 +270,10 @@
                     return;
                 }
                 saved.accepted(latestFilters,latestData,{});
+            }
+            if(applyIntent){
+                if(!state.snapshot().dirty)ui.finishApply(applyIntent.token);
+                applyIntent=null;
             }
             if(params){
                 try{

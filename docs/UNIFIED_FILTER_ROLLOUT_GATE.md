@@ -1,6 +1,6 @@
 # Phase 6R-7 — قرارداد دائمی حفظ امکانات و دروازه پذیرش
 
-این سند اجرای ده بند مصوب Phase 6R در [نقشه راه](UNIFIED_FILTER_SYSTEM.md) است؛ جایگزین یا تضعیف آن نیست. برای 6C-2، 6D–6K، 7، 8 و هر تغییر آتی فیلترینگ، از جمله تغییر مشترک چند صفحه، لازم‌الاجراست.
+این سند اجرای ده بند مصوب Phase 6R در [نقشه راه](UNIFIED_FILTER_SYSTEM.md) است؛ جایگزین یا تضعیف آن نیست. برای 6C-2، 6UX، 6D–6K، 7، 8 و هر تغییر آتی فیلترینگ، از جمله تغییر مشترک چند صفحه، لازم‌الاجراست.
 
 ## ۱. قبل از کدنویسی
 - دو مرجع مستقل: SHA واقعی آخرین نسخه قبل از مهاجرت صفحه (به‌علاوه قابلیت‌های مشروع بعد از آن) و [مرجع بصری Phase 2 Order](UNIFIED_FILTER_PHASE_2_UI_UX_SPEC.md). برای تغییر بعدی، نسخه پذیرفته‌شده فعلی نیز مرجع regression است. مرجع متغیر main کافی نیست.
@@ -44,3 +44,7 @@ python -m unittest tools.test_unified_filter_acceptance -v
 
 ### 6R-7 verification
 User reported all tooling tests OK and requested 6C-2. 6R accepted. Future evidence gate applies from 6C-2; historical minimum counts remain lower bounds and runner current module/fixture counts govern.
+
+
+### Phase 6UX shared visual amendment
+مرجع ظاهری Phase 2 در موارد مشخص‌شده توسط [مصوبات 6UX](UNIFIED_FILTER_PHASE_6UX_SPEC.md) به‌روزرسانی می‌شود؛ حفظ امکانات و کنترل چهار صفحه مستقل اجباری است. تأیید طراحی مجوز حذف قابلیت یا نادیده گرفتن gate نیست. شواهد خودکار آخرین 6C-2R هنوز ارسال نشده؛ کاربر تأیید عملی و درخواست صریح شروع 6UX-1 داده است، بنابراین شواهد ترکیبی candidate جدید باید پیش از ادامه تکمیل شوند.

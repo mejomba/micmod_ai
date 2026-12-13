@@ -5,7 +5,11 @@
 </head><body>
 <h1>Simple list filter tests (offline)</h1>
 <fieldset id="host" data-simple-workspace disabled>
-<div id="uofSaved" class="uof-saved">Saved filters fixture</div>
+<div id="uofSaved" class="uof-saved">
+    <div class="uof-saved-top"><button type="button" id="ufsToggle" aria-controls="ufsPanel" aria-expanded="false">Saved filters</button>
+    <div id="ufsPinned"><button type="button">Pinned fixture</button></div><span id="ufsCurrent"></span></div>
+    <div id="ufsPanel" class="uof-saved-panel" hidden><label>Saved name <input id="fixtureSavedName"></label></div>
+</div>
 <div data-simple-quick></div><div data-simple-facet-feedback><span data-simple-facet-status></span><button data-simple-facet-retry hidden></button></div>
 <div data-simple-fields></div><span data-simple-native-count></span>
 <button type="button" data-simple-clear disabled></button><div data-simple-chips></div>
@@ -210,6 +214,40 @@ test("legacy compatibility choice shares draft, wire, saved state and clear",()=
  check(savedSnapshots.at(-1).filters.legacy_mode==="not_complete","saved metadata");
  el('[data-uf-action="clear-all"]').click();
  check(requests.length===n+2&&requests.at(-1).q===""&&!requests.at(-1)["uf.legacy_mode"],"clear");
+});
+test("shared accordion is adjacent and exclusive; drafts and saved name survive without a draw",()=>{
+ const toolbar=el(".uof-toolbar"),dock=toolbar.nextElementSibling,panel=el(".uof-panel"),toggle=el(".uof-toggle:not(.uof-saved-toggle)"),savedToggle=el("#ufsToggle"),savedPanel=el("#ufsPanel");
+ check(dock.classList.contains("uof-disclosure-dock")&&panel.parentNode===dock&&savedPanel.parentNode===dock,"dock not adjacent");
+ check(toggle.nextElementSibling===savedToggle,"buttons not adjacent");
+ const n=requests.length;
+ if(panel.hidden)toggle.click();
+ edit("created_period","today");savedToggle.click();
+ check(panel.hidden&&!savedPanel.hidden&&savedToggle.getAttribute("aria-expanded")==="true"&&savedToggle.querySelector(".uof-chevron"),"saved disclosure");
+ el("#fixtureSavedName").value="Draft name";toggle.click();
+ check(!panel.hidden&&savedPanel.hidden&&el('[data-uf-field="created_period"]').value==="today","draft lost");
+ savedToggle.click();check(el("#fixtureSavedName").value==="Draft name","name lost");
+ el("#fixtureSavedName").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+ check(savedPanel.hidden&&document.activeElement===savedToggle&&requests.length===n,"Escape or unwanted draw");
+ toggle.click();el('[data-uf-action="discard"]').click();toggle.click();
+});
+test("Apply waits for successful draw, errors stay open, newer drafts and disclosures survive late response",()=>{
+ const panel=el(".uof-panel"),toggle=el(".uof-toggle:not(.uof-saved-toggle)"),savedToggle=el("#ufsToggle");
+ if(panel.hidden)toggle.click();
+ edit("completion","open");hold=true;
+ const n=requests.length;el('[data-uf-action="apply"]').click();
+ check(requests.length===n+1&&!panel.hidden,"closed before accepted");
+ const first=pending.pop();hold=false;answer(first);
+ check(panel.hidden,"success did not close");
+ toggle.click();edit("completion","closed");fail=true;el('[data-uf-action="apply"]').click();
+ check(!panel.hidden&&!el("[data-simple-retry]").hidden,"failure hid panel");
+ el("[data-simple-retry]").click();check(panel.hidden,"successful retry did not close");
+ toggle.click();edit("completion","open");hold=true;el('[data-uf-action="apply"]').click();
+ const second=pending.pop();edit("created_period","today");
+ hold=false;answer(second);check(!panel.hidden&&el('[data-uf-field="created_period"]').value==="today","new draft lost");
+ hold=true;el('[data-uf-action="apply"]').click();const third=pending.pop();
+ savedToggle.click();toggle.click();hold=false;answer(third);
+ check(!panel.hidden&&el("#ufsPanel").hidden,"older intent closed reopened panel");
+ toggle.click();
 });
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();

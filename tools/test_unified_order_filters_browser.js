@@ -138,7 +138,7 @@
         await test("combined status/expert/stage/forecast/payment sends one applied request",()=>{
             change("uofMode","active");change("forecast-status","missing");
             change("uofPaymentMode","date_range");change("tradePaymentStart","2026-12-01");change("tradePaymentEnd","2026-12-06");
-            const before=reloads;el("uofApply").click();assert(reloads===before+1);
+            const before=reloads;el("uofApply").click();assert(reloads===before+1&&!el("uofPanel").hidden);
             const p=payload();assert(p.filter_type==="specific_expert"&&p.filter_value==="7"&&p.filter_stage==="تایید بازرگانی");
             assert(p.q==="active"&&p.forecast_status==="missing"&&p.payment_filter==="date_range"&&p.payment_start==="2026-12-01"&&p.payment_end==="2026-12-06");
             assert(p.search.value==="sample"&&p.start===0&&p.uf_order_version==="1"&&accepted===null);
@@ -172,7 +172,7 @@
         await test("network failure, retry and accepted export snapshot",()=>{
             open();change("forecast-status","actual");el("uofApply").click();
             const p=pending.shift();p.d.reject({},"error");
-            assert(!el("uofRetry").hidden&&accepted===null);el("uofRetry").click();
+            assert(!el("uofRetry").hidden&&accepted===null&&!el("uofPanel").hidden);el("uofRetry").click();
             assert(payload().forecast_status==="actual");respond();assert(el("uofRetry").hidden&&accepted.data.forecast_status==="actual");
         });
         await test("stale response cannot replace newer accepted export snapshot",()=>{
@@ -394,6 +394,23 @@
             assert(facetCalls.at(-1).filters.forecast_status==="missing"&&el("forecast-status").value==="missing");
             assert(savedAccepted===savedBefore&&accepted===exportBefore);
             assert(!btn.hidden&&!stamp.hidden);el("uofDiscard").click();close();
+        });
+        await test("shared disclosure dock keeps saved and filter panels adjacent, exclusive and draft-safe",()=>{
+            const root=el("unifiedOrderFilters"),toolbar=root.querySelector(".uof-toolbar"),dock=toolbar.nextElementSibling;
+            assert(dock.classList.contains("uof-disclosure-dock")&&el("uofPanel").parentNode===dock&&el("ufsPanel").parentNode===dock);
+            assert(el("uofOpen").nextElementSibling===el("ufsToggle"));
+            const before=reloads;
+            open();change("forecast-status","actual");
+            el("ufsToggle").click();
+            assert(el("uofPanel").hidden&&!el("ufsPanel").hidden&&el("uofOpen").getAttribute("aria-expanded")==="false");
+            assert(el("ufsToggle").getAttribute("aria-expanded")==="true"&&el("ufsToggle").querySelector(".uof-chevron"));
+            el("fixtureSavedName").value="Keep this name";
+            el("uofOpen").click();
+            assert(!el("uofPanel").hidden&&el("ufsPanel").hidden&&el("forecast-status").value==="actual");
+            el("ufsToggle").click();assert(el("fixtureSavedName").value==="Keep this name");
+            el("fixtureSavedName").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+            assert(el("ufsPanel").hidden&&document.activeElement===el("ufsToggle")&&reloads===before);
+            open();el("uofDiscard").click();close();
         });
         output.textContent=rows.join("\n")+"\n"+passed+" passed, "+failed+" failed. Production DOM/controller; Expert/facet APIs and DataTables stubbed.";
         el("theme").onclick=()=>document.body.dataset.layoutMode=document.body.dataset.layoutMode==="dark"?"light":"dark";
