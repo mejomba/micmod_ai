@@ -75,6 +75,24 @@
     };
     // 6UX-1: one shared disclosure dock for the Order and schema-driven
     // workspaces. Reparent existing DOM; never recreate controls or state.
+    // Keep label and count as distinct visual elements; preserve the
+    // accessible text (including zero) and omit unavailable counts.
+    function quickLabel(node,label,count,locale){
+        const numeric=Number.isSafeInteger(count)&&count>=0;
+        const countText=numeric?" ("+count.toLocaleString(locale)+")":"";
+        node.classList.add("uof-quick-button");
+        if(node.querySelector(".uof-quick-label")?.textContent===label&&
+            (node.querySelector(".uof-facet-count")?.textContent||"")===countText)return;
+        const name=document.createElement("span");
+        name.className="uof-quick-label";name.textContent=label;
+        node.replaceChildren(name);
+        if(numeric){
+            const value=document.createElement("span");
+            value.className="uof-facet-count";value.textContent=countText;
+            if(count===0)value.dataset.zero="";
+            node.append(value);
+        }
+    }
     function mountDisclosure(workspace,filterToggle,filterPanel,onFilterChange){
         const toolbar=workspace.querySelector(".uof-toolbar");
         const saved=workspace.querySelector("#uofSaved");
@@ -98,6 +116,16 @@
             filterToggle.after(savedToggle);dock.append(savedPanel);
             saved.classList.add("uof-saved-shortcuts");
         }
+        // One wrapping shortcuts row. Move original containers intact:
+        // their delegated handlers, visibility and historical hrefs survive.
+        const shortcuts=document.createElement("div");
+        shortcuts.className="uof-shortcut-strip";
+        const slots=[...workspace.children].filter(n=>n.matches(".uof-quick-actions")||n===saved&&!saved.hidden);
+        if(slots.length){
+            dock.after(shortcuts);
+            for(const slot of slots)shortcuts.append(slot);
+        }
+        workspace.classList.add("uof-shortcuts-v3");
         let current=null,epoch=0;
         function set(next,focus=false){
             if(next==="saved"&&(!savedToggle||!savedPanel))return;
@@ -168,7 +196,7 @@
         }
         function absorb(data){if(Array.isArray(data.views))views=data.views;if(Array.isArray(data.recent))recent=data.recent;}
         function row(){return views.find(v=>v.id===selected);}
-        // An optional page-specific personal shortcut region. No implicit
+        // Personal shortcuts for all saved-enabled pages. No implicit
         // pinning, default changes or business-filter mutations.
         function renderPersonal(){
             const target=el("ufsPersonal");
@@ -182,8 +210,8 @@
             target.append(heading);
             for(const v of personal){
                 const btn=document.createElement("button");
-                btn.type="button";btn.className="uof-secondary";btn.textContent=v.name;
-                btn.dataset.ufsPersonalId=v.id;
+                btn.type="button";btn.className="uof-secondary uof-view-shortcut";btn.textContent=v.name;
+                btn.dataset.ufsPersonalId=v.id;btn.dataset.ufsShortcutId=v.id;
                 btn.disabled=busy||!ready||!available;
                 btn.addEventListener("click",()=>load(v.id));
                 target.append(btn);
@@ -191,7 +219,17 @@
         }
         function label(v){return (v.pinned?"📌 ":"")+(v.favorite?"★ ":"")+v.name+(v.default?" · "+t("default"):"")+(v.valid?"":" · "+t("invalid"));}
         function renderList(resetFields=false){
+            const focused=document.activeElement?.dataset.ufsShortcutId;
             const select=el("ufsSelect"),signature=JSON.stringify([lang,views]);
+            const total=el("ufsCount");
+            if(total){
+                // Count all authorized catalog entries, including invalid
+                // definitions still visible in the selector. Do not present
+                // a failed/unavailable catalog as an empty one.
+                total.hidden=!available;
+                total.textContent=available?views.length.toLocaleString(lang==="fa"?"fa-IR":"en-US"):"";
+                el("ufsToggle").setAttribute("aria-label",t("title")+(available?" ("+total.textContent+")":""));
+            }
             if(signature!==choiceSignature){
                 select.replaceChildren();const blank=document.createElement("option");blank.value="";blank.textContent=t("none");select.append(blank);
                 for(const [owned,key] of [[true,"mine"],[false,"shared"]]){
@@ -210,11 +248,18 @@
                 const target=el(id);target.replaceChildren();
                 if(id==="ufsRecent"&&items.length){const span=document.createElement("span");span.textContent=t("recent");target.append(span);}
                 for(const v of items){
-                    const btn=document.createElement("button");btn.type="button";btn.className="uof-secondary";btn.textContent=v.name;
+                    const btn=document.createElement("button");btn.type="button";btn.className="uof-secondary uof-view-shortcut";btn.textContent=v.name;
+                    btn.dataset.ufsShortcutId=v.id;
                     btn.disabled=busy||!ready||!available;btn.addEventListener("click",()=>load(v.id));target.append(btn);
                 }
             }
             renderPersonal();
+            if(focused){
+                for(const id of ["ufsPinned","ufsPersonal","ufsRecent"]){
+                    const match=[...(el(id)?.querySelectorAll("[data-ufs-shortcut-id]")||[])].find(b=>b.dataset.ufsShortcutId===focused&&!b.disabled&&b.getClientRects().length);
+                    if(match){match.focus();break;}
+                }
+            }
             const v=row(),own=!!v?.owned,valid=!!v?.valid,enabled=available&&!busy;
             el("ufsManage").hidden=!own;
             el("ufsSelect").disabled=!enabled;
@@ -344,5 +389,5 @@
             },
         };
     }
-    root.PortalSavedFilters=Object.freeze({prepare,captureNative,mapNative,makeTableState,applyNative,chooseInitial,sameFilters,mountDisclosure});
+    root.PortalSavedFilters=Object.freeze({prepare,captureNative,mapNative,makeTableState,applyNative,chooseInitial,sameFilters,mountDisclosure,quickLabel});
 })(window);

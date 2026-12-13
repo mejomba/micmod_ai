@@ -284,6 +284,21 @@ test("compact date families, readable controls and accessible scope help without
  check(requests.length===n,"presentation drew table");
  if(!panel.hidden)toggle.click();
 });
+test("shared shortcut strip wraps and preserves facet text and active conditions",()=>{
+ const root=el(".uf-workspace"),strip=el(".uof-shortcut-strip"),n=requests.length;
+ check(root.classList.contains("uof-shortcuts-v3")&&strip.previousElementSibling.classList.contains("uof-disclosure-dock"),"strip location");
+ check(el("[data-simple-quick]").parentNode===strip&&el("#uofSaved").parentNode===strip,"shortcut regions");
+ const quick=el("[data-simple-quick] button");
+ check(quick.querySelector(".uof-quick-label")&&quick.querySelector(".uof-facet-count")?.textContent.includes("("),"facet label separated");
+  const width=root.style.width;root.style.width="350px";
+ const bounds=strip.getBoundingClientRect();
+ for(const btn of strip.querySelectorAll("button,a")){
+    if(!btn.getClientRects().length)continue;
+    const r=btn.getBoundingClientRect();check(r.left>=bounds.left-1&&r.right<=bounds.right+1,"shortcut overflow");
+ }
+ root.style.width=width;
+ check(el(".uof-applied-row").isConnected&&requests.length===n,"summary or draw changed");
+});
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();
 </script></body></html>

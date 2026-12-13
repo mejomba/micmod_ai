@@ -240,3 +240,72 @@ body[data-layout-mode="dark"] .uf-workspace,[data-bs-theme="dark"] .uf-workspace
     .uf-workspace.uof-density-v2 .uof-segment button{min-block-size:44px;}
     .uf-workspace.uof-density-v2 .uof-inline-help summary{min-block-size:44px;}
 }
+
+/* Phase 6UX-3: compact shared shortcut strip. Keep all actions visible
+ * by wrapping; never turn a filter into an inaccessible clipped item. */
+.uf-workspace.uof-shortcuts-v3 .uof-shortcut-strip{
+    display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;
+    min-inline-size:0;padding:0 var(--uf-pad,12px) 8px;
+}
+.uf-workspace.uof-shortcuts-v3 .uof-shortcut-strip:not(:has(>.uof-quick-actions:not([hidden]):not(:empty),>#uofSaved:not([hidden]):has(#ufsPinned:not(:empty),#ufsCurrent:not(:empty),#ufsPersonal:not([hidden])))){
+    display:none;
+}
+.uf-workspace.uof-shortcuts-v3 .uof-shortcut-strip>.uof-quick-actions{
+    flex:0 1 auto;padding:0;gap:6px;min-inline-size:0;max-inline-size:100%;
+}
+.uf-workspace.uof-shortcuts-v3 .uof-shortcut-strip>.uof-saved-shortcuts{
+    flex:0 1 auto;min-inline-size:0;max-inline-size:100%;padding:0;
+    border:0;background:transparent;
+}
+.uf-workspace.uof-shortcuts-v3 .uof-saved-shortcuts .uof-saved-top,
+.uf-workspace.uof-shortcuts-v3 .uof-saved-shortcuts .uof-saved-pinned{gap:6px;}
+.uf-workspace.uof-shortcuts-v3 .uof-saved-shortcuts .uof-saved-personal{
+    margin:0;max-block-size:none;overflow:visible;
+}
+.uf-workspace.uof-shortcuts-v3 .uof-saved-shortcuts:has(#ufsPinned:empty):has(#ufsCurrent:empty) .uof-saved-top{
+    display:none;
+}
+.uf-workspace.uof-shortcuts-v3 .uof-saved-shortcuts{
+    display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;
+}
+.uf-workspace.uof-shortcuts-v3 .uof-shortcut-strip :is(.uof-secondary,a[data-simple-mode]){
+    box-sizing:border-box;min-block-size:var(--uf-control,40px);
+    padding:5px 9px;gap:5px;font-size:13px;border-radius:8px;
+    max-inline-size:100%;white-space:normal;overflow-wrap:anywhere;
+}
+.uf-workspace.uof-shortcuts-v3 .uof-quick-label{min-inline-size:0;overflow-wrap:anywhere;}
+.uf-workspace.uof-shortcuts-v3 .uof-facet-count,.uf-workspace .uof-saved-count{
+    flex:none;font-size:12px;font-weight:600;line-height:1.55;
+    color:var(--uf-muted);background:var(--uf-panel);
+    border:1px solid var(--uf-line);border-radius:6px;padding:1px 5px;
+    font-variant-numeric:tabular-nums;white-space:nowrap;unicode-bidi:isolate;
+}
+.uf-workspace.uof-shortcuts-v3 .uof-facet-count[data-zero]{font-weight:500;}
+.uf-workspace.uof-shortcuts-v3 .uof-shortcut-strip :is([aria-pressed=true],[aria-current=true]){
+    color:var(--uf-accent);background:var(--uf-selected);
+    border-color:var(--uf-accent);box-shadow:inset 0 0 0 1px var(--uf-accent);
+}
+.uf-workspace.uof-shortcuts-v3 .uof-shortcut-strip :is([aria-pressed=true],[aria-current=true]) .uof-facet-count{
+    color:var(--uf-accent);background:var(--uf-surface);border-color:var(--uf-accent);
+}
+.uf-workspace.uof-shortcuts-v3 .uof-view-shortcut{border-style:dashed;font-weight:600;}
+.uf-workspace.uof-shortcuts-v3 .uof-saved-pinned .uof-field-hint{margin:0;align-self:center;}
+.uf-workspace.uof-shortcuts-v3 .uof-applied-row{column-gap:8px;row-gap:5px;}
+.uf-workspace.uof-shortcuts-v3 .uof-chips{gap:5px;flex:1 1 160px;}
+.uf-workspace.uof-shortcuts-v3 .uof-chip{
+    min-block-size:36px;padding:3px 7px;gap:6px;line-height:1.4;
+    border-radius:7px;align-items:center;
+}
+.uf-workspace.uof-shortcuts-v3 .uof-chip>span:first-child{min-inline-size:0;overflow-wrap:anywhere;}
+.uf-workspace.uof-shortcuts-v3 .uof-chip-x{
+    display:inline-grid;place-items:center;inline-size:23px;block-size:23px;
+    border-radius:5px;background:var(--uf-surface);border:1px solid var(--uf-line);
+}
+.uf-workspace.uof-shortcuts-v3 .uof-chip:hover .uof-chip-x{
+    color:var(--uf-danger);border-color:var(--uf-danger);
+}
+.uf-workspace.uof-shortcuts-v3 .uof-result{margin-inline-start:auto;white-space:normal;overflow-wrap:anywhere;}
+@media(max-width:640px),(pointer:coarse){
+    .uf-workspace.uof-shortcuts-v3 .uof-chip{min-block-size:44px;}
+    .uf-workspace.uof-shortcuts-v3 .uof-result{margin-inline-start:0;}
+}

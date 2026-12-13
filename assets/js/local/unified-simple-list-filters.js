@@ -91,7 +91,8 @@
                 if(label){
                     const group=config.facets?.legacyGroup;
                     const count=group?root.PortalOrderFacets.count(facetResult,group,link.dataset.simpleMode):undefined;
-                    link.textContent=label+(Number.isSafeInteger(count)?" ("+count.toLocaleString(language)+")":"");
+                    if(workspace&&personalization?.quickLabel)personalization.quickLabel(link,label,count,language);
+                    else link.textContent=label+(Number.isSafeInteger(count)?" ("+count.toLocaleString(language)+")":"");
                 }
             }
         }
@@ -149,7 +150,9 @@
                 button.type="button";button.className=workspace?"uof-secondary":"uf-button uf-chip";button.dataset.quickKey=item.field+":"+item.value;
                 const active=applied[item.field]===item.value;
                 const count=facetApi.count(facetResult,item.field,item.value);
-                button.textContent=(item.label?.[language]||config.choices[item.value]?.[language]||item.value)+(Number.isSafeInteger(count)?" ("+count.toLocaleString(language)+")":"");
+                const label=item.label?.[language]||config.choices[item.value]?.[language]||item.value;
+                if(workspace&&personalization?.quickLabel)personalization.quickLabel(button,label,count,language);
+                else button.textContent=label+(Number.isSafeInteger(count)?" ("+count.toLocaleString(language)+")":"");
                 button.setAttribute("aria-pressed",String(active));button.classList.toggle("active",active);
                 button.disabled=!ready;
                 button.onclick=()=>{

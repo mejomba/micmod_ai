@@ -48,10 +48,12 @@
             assert(!el("ufsSelect").value,"first save should not require existing view");
         });
         await test("create from accepted state; fixed-date checkbox",async()=>{
+            assert(el("ufsCount").textContent==="0"&&!el("ufsCount").hidden,"initial count");
             el("ufsName").value="My view";
             el("ufsRelative").querySelector("input").checked=false;
             await click("ufsCreate");assert(stored["1"].filters.q==="active"&&!stored["1"].relative.forecast);
             assert(el("ufsSelect").value==="1");
+            assert(el("ufsCount").textContent==="1"&&el("ufsPersonal").querySelector('[data-ufs-personal-id="1"]'),"personal shortcut on Order manager");
         });
         await test("load, pin, favorite, default, share and revoke",async()=>{
             await click("ufsLoad");assert(restored.filters.q==="active");
@@ -128,6 +130,24 @@
             document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"en"}}));
             assert(help.textContent==="Saving help"&&text.textContent.includes("unapplied edits"),"English guidance");
             help.click();assert(!details.open&&calls.length===before,"guidance sent a request");
+        });
+        await test("saved count follows catalog CRUD, pinning and locale without extra requests",async()=>{
+            if(el("ufsPanel").hidden)el("ufsToggle").click();
+            const count=el("ufsCount"),initial=views.length;
+            assert(Number(count.textContent)===initial&&!count.hidden,"catalog count");
+            el("ufsName").value="Counted personal";await click("ufsCreate");
+            const id=el("ufsSelect").value;
+            assert(Number(count.textContent)===initial+1&&el("ufsPersonal").querySelector('[data-ufs-personal-id="'+id+'"]'),"create count");
+            await click("ufsPin");
+            assert(Number(count.textContent)===initial+1&&!el("ufsPersonal").querySelector('[data-ufs-personal-id="'+id+'"]'),"pin changed total");
+            await wait();
+            const n=calls.length;
+            document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"fa"}}));
+            assert(count.textContent===(initial+1).toLocaleString("fa-IR"),"localized count");
+            document.dispatchEvent(new CustomEvent("dason:language-changed",{detail:{language:"en"}}));
+            assert(calls.length===n&&Number(count.textContent)===initial+1,"language requested catalog");
+            await click("ufsDelete");assert(Number(count.textContent)===initial,"delete count");
+            assert(el("ufsToggle").getAttribute("aria-label").endsWith("("+initial+")"),"accessible total");
         });
         output.textContent=logs.join("\n")+"\n"+passed+" passed, "+failed+" failed. Saved API stub only.";
     }catch(error){output.textContent=logs.join("\n")+"\nFATAL "+error.stack;throw error;}

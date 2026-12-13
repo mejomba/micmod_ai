@@ -259,7 +259,8 @@
             close();await facetWait();
             const p=facetCalls[facetCalls.length-1];
             assert(p.groups.join(",")==="q,payment"&&p.native.search==="UF"&&p.native.columns.order_number==="A");
-            assert(el("uofQuickActions").querySelector('[data-uof-quick="is_force_order"]').textContent.includes("(۰)"));
+            const zero=el("uofQuickActions").querySelector('[data-uof-quick="is_force_order"] .uof-facet-count');
+            assert(zero&&zero.textContent.includes("(۰)")&&zero.hasAttribute("data-zero"),"zero count styling");
             const before=facetCalls.length,draws=reloads;
             restoredNative.order=[["order_number","asc"]];request(false);
             respond(undefined,{recordsFiltered:100});await facetWait();
@@ -437,6 +438,23 @@
             root.style.width=oldWidth;
             assert(reloads===before,"layout drew table");
             el("uofDiscard").click();close();
+        });
+        await test("shared shortcut strip keeps quick, payment and saved actions together without extra table draws",async()=>{
+            close();await facetWait();
+            const root=el("unifiedOrderFilters"),strip=root.querySelector(".uof-shortcut-strip"),before=reloads;
+            assert(root.classList.contains("uof-shortcuts-v3")&&strip.previousElementSibling.classList.contains("uof-disclosure-dock"));
+            assert(el("uofQuickActions").parentNode===strip&&el("uofPaymentFacetActions").parentNode===strip&&el("uofSaved").parentNode===strip);
+            const zero=el("uofQuickActions").querySelector('[data-uof-quick="is_force_order"] .uof-facet-count');
+            assert(zero&&zero.hasAttribute("data-zero"),"zero hidden");
+            const active=el("uofQuickActions").querySelector('[aria-pressed="true"]');
+            assert(active&&active.querySelector(".uof-quick-label"),"active quick label");
+            const width=root.style.width;root.style.width="350px";
+            const bounds=strip.getBoundingClientRect();
+            for(const btn of strip.querySelectorAll("button")){
+                if(!btn.getClientRects().length)continue;
+                const r=btn.getBoundingClientRect();assert(r.left>=bounds.left-1&&r.right<=bounds.right+1,"shortcut overflow");
+            }
+            root.style.width=width;assert(reloads===before,"layout drew table");
         });
         output.textContent=rows.join("\n")+"\n"+passed+" passed, "+failed+" failed. Production DOM/controller; Expert/facet APIs and DataTables stubbed.";
         el("theme").onclick=()=>document.body.dataset.layoutMode=document.body.dataset.layoutMode==="dark"?"light":"dark";

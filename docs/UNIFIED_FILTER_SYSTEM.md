@@ -2,7 +2,7 @@
 
 ## Project Overview
 هدف: بازطراحی یکپارچه، فشرده و کاربرپسند فیلترهای پرتال Django/Metronic بدون تغییر قواعد تجاری، دسترسی‌ها یا نتایج فعلی. این سند مرجع ادامه توسعه است. تاریخ شروع: 2026-12-05.
-وضعیت فعلی: **Phase 6UX-2 — COMPACT SHARED GEOMETRY IMPLEMENTED; REGRESSION AND MULTI-PAGE ACCEPTANCE PENDING.** User requested 6R-2 after the static 6R-1 audit; both prior test suites reported OK (counts/times not supplied). Order My Orders widget placement restored; user reported 217 tests OK in 37.432s and requested 6R-3; separate live UI acceptance not reported. Bazar historical q controls restored as explicitly labelled no-op compatibility metadata; no new business predicates. 6B-2: 107 Django tests PASS historically; user confirmed corrected filter appearance on invoices/quotations but reported missing legacy filters/widgets, so functional acceptance is NOT granted. 6A/6B live acceptance remains open. User explicitly requested continuation despite unavailable HTTP session headers; Phase 5 functional/direct-view targets accepted for continuation, formal HTTP baseline deferred (not passed). Bazar standalone list first.
+وضعیت فعلی: **Phase 6UX-3 — SHARED SHORTCUT STRIP AND CATALOG COUNT IMPLEMENTED; REGRESSION AND MULTI-PAGE ACCEPTANCE PENDING.** User requested 6R-2 after the static 6R-1 audit; both prior test suites reported OK (counts/times not supplied). Order My Orders widget placement restored; user reported 217 tests OK in 37.432s and requested 6R-3; separate live UI acceptance not reported. Bazar historical q controls restored as explicitly labelled no-op compatibility metadata; no new business predicates. 6B-2: 107 Django tests PASS historically; user confirmed corrected filter appearance on invoices/quotations but reported missing legacy filters/widgets, so functional acceptance is NOT granted. 6A/6B live acceptance remains open. User explicitly requested continuation despite unavailable HTTP session headers; Phase 5 functional/direct-view targets accepted for continuation, formal HTTP baseline deferred (not passed). Bazar standalone list first.
 
 ## Repository and Branch Information
 - Repository: mejomba/micmod_ai
@@ -182,7 +182,7 @@ Static review flags (not verified vulnerabilities; no remediation in Phase 0):
 | 6B | ACCEPTED FOR CONTINUATION — 107 DJANGO TESTS PASS | Invoice filters; live parity/print/export pending |
 | 6C | 6C-1 ACCEPTED VIA 6R; 6C-2R USER LIVE ACCEPTANCE REPORTED / AUTOMATED EVIDENCE PENDING | Main quotation list; user confirmed all requested behavior on 5c2f72d; formal gate not closed |
 | 6R | ACCEPTED — 6R-6 user signoff and 6R-7 tooling tests OK; permanent gate applies | Legacy feature preservation and functional parity: audit, Order, Bazar, Factor, Quotation, regression and permanent rollout standard; complete before 6C-2 |
-| 6UX | 6UX-1 AUTOMATED PASS; 6UX-2 IMPLEMENTED / RETEST & LIVE ACCEPTANCE PENDING | Shared visual improvement across Order, Bazar, Factor, Quotation; 6UX-3–5 next, before 6D |
+| 6UX | 6UX-1/2 AUTOMATED PASS; 6UX-3 IMPLEMENTED / RETEST & LIVE ACCEPTANCE PENDING | Shared visual improvement across Order, Bazar, Factor, Quotation; 6UX-4–5 next, before 6D |
 | 6D–6K | NOT STARTED | Products/inventory, inquiry, packing, GIO, accounting, scheduling, contracts, other |
 | 7 | NOT STARTED — SCOPE APPROVED | Reusable per-model/page personal filter builder: allowlisted direct/related/computed fields, typed operators, field-to-field comparisons, AND/OR/NOT and nested groups, preview, versioned saved views, org presets, security/complexity tests; see Approved Decisions |
 | 8 | NOT STARTED | Regression/performance/security/RTL/LTR/accessibility/export review, user/dev docs, PR preparation; explicit merge approval |
@@ -1100,3 +1100,23 @@ Baseline 0046d524dbb52d46e25c4bb461e6d2b464a8f142. Density opt-in class applied 
 | UX-15 | No new table request from presentation; prior contracts preserved | All regression suites + original inventory | PENDING |
 
 Expected 247 Django, 81 browser (29 Order, 19 Bazar, 11 Factor, 14 Quotation, 8 Saved) plus independent Facet Controller and 11 tooling. Candidate not runtime-tested by assistant; only JavaScript syntax checked. Prior 6UX-1 test results do not imply this candidate PASS. Record actual reports and four-page live acceptance before 6UX-3.
+
+
+### 6UX-2 automated evidence and explicit continuation (2026-12-13)
+User supplied full logs for 8045e796a111f4bf9b58d7e5732790a0e3e8a1ca, tracked_clean true before/after both suites: Django 247/247 PASS (47.474s, 2026-12-13T11:45:09.029013Z), browser 81/81 PASS (29 Order, 19 Bazar, 11 Factor, 14 Quotation, 8 Saved; 2026-12-13T11:45:25.429343Z), independent Facet Controller PASS, empty page error arrays, tooling 11/11 PASS (0.002s). User responded positively and explicitly requested next phase. No granular four-page live signoff or completed gate JSON supplied; do not claim formal 6R-7 closure. Combined candidate evidence and live acceptance still required.
+
+
+### 6UX-3 — shared shortcut strip, active chips and saved catalog counter
+Baseline 8045e796a111f4bf9b58d7e5732790a0e3e8a1ca. Existing quick containers (Order status and payment; Bazar/Factor/Quotation historical links and quick facets) and saved shortcuts moved intact into one wrapping flex row immediately after disclosure dock. Existing hidden states, roles, hrefs, listeners and preview behavior retained. Existing personal saved shortcut region now available on every saved-enabled page; valid owned unpinned views visible, pinned entries not duplicated, shared/invalid entries remain in selector as before. No implicit pin, default or authorization change. Saved badge counts all entries of the existing authorized page catalog, including invalid entries that remain listed; hides count when unavailable instead of implying zero. No extra GET/POST from presentation. Facet count spans preserve prior accessible text including zero; absent counts omitted. Active quick style uses existing aria-current/pressed, no new selection semantics. Removable chips retain whole-button behavior and labels; remove mark is decorative. Small/coarse targets retain 44px; full responsive/theme verification reserved for 6UX-4. Three compact rows at sufficient width are a goal, not a hard height cap: wrapping keeps all controls accessible. No backend, schema, API, model, migration, dependency or independent widget change. No live pixel measurements.
+
+| ID | Before / approved change | Verification | Status |
+|---|---|---|---|
+| UX-16 | Order status/payment/saved share strip | Order fixture & live Order | PENDING |
+| UX-17 | Bazar quick/saved share strip | Bazar fixture & live Bazar | PENDING |
+| UX-18 | Factor legacy/quick/saved share strip; all widgets untouched | Factor fixture & live Factor | PENDING |
+| UX-19 | Quotation legacy/quick/saved share strip | Quotation fixture & live Quotation | PENDING |
+| UX-20 | Personal shortcuts across saved-enabled pages; count lifecycle and language | Saved manager fixture & live all pages | PENDING |
+| UX-21 | Facet zero and available counts, active and native chip controls | Four-page fixtures & real data | PENDING |
+| UX-22 | No extra draw/requests; responsive wrapping | Fixtures & live 6UX-4 matrix | PENDING |
+
+Expected 247 Django, 86 browser (30 Order, 20 Bazar, 12 Factor, 15 Quotation, 9 Saved) plus independent Facet Controller and 11 tooling. Syntax checked only; runtime reports and practical four-page signoff pending. 6UX-4/5 remain before 6D.

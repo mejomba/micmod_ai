@@ -13,8 +13,8 @@ Approved by user on 2026-12-13 after reviewing quotation screenshot and the inte
 | Subphase | Scope | Status |
 |---|---|---|
 | 6UX-1 | Shared toolbar, adjacent disclosure dock, exclusive accordion, accepted Apply close, focus and affordances | Automated PASS; separate live signoff pending |
-| 6UX-2 | Compact field geometry, date pairs, explanatory hints, density, space usage | Implemented; retest/live pending |
-| 6UX-3 | Quick/applied/personal shortcuts and saved-count presentation | Not started |
+| 6UX-2 | Compact field geometry, date pairs, explanatory hints, density, space usage | Automated PASS; separate live signoff pending |
+| 6UX-3 | Quick/applied/personal shortcuts and saved-count presentation | Implemented; retest/live pending |
 | 6UX-4 | Responsive/RTL/LTR/theme final visual verification and adjustments | Not started |
 | 6UX-5 | All-page regression, real browser acceptance, permanent visual standard update | Not started |
 
@@ -53,3 +53,23 @@ Baseline 0046d524dbb52d46e25c4bb461e6d2b464a8f142. Density opt-in class applied 
 | UX-15 | No new table request from presentation; prior contracts preserved | All regression suites + original inventory | PENDING |
 
 Expected 247 Django, 81 browser (29 Order, 19 Bazar, 11 Factor, 14 Quotation, 8 Saved) plus independent Facet Controller and 11 tooling. Candidate not runtime-tested by assistant; only JavaScript syntax checked. Prior 6UX-1 test results do not imply this candidate PASS. Record actual reports and four-page live acceptance before 6UX-3.
+
+
+### 6UX-2 automated evidence and explicit continuation (2026-12-13)
+User supplied full logs for 8045e796a111f4bf9b58d7e5732790a0e3e8a1ca, tracked_clean true before/after both suites: Django 247/247 PASS (47.474s, 2026-12-13T11:45:09.029013Z), browser 81/81 PASS (29 Order, 19 Bazar, 11 Factor, 14 Quotation, 8 Saved; 2026-12-13T11:45:25.429343Z), independent Facet Controller PASS, empty page error arrays, tooling 11/11 PASS (0.002s). User responded positively and explicitly requested next phase. No granular four-page live signoff or completed gate JSON supplied; do not claim formal 6R-7 closure. Combined candidate evidence and live acceptance still required.
+
+
+### 6UX-3 — shared shortcut strip, active chips and saved catalog counter
+Baseline 8045e796a111f4bf9b58d7e5732790a0e3e8a1ca. Existing quick containers (Order status and payment; Bazar/Factor/Quotation historical links and quick facets) and saved shortcuts moved intact into one wrapping flex row immediately after disclosure dock. Existing hidden states, roles, hrefs, listeners and preview behavior retained. Existing personal saved shortcut region now available on every saved-enabled page; valid owned unpinned views visible, pinned entries not duplicated, shared/invalid entries remain in selector as before. No implicit pin, default or authorization change. Saved badge counts all entries of the existing authorized page catalog, including invalid entries that remain listed; hides count when unavailable instead of implying zero. No extra GET/POST from presentation. Facet count spans preserve prior accessible text including zero; absent counts omitted. Active quick style uses existing aria-current/pressed, no new selection semantics. Removable chips retain whole-button behavior and labels; remove mark is decorative. Small/coarse targets retain 44px; full responsive/theme verification reserved for 6UX-4. Three compact rows at sufficient width are a goal, not a hard height cap: wrapping keeps all controls accessible. No backend, schema, API, model, migration, dependency or independent widget change. No live pixel measurements.
+
+| ID | Before / approved change | Verification | Status |
+|---|---|---|---|
+| UX-16 | Order status/payment/saved share strip | Order fixture & live Order | PENDING |
+| UX-17 | Bazar quick/saved share strip | Bazar fixture & live Bazar | PENDING |
+| UX-18 | Factor legacy/quick/saved share strip; all widgets untouched | Factor fixture & live Factor | PENDING |
+| UX-19 | Quotation legacy/quick/saved share strip | Quotation fixture & live Quotation | PENDING |
+| UX-20 | Personal shortcuts across saved-enabled pages; count lifecycle and language | Saved manager fixture & live all pages | PENDING |
+| UX-21 | Facet zero and available counts, active and native chip controls | Four-page fixtures & real data | PENDING |
+| UX-22 | No extra draw/requests; responsive wrapping | Fixtures & live 6UX-4 matrix | PENDING |
+
+Expected 247 Django, 86 browser (30 Order, 20 Bazar, 12 Factor, 15 Quotation, 9 Saved) plus independent Facet Controller and 11 tooling. Syntax checked only; runtime reports and practical four-page signoff pending. 6UX-4/5 remain before 6D.

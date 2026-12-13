@@ -217,7 +217,7 @@
             }
             if(quickActions)for(const btn of quickActions.children){
                 const key=btn.dataset.uofQuick;
-                setText(btn,withCount(pair(qLabels,key),count("q",key)));
+                root.PortalSavedFilters.quickLabel(btn,pair(qLabels,key),count("q",key),locale);
             }
             const paymentActions=el("uofPaymentFacetActions");
             if(paymentActions){
@@ -225,7 +225,7 @@
                 const applied=state.snapshot().applied;
                 for(const btn of paymentActions.querySelectorAll("[data-uof-payment-facet]")){
                     const mode=btn.dataset.uofPaymentFacet;
-                    setText(btn,withCount(pair(payLabels,mode),count("payment",mode)));
+                    root.PortalSavedFilters.quickLabel(btn,pair(payLabels,mode),count("payment",mode),locale);
                     btn.disabled=!ready;btn.setAttribute("aria-pressed",String(applied.payment_filter===mode));
                 }
             }
@@ -311,7 +311,8 @@
             }
             for(const btn of quickActions.children){
                 const key=btn.dataset.uofQuick;
-                btn.textContent=pair(qLabels,key);btn.disabled=!ready;btn.setAttribute("aria-pressed",String((applied.q||"all")===key));
+                root.PortalSavedFilters.quickLabel(btn,pair(qLabels,key),undefined,language);
+                btn.disabled=!ready;btn.setAttribute("aria-pressed",String((applied.q||"all")===key));
             }
         }
         function status(key){
