@@ -58,6 +58,21 @@
             if(savedPanel&&!savedPanel.hidden)saved.click();
             assertFits(workspace);
             require(rect(workspace).width<=root.innerWidth+2,"workspace wider than viewport");
+            // Exercise the toolbar quick dropdown in the collapsed workspace,
+            // separately from the draft selector in the open filter panel.
+            const quickTrigger=workspace.querySelector(".uof-toolbar .uof-quick .uof-select-trigger");
+            if(quickTrigger){
+                require(visible(quickTrigger)&&!quickTrigger.disabled,"quick toolbar selector unavailable");
+                await centerControl(quickTrigger);
+                quickTrigger.click();
+                const list=document.getElementById(quickTrigger.getAttribute("aria-controls"));
+                require(visible(list),"quick toolbar dropdown not visible");
+                const r=rect(list),fits=r.top>=-2&&r.bottom<=root.innerHeight+2&&r.left>=-2&&r.right<=root.innerWidth+2;
+                const geometry=fits?"":popupGeometry(quickTrigger,list);
+                quickTrigger.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+                require(list.hidden&&panel.hidden,"quick Escape changed disclosure");
+                require(fits,"quick toolbar dropdown overflow: "+geometry);
+            }else if(workspace.querySelector("[data-simple-quick-select]"))require(false,"quick compact selector missing");
             filter.click();
             require(!panel.hidden,"filter panel hidden");
             assertFits(workspace);

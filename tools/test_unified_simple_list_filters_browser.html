@@ -281,7 +281,7 @@ test("compact date families, readable controls and accessible scope help without
     const a=pair.children[0].getBoundingClientRect(),b=pair.children[1].getBoundingClientRect();
     check(a.width>0&&b.width>0&&Math.abs(a.top-b.top)<2,"wide date pair "+family);
  }
- const trigger=el(".uof-select-trigger");
+ const trigger=panel.querySelector(".uof-select-trigger");
  check(parseFloat(getComputedStyle(trigger).fontSize)>=14&&trigger.getBoundingClientRect().height>=40,"unreadable controls");
  root.style.width="340px";
  for(const family of families){
@@ -320,6 +320,30 @@ test("real language menu updates fields and quick labels without changing filter
  document.querySelector('.language[data-lang="en"]').click();
  check(host.dir==="ltr"&&field.labels[0].textContent==="From"&&field.value===before&&requests.length===n,"English labels or draw");
  check(el('[data-payment-calendar="jalali"]').textContent==="Jalali","English calendar label");
+});
+test("toolbar quick dropdown uses real Bazar conditions and preserves unrelated draft",()=>{
+ const panel=el(".uof-panel"),toggle=el(".uof-toggle:not(.uof-saved-toggle)"),wrap=el("[data-simple-quick-control]"),select=el("[data-simple-quick-select]");
+ el('[data-uf-action="clear-all"]').click();
+ if(!panel.hidden)toggle.click();
+ check(wrap.closest(".uof-toolbar-actions")&&!wrap.hidden&&select&&!select.disabled,"quick selector missing");
+ check([...select.options].map(o=>o.value).join(",")===",completion:open","no-op modes must not appear");
+ toggle.click();check(wrap.hidden,"duplicate status controls");edit("created_period","today");toggle.click();
+ const n=requests.length;
+ const trigger=wrap.querySelector(".uof-select-trigger");
+ trigger.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+ trigger.click();
+ const list=document.getElementById(trigger.getAttribute("aria-controls"));
+ check(!list.hidden,"quick popup did not open");
+ list.children[[...select.options].findIndex(o=>o.value==="completion:open")].click();
+ check(list.hidden,"quick popup did not close");
+ check(requests.length===n+1&&requests.at(-1)["uf.completion"]==="open"&&!requests.at(-1)["uf.created_period"],"quick payload");
+ check(controller.state.snapshot().draft.created_period==="today"&&select.value===""&&select.options[1].textContent.includes("Remove:"),"draft or action reset");
+ select.value="completion:open";select.dispatchEvent(new Event("change",{bubbles:true}));
+ check(requests.length===n+2&&!requests.at(-1)["uf.completion"],"same quick toggle");
+ document.querySelector('.language[data-lang="fa"]').click();
+ check(wrap.querySelector("label").textContent==="فیلتر سریع"&&requests.length===n+2,"live label or draw");
+ document.querySelector('.language[data-lang="en"]').click();
+ check(wrap.querySelector("label").textContent==="Quick filter"&&requests.length===n+2,"English label or draw");
 });
 PortalFilterVisualMatrix.install(el(".uf-workspace"),()=>requests.length);
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";

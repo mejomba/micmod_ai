@@ -53,7 +53,7 @@ FIXTURES = [
 ]
 # Counts of actual scenarios on the default fixture URLs, not regex .test()
 # calls, helper declarations, or Order's optional expert deep-link branch.
-EXPECTED = dict(zip(FIXTURES, (31, 21, 13, 15, 9, None)))
+EXPECTED = dict(zip(FIXTURES, (31, 22, 14, 16, 9, None)))
 SUMMARY = re.compile(r"(\d+) passed, (\d+) failed\.")
 # Current minimums and shared visual-matrix contract for the acceptance gate.
 MIN_DJANGO_TESTS = 247

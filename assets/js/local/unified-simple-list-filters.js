@@ -82,6 +82,72 @@
         const legacyLinks=config.legacyLinks||host.querySelector("[data-simple-legacy]");
         const modeChoices=schema.fields.find(f=>f.key===modeField)?.choices||[];
         let facetResult=null;
+        const facetConfig=config.facets;
+        // Match the Order toolbar: a direct applied-mode selector where the
+        // existing list exposes a real, authorized legacy mode. For Bazar
+        // (historical q is a no-op) and roles without mode choices, offer the
+        // existing real quick actions instead. Never invent a filter predicate.
+        const quickMode=!!(config.interactiveLegacyLinks&&modeField&&modeChoices.length);
+        const quickItems=facetConfig?.quick||[];
+        const quickControl=workspace&&(quickMode||quickItems.length)?document.createElement("div"):null;
+        let quickSelect=null,quickTitle=null;
+        if(quickControl){
+            quickControl.className="uof-quick";
+            quickControl.dataset.simpleQuickControl="";
+            quickTitle=document.createElement("label");
+            quickSelect=document.createElement("select");
+            quickSelect.id=host.id+"-quick-select";
+            quickSelect.className="form-select";
+            quickSelect.dataset.simpleQuickSelect="";
+            quickSelect.disabled=true;
+            quickTitle.htmlFor=quickSelect.id;
+            quickControl.append(quickTitle,quickSelect);
+        }
+        function commitMode(value){
+            if(!ready||!quickMode||(value!==""&&!modeChoices.includes(value)))return;
+            // Keep the same request/accepted-mode contract as the legacy links.
+            const result=state.commitFields([modeField],value?{[modeField]:value}:{});
+            if(result.changed||!accepted)draw();
+        }
+        function renderToolbarQuick(){
+            if(!quickSelect)return;
+            quickTitle.textContent=language==="fa"?"فیلتر سریع":"Quick filter";
+            const applied=state.snapshot().applied;
+            const fragment=document.createDocumentFragment();
+            function add(value,label,count){
+                const option=document.createElement("option");
+                option.value=value;
+                option.textContent=label+(Number.isSafeInteger(count)?" ("+count.toLocaleString(language)+")":"");
+                fragment.append(option);
+            }
+            if(quickMode){
+                add("",config.emptyChoiceLabels?.[modeField]?.[language]||(language==="fa"?"حالت پیش‌فرض":"Default mode"));
+                for(const value of modeChoices){
+                    const label=config.legacyLabels?.[value]?.[language]||config.choices[value]?.[language]||value;
+                    const count=facetConfig?.legacyGroup?root.PortalOrderFacets.count(facetResult,facetConfig.legacyGroup,value):undefined;
+                    add(value,label,count);
+                }
+            }else{
+                // This is an action picker, not another mutually-exclusive
+                // filter field. Independent active conditions remain in chips.
+                add("",language==="fa"?"انتخاب شرط سریع":"Choose a quick condition");
+                for(const item of quickItems){
+                    const active=applied[item.field]===item.value;
+                    const label=item.label?.[language]||config.choices[item.value]?.[language]||item.value;
+                    const count=root.PortalOrderFacets.count(facetResult,item.field,item.value);
+                    add(item.field+":"+item.value,(active?(language==="fa"?"حذف: ":"Remove: "):"")+label,count);
+                }
+            }
+            // Keep stable option nodes when a draft-only edit or repeated
+            // render leaves labels/counts unchanged.
+            const same=quickSelect.options.length===fragment.childNodes.length&&
+                [...quickSelect.options].every((option,i)=>option.value===fragment.childNodes[i].value&&
+                    option.textContent===fragment.childNodes[i].textContent);
+            if(!same)quickSelect.replaceChildren(fragment);
+            quickSelect.value=quickMode?(applied[modeField]||""):"";
+            quickSelect.disabled=!ready;
+            ui.refreshCompact();
+        }
         function renderLegacy(q){
             for(const link of legacyLinks?.querySelectorAll("[data-simple-mode]")||[]){
                 const selected=link.dataset.simpleMode===q;
@@ -113,7 +179,7 @@
             workspace:workspace?{
                 ...presentation(),
                 result:status,retry,warning,nativeChips:chips,nativeCount:count,nativeClear:clear,
-                quick:host.querySelector("[data-simple-quick]"),facetFeedback:host.querySelector("[data-simple-facet-feedback]"),
+                quickControl,quick:host.querySelector("[data-simple-quick]"),facetFeedback:host.querySelector("[data-simple-facet-feedback]"),
                 saved:host.querySelector("#uofSaved"),scopeHint:host.querySelector("[data-simple-scope-hint]"),
                 legacyLinks,
                 onClose:()=>host.dispatchEvent(new Event("portal:filter-panel-close")),
@@ -131,16 +197,36 @@
                 event.preventDefault();
                 // Only commit the mode. Other applied conditions and unrelated
                 // draft edits survive; the same preXhr owns q and the marker.
-                const result=state.commitFields([modeField],value?{[modeField]:value}:{});
-                if(result.changed||!accepted)draw();
+                commitMode(value);
             });
         }
-        const facetApi=root.PortalOrderFacets, facetConfig=config.facets;
+        const facetApi=root.PortalOrderFacets;
         let facetKey=null,facetPayload=null,facetPhase="idle";
         const quick=host.querySelector("[data-simple-quick]");
         const facetStatus=host.querySelector("[data-simple-facet-status]");
         const facetRetry=host.querySelector("[data-simple-facet-retry]");
+        function commitQuick(item){
+            if(!ready||!quickItems.includes(item))return;
+            const active=state.snapshot().applied[item.field]===item.value;
+            const next={...state.snapshot().applied};
+            if(active)delete next[item.field];else next[item.field]=item.value;
+            if(config.validateQuick&&Object.keys(config.validateQuick(next)).length){
+                ui.showErrors(config.validateQuick(next));resultPhase="invalid";renderStatus();return;
+            }
+            if(state.commitFields([item.field],active?{}:{[item.field]:item.value}).changed)draw();
+        }
+        quickSelect?.addEventListener("change",()=>{
+            if(!ready)return;
+            const value=quickSelect.value;
+            if(quickMode)commitMode(value);
+            else{
+                const item=quickItems.find(item=>item.field+":"+item.value===value);
+                if(item)commitQuick(item);
+            }
+            renderToolbarQuick();
+        });
         function renderQuick(){
+            renderToolbarQuick();
             if(!quick||!facetConfig)return;
             const applied=state.snapshot().applied;
             const focused=quick.contains(document.activeElement)?document.activeElement?.dataset.quickKey:null;
@@ -155,15 +241,7 @@
                 else button.textContent=label+(Number.isSafeInteger(count)?" ("+count.toLocaleString(language)+")":"");
                 button.setAttribute("aria-pressed",String(active));button.classList.toggle("active",active);
                 button.disabled=!ready;
-                button.onclick=()=>{
-                    if(!ready)return;
-                    const next={...state.snapshot().applied};
-                    if(active)delete next[item.field];else next[item.field]=item.value;
-                    if(config.validateQuick&&Object.keys(config.validateQuick(next)).length){
-                        ui.showErrors(config.validateQuick(next));resultPhase="invalid";renderStatus();return;
-                    }
-                    if(state.commitFields([item.field],active?{}:{[item.field]:item.value}).changed)draw();
-                };
+                button.onclick=()=>commitQuick(item);
                 quick.append(button);
                 if(focused===button.dataset.quickKey&&!button.disabled)button.focus();
             }
@@ -189,8 +267,8 @@
         }
         if(facetController){
             facetRetry.textContent=t.retry;facetRetry.onclick=()=>facetController.retry();
-            state.subscribe(renderQuick);renderQuick();
         }
+        if(facetController||quickSelect){state.subscribe(renderQuick);renderQuick();}
         function prepareFacets(data){
             if(!facetController)return;
             try{

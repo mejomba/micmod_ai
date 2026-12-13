@@ -85,6 +85,7 @@
             const chevron=element(doc,"i","fas fa-chevron-down uof-chevron");
             chevron.setAttribute("aria-hidden","true");
             toggle.append(toggleText,count,chevron);
+            if(workspace.quickControl)toolbarActions.append(workspace.quickControl);
             toolbarActions.append(toggle);
             toolbar.replaceChildren(heading,toolbarActions);
             const applied=element(doc,"div","uof-applied-row");
@@ -166,7 +167,9 @@
             focusTarget=toggle;
             function visibility(show){
                 toggleText.textContent=show?workspace.hide:workspace.show;
-                if(!show){compact?.close();workspace.onClose?.();}
+                compact?.close();
+                if(workspace.quickControl)workspace.quickControl.hidden=show;
+                if(!show)workspace.onClose?.();
             }
             if(root.PortalSavedFilters?.mountDisclosure){
                 disclosure=root.PortalSavedFilters.mountDisclosure(panel,toggle,body,visibility);
@@ -335,14 +338,16 @@
         host.append(panel);
         const unsubscribe = state.subscribe(sync);
         sync(state.snapshot());
-        if(workspace)compact=root.PortalOrderCompactSelects?.mount(panel,"select[data-uf-field].form-select");
+        if(workspace)compact=root.PortalOrderCompactSelects?.mount(panel,"select[data-uf-field].form-select, select[data-simple-quick-select]");
         const handle = Object.freeze({
             showErrors,
+            refreshCompact:()=>compact?.refresh(),
             applyToken:()=>disclosure?.applyToken()??null,
             finishApply(token){disclosure?.finishApply(token);},
             setNativeCount(value){nativeCount=value;syncSummary();},
             // Re-label existing controls, never remount or touch filter state.
             translate(newLabels, presentation, fieldLabels, locale) {
+                compact?.close();
                 Object.assign(labels,newLabels);
                 options.locale=locale;
                 if(workspace){

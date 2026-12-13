@@ -432,3 +432,6 @@ The approved Phase 2 order workspace remains the visual reference. Every future 
 - فارسی/انگلیسی زنده، RTL/LTR، تم روشن/تیره Metronic، فوکوس و Escape، تقویم مشترک شمسی/میلادی، popup در viewport. عرض container علاوه بر viewport لحاظ شود؛ تغییر ظاهری موجب draw نشود.
 - مرجع پیاده‌سازی: unified-filter-workspace.css، shared disclosure در unified-saved-filters.js، controller/adapter مشترک و مرجع آزموده‌شده c70a3b14ebd4c63446e73ab8c01b471cf02f8abc. CSS/JS خاص صفحه صرفاً adaptation لازم؛ ویجت مستقل و قواعد دسترسی/تجاری بدون تغییر.
 - پذیرش [6UX-5](UNIFIED_FILTER_PHASE_6UX_ACCEPTANCE.md) و [gate دائمی](UNIFIED_FILTER_ROLLOUT_GATE.md) برای صفحات فعلی و آتی الزامی؛ تست stub جایگزین پذیرش پرتال نیست.
+
+### 6UX-5 quick selector parity clarification (live feedback)
+در تمام صفحات دارای گزینه سریع مجاز، انتخابگر «فیلتر سریع» در سربرگ مشابه سفارشات، قبل از دو toggle، با همان compact select مشترک و حالت بسته پنل نمایش داده شود. گزینه‌ها از قرارداد واقعی و مجاز صفحه استخراج شوند؛ اگر حالت legacy صرفاً no-op است (بازار) از شروط سریع واقعی موجود استفاده شود. دکمه‌های میان‌بر، لینک‌های قدیمی، شمارنده‌ها و ویجت‌های مستقل باقی بمانند. انتخاب سریع فقط شرط مربوط را تغییر دهد. در scope بدون گزینه مجاز، کنترل اضافه نشود. پذیرش UX-29 پیش از ادامه لازم است.
