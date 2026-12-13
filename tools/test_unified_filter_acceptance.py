@@ -1,8 +1,13 @@
 """Stdlib tests for the rollout evidence gate; no Django settings required."""
 import copy
+import json
 import unittest
 
 from tools.check_unified_filter_acceptance import check, EXPECTED, LIVE, MODULES
+from tools.run_unified_filter_6r_regression import (
+    MIN_DJANGO_TESTS, VISUAL_FIXTURES, VISUAL_COMBINATIONS,
+    VISUAL_MEASUREMENTS_PREFIX, VISUAL_PASS,
+)
 
 
 class AcceptanceGateTests(unittest.TestCase):
@@ -18,10 +23,16 @@ class AcceptanceGateTests(unittest.TestCase):
             {"fixture": name, "status": "PASS", "errors": [],
              "output": "PASS facet controller: verified" if count is None else f"{count} passed, 0 failed."}
             for name, count in EXPECTED.items()]})
+        for fixture in self.browser["browser"]["fixtures"]:
+            if fixture["fixture"] in VISUAL_FIXTURES:
+                rows = [dict(width=w, height=h, language=lang, theme=theme,
+                             closedHeight=180, calendarChecked=True)
+                        for w, h, lang, theme in sorted(VISUAL_COMBINATIONS)]
+                self.set_matrix(fixture, rows)
         self.record = {
             "version": 1, "phase": "6C-2", "page": "quotation_list",
             "baseline_sha": "b" * 40, "candidate_sha": self.sha,
-            "visual_reference": "Phase 2", "environment": "test", "django_test_count": 235,
+            "visual_reference": "Phase 2", "environment": "test", "django_test_count": MIN_DJANGO_TESTS,
             "inventory": [dict(id="Q-01", capability="legacy q", source="views.py",
                                roles="sales", before="legacy", after="same", verification="test",
                                evidence="passed on test data", result="PASS")],
@@ -30,6 +41,16 @@ class AcceptanceGateTests(unittest.TestCase):
             "user_approval": {"accepted": True, "candidate_sha": self.sha,
                               "by": "reviewer", "date": "2026-12-12", "evidence": "explicit signoff"},
         }
+
+    def set_matrix(self, fixture, rows):
+        output = fixture["output"].splitlines()[0]
+        fixture["output"] = "\n".join((output, VISUAL_MEASUREMENTS_PREFIX + json.dumps(rows), VISUAL_PASS))
+
+    def matrix(self, index=0):
+        fixture = self.browser["browser"]["fixtures"][index]
+        line = next(line for line in fixture["output"].splitlines()
+                    if line.startswith(VISUAL_MEASUREMENTS_PREFIX))
+        return fixture, json.loads(line[len(VISUAL_MEASUREMENTS_PREFIX):])
 
     def errors(self):
         return check(self.record, self.django, self.browser, self.current)
@@ -65,6 +86,42 @@ class AcceptanceGateTests(unittest.TestCase):
         self.assertTrue(self.errors())
         self.browser["browser"]["fixtures"].append(removed)
         self.browser["browser"]["fixtures"][0]["output"] = "1 passed, 0 failed."
+        self.assertTrue(self.errors())
+
+    def test_visual_matrix_missing_even_with_pass_marker(self):
+        fixture, _ = self.matrix()
+        fixture["output"] = fixture["output"].splitlines()[0] + "\n" + VISUAL_PASS
+        self.assertTrue(any("invalid visual matrix" in error for error in self.errors()))
+
+    def test_visual_matrix_duplicate_or_missing_combination(self):
+        fixture, rows = self.matrix()
+        rows[-1] = dict(rows[0])
+        self.set_matrix(fixture, rows)
+        self.assertTrue(self.errors())
+
+    def test_visual_matrix_invalid_measurements(self):
+        fixture, original = self.matrix()
+        for key, invalid in (("width", True), ("theme", []), ("closedHeight", 0), ("calendarChecked", "true")):
+            with self.subTest(key=key):
+                rows = copy.deepcopy(original)
+                rows[0][key] = invalid
+                self.set_matrix(fixture, rows)
+                self.assertTrue(self.errors())
+        self.set_matrix(fixture, original)
+        self.assertEqual(self.errors(), [])
+
+    def test_calendar_evidence_required_for_simple_lists_only(self):
+        fixture, rows = self.matrix()
+        rows[0]["calendarChecked"] = False
+        self.set_matrix(fixture, rows)
+        self.assertEqual(self.errors(), [])
+        fixture, rows = self.matrix(1)
+        rows[0]["calendarChecked"] = False
+        self.set_matrix(fixture, rows)
+        self.assertTrue(self.errors())
+
+    def test_current_django_minimum(self):
+        self.record["django_test_count"] = MIN_DJANGO_TESTS - 1
         self.assertTrue(self.errors())
 
     def test_live_mandatory_cannot_be_na(self):

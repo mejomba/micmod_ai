@@ -55,6 +55,20 @@ FIXTURES = [
 # calls, helper declarations, or Order's optional expert deep-link branch.
 EXPECTED = dict(zip(FIXTURES, (31, 21, 13, 15, 9, None)))
 SUMMARY = re.compile(r"(\d+) passed, (\d+) failed\.")
+# Current minimums and shared visual-matrix contract for the acceptance gate.
+MIN_DJANGO_TESTS = 247
+VISUAL_FIXTURES = tuple(FIXTURES[:4])
+VISUAL_VIEWPORTS = ((1440, 900), (1024, 768), (768, 900), (390, 640))
+VISUAL_LANGUAGES = ("fa", "en")
+VISUAL_THEMES = ("light", "dark")
+VISUAL_COMBINATIONS = frozenset(
+    (width, height, lang, theme)
+    for width, height in VISUAL_VIEWPORTS
+    for lang in VISUAL_LANGUAGES
+    for theme in VISUAL_THEMES
+)
+VISUAL_MEASUREMENTS_PREFIX = "Visual matrix measurements: "
+VISUAL_PASS = f"PASS visual matrix: {len(VISUAL_COMBINATIONS)} viewport/language/theme combinations"
 
 
 class FixtureHandler(SimpleHTTPRequestHandler):
@@ -120,22 +134,22 @@ def browser_suite(executable=None):
                         else:
                             errors.append("Missing fixture completion summary")
                             ok = False
-                        if ok and name in FIXTURES[:4]:
+                        if ok and name in VISUAL_FIXTURES:
                             measurements = []
-                            for width, height in ((1440, 900), (1024, 768), (768, 900), (390, 640)):
+                            for width, height in VISUAL_VIEWPORTS:
                                 page.set_viewport_size({"width": width, "height": height})
-                                for lang in ("fa", "en"):
-                                    for theme in ("light", "dark"):
+                                for lang in VISUAL_LANGUAGES:
+                                    for theme in VISUAL_THEMES:
                                         try:
                                             measurements.append(page.evaluate(
                                                 "([lang,theme]) => window.portalVisualMatrix(lang,theme)", [lang, theme]))
                                         except Exception as exc:
                                             errors.append(f"Visual matrix {width}x{height} {lang}/{theme}: {exc}")
-                            output += "\nVisual matrix measurements: " + json.dumps(measurements, ensure_ascii=False)
-                            if len(measurements) == 16:
-                                output += "\nPASS visual matrix: 16 viewport/language/theme combinations"
+                            output += "\n" + VISUAL_MEASUREMENTS_PREFIX + json.dumps(measurements, ensure_ascii=False)
+                            if len(measurements) == len(VISUAL_COMBINATIONS):
+                                output += "\n" + VISUAL_PASS
                             else:
-                                errors.append(f"Visual matrix passed {len(measurements)}/16 combinations")
+                                errors.append(f"Visual matrix passed {len(measurements)}/{len(VISUAL_COMBINATIONS)} combinations")
                         ok = ok and not errors and "FATAL " not in output
                     except Exception as exc:
                         ok = False

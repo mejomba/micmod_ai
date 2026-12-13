@@ -423,3 +423,12 @@ Chipهای فیلتر باید:
 
 ### Permanent rollout gate (Phase 6R-7)
 The approved Phase 2 order workspace remains the visual reference. Every future page or shared filter change must follow the [permanent rollout gate](UNIFIED_FILTER_ROLLOUT_GATE.md) and its acceptance template. No removal or redesign of independent widgets/operations without explicit approval. The gate supplements, never replaces, the Phase 2 UI contract.
+
+## مصوبه تکمیلی استاندارد مشترک 6UX (ثبت در 6UX-5)
+مصوبات تأییدشده [6UX](UNIFIED_FILTER_PHASE_6UX_SPEC.md) در موارد تعارض، جایگزین جزئیات ظاهری قدیمی فاز ۲ هستند؛ سایر قراردادهای فاز ۲ و 6R معتبرند. این ثبت استاندارد از مصوبه موجود استخراج شده است و پذیرش اجرای زنده نیست.
+- Workspace بالای جدول، سربرگ مشترک، دو toggle کنار هم با aria-expanded/controls، شمارنده شروط فعال و شمارنده کاتالوگ مجاز Saved؛ پنل بازشده زیر سربرگ و پیش از shortcut strip. حداکثر یک پنل باز؛ بستن و جابه‌جایی بدون از دست دادن draft.
+- Apply فقط پس از پاسخ موفق آخرین درخواست مرتبط پنل را ببندد؛ خطا، اعتبارسنجی، draft جدید و disclosure جدید محفوظ. Saved CRUD، فیلترهای شخصی، pinned و shared با قرارداد قبلی، بدون درخواست اضافی.
+- ردیف مشترک فیلتر سریع/شخصی و شروط فعال/نتیجه قابل مشاهده، wrap بدون حذف. هدف سه ردیف در عرض کافی است، نه سقف ارتفاع یا حذف محتوا. کنترل اصلی حداقل 40px و در عرض کوچک یا اشاره‌گر coarse حداقل 44px؛ متن فیلد 14px؛ تاریخ‌های مرتبط کنار هم در عرض کافی؛ راهنمای طولانی در disclosure قابل دسترسی.
+- فارسی/انگلیسی زنده، RTL/LTR، تم روشن/تیره Metronic، فوکوس و Escape، تقویم مشترک شمسی/میلادی، popup در viewport. عرض container علاوه بر viewport لحاظ شود؛ تغییر ظاهری موجب draw نشود.
+- مرجع پیاده‌سازی: unified-filter-workspace.css، shared disclosure در unified-saved-filters.js، controller/adapter مشترک و مرجع آزموده‌شده c70a3b14ebd4c63446e73ab8c01b471cf02f8abc. CSS/JS خاص صفحه صرفاً adaptation لازم؛ ویجت مستقل و قواعد دسترسی/تجاری بدون تغییر.
+- پذیرش [6UX-5](UNIFIED_FILTER_PHASE_6UX_ACCEPTANCE.md) و [gate دائمی](UNIFIED_FILTER_ROLLOUT_GATE.md) برای صفحات فعلی و آتی الزامی؛ تست stub جایگزین پذیرش پرتال نیست.

@@ -1,0 +1,72 @@
+# Phase 6UX-5 — پذیرش نهایی چهار صفحه و استاندارد طراحی
+
+**وضعیت: آماده پذیرش؛ نتیجه اجرای واقعی و gate نهایی PENDING.** مرجع کاربردی آزموده‌شده 6UX-4: `c70a3b14ebd4c63446e73ab8c01b471cf02f8abc`. مرجع قبل از مهاجرت: `3e845028f552c3c58c904d5310fa9b89cd5a3b5c`؛ قابلیت‌های مشروع بعدی در مستندات 6R، 6C-2 و 6UX اضافه شده‌اند. تغییر 6UX-5 فقط ابزار پذیرش و مستندات است. برنچ main بدون تغییر.
+
+## شواهد خودکار 6UX-4 (گزارش کاربر، 2026-12-13)
+
+| مجموعه | نتیجه در candidate فوق |
+|---|---|
+| Django | 247/247 PASS، 50.380s |
+| Order | 31/31 + 16/16 matrix |
+| Bazar | 21/21 + 16/16 matrix |
+| Factor | 13/13 + 16/16 matrix |
+| Quotation | 15/15 + 16/16 matrix |
+| Saved | 9/9 PASS |
+| Facet Controller | PASS |
+| ابزار پذیرش قبلی | 11/11 PASS، 0.002s |
+
+هر دو گزارش روی SHA یکسان و tracked_clean قبل/بعد، خطاهای fixture خالی، تمام 64 calendarChecked=true. Scope: Django test DB و fixtureهای مرورگر با API/transport شبیه‌سازی‌شده؛ نه پرتال زنده. چهار شکست قبلی Order در 390x640 پس از اصلاح اسکرول ابزار تست تکرار نشدند.
+
+### ارتفاع workspace بسته (px، فقط fixture)
+
+| viewport | Order fa/en | Bazar | Factor | Quotation |
+|---|---:|---:|---:|---:|
+| 1440x900 | 188/188 | 162 | 162 | 162 |
+| 1024x768 | 234/234 | 162 | 162 | 199 |
+| 768x900 | 234/280 | 162 | 162 | 281 |
+| 390x640 | 511/561 | 316 | 294 | 518 |
+
+تم در هر ترکیب ارتفاع یکسان داشت. در موبایل Order و Quotation فضای قابل توجهی اشغال می‌کنند؛ سه ردیف فقط هدف عرض کافی است. این اندازه‌ها baseline قبل/بعد پرتال، اندازه‌گیری HTTP یا تأیید کاهش درصدی ارتفاع نیستند. در بررسی عملی، امکان دسترسی به جدول و کنترل‌ها و خوانایی را کنترل کنید؛ حذف قابلیت برای کاهش ارتفاع مجاز نیست.
+
+## ماتریس پذیرش زنده و حفظ امکانات
+
+این جدول نمایه چک‌لیست است؛ جایگزین ردیف‌های کامل [6R audit](UNIFIED_FILTER_PHASE_6R_PARITY_AUDIT.md)، [6C-2 Q-01–20](UNIFIED_FILTER_PHASE_6C2_ACCEPTANCE.md) یا [6UX UX-01–28](UNIFIED_FILTER_PHASE_6UX_SPEC.md) نیست. هر ردیف اصلی را در رکورد همان صفحه حفظ و با evidence و نتیجه واقعی تکمیل کنید. ردیف‌های مشترک UX را در تمام صفحات مرتبط بررسی کنید. هیچ PASS زنده از اجرای fixture استنتاج نشده است.
+
+| صفحه | Inventory الزامی | نقش و موارد عملی | نتیجه |
+|---|---|---|---|
+| Order | O-01–13؛ UX-01,06–09,13–16,20–22,24–28 | نقش‌های فروش، بازرگانی، مک، بازار و سایر نقش‌های مبنا / Superuser؛ q و کارشناس و مرحله، پیش‌بینی/پرداخت، My Orders، summary و Excel کل نتایج، جستجو، ردیف، saved/facet، کنترل dropdown موبایل | PENDING |
+| Bazar | B-01–09؛ UX-02,05–08,10,13–15,17,20–23,25–28 | نقش‌های قبلی و چندگروهی؛ حالت‌های تاریخی با معنای no-op، شروط واقعی، تاریخ، saved/facet، جدول و مسیر انتخاب خرید | PENDING |
+| Factor | F-01–14, F-W1–7؛ UX-03,05–08,11,13–15,18,20–23,25–28 | فروش، حسابداری، انبار، دفتر و Superuser و استثنای تاریخی؛ تمام q، پنج ویجت و refresh/drill-down، forceFactorBox طبق مبنا، جمع صفحه، چاپ، export، تاریخ و saved/facet | PENDING |
+| Quotation | Q-01–20؛ UX-04–08,12–15,19–22,24–28 | فروش، مدیر فروش، بازرگانی، بدون گروه و Superuser؛ چهار q، URLهای خاص، دامنه trade، نمای تأیید، گزارش و modal، استعلام، ایجاد فاکتور، چاپ، تاریخ ایجاد/انقضا، saved/facet | PENDING |
+
+UX-05 (Saved CRUD/translation) در Order نیز الزامی است؛ برای UX-23/24 (زبان/RTL) علاوه بر تقسیم فوق، رفتار مشترک را در هر چهار صفحه بررسی کنید. همه UX-01–28 در مجموع پوشش داده شوند؛ اگر ردیفی در صفحه دیگری نیز قابل اعمال است اضافه شود. بررسی نقش با همان نقش/داده مجاز و مقایسه شناسه‌ها، نه صرف تعداد. از داده ساختگی یا غیرحساس استفاده کنید.
+
+### چک‌لیست مشترک (هر چهار صفحه جداگانه)
+
+1. تمامی فیلترهای قبلی، شروط جدید، نقش‌ها و نتیجه ترکیب‌ها؛ هیچ قابلیت مستقل حذف یا بازطراحی نشده است.
+2. دو toggle کنار هم؛ فقط یک پنل باز؛ draft و نام Saved هنگام جابه‌جایی باقی بماند؛ Apply موفق پنل را ببندد و خطا/پاسخ دیررس draft جدید را از بین نبرد.
+3. فیلتر سریع و شخصی، badge کاتالوگ و شمارش صفر، chip حذف‌پذیر و Clear/Discard؛ reload/URL و last/default، CRUD/share/revoke در scope واقعی.
+4. جستجوی ستون/عمومی، sort/page و export/print، عملیات/ویجت/گزارش مستقل با همان نقش و رفتار پیش از مهاجرت.
+5. فارسی/انگلیسی زنده، RTL/LTR، تم روشن/تیره Metronic، کنترل‌ها در چهار عرض runner و container باریک واقعی؛ بدون overflow ناخواسته یا مخفی شدن کنترل. Dropdown/تقویم در viewport، Escape و focus، تاریخ شمسی/میلادی، ماه/سال مستقیم. در موبایل Order و Quotation دسترسی به جدول بررسی شود.
+6. تغییر زبان/تم/نمایش پنل draw اضافی تولید نکند؛ درخواست واقعی و خطا/Retry و stale response با حفظ state بررسی شود.
+7. همه 9 دسته live_checks در رکورد هر صفحه تکمیل شود؛ عدم کاربرد فقط طبق gate با تأیید مشخص. اختلال، ریسک دسترسی یا تفاوت معنایی بدون تصمیم کاربر PASS نیست.
+
+### موارد باز به ارث رسیده
+
+No-op بازار، تفاوت q-only/marked، جمع ثابت ستون/صفحه فاکتور، multiplicity تاریخی join و HTTP benchmark رسمی مطابق [6R acceptance](UNIFIED_FILTER_PHASE_6R_ACCEPTANCE.md) باقی هستند. این فاز سیاست تجاری/امنیتی جدیدی تصویب یا تغییر نمی‌دهد. برای هر مورد مرتبط با پذیرش، اثر و مالک و تصمیم صریح ثبت شود؛ هیچ ریسک امنیتی با waiver پذیرفته نشود.
+
+## اجرای 6UX-5 و ثبت نتیجه
+
+بعد از دریافت commit ابزار جدید، روی SHA یکسان و worktree تمیز (بدون کد untracked مؤثر) اجرا کنید:
+
+```powershell
+python tools/run_unified_filter_6r_regression.py --suite django --report 6r-django-local.json
+python tools/run_unified_filter_6r_regression.py --suite browser --browser-executable "C:\Program Files\Google\Chrome\Application\chrome.exe" --report 6r-browser-local.json
+python -m unittest tools.test_unified_filter_acceptance -v
+```
+
+انتظار 247 Django، 89 browser + Facet و 64 matrix، 16 ابزار. تست‌های ابزار جدید هنوز اجرا نشده‌اند. برای هر صفحه از UNIFIED_FILTER_PAGE_ACCEPTANCE_TEMPLATE.json یک کپی محلی خارج از commit بسازید (order-acceptance-local.json، bazar-acceptance-local.json، factor-acceptance-local.json، quotation-acceptance-local.json). phase=6UX-5، page=نام صفحه واقعی، candidate_sha=SHA تست‌شده، baseline_sha=مرجع مستند صفحه، visual_reference=Phase 2 + 6UX، شمار واقعی کنسول Django؛ تمام inventory و live_checks را با شواهد واقعی، نتیجه، استثناهای صریح و تأیید کاربر تکمیل کنید. برای هر رکورد:
+```powershell
+python tools/check_unified_filter_acceptance.py --record order-acceptance-local.json --django-report 6r-django-local.json --browser-report 6r-browser-local.json
+```
+برای سه رکورد دیگر نیز همین دستور با نام فایل مربوط. Checker سازگاری شواهد را کنترل می‌کند، نه صحت مستقل پرتال. نتیجه چهار checker، SHA و تأیید واقعی کاربر در مستندات commit شود. تنها پس از این مرحله 6UX-5 ACCEPTED و 6D مجاز است. هیچ Merge یا deploy در این مرحله.

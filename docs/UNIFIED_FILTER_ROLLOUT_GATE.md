@@ -48,3 +48,8 @@ User reported all tooling tests OK and requested 6C-2. 6R accepted. Future evide
 
 ### Phase 6UX shared visual amendment
 مرجع ظاهری Phase 2 در موارد مشخص‌شده توسط [مصوبات 6UX](UNIFIED_FILTER_PHASE_6UX_SPEC.md) به‌روزرسانی می‌شود؛ حفظ امکانات و کنترل چهار صفحه مستقل اجباری است. تأیید طراحی مجوز حذف قابلیت یا نادیده گرفتن gate نیست. شواهد خودکار آخرین 6C-2R هنوز ارسال نشده؛ کاربر تأیید عملی و درخواست صریح شروع 6UX-1 داده است، بنابراین شواهد ترکیبی candidate جدید باید پیش از ادامه تکمیل شوند.
+
+### 6UX-5 visual evidence amendment (2026-12-13)
+- Current minimum 247 Django console tests, 89 named browser cases plus Facet Controller, and 16 distinct visual combinations for each of the four current list fixtures (64 total); current runner constants govern future expansion. Historical 6R reports remain valid historical evidence only.
+- Checker now validates the matrix payload and PASS marker, dimensions/language/theme uniqueness and measurement types. Order conditional hidden calendars may report false; all three simple-list fixtures require true. Height is diagnostic, not a hard design threshold. This does not prove live behavior or authenticity.
+- After the 6UX-5 tooling change, use fresh clean-candidate reports and 16 stdlib tooling tests. Complete separate records for the four pages and original inventory plus applicable UX rows, following [6UX acceptance](UNIFIED_FILTER_PHASE_6UX_ACCEPTANCE.md). No 6D until actual signoff and formal gate are recorded. The checker still cannot independently verify inventory completeness or authenticity.

@@ -10,9 +10,15 @@ import re
 import sys
 
 try:
-    from .run_unified_filter_6r_regression import MODULES, EXPECTED, SUMMARY, git_state
+    from .run_unified_filter_6r_regression import (
+        MODULES, EXPECTED, SUMMARY, git_state, MIN_DJANGO_TESTS,
+        VISUAL_FIXTURES, VISUAL_COMBINATIONS, VISUAL_MEASUREMENTS_PREFIX, VISUAL_PASS,
+    )
 except ImportError:
-    from run_unified_filter_6r_regression import MODULES, EXPECTED, SUMMARY, git_state
+    from run_unified_filter_6r_regression import (
+        MODULES, EXPECTED, SUMMARY, git_state, MIN_DJANGO_TESTS,
+        VISUAL_FIXTURES, VISUAL_COMBINATIONS, VISUAL_MEASUREMENTS_PREFIX, VISUAL_PASS,
+    )
 
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 LIVE = (
@@ -25,6 +31,41 @@ ROW_FIELDS = ("id", "capability", "source", "roles", "before", "after", "verific
 
 def nonempty(value):
     return isinstance(value, str) and bool(value.strip())
+
+
+def visual_matrix_valid(name, output):
+    """Check actual measurement rows, not only the runner's PASS marker."""
+    lines = output.splitlines()
+    payloads = [line[len(VISUAL_MEASUREMENTS_PREFIX):] for line in lines
+                if line.startswith(VISUAL_MEASUREMENTS_PREFIX)]
+    if len(payloads) != 1 or lines.count(VISUAL_PASS) != 1:
+        return False
+    try:
+        measurements = json.loads(payloads[0])
+    except ValueError:
+        return False
+    if not isinstance(measurements, list) or len(measurements) != len(VISUAL_COMBINATIONS):
+        return False
+    seen = set()
+    for row in measurements:
+        if not isinstance(row, dict):
+            return False
+        width, height = row.get("width"), row.get("height")
+        language, theme = row.get("language"), row.get("theme")
+        if type(width) is not int or type(height) is not int or not isinstance(language, str) or not isinstance(theme, str):
+            return False
+        key = (width, height, language, theme)
+        if key not in VISUAL_COMBINATIONS or key in seen:
+            return False
+        seen.add(key)
+        if type(row.get("closedHeight")) is not int or row["closedHeight"] <= 0:
+            return False
+        # Order dates can legitimately be hidden by dependent conditions.
+        if type(row.get("calendarChecked")) is not bool:
+            return False
+        if name != VISUAL_FIXTURES[0] and not row["calendarChecked"]:
+            return False
+    return seen == VISUAL_COMBINATIONS
 
 
 def check(record, django, browser, current):
@@ -61,8 +102,8 @@ def check(record, django, browser, current):
     command = d.get("command")
     require(isinstance(command, list) and all(m in command for m in MODULES),
             "Django report missing regression modules")
-    require(type(record.get("django_test_count")) is int and record["django_test_count"] >= 235,
-            "Record Django console test count (at least 235)")
+    require(type(record.get("django_test_count")) is int and record["django_test_count"] >= MIN_DJANGO_TESTS,
+            f"Record Django console test count (at least {MIN_DJANGO_TESTS})")
 
     fixtures = obj(browser.get("browser")).get("fixtures")
     require(isinstance(fixtures, list), "Browser fixtures missing")
@@ -87,6 +128,8 @@ def check(record, django, browser, current):
                   bool(match and int(match.group(1)) == expected and int(match.group(2)) == 0))
         require(passed and "FATAL " not in output and not any(
             line.startswith("FAIL") for line in output.splitlines()), name + ": invalid scenario summary")
+        if name in VISUAL_FIXTURES:
+            require(visual_matrix_valid(name, output), name + ": missing or invalid visual matrix evidence")
 
     inventory = record.get("inventory")
     require(isinstance(inventory, list) and bool(inventory), "Inventory is required")
