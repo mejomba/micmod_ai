@@ -249,6 +249,18 @@ test("calendar previous and next pairs stay on one row in both directions and na
     const rects=nav.map(e=>e.getBoundingClientRect());
     check(nav.length===4&&rects.every(r=>Math.abs(r.top-rects[0].top)<2),"arrows wrap "+lang);
     check(lang==="fa"?rects[0].left>rects[3].left:rects[0].left<rects[3].left,"wrong arrow sides "+lang);
+    // Inspect physical SVG geometry, not only the button placement or click.
+    for(const element of nav){
+        const step=Number(element.dataset.calendarStep),svg=element.querySelector("svg.tp-nav-icon");
+        check(svg&&getComputedStyle(svg).transform==="none","missing physical icon or theme flip");
+        const paths=[...svg.querySelectorAll("path")];
+        check(paths.length===(Math.abs(step)===12?2:1),"single/double chevron");
+        for(const path of paths){
+            const coords=path.getAttribute("d").match(/-?\d+(?:\.\d+)?/g).map(Number);
+            const pointsRight=coords[2]>coords[0];
+            check(pointsRight===(lang==="fa"?step<0:step>0),"wrong visual arrow "+lang+" "+step);
+        }
+    }
     const selects=()=>[...popup.querySelectorAll(".tp-calendar-head select")].map(e=>Number(e.value));
     const before=selects();
     popup.querySelector('[data-calendar-step="-1"]').click();

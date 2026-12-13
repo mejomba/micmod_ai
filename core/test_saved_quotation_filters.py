@@ -74,3 +74,25 @@ class SavedQuotationFilterTests(TestCase):
             self.post("create", 400, name="Invalid", state=state)
         self.client.logout()
         self.assertEqual(self.client.get(self.url).status_code, 403)
+
+
+    def test_create_and_duplicate_return_visible_personal_catalog(self):
+        # The client must be able to display a newly created view directly
+        # from POST, without pinning it or loading a different page.
+        state = self.state()
+        result = self.post("create", name="My quotation", state=state)
+        pk = result["id"]
+        personal = next(view for view in result["views"] if view["id"] == pk)
+        self.assertEqual(personal["name"], "My quotation")
+        self.assertTrue(personal["owned"] and personal["valid"])
+        self.assertFalse(personal["pinned"])
+        duplicate = self.post("duplicate", id=pk, name="Personal copy")
+        self.assertTrue(any(v["id"] == duplicate["id"] and v["owned"] and v["valid"]
+                            for v in duplicate["views"]))
+        self.assertEqual({v["id"] for v in self.client.get(self.url).json()["views"]},
+                         {pk, duplicate["id"]})
+        self.post("delete", id=pk)
+        self.assertEqual([v["id"] for v in self.client.get(self.url).json()["views"]],
+                         [duplicate["id"]])
+        self.client.force_login(self.peer)
+        self.assertEqual(self.client.get(self.url).json()["views"], [])

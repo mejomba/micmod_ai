@@ -163,6 +163,7 @@
         scopeHint.textContent+=supported?(language==="fa"?" شمارش گزینه‌ها در محدوده مجاز است و ممکن است با حالت قدیمی بدون شرط تفاوت داشته باشد.":" Counts use authorized scope and may differ from the unmarked legacy list."):(language==="fa"?" ذخیره و شمارش برای این لینک فعال نیست.":" Saving and counts are unavailable for this link.");
         }
         translateScope(language);
+        // Saved-view shortcuts use the same manager/catalog as the selector.
         const saved=supported?await PortalSavedFilters.prepare(host,{pageSizes:[6,10,15,50,-1],preservePk:true}):null;
         let calendar;
         // The language may have changed during the saved-catalog request.

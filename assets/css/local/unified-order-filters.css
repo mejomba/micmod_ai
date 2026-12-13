@@ -100,3 +100,6 @@ body[data-layout-mode="dark"] :is(.uof-native-table,.uof-native-table-body),
         grid-template-columns:24px 24px minmax(0,1.35fr) minmax(0,1fr) 24px 24px;gap:3px;
     }
 }
+
+/* Physical SVG chevrons must never inherit theme RTL icon mirroring. */
+.tp-calendar-popup .tp-nav-icon{display:block;direction:ltr;transform:none!important;flex-shrink:0;pointer-events:none;}

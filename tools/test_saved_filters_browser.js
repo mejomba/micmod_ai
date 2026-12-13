@@ -1,6 +1,6 @@
 (async function(){
     const el=id=>document.getElementById(id),output=el("results"),logs=[],calls=[];
-    let passed=0,failed=0,views=[],recent=[],stored={},next=1,restored=null,dirty=false;
+    let passed=0,failed=0,views=[],recent=[],stored={},next=1,restored=null,dirty=false,omitCatalogOnce=false;
     const assert=(v,m="assertion failed")=>{if(!v)throw Error(m)};
     const flush=()=>new Promise(resolve=>setTimeout(resolve,0));
     const wait=()=>new Promise(resolve=>setTimeout(resolve,500));
@@ -21,6 +21,9 @@
         else if(p.action==="delete"){views=views.filter(v=>v.id!==id);delete stored[id];id=undefined;}
         else if(p.action==="remember")return {ok:true,json:async()=>({ok:true})};
         else v[p.action==="pin"?"pinned":p.action]=p.enabled;
+        if(omitCatalogOnce&&(p.action==="create"||p.action==="duplicate")){
+            omitCatalogOnce=false;return {ok:true,json:async()=>({id})};
+        }
         return {ok:true,json:async()=>clone({id,views,recent,...result})};
     };
     const click=async id=>{el(id).click();await flush();};
@@ -67,6 +70,39 @@
             el("ufsName").value="Copy";await click("ufsDuplicate");assert(stored["2"].filters.q==="all");
             el("ufsName").value="Renamed";await click("ufsRename");assert(views.find(v=>v.id==="2").name==="Renamed");
             window.confirm=()=>true;await click("ufsDelete");assert(!stored["2"]);
+        });
+        await test("quotation personal view appears immediately without pin, loads and follows rename/delete",async()=>{
+            const data={draw:3,start:0,length:6,search:{value:""},order:[{column:3,dir:"desc"}],columns:[
+                {name:"row_tools",search:{value:""}},{name:"bulk_select",search:{value:""}},
+                {name:"factor_create",search:{value:""}},{name:"pk",search:{value:""}},
+                {name:"id",search:{value:""}},{name:"description_sales",search:{value:"text"}}]};
+            // Reopen the real manager on a new host to exercise quotation's
+            // actual page sizes/preservePk, without altering old tests.
+            const original=el("host"),host=original.cloneNode(true);
+            original.remove();document.body.append(host);
+            host.querySelector("#ufsPanel").hidden=true;
+            const quotation=await PortalSavedFilters.prepare(host,{pageSizes:[6,10,15,50,-1],preservePk:true});
+            quotation.connect({dirty:()=>false,restore:value=>{restored=value;}});
+            quotation.initialized();quotation.accepted({legacy_mode:"active",expiration_period:"next7"},data,{});
+            el("ufsToggle").click();
+            assert(!el("ufsCreate").disabled,"quotation create unavailable");
+            const before=calls.filter(x=>x.action==="create").length;
+            el("ufsName").value="My quotation";omitCatalogOnce=true;
+            await click("ufsCreate");
+            const id=el("ufsSelect").value;
+            assert(id&&stored[id].native.order[0][0]==="pk"&&stored[id].native.length===6,"wrong quotation state");
+            assert(calls.filter(x=>x.action==="create").length===before+1,"duplicate POST on catalog refresh");
+            const shortcut=()=>el("ufsPersonal").querySelector('[data-ufs-personal-id="'+id+'"]');
+            assert(!el("ufsPersonal").hidden&&shortcut()?.textContent==="My quotation","personal view missing");
+            assert(!views.find(v=>v.id===id).pinned,"implicitly pinned");
+            el("ufsToggle").click();shortcut().click();await flush();
+            assert(restored.filters.legacy_mode==="active"&&restored.filters.expiration_period==="next7","shortcut did not load");
+            el("ufsToggle").click();
+            el("ufsName").value="Renamed quotation";await click("ufsRename");
+            assert(shortcut()?.textContent==="Renamed quotation","rename not reflected");
+            await click("ufsPin");assert(!shortcut()&&[...el("ufsPinned").children].some(b=>b.textContent==="Renamed quotation"),"duplicate pinned shortcut");
+            await click("ufsPin");assert(shortcut(),"unpin lost personal shortcut");
+            await click("ufsDelete");assert(!shortcut()&&!stored[id],"deleted view remains");
         });
         output.textContent=logs.join("\n")+"\n"+passed+" passed, "+failed+" failed. Saved API stub only.";
     }catch(error){output.textContent=logs.join("\n")+"\nFATAL "+error.stack;throw error;}

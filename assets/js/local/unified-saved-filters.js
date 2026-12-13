@@ -96,6 +96,27 @@
         }
         function absorb(data){if(Array.isArray(data.views))views=data.views;if(Array.isArray(data.recent))recent=data.recent;}
         function row(){return views.find(v=>v.id===selected);}
+        // An optional page-specific personal shortcut region. No implicit
+        // pinning, default changes or business-filter mutations.
+        function renderPersonal(){
+            const target=el("ufsPersonal");
+            if(!target)return;
+            const personal=views.filter(v=>v.owned&&v.valid&&!v.pinned);
+            target.hidden=!personal.length;
+            target.replaceChildren();
+            if(!personal.length)return;
+            const heading=document.createElement("span");
+            heading.className="uof-field-hint";heading.textContent=t("mine");
+            target.append(heading);
+            for(const v of personal){
+                const btn=document.createElement("button");
+                btn.type="button";btn.className="uof-secondary";btn.textContent=v.name;
+                btn.dataset.ufsPersonalId=v.id;
+                btn.disabled=busy||!ready||!available;
+                btn.addEventListener("click",()=>load(v.id));
+                target.append(btn);
+            }
+        }
         function label(v){return (v.pinned?"📌 ":"")+(v.favorite?"★ ":"")+v.name+(v.default?" · "+t("default"):"")+(v.valid?"":" · "+t("invalid"));}
         function renderList(resetFields=false){
             const select=el("ufsSelect"),signature=JSON.stringify([lang,views]);
@@ -121,6 +142,7 @@
                     btn.disabled=busy||!ready||!available;btn.addEventListener("click",()=>load(v.id));target.append(btn);
                 }
             }
+            renderPersonal();
             const v=row(),own=!!v?.owned,valid=!!v?.valid,enabled=available&&!busy;
             el("ufsManage").hidden=!own;
             el("ufsSelect").disabled=!enabled;
@@ -166,7 +188,17 @@
         async function action(action,payload={},apply){
             if(busy||!available)return;
             busy=true;message("loading");renderList();
-            try{const result=await send({action,...payload});absorb(result);if(result.id)selected=result.id;
+            try{const result=await send({action,...payload});absorb(result);
+                // A create/duplicate is successful only when its new ID is
+                // represented in the current page's catalog. If the returned
+                // catalog is incomplete, refresh once without repeating POST.
+                if(action==="create"||action==="duplicate"){
+                    if(!result.id||!views.some(v=>v.id===result.id&&v.owned)){
+                        if(result.id)absorb(await send());
+                        if(!result.id||!views.some(v=>v.id===result.id&&v.owned))throw Error("failed");
+                    }
+                }
+                if(result.id)selected=result.id;
                 if(apply&&await apply(result)===false){message("");return;}
                 message("success");renderList(true);
             }catch(e){message(labels[lang][e.message]?e.message:"failed",true);}

@@ -82,6 +82,32 @@ function toJalaali(a,i,d){return"[object Date]"===Object.prototype.toString.call
             container.appendChild(button);
             return button;
         }
+        function navigation(container, step, aria) {
+            // Physical chevrons, not Unicode bidi-mirrored punctuation.
+            // Persian: earlier dates are on the right, later on the left.
+            const rtl = localized('rtl','ltr') === 'rtl';
+            const right = rtl ? step < 0 : step > 0;
+            const button=add(container,'',aria,()=>shift(step));
+            button.dataset.calendarStep=String(step);
+            const ns='http://www.w3.org/2000/svg';
+            const icon=document.createElementNS(ns,'svg');
+            icon.setAttribute('viewBox','0 0 24 24');
+            icon.setAttribute('width','18');icon.setAttribute('height','18');
+            icon.setAttribute('aria-hidden','true');icon.setAttribute('focusable','false');
+            icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');
+            icon.setAttribute('stroke-width','2');icon.setAttribute('stroke-linecap','round');
+            icon.setAttribute('stroke-linejoin','round');
+            icon.classList.add('tp-nav-icon');
+            // Geometry explicitly determines direction; no CSS/bidi flip.
+            for(const offset of (Math.abs(step)===12?[-3,3]:[0])){
+                const path=document.createElementNS(ns,'path');
+                path.setAttribute('d',right?'M '+(8+offset)+' 6 L '+(14+offset)+' 12 L '+(8+offset)+' 18':
+                    'M '+(16+offset)+' 6 L '+(10+offset)+' 12 L '+(16+offset)+' 18');
+                icon.append(path);
+            }
+            button.append(icon);
+            return button;
+        }
         function choose(y,m,d) {
             if (!active) return;
             const value = iso(y,m,d);
@@ -106,9 +132,8 @@ function toJalaali(a,i,d){return"[object Date]"===Object.prototype.toString.call
                 popup.dir=localized('rtl','ltr');
             }
             // In RTL previous points right, next left; LTR is mirrored.
-            const prevYear=add(header,localized('»','«'),localized('سال قبل','Previous year'),()=>shift(-12));
-            const prevMonth=add(header,localized('›','‹'),localized('ماه قبل','Previous month'),()=>shift(-1));
-            prevYear.dataset.calendarStep='-12';prevMonth.dataset.calendarStep='-1';
+            navigation(header,-12,localized('سال قبل','Previous year'));
+            navigation(header,-1,localized('ماه قبل','Previous month'));
             if(config){
                 const month=document.createElement('select'),year=document.createElement('select');
                 month.setAttribute('aria-label',localized('ماه','Month'));year.setAttribute('aria-label',localized('سال','Year'));
@@ -122,9 +147,8 @@ function toJalaali(a,i,d){return"[object Date]"===Object.prototype.toString.call
             }else{
                 const label=document.createElement('strong');label.textContent=months[shown.jm-1]+' '+shown.jy;header.appendChild(label);
             }
-            const nextMonth=add(header,localized('‹','›'),localized('ماه بعد','Next month'),()=>shift(1));
-            const nextYear=add(header,localized('«','»'),localized('سال بعد','Next year'),()=>shift(12));
-            nextMonth.dataset.calendarStep='1';nextYear.dataset.calendarStep='12';
+            navigation(header,1,localized('ماه بعد','Next month'));
+            navigation(header,12,localized('سال بعد','Next year'));
             popup.appendChild(header);
             const grid=document.createElement('div'); grid.className='tp-calendar-grid';
             localized(['ش','ی','د','س','چ','پ','ج'],['Sa','Su','Mo','Tu','We','Th','Fr']).forEach(day=>{const e=document.createElement('small');e.className='text-muted';e.textContent=day;grid.appendChild(e);});
