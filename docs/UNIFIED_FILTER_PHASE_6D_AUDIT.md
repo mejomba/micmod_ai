@@ -1,6 +1,6 @@
 # Phase 6D-1 — ممیزی اولیه محصولات و موجودی کالا
 
-تاریخ: 2026-12-14 | وضعیت: INITIAL SOURCE AUDIT / INCOMPLETE INVENTORY / NO IMPLEMENTATION.
+تاریخ: 2026-12-14 | وضعیت: EXTENDED SOURCE AUDIT + CHARACTERIZATION TESTS IMPLEMENTED / RUNTIME AND POLICY GATES PENDING.
 
 ## ۱. مرجع و محدوده
 - مرجع واقعی پیش از مهاجرت صفحه در شاخه feature/unified-filter-system: `e7b22278db1e06578f03435b580a184aa4d0b235`. این SHA قبل از هر تغییر 6D ثابت شده است. در صورت تفاوت نسخه نصب‌شده یا main با این مرجع، قبل از پیاده‌سازی تغییرات مشروع بعدی را بررسی و اضافه کنید.
@@ -56,3 +56,77 @@
 4. طراحی opt-in بر اساس Registry/State/adapter مشترک، quick selector UX-29 و saved/facet فقط پس از اثبات scope و performance؛ حفظ ویجت‌ها و عملیات مستقل. افزودن تست اختصاصی به runner، بدون کاهش 247/92+Facet/64/16 فعلی.
 5. این ثبت صرفاً شروع ممیزی است؛ 6D-2 یا هیچ تغییر production اجرا نشده است. وضعیت PENDING برای تمام ردیف‌های جدید تا تکمیل بررسی و اجرای تست.
 
+## ۵. تکمیل ممیزی سورس و مرجع main (2026-12-14)
+
+مقایسه مستقل main به SHA `3d1db3d52241aa089761ddb5ed74b7f052a11b49` با مرجع ثابت انجام شد (شاخه‌ها diverged، merge base `3e845028f552c3c58c904d5310fa9b89cd5a3b5c`). قالب sku_list، کلاس SkuListDataTableView، CustomAjaxDataTable، SkuListView، ItemListUpdate، ItemViewSet، ajax_update_from_sepidar، متدهای free_qty_dict/qty_str/reserved_count_in_portal و ItemStockSummary در بخش‌های مقایسه‌شده یکسان‌اند. تفاوت‌های مشروع زیر به inventory اضافه می‌شوند، بدون merge یا cherry-pick خودکار:
+- main در order/views.py::portal_reserve_ برای WhReserve مقدار is_reserve فاکتور را ارسال می‌کند و قالب portal_reserve.html نشان «رزرو» را کنار فاکتور می‌گذارد.
+- main در extra_data/urls.py و views.py خروجی login_required به نام export_negative_portal_reserve دارد؛ فقط Item.free_qty_dict، هر انبار با free<0، SKU، Part Number، کد/نام انبار، سپیدار، رزرو=sepidar-free، free، ترتیب منفی‌ترین اول، XLSX. هیچ تماس این endpoint در تست مجاز نیست.
+- main در Item.price به جای آخرین تاریخ به‌روزرسانی، بیشترین price را انتخاب می‌کند؛ مرتبط با استعلام و خارج از مهاجرت فیلتر. هنگام ادغام نباید این تغییر overwrite شود.
+
+### قرارداد نقش/جستجو و ریسک‌های دقیق
+
+| سطح | یافته سورس | اقدام قبل از تغییر |
+|---|---|---|
+| Item scope | Item.objects=BaseManager(is_public=True). get_access_object پس از خواندن گروه‌ها برای public یا superuser همان objects.all() می‌دهد؛ get_queryset حذف‌شده‌ها را exclude می‌کند | scope کاتالوگ فعلی برای کاربران احراز هویت‌شده؛ public به معنی اجازه ناشناس نیست |
+| UI technical_admin / CEO | accounts_tag.has_group برای superuser همیشه true؛ قالب کنترل‌های دو گروه را جدا می‌سازد | همان affordance، بدون اتکا به UI به عنوان مجوز API |
+| CEO native lookup | get_column_defs برای گروه واقعی CEO (نه صرف superuser) lookup پارت‌نامبر contains، گروه‌ها title exact و package exact را تنظیم می‌کند؛ class column_defs mutable است | fresh per-request definitions و تست درخواست‌های متوالی؛ هر تفاوت اصلاحی مستند شود |
+| native + و pipe | core/views.py::_filter_queryset و tools/utils.py::build_column_filter؛ مثبت OR، منفی نیز OR بین ~Qها؛ تاریخ native date/date__range. split متوالی و تغییر نوع در جستجوی چندستونی نیاز به characterization دارد | عملگر منفی را حدسی AND نکنید؛ malformed/ترکیب‌ها را در test DB بررسی کنید |
+| q package mode | get_initial_queryset هیچ predicate برای package_weight_percentage ندارد؛ get_column_defs برای mode سه ستون append و برای بعضی نقش‌ها slice می‌کند؛ baseline دقیق frozen شد | mode دارای تغییر schema جدول؛ حفظ reload/initialize یا بازسازی کنترل‌شده. نه predicate جدید |
+| weight mode | weight_percentage property از آخرین وزن creator trade_user و wh_user و abs(round((wh-trade)/trade*100)) استفاده می‌کند؛ SQL اولیه گروه‌های admin را هم لحاظ می‌کند | مقایسه threshold 10 و ترتیب واقعی، داده null و صفر، چند وزن؛ عدم بازنویسی فرمول |
+| authorization chain | _keenthemes/urls.py includeهای عادی؛ _keenthemes/settings.py AuthenticationMiddleware، CSRF، OTP، AllauthTwoFactor، History و IP restriction؛ core/middleware.py IP restriction برای کاربر authenticated، نه guard نقش؛ UserRoleMiddleware در settings کامنت است | در سورس بررسی‌شده guard عمومی نقش روی routeهای مورد نظر پیدا نشد؛ رفتار واقعی middleware/deployment هنوز نیازمند تست ایزوله |
+| cost/metadata | CustomAjaxDataTable.get، avg/count/pk_values را روی کل queryset بعد از prepare_queryset می‌سازد؛ get_column_defs چهار ستون هزینه را برای superuser/total_admin اضافه می‌کند؛ inquiry_detail تمام فیلدهای concrete را می‌خواند | بررسی scope داده هزینه و جزئیات مستقل از ستون؛ بدون تکثیر این داده‌ها در API جدید |
+| bulk / sync / reserve | ItemListUpdate.post در body نقش را کنترل نمی‌کند؛ pkهای ارسالی روی Item.objects.filter. ajax_update_from_sepidar با GET side effect دارد. portal_reserve_ guard نقش صریح در body/route ندارد. مودال فقط کارشناس، تعداد، فاکتور را render می‌کند؛ row_index کامنت است | نیاز به تعیین سیاست و تست رد درخواست غیرمجاز؛ هیچ درخواست زنده/عملیات write انجام نشده است. عدم گسترش؛ 6D-2 نباید مسیر mutation را به فیلتر جدید وصل کند |
+| shop | ItemViewSet دارای IsAuthenticated و HasShopPermission، فقط GET؛ stock-free-quantity با shop_zero/limit/min اعمال می‌شود | کاملاً خارج از migration؛ الگوریتم shop جایگزین موجودی پرتال نیست |
+
+### ردیف‌های تکمیلی (PENDING)
+
+| ID | قبل / قابلیت | مرجع و نقش | معیار حفظ |
+|---|---|---|---|
+| P-23 | تفکیک public catalog و حذف soft-deleted | Item/BaseManager؛ کاربران مجاز صفحه | شناسه‌ها و عدم افزایش scope؛ no anonymous marked API |
+| P-24 | جستجوی OR مثبت و OR منفی و date native | tools/utils.py و CustomAjaxDataTable، lookupهای CEO/عمومی | مقایسه Q و نتایج چندستونی؛ تغییر معنای منفی فقط با تصویب |
+| P-25 | حالت پکیج و تغییر ستون‌های پویا طبق نقش | get_column_defs و customize_row | frozen column definitions و initialize در mode/role؛ بدون جابه‌جایی جستجو |
+| P-26 | snapshot avg/count/pk_values بعد از prepare_queryset | core/views.py CustomAjaxDataTable.get؛ نمایش CEO | تطبیق کل نتایج و stale/fail؛ bulk جدا و بدون اجرای واقعی |
+| P-27 | نشان رزرو فاکتور در مودال (main جدید) | order/views.py و portal_reserve.html در main pinned | حفظ نشان/مقدار is_reserve، بدون گسترش دسترسی |
+| P-28 | XLSX موجودی آزاد منفی (main جدید) | extra_data:export_negative_portal_reserve، login_required | حفظ free_qty_dict و ترتیب/ستون‌ها/skip non-dict؛ تست mock در زمان integration |
+| P-29 | Item.price از بیشترین price در main جدید | extra_data/models.py::Item.price | عدم overwrite در merge؛ استعلام خارج از 6D |
+| P-30 | API shop، lookup کالا، وزن/پکیج و روابط کالا | extra_data: item router/item_list.json/sku.view-related/item_weight.list.datatable/item_package.datatable؛ inquiry item lists | عدم opt-in ناخواسته یا تغییر محاسبات/فرم‌ها |
+
+### Inventory مستقل صفحات رسیدها (PENDING؛ مرحله جدا)
+
+ReceiptList و ReceiptDetailList هر دو LoginRequiredMixin + generic.ListView، HTML server-rendered و DataTables client-side با assets/js/pages/datatables.init.js، نه CustomAjaxDataTable. نمی‌توان همان adapter server-side را بدون بررسی روی آن‌ها نصب کرد. اولویت 6D، لیست اصلی SKU که موجودی را نمایش می‌دهد؛ Receipt و ReceiptDetail به عنوان زیرفاز مستقل بعد از پذیرش SKU و بررسی نیاز کاربر باقی می‌مانند. فرم‌ها و workflow خارج از تغییر.
+
+| ID | صفحه / قابلیت | قبل | معیار |
+|---|---|---|---|
+| R-01 | Receipt list / scope | Receipt.objects، BaseModel، ordering id، login required | ثبت شناسه‌های مبنا و دسترسی؛ بدون scope جدید |
+| R-02 | Receipt columns | register_date شمسی، pack_number، sepidar_code، description، stock_id | همان مقادیر و ترجمه |
+| R-03 | Receipt action | لینک تاریخ به receipt.update | حفظ مقصد و فرم |
+| R-04 | Receipt native | DataTables client-side، copy/excel/pdf/colvis، search/sort/page | حفظ export، column visibility و معنای تاریخ |
+| R-05 | Receipt lookup API | receipt_list_json GET q=pack_number icontains | مستقل، بدون تغییر wire |
+| RD-01 | ReceiptDetail list / scope | مدل ReceiptDetail، ordering id، login required | همان شناسه و نقش |
+| RD-02 | ReceiptDetail columns | receipt_id (عنوان item در مبنا)، quantity، batch_count، item_in_batch، active yesno | حفظ معنای فعلی؛ عدم تغییر عنوان/مقدار بدون تصمیم |
+| RD-03 | ReceiptDetail link | receipt.update از receipt_id | حفظ مسیر |
+| RD-04 | ReceiptDetail native | همان datatables.init.js | حفظ search/sort/page/export/colvis |
+| RD-05 | lifecycle | post_save در ReceiptDetail رکوردهای قبلی همان sku را inactive می‌کند | هیچ ذخیره یا اجرای signal عملیاتی از فیلتر؛ تست ایزوله |
+
+## ۶. پیاده‌سازی تست‌های مرجع 6D-1
+
+`inquiry/test_unified_sku_legacy_reference.py`: snapshot مستقل column_defs و get_column_defs از سورس ثابت پیش از مهاجرت. فقط تست؛ هیچ import تولیدی.
+`inquiry/test_unified_sku_legacy_contract.py`: 12 تست (5 presentation/search، 4 stock mocked، 3 ORM). مسیرهای جدا، ستون‌ها در 5 mode × 6 وضعیت نقش، اندازه صفحه و عملگرهای جستجو، موجودی تفکیکی و منفی، نبود stock، upsert و cache miss شبیه‌سازی‌شده، نمایش مودال رزرو، scope حذف نرم، qهای قدیمی و ترتیب موجودی با داده ساختگی. تست frozen ستون‌ها با نسخه مستقل copy هر request اجرا می‌شود؛ نشت mutable class state هنوز تست/رفع نشده. وزن خام SQL، initialize واقعی، HTTP role denial، آمار و عملیات گروهی، modal data، receipt runtime و تست‌های main-only بعدی هنوز لازم‌اند. هیچ رفتار ناامن به عنوان شرط موفقیت مجوز پذیرفته نشده است.
+
+```powershell
+python manage.py test inquiry.test_unified_sku_legacy_contract
+python tools/run_unified_filter_6r_regression.py --suite django --report 6r-django-local.json
+python -m unittest tools.test_unified_filter_acceptance -v
+```
+
+انتظار 12 تست اختصاصی، 259 Django مجموع (247+12)، 16 tooling، 92 browser + Facet / 64 matrix بدون تغییر. تست‌ها در محیط دستیار اجرا نشده‌اند؛ گزارش واقعی لازم است. فاز قبلی 6UX بسته باقی می‌ماند.
+
+## ۷. برنامه و دروازه 6D-2
+
+- 6D-1: ممیزی سورس و baseline tests نوشته شد؛ اجرای baseline، شناسایی نسخه نصب‌شده و تصمیم دسترسی/معنای فیلترهای موجودی باقی.
+- 6D-2: backend read-only برای SKU با allowlist و marker صفحه مستقل، نگه‌داشتن qهای تاریخی و scope، بدون تغییر endpoint mutation و بدون تعریف مجدد weight/package. ابتدا frozen baseline + role/initialize آزموده شود؛ هر تصمیم تجاری و امنیتی نیازمند تأیید مشخص. در صورت ابهام در access، rollout متوقف بماند.
+- 6D-3: رابط مشترک 6UX/UX-29؛ تغییر schema جدول با reload کنترل‌شده و حفظ وضعیت مجاز؛ CEO widgets، سپیدار، export، فروریز و عملیات مستقل حفظ شوند.
+- 6D-4: stock/reserve predicate فقط پس از تصویب معنای موجودی (تفکیک انبار/جمع، مثبت/صفر/منفی/ناموجود، freshness) و benchmark؛ از محاسبه N+1 همه کالاها در هر draw یا تماس مستقیم سپیدار برای Facet خودداری شود.
+- 6D-5: saved/facet بعد از scope و performance؛ 6D-6: امنیت/عملکرد و تست جامع؛ 6D-7: gate و پذیرش کاربر. Receipt/ReceiptDetail زیرمسیر جدا با inventory بالا، نه بخشی از candidate SKU بدون تصمیم scope.
+- موارد باز دسترسی: آیا چهار درصد هزینه و جزئیات مالی در API فقط برای نقش‌های فعلیِ مجازِ مشاهده ستون (total_admin/superuser) و/یا CEO مجازند؟ سیاست عملیات گروهی و sync چیست؟ آیا نمایش رزرو برای همه کاربران مجاز لیست کالا مطلوب است یا محدودتر؟ تغییر این سیاست‌ها از درخواست عمومی مهاجرت استنتاج نشود. بررسی تستی و تأیید پیش از تغییر رفتار.
+- هیچ دستکاری main، production، مدل، migration، API، یا رزرو انجام نشد.
