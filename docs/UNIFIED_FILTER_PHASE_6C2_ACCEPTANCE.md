@@ -58,3 +58,6 @@ User supplied full logs for 8045e796a111f4bf9b58d7e5732790a0e3e8a1ca, tracked_cl
 
 ### 6UX-3 automated evidence and explicit continuation (2026-12-13)
 User supplied full logs for de321046156a6898c81923d92a7c4ebfe6fdd335, tracked_clean true before/after both suites: Django 247/247 PASS (43.169s, 2026-12-13T12:01:08.538916Z), browser 86/86 PASS (30 Order, 20 Bazar, 12 Factor, 15 Quotation, 9 Saved; 2026-12-13T12:01:18.490396Z), independent Facet Controller PASS, empty page error arrays, tooling 11/11 PASS (0.001s). User explicitly requested next phase. No separate granular four-page live signoff or completed gate JSON supplied. Do not claim formal 6R-7 closure.
+
+### Combined 6UX-5 / UX-29 final user signoff (2026-12-14)
+Final combined four-page regression and user practical acceptance are recorded on `df3df6b0ab4faf3e96b7a8f59528b9929b739919`: Django 247/247, browser 92/92 (Quotation 16/16) plus Facet Controller, all 64 visual combinations and 16 tooling tests PASS. User confirmed 7/7 practical items including Quotation, preservation, role scope and UX-29. Q-01–20 retained in the Quotation acceptance record; offline check returned no errors. Individual live test traces are not independently supplied; local CLI gate still pending. See [final signoff](UNIFIED_FILTER_PHASE_6UX_SIGNOFF.md). No new scope or aggregate policy, no changes to application code.
