@@ -1,6 +1,6 @@
 # Phase 6D-1 — ممیزی اولیه محصولات و موجودی کالا
 
-تاریخ: 2026-12-14 | وضعیت: EXTENDED SOURCE AUDIT + CHARACTERIZATION TESTS IMPLEMENTED / RUNTIME AND POLICY GATES PENDING.
+تاریخ: 2026-12-14 | وضعیت: EXTENDED SOURCE AUDIT + BASELINE AUTOMATED PASS / POLICY DECISIONS AND REMAINING LIVE/SECURITY CHECKS PENDING.
 
 ## ۱. مرجع و محدوده
 - مرجع واقعی پیش از مهاجرت صفحه در شاخه feature/unified-filter-system: `e7b22278db1e06578f03435b580a184aa4d0b235`. این SHA قبل از هر تغییر 6D ثابت شده است. در صورت تفاوت نسخه نصب‌شده یا main با این مرجع، قبل از پیاده‌سازی تغییرات مشروع بعدی را بررسی و اضافه کنید.
@@ -130,3 +130,12 @@ python -m unittest tools.test_unified_filter_acceptance -v
 - 6D-5: saved/facet بعد از scope و performance؛ 6D-6: امنیت/عملکرد و تست جامع؛ 6D-7: gate و پذیرش کاربر. Receipt/ReceiptDetail زیرمسیر جدا با inventory بالا، نه بخشی از candidate SKU بدون تصمیم scope.
 - موارد باز دسترسی: آیا چهار درصد هزینه و جزئیات مالی در API فقط برای نقش‌های فعلیِ مجازِ مشاهده ستون (total_admin/superuser) و/یا CEO مجازند؟ سیاست عملیات گروهی و sync چیست؟ آیا نمایش رزرو برای همه کاربران مجاز لیست کالا مطلوب است یا محدودتر؟ تغییر این سیاست‌ها از درخواست عمومی مهاجرت استنتاج نشود. بررسی تستی و تأیید پیش از تغییر رفتار.
 - هیچ دستکاری main، production، مدل، migration، API، یا رزرو انجام نشد.
+
+### 6D-1 — user-supplied baseline test evidence (2026-12-14)
+Tested candidate `dd2a04cd949874cb6e9dbb10f6b587dc29272b5c`. User supplied Acceptance Tool 16/16 OK (0.008s), dedicated SKU legacy contract 12/12 OK (0.168s), and complete Django regression 259/259 OK (38.977s), test DB destroyed. Django report timestamp 2026-12-14T08:14:53.265491+00:00; requested_suite=django, status=PASS, returncode=0, matching git_before/git_after revision and tracked_clean=true; all 27 listed modules including inquiry.test_unified_sku_legacy_contract. Browser NOT_RUN in this report; no browser/live/security acceptance is inferred. No UI/application code was changed by 6D-1. Earlier 6UX gate remains closed at its own accepted revision. Baseline automated gate PASS; the outstanding policy decisions and live/HTTP/role checks in 6D audit remain explicit. No implementation or authorization change implied by passing these tests. Next: 6D-2 backend only after confirming the proposed boundaries; preserve legacy q, dynamic columns and native search; keep stock predicates, saved/facet and mutation changes out until their respective phases and approved policies. This evidence-only update does not relabel the tested SHA.
+
+### Proposed 6D-2 boundaries (not approved yet)
+- Introduce only a page-specific read-only opt-in validated backend for the SKU list, reusing the existing Registry contract. Keep legacy unmarked behavior and mandatory authorized catalog scope. Do not silently alter weight/package or native search semantics.
+- No new cost/financial fields in the unified schema, no changes to the existing CEO bulk update, sync or reserve-detail endpoints, and no new grants. Existing authorization risks remain release blockers until separately resolved. A later policy change requires explicit approval of roles and endpoint behavior.
+- Defer stock/reserve predicates and snapshot/freshness definition to 6D-4. Use the existing stock helpers as reference and preserve the main-only reserve badge and negative-free XLSX during integration. No separate stock formula.
+- Receipt and ReceiptDetail remain independent sub-scopes; no migration in 6D-2. No model/migration/dependency or main changes.
