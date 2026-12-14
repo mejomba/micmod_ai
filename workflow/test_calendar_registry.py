@@ -22,7 +22,8 @@ from workflow.scheduling.models import WorkflowCalendar, WorkflowSchedulePolicy,
 
 def fixture(user):
     definition = create_calendar_definition(user=user, code='registry_test', name='Test calendar')
-    draft = create_initial_calendar_version(definition.pk, user=user, weekdays=[0, 1, 2, 5, 6])
+    # A1.2 requires full coverage for official calendars; this fixture tests structural versioning.
+    draft = create_initial_calendar_version(definition.pk, user=user, weekdays=[0, 1, 2, 5, 6], holiday_mode='none')
     return definition, draft
 
 

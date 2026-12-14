@@ -3,6 +3,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
+from django.utils import timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
@@ -78,3 +79,57 @@ class CalendarVersion(models.Model):
             errors['status'] = 'Unknown calendar version status.'
         if errors:
             raise ValidationError(errors)
+
+class CalendarImportBatch(models.Model):
+    """Version-local official dataset and explicit coverage assertion."""
+    version = models.ForeignKey(CalendarVersion, on_delete=models.CASCADE, related_name='holiday_batches')
+    source = models.CharField(max_length=250)
+    reference = models.CharField(max_length=1000)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    completeness = models.CharField(max_length=10, choices=[('complete', 'Complete'), ('partial', 'Partial')])
+    digest = models.CharField(max_length=64)
+    row_count = models.PositiveIntegerField()
+    imported_at = models.DateTimeField(default=timezone.now, editable=False)
+    imported_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='calendar_imports')
+    active = models.BooleanField(default=True)
+    replacement_reason = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(check=models.Q(start_date__lte=models.F('end_date')), name='wf_cal_batch_range'),
+            models.CheckConstraint(check=models.Q(completeness__in=['complete', 'partial']), name='wf_cal_batch_completeness'),
+            models.CheckConstraint(check=models.Q(row_count__lte=5000), name='wf_cal_batch_row_limit'),
+            models.UniqueConstraint(fields=['version', 'start_date', 'end_date'], condition=models.Q(active=True), name='wf_cal_active_batch_range'),
+        ]
+        permissions = [('import_calendar_holidays', 'Can import calendar holidays')]
+
+
+class CalendarHoliday(models.Model):
+    batch = models.ForeignKey(CalendarImportBatch, on_delete=models.CASCADE, related_name='holidays')
+    date = models.DateField()
+    is_working_day = models.BooleanField()
+    description = models.CharField(max_length=255)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['batch', 'date'], name='wf_cal_holiday_date'),
+        ]
+
+
+class CalendarOverride(models.Model):
+    version = models.ForeignKey(CalendarVersion, on_delete=models.CASCADE, related_name='day_overrides')
+    date = models.DateField()
+    is_working_day = models.BooleanField()
+    reason = models.CharField(max_length=255)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='created_calendar_overrides')
+    updated_at = models.DateTimeField(default=timezone.now, editable=False)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='updated_calendar_overrides')
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['version', 'date'], name='wf_cal_override_date'),
+            models.CheckConstraint(check=~models.Q(reason=''), name='wf_cal_override_reason'),
+        ]
+        permissions = [('manage_calendar_overrides', 'Can manage calendar day overrides')]

@@ -2,7 +2,7 @@
 
 تاریخ: 2026-12-14؛ برنچ feature/workflow-scheduling-engine.
 مبنا 60e0b52d80bc4bfb0f0a734c32930a40e09df91a؛ حساب mejomba و HEAD و backup/pre-a1-2-design-20261214-60e0b52d مستقلاً تأیید شد.
-وضعیت: **A1.1 user-confirmed; A1.2 proposed rules awaiting approval; not implemented**.
+وضعیت: **A1.1 user-confirmed; A1.2 rules approved and implemented; acceptance pending**.
 کاربر اعلام کرد «تست ها و مایگریشن ها مطابق انتظار بودند» و درخواست مرحله بعد کرد. پذیرش A1.1 بر مبنای گزارش کاربر است؛ log خام، تعداد pass/fail/skip و شواهد مستقل هر فرمان دریافت نشده‌اند. این سند مدعی اجرای دوباره تست یا پذیرش production نیست.
 مرجع مصوبات A1 و ارتقای انتخابی سفارش‌ها: [REVIEW_A1_CALENDAR_DESIGN.md](REVIEW_A1_CALENDAR_DESIGN.md). Gate مستقل قواعد هر زیرمرحله قبل از کدنویسی و تأیید نتیجه پس از تست برقرار است.
 
@@ -14,9 +14,9 @@
 ## ۲. تقویم‌های اولیه (پیشنهاد برای تأیید)
 | code | timezone | working weekdays (Python Monday=0) | holiday_mode |
 |---|---|---|---|
-| iran_working | Asia/Tehran | شنبه تا چهارشنبه [0,1,2,5,6] | official |
+| iran_working | Asia/Tehran | شنبه تا پنجشنبه [0,1,2,3,5,6]؛ فقط جمعه تعطیل (مصوب کاربر) | official |
 | china_working | Asia/Shanghai | دوشنبه تا جمعه [0,1,2,3,4] | official |
-| customs_working | Asia/Tehran | شنبه تا چهارشنبه [0,1,2,5,6] فقط پیش‌فرض پیشنهادی، نیازمند تأیید کسب‌وکار | official مستقل |
+| customs_working | Asia/Tehran | شنبه تا چهارشنبه [0,1,2,5,6] (مصوب کاربر) | official مستقل |
 | continuous | Asia/Tehran | همه روزها [0,1,2,3,4,5,6] | none |
 
 - نام/هفته/تقویم‌های دیگر قابل توسعه. گمرک الزاماً برابر برنامه ایران نیست و تعطیلات آن نباید بی‌دلیل از ایران کپی شود؛ در صورت تصویب منبع مشترک، مجموعه داده با provenance مستقل import شود.
@@ -54,3 +54,11 @@
 - clone مستقل با metadata واقعی، انتشار و حفاظت همه childها از ORM/bulk/raw SQL، تغییر mode/timezone ناسازگار، حذف draft/حفظ published، رقابت import/override/clone/publish، migration guard roundtrip و regression A1.1/0013. تست‌های A1.1 با fixture معتبر مطابق قرارداد publish تکمیل شوند بدون تضعیف assertهای protection/permission/concurrency؛ تغییر انتظارِ structural publish صریح مستند شود.
 - check، makemigrations --check --dry-run، migrate --plan و PostgreSQL واقعی محیط ایزوله، عدم skip تست‌های PG، ثبت تعداد واقعی و نتیجه کاربر. No writes به Order/Policy/Forecast/queue/Sepidar. تست و Migration A1.2 هنوز نوشته یا اجرا نشده‌اند.
 - Gate: تأیید قواعد دقیق فوق (خصوصاً هفته کاری گمرک، پوشش اولیه و publish) سپس implementation، تست، نتیجه و تأیید کاربر؛ نه ورود مستقیم به A1.3.
+
+## ۸. مصوبات و پیاده‌سازی A1.2 — 2026-12-14
+کاربر هر ۱۱ قاعده را تأیید کرد و صریحاً اصلاح کرد که فقط جمعه تعطیل هفتگی ایران است. ایران شنبه تا پنجشنبه [0,1,2,3,5,6]؛ گمرک شنبه تا چهارشنبه [0,1,2,5,6]، مستقل؛ چین دوشنبه تا جمعه [0,1,2,3,4]؛ پیوسته همه روزها. این اصلاح بر جدول قبلی مقدم است. مبنا 4f6fea6065b9ef1e53303f330077b9e520a3c83b؛ backup/pre-a1-2-20261214-4f6fea60 مستقل تأیید شد.
+- مدل‌های CalendarImportBatch، CalendarHoliday و CalendarOverride در calendar_models.py و ثبت در workflow/models.py؛ migration 0015_calendar_day_data سه جدول و چهار trigger PostgreSQL (سه child + validation نسخه) را اضافه می‌کند؛ 0013 و 0014 دست‌نخورده‌اند. Version FK CASCADE برای حذف Draft، audit users PROTECT. child data حتی در Draft فقط با scope داخلی service قابل تغییر است؛ version status با lock بررسی؛ published immutable؛ حفاظت reparenting، بازه و overlap، و تغییر timezone/mode در صورت وجود هر داده (حتی superseded). DB owner/privileged bypass خارج ضمانت. rollback کامل 0015 داده‌های سه جدول را حذف می‌کند.
+- calendar_days.py: parse_holidays، preview_holiday_import، apply_holiday_import، set/remove_calendar_override، resolve_calendar_day، validate_calendar_data و clone_calendar_data داخلی. فایل UTF-8/BOM، CSV header دقیق یا JSON list با سه فیلد، تاریخ میلادی YYYY-MM-DD، boolean JSON واقعی یا CSV true/false کوچک، توضیح غیرخالی، 1 MiB، 5000 ردیف، حداکثر 3660 روز شامل دو سر. canonical SHA256 از metadata و ردیف‌های مرتب؛ preview خواندنی (قفل خواندنی روی family/version، بدون persist)، token digest وضعیت فعلی و payload، apply دوباره validate و قفل؛ تکرار عین داده no-op پس از preview جدید، stale reject، فقط جایگزینی صریح همان بازه با دلیل، نگهداری batch قبلی inactive. gap در افق بازه‌های کامل، complete/partial/unknown/not_required. روز manual > official > weekly، warning مستقل از نتیجه روز؛ provenance و هر دو رخداد official/manual در نتیجه. A1.3 هنوز لازم است تا coverage به Forecast provisional وصل شود.
+- publish رسمی نیازمند حداقل یک batch کامل active و اعتبار digest/count/range/provenance است؛ none بدون داده رسمی و override مجاز. نسخه‌های A1.1 منتشرشده بدون dataset تغییر نکرده‌اند، پوشش نامعلوم؛ clone به Draft جدید. clone فقط batchهای active و overrides را مستقل با audit اصلی کپی می‌کند، تاریخچه superseded در مبدأ باقی می‌ماند. نسخه published قدیمی محفوظ است. مجوزهای import_calendar_holidays و manage_calendar_overrides همراه change_calendarversion، view_calendarversion برای resolve؛ publish مستقل. هیچ grant خودکار.
+- provisioning با calendar_provisioning.py و فرمان provision_schedule_calendars --user USER [--apply]؛ preview پیش‌فرض، چهار Draft بدون publish؛ اجرای مجدد no-op، تنظیمات متفاوت گزارش conflict و apply اتمیک متوقف. در حالت race روی تعریف جدید unique constraint باعث rollback می‌شود. هیچ seed/data migration خودکار. فرمان import_schedule_holidays با --version-id، --file، --source، --reference، --start-date، --end-date، --completeness؛ --apply همراه --preview-token، --replace و --reason برای همان بازه. فایل‌های محلی calendar_data/china_2026.csv (39 ردیف، 6 جبرانی) و china_2027.csv (34، 5 جبرانی) از متن اطلاعیه‌های شورای دولتی چین بازنشر رسمی دولت محلی، مرجع و بازه در [README داده](../../workflow/scheduling/calendar_data/README.md). فقط برنامه ملی اعلام‌شده، نه تضمین تعطیلی هر تأمین‌کننده. ایران/گمرک dataset کامل تأییدشده در دسترس نبود؛ فقط Draft، پوشش unknown و مسیر import آماده، بدون جعل یا copy ایران به گمرک. فایل چین هم خودکار import/publish نمی‌شود. 
+- تست جدید workflow.test_calendar_days: ۱۴ روش (۳ parser/dataset، ۷ service، ۲ DB guard، ۲ concurrency/DDL). fixture تست A1.1 برای آزمون structural versioning به holiday_mode=none تغییر کرد تا قاعده جدید publish نقض نشود؛ assertهای موجود حذف/ضعیف نشده‌اند، آزمون official coverage در suite جدید. تست‌ها نوشته شده‌اند اما Django/psycopg/PostgreSQL در محیط دستیار در دسترس نیستند؛ اجرای واقعی migration/check/tests و provisioning/import بر عهده محیط ایزوله کاربر است. هیچ UI، engine، Policy، Forecast، queue، Order، worker، Sepidar، انتشار یا Merge تغییر نکرده. وضعیت: implemented / acceptance pending؛ A1.3 شروع نشود تا تأیید نتیجه و قواعد آن.

@@ -2,7 +2,7 @@
 
 تاریخ ثبت: 2026-12-09؛ برنچ feature/workflow-scheduling-engine.
 مبنا f9a489443e3f29c6a055ffbf81472ba273fb382d؛ حساب mejomba و HEAD بررسی شد؛ پشتیبان backup/pre-a1-design-20261209-f9a48944 مستقل تأیید شد.
-وضعیت: **A1.1 user-confirmed; A1.2 rules proposed, approval pending**.
+وضعیت: **A1.1 user-confirmed; A1.2 implemented, acceptance pending**.
 مرجع دامنه: [REVIEW_ORDER_FORECAST_QUEUE.md](REVIEW_ORDER_FORECAST_QUEUE.md). این سند تصمیم معماری است، نه توصیف قابلیت نصب‌شده.
 
 ## ۱. مصوبات کاربر (2026-12-08 و تأیید تکمیلی 2026-12-09)
@@ -21,7 +21,7 @@
 - workflow/scheduling/policies.py: clone تقویم/استثناها را کپی و FKهای stage را remap می‌کند؛ publish validation دارد. migration 0013 و write_scope guardهای PostgreSQL موجود را پیاده کرده‌اند؛ محافظت در برابر ORM update/bulk/raw SQL و race publication؛ مدل‌های workflow/scheduling از workflow/models.py import می‌شوند. آخرین migration workflow در مبنا 0013 است؛ به migration قدیمی دست نزنید.
 - seed فعلی تنها working و calendar در هر policy ایجاد می‌کند؛ تعطیلات رسمی ندارد. موتور از نسخه وابسته به policy استفاده می‌کند. A1.1 این رفتار، seed، Policy، Forecast، queue و گزارش‌ها را تغییر نمی‌دهد.
 - طراحی هدف: CalendarDefinition (هویت مرکزی) → CalendarVersion (تنظیمات نسخه) + Holiday dataset/import provenance + Manual override → snapshot materialized در WorkflowCalendar/WorkflowCalendarException موجود، با اشاره به نسخه دقیق مرکزی. سیاست منتشرشده هرگز به تنظیمات mutable متصل نشود. نام/تعداد مدل‌ها مفهومی‌اند تا بررسی schema هر زیرمرحله.
-- تقویم اولیه پیشنهادی: iran_working Asia/Tehran شنبه تا چهارشنبه [5,6,0,1,2]؛ china_working Asia/Shanghai دوشنبه تا جمعه [0,1,2,3,4]، شنبه/یکشنبه تعطیل پیش‌فرض و روزهای جبرانی مستقل؛ customs_working Asia/Tehran برنامه هفتگی/منبع تعطیلات باید مشخص شود (مفروض خودکار نیست)؛ continuous همه هفت روز، timezone قابل تنظیم (پیش‌فرض پیشنهادی Asia/Tehran)، بدون الزام dataset رسمی. برنامه عملیاتی واقعی و تخصیص stageها در A1.3/A5 تصویب شود. کشور مبدأ از شاهد معتبر، نه فرض چین برای همه سفارش‌ها.
+- تقویم اولیه پیشنهادی: iran_working Asia/Tehran شنبه تا پنجشنبه [0,1,2,3,5,6] (اصلاح مصوب A1.2؛ فقط جمعه تعطیل)؛ china_working Asia/Shanghai دوشنبه تا جمعه [0,1,2,3,4]، شنبه/یکشنبه تعطیل پیش‌فرض و روزهای جبرانی مستقل؛ customs_working Asia/Tehran برنامه هفتگی/منبع تعطیلات باید مشخص شود (مفروض خودکار نیست)؛ continuous همه هفت روز، timezone قابل تنظیم (پیش‌فرض پیشنهادی Asia/Tehran)، بدون الزام dataset رسمی. برنامه عملیاتی واقعی و تخصیص stageها در A1.3/A5 تصویب شود. کشور مبدأ از شاهد معتبر، نه فرض چین برای همه سفارش‌ها.
 
 ## ۳. قواعد دقیق A1.1 — مصوب (جزئیات اجرایی در بخش ۶)
 محدوده: زیرساخت تعریف و نسخه؛ بدون UI، import، dataset، اتصال موتور، policy/forecast تغییرکرده، seed خودکار یا تغییر داده عملیاتی.
@@ -42,7 +42,7 @@
 | زیرمرحله | دامنه | وضعیت |
 |---|---|---|
 | A1.1 | مدل مرکزی، نسخه، خدمات، constraints/guard و permission | پیاده‌سازی و تأیید کاربر (2026-12-14) |
-| A1.2 | dataset، import CSV/JSON، منشأ/بازه پوشش، override، چهار تقویم اولیه | [طرح قواعد](REVIEW_A1_2_HOLIDAYS_DESIGN.md)؛ منتظر تأیید |
+| A1.2 | dataset، import CSV/JSON، منشأ/بازه پوشش، override، چهار تقویم اولیه | [پیاده‌سازی](REVIEW_A1_2_HOLIDAYS_DESIGN.md)؛ پذیرش باز |
 | A1.3 | اتصال نسخه به policy snapshot، clone و validation، coverage provisional | طراحی و تأیید بعدی |
 | A1.4 | UI مدیریت و نمایش یکپارچه تقویم سفارش با provenance | طراحی و تأیید بعدی |
 | A1.5 | تست یکپارچه و PostgreSQL/مرورگر، regression و پذیرش | پس از مراحل قبلی |
@@ -64,3 +64,6 @@ A3–A5 و B–G طبق سند اصلی. Seed/Publish عملیاتی Policy، en
 
 ## ۸. پذیرش A1.1 و شروع طراحی A1.2 — 2026-12-14
 کاربر اعلام کرد تست‌ها و Migrationها مطابق انتظار بودند و مرحله بعد را درخواست کرد. A1.1 **user-confirmed** در مبنای 60e0b52d80bc4bfb0f0a734c32930a40e09df91a؛ لاگ و شمارش دقیق/skip مستقل دریافت نشده‌اند. پذیرش بر اساس گزارش کاربر است، نه اجرای دستیار. [REVIEW_A1_2_HOLIDAYS_DESIGN.md](REVIEW_A1_2_HOLIDAYS_DESIGN.md) قواعد پیشنهادی A1.2 را برای Gate قبل از پیاده‌سازی ثبت می‌کند. هیچ schema، dataset، provisioning یا عملیات اجرایی جدید انجام نشده. مراحل A1.3/A1.4/A1.5 و نیاز ارتقای انتخابی سفارش‌ها طبق مصوبات قبلی باقی‌اند.
+
+## ۹. A1.2 — پیاده‌سازی و اصلاح هفته کاری ایران (2026-12-14)
+تمام قواعد A1.2 به تأیید کاربر رسید؛ ایران فقط جمعه تعطیل هفتگی، شنبه تا پنجشنبه کاری (جایگزین پیشنهاد قبلی)، گمرک شنبه تا چهارشنبه مستقل. [سند A1.2](REVIEW_A1_2_HOLIDAYS_DESIGN.md) بخش ۸ قرارداد اجرایی، داده‌های محلی چین و محدودیت ایران/گمرک را دارد. A1.2 implemented / acceptance pending؛ تا تأیید تست و قواعد مرحله بعد، A1.3 شروع نشود. ارتقای انتخابی سفارش‌ها و اتصال موتور هنوز پیاده نشده.

@@ -192,3 +192,18 @@ dc exec web python manage.py test workflow.test_calendar_registry workflow.test_
 
 ### 2026-12-14 — گزارش پذیرش A1.1
 کاربر تست‌ها و Migrationها را مطابق انتظار اعلام کرد؛ جزئیات log/skip مستقل موجود نیست و این تأیید deployment واقعی نیست. قواعد A1.2 در [طرح جدید](REVIEW_A1_2_HOLIDAYS_DESIGN.md) منتظر تصویب‌اند. هیچ Migration، provisioning، import یا publish جدید در این ثبت اجرا نشده و نیاز به build مجدد برای تغییر صرفاً مستندات وجود ندارد.
+
+## A1.2 — دستورات پذیرش (فقط portal_test ایزوله)
+Migration 0015_calendar_day_data سه جدول و چهار guard اضافه می‌کند. Rollback کامل داده این سه جدول را حذف می‌کند؛ بدون backup و تأیید مجزا اجرا نشود. پس از pull/build/recreate، هدف DB/worker isolation را بررسی کنید:
+```bash
+dc exec web python manage.py check
+dc exec web python manage.py makemigrations --check --dry-run
+dc exec web python manage.py migrate --plan
+dc exec web python manage.py migrate workflow 0015
+dc exec web python manage.py test workflow.test_calendar_days workflow.test_calendar_registry workflow.test_scheduling_models workflow.test_scheduling_policies workflow.test_scheduling_engine workflow.test_scheduling_configuration workflow.test_configured_scheduler workflow.test_scheduling_protection workflow.test_scheduling_guard_migration workflow.test_scheduling_concurrency order.test_forecast_history -v 2
+```
+پیش‌نمایش (USER حساب Django مجاز، نه لزوماً GitHub): `dc exec web python manage.py provision_schedule_calendars --user USER`؛ پس از بررسی، همان با `--apply`. اجرای مجدد باید چهار unchanged برگرداند و هیچ نسخه جدیدی ایجاد نکند. اختلاف موجود conflict و rollback. China version_id را از خروجی بگیرید. نمونه 2026:
+```bash
+dc exec web python manage.py import_schedule_holidays --user USER --version-id ID --file workflow/scheduling/calendar_data/china_2026.csv --source 'State Council General Office 2025 No. 7' --reference 'https://www.shache.gov.cn/scx/c118335/202511/5048185cc52b402eaf7115296e881827.shtml' --start-date 2026-01-01 --end-date 2026-12-31 --completeness complete
+```
+خروجی preview token و 39 ردیف؛ همان فرمان با `--apply --preview-token TOKEN` ذخیره می‌کند؛ 2027 با china_2027.csv، source 'State Council General Office 2026 No. 10'، reference https://www.shache.gov.cn/scx/c118335/202611/6dbd74b2ceba40f886c7decc9a81e527.shtml و بازه 2027-01-01 تا 2027-12-31 (34 ردیف). مسیر فایل نسبی از پوشه manage.py. هر import پیش‌نمایش مستقل؛ هیچ auto-publish. در صورت stale پیش‌نمایش جدید، replacement همان بازه با --replace --reason و token جدید. ایران/گمرک فقط بعد از فایل معتبر reviewed import. این دستورات هنوز اجرا نشده‌اند؛ عملیات Forecast/queue یا policy seed/publish مجاز نیست.

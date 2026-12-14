@@ -1,4 +1,4 @@
-"""A1.1 calendar registry services. No Policy/Forecast/queue writes.
+"""Central calendar registry services. No Policy/Forecast/queue writes.
 
 Lock the stable definition before reading or mutating a version. PostgreSQL
 guards protect published rows and restrict allocation/publication to narrow
@@ -26,7 +26,7 @@ def _require(user, permission):
 
 @contextmanager
 def _write_scope(operation, object_id):
-    if operation not in ('allocate', 'publish') or type(object_id) is not int or object_id <= 0:
+    if operation not in ('allocate', 'publish', 'children') or type(object_id) is not int or object_id <= 0:
         raise ValueError('Invalid calendar write scope.')
     key = 'portal.calendar_' + operation
     with transaction.atomic():
@@ -120,9 +120,12 @@ def create_initial_calendar_version(definition_id, *, user, weekdays, timezone_n
 def clone_calendar_version(version_id, *, user):
     _require(user, 'add_calendarversion')
     definition, source = _lock_version(version_id)
-    return _allocate(definition, user=user, name=source.name, timezone_name=source.timezone,
-                     weekdays=source.working_weekdays, holiday_mode=source.holiday_mode,
-                     description=source.description)
+    draft = _allocate(definition, user=user, name=source.name, timezone_name=source.timezone,
+                      weekdays=source.working_weekdays, holiday_mode=source.holiday_mode,
+                      description=source.description)
+    from .calendar_days import clone_calendar_data
+    clone_calendar_data(source, draft)
+    return draft
 
 
 def get_calendar_version(version_id, *, user):
@@ -137,6 +140,10 @@ def update_calendar_version(version_id, *, user, **changes):
         raise ValidationError('Only draft calendar configuration fields can be edited.')
     _, version = _lock_version(version_id)
     _draft(version)
+    if any(field in changes and changes[field] != getattr(version, field)
+           for field in ('timezone', 'holiday_mode')) and (
+            version.holiday_batches.exists() or version.day_overrides.exists()):
+        raise ValidationError('Calendar with day data cannot change timezone or holiday mode.')
     for field, value in changes.items():
         setattr(version, field, deepcopy(value))
     version.full_clean()
@@ -149,18 +156,21 @@ def delete_calendar_version(version_id, *, user):
     _require(user, 'delete_calendarversion')
     _, version = _lock_version(version_id)
     _draft(version)
-    version.delete()
+    with _write_scope('children', version.pk):
+        version.delete()
 
 
 @transaction.atomic
 def publish_calendar_version(version_id, *, user):
-    """Publish structural settings only. Dataset coverage is an A1.2 gate."""
+    """Publish the validated structure and version-local holiday data."""
     _require(user, 'publish_schedule_calendar')
     definition, version = _lock_version(version_id)
     _draft(version)
     if definition.versions.filter(status=PUBLISHED, version__gt=version.version).exists():
         raise ValidationError('A newer calendar version has already been published.')
     definition.full_clean()
+    from .calendar_days import validate_calendar_data
+    validate_calendar_data(version)
     version.status = PUBLISHED
     version.published_at = timezone.now()
     version.published_by = user
