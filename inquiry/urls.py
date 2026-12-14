@@ -1,6 +1,7 @@
 from django.urls import path, re_path
 from . import views
 from .currency_history_views import currency_history_view
+from .unified_sku_filter_views import sku_filter_schema, sku_filter_preview
 
 app_name = 'inquiry'
 
@@ -34,6 +35,9 @@ urlpatterns = [
     path('ajax/inquiryresult/forsale/list/', views.SalesPriceInqueryLogDataTableView.as_view(), name='ajax_inquiry_result_sale_list'),
 
     path('sku_list_datatable/', views.SkuListDataTableView.as_view(), name="sku.list.datatable"),
+    # 6D-2 staging: read-only schema/preview; no legacy table or write integration.
+    path('sku/filter/schema/', sku_filter_schema, name='sku.filter.schema'),
+    path('sku/filter/preview/', sku_filter_preview, name='sku.filter.preview'),
 
     path('item_list/', views.get_item, name='item_list'),
     path('items_list/', views.get_items, name='items_list'),

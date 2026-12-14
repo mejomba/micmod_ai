@@ -233,8 +233,13 @@ class SkuListDataTableView(CustomAjaxDataTable):
 
         qs = self.model.objects.get_access_object(self.request.user)
         qs = qs.filter(*search_list)
+        return self._legacy_initial_queryset(self.request.POST.get('q'), qs)
+
+    def _legacy_initial_queryset(self, q, qs):
+        # Shared legacy mode/order implementation. The 6D-2 read-only preview
+        # validates q before calling this method; the unmarked table retains
+        # its existing request contract and all historic modes.
         qs = qs.annotate(sku_int=Cast('sku', IntegerField()))
-        q = self.request.POST.get('q')
 
         if q == 'sales_user':
             qs = qs.filter(creator_user__groups__name=q)

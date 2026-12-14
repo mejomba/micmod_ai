@@ -42,7 +42,8 @@ MODULES = [
     "micmod_base.test_legal_profile_print",
     "core.test_unified_filter_6r_regression",
     "core.test_saved_quotation_filters",
-    "inquiry.test_unified_sku_legacy_contract"
+    "inquiry.test_unified_sku_legacy_contract",
+    "inquiry.test_unified_sku_filters"
 ]
 FIXTURES = [
     "test_unified_order_filters_browser.html",
@@ -57,7 +58,7 @@ FIXTURES = [
 EXPECTED = dict(zip(FIXTURES, (31, 22, 14, 16, 9, None)))
 SUMMARY = re.compile(r"(\d+) passed, (\d+) failed\.")
 # Current minimums and shared visual-matrix contract for the acceptance gate.
-MIN_DJANGO_TESTS = 259
+MIN_DJANGO_TESTS = 274
 VISUAL_FIXTURES = tuple(FIXTURES[:4])
 VISUAL_VIEWPORTS = ((1440, 900), (1024, 768), (768, 900), (390, 640))
 VISUAL_LANGUAGES = ("fa", "en")
