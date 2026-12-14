@@ -2,7 +2,7 @@
 
 تاریخ ثبت: 2026-12-09؛ برنچ feature/workflow-scheduling-engine.
 مبنا f9a489443e3f29c6a055ffbf81472ba273fb382d؛ حساب mejomba و HEAD بررسی شد؛ پشتیبان backup/pre-a1-design-20261209-f9a48944 مستقل تأیید شد.
-وضعیت: **A1 design and A1.1 rules user-approved; A1.1 implemented, acceptance pending**.
+وضعیت: **A1.1 user-confirmed; A1.2 rules proposed, approval pending**.
 مرجع دامنه: [REVIEW_ORDER_FORECAST_QUEUE.md](REVIEW_ORDER_FORECAST_QUEUE.md). این سند تصمیم معماری است، نه توصیف قابلیت نصب‌شده.
 
 ## ۱. مصوبات کاربر (2026-12-08 و تأیید تکمیلی 2026-12-09)
@@ -41,8 +41,8 @@
 ## ۵. ترتیب تحویل
 | زیرمرحله | دامنه | وضعیت |
 |---|---|---|
-| A1.1 | مدل مرکزی، نسخه، خدمات، constraints/guard و permission | پیاده‌سازی شده؛ منتظر تست و تأیید نتیجه |
-| A1.2 | dataset، import CSV/JSON، منشأ/بازه پوشش، override، چهار تقویم اولیه | طراحی و تأیید بعدی |
+| A1.1 | مدل مرکزی، نسخه، خدمات، constraints/guard و permission | پیاده‌سازی و تأیید کاربر (2026-12-14) |
+| A1.2 | dataset، import CSV/JSON، منشأ/بازه پوشش، override، چهار تقویم اولیه | [طرح قواعد](REVIEW_A1_2_HOLIDAYS_DESIGN.md)؛ منتظر تأیید |
 | A1.3 | اتصال نسخه به policy snapshot، clone و validation، coverage provisional | طراحی و تأیید بعدی |
 | A1.4 | UI مدیریت و نمایش یکپارچه تقویم سفارش با provenance | طراحی و تأیید بعدی |
 | A1.5 | تست یکپارچه و PostgreSQL/مرورگر، regression و پذیرش | پس از مراحل قبلی |
@@ -61,3 +61,6 @@ A3–A5 و B–G طبق سند اصلی. Seed/Publish عملیاتی Policy، en
 کاربر پرسید آیا محاسبه مجدد مجموعه‌ای منتخب از سفارش‌ها با نسخه جدید تقویم ممکن است. پاسخ معماری مثبت است، اما قابلیت عملیاتی هنوز وجود ندارد. بررسی مجدد order/forecast_service.py و order/scheduling_queue.py: latest_policy فعلی boolean است، سیاست قبلی در refresh عادی حفظ می‌شود و در حالت latest سیاست منتشرشده eligible انتخاب می‌شود؛ enqueue_sweep دامنه کلی kind دارد، انتخاب دقیق نسخه مرکزی مقصد و pin آن را ندارد.
 - نیاز ثبت‌شده برای A1.3/A5 (طراحی تفصیلی و تأیید جداگانه): انتخاب صریح مجموعه سفارش‌ها با فیلتر/شناسه و object scope، نسخه دقیق تقویم مقصد و policy سازگار، preview بدون ذخیره و نمایش تفاوت قبل/بعد، سپس POST مجاز با تأیید، batch/queue محدود و idempotent، ثبت actor/reason/target version و نتیجه هر سفارش، جلوگیری از تغییر سایر سفارش‌ها و حفظ نسخه مقصد در refreshهای بعدی. اگر job دیگری همزمان وجود دارد، قرارداد coalescing/target conflict باید مشخص شود. حفظ Baseline، initial forecast، تاریخچه revisions، actual، داده عملیاتی و سایر calendarها/قواعد policy. انتشار مرکزی به تنهایی هیچ forecast یا policy را تغییر ندهد؛ برگشت به نسخه پیشین فقط با ایجاد revision جدید و تأیید. نسخه دقیق مقصد با latest_policy ساده یکسان نیست؛ نیازمند پیاده‌سازی صریح، dry-run و پذیرش مستقل.
 - معیار پذیرش پیشنهادی: 300 سفارش منتخب از 2500، فقط همان 300 نسخه پیش‌بینی جدید (در صورت تغییر معتبر) بگیرند؛ 2200 خارج scope و actual ثابت، baseline و تاریخچه immutable، retry/refresh روی نسخه پین‌شده، عدم دسترسی، خطا/تکرار، preview بدون write. هیچ bulk upgrade یا اجرای queue در A1.1 انجام نشده.
+
+## ۸. پذیرش A1.1 و شروع طراحی A1.2 — 2026-12-14
+کاربر اعلام کرد تست‌ها و Migrationها مطابق انتظار بودند و مرحله بعد را درخواست کرد. A1.1 **user-confirmed** در مبنای 60e0b52d80bc4bfb0f0a734c32930a40e09df91a؛ لاگ و شمارش دقیق/skip مستقل دریافت نشده‌اند. پذیرش بر اساس گزارش کاربر است، نه اجرای دستیار. [REVIEW_A1_2_HOLIDAYS_DESIGN.md](REVIEW_A1_2_HOLIDAYS_DESIGN.md) قواعد پیشنهادی A1.2 را برای Gate قبل از پیاده‌سازی ثبت می‌کند. هیچ schema، dataset، provisioning یا عملیات اجرایی جدید انجام نشده. مراحل A1.3/A1.4/A1.5 و نیاز ارتقای انتخابی سفارش‌ها طبق مصوبات قبلی باقی‌اند.

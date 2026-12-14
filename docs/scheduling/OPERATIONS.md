@@ -189,3 +189,6 @@ dc exec web python manage.py showmigrations workflow
 dc exec web python manage.py test workflow.test_calendar_registry workflow.test_scheduling_models workflow.test_scheduling_policies workflow.test_scheduling_engine workflow.test_scheduling_configuration workflow.test_configured_scheduler workflow.test_scheduling_protection workflow.test_scheduling_guard_migration workflow.test_scheduling_concurrency order.test_forecast_history -v 2
 ```
 پیش از migrate plan، هدف واقعی DB و وابستگی‌ها بررسی شود؛ اگر plan حاوی rollback یا تغییر غیرمنتظره بود توقف. migration rollback کامل 0014 باعث حذف دو جدول و داده registry می‌شود؛ در DB واقعی بدون backup و تأیید مستقل انجام ندهید. تست DDL فقط uninstall/install guardهای جدید روی test DB با حفظ داده و 0013 را پوشش می‌دهد. no seed/queue/drain/backfill/Policy publish/worker changes/Merge. نتیجه واقعی تست‌ها و check/migration هنوز دریافت نشده است.
+
+### 2026-12-14 — گزارش پذیرش A1.1
+کاربر تست‌ها و Migrationها را مطابق انتظار اعلام کرد؛ جزئیات log/skip مستقل موجود نیست و این تأیید deployment واقعی نیست. قواعد A1.2 در [طرح جدید](REVIEW_A1_2_HOLIDAYS_DESIGN.md) منتظر تصویب‌اند. هیچ Migration، provisioning، import یا publish جدید در این ثبت اجرا نشده و نیاز به build مجدد برای تغییر صرفاً مستندات وجود ندارد.
