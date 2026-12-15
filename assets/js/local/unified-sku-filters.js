@@ -1,5 +1,5 @@
 /* SKU page adapter: shared workspace/state + legacy DataTables/CEO controls.
- * No saved/facet registration or new stock/financial predicates in 6D-3.
+ * Stock conditions are read-only; saved/facet registration stays in 6D-5.
  */
 (function(root){
     "use strict";
@@ -11,7 +11,21 @@
         package:{fa:"پکیج",en:"Package"},package2:{fa:"پکیج تعریف‌شده",en:"Catalog package"},
         sepidar_id:{fa:"شناسه سپیدار",en:"Sepidar ID"},technical_confirmed:{fa:"تأیید فنی",en:"Technical confirmation"},
         legacy_mode:{fa:"حالت لیست",en:"List mode"},created_period:{fa:"بازه نسبی تاریخ ایجاد",en:"Creation period"},
-        created_from:{fa:"تاریخ ایجاد از",en:"Created from"},created_to:{fa:"تاریخ ایجاد تا",en:"Created through"}
+        created_from:{fa:"تاریخ ایجاد از",en:"Created from"},created_to:{fa:"تاریخ ایجاد تا",en:"Created through"},
+        stock_warehouse:{fa:"انبار",en:"Warehouse"},stock_sepidar:{fa:"موجودی سپیدار",en:"Sepidar stock"},
+        stock_free:{fa:"موجودی آزاد",en:"Free stock"},stock_reserved:{fa:"رزرو پرتال",en:"Portal reservation"},
+        stock_presence:{fa:"وضعیت اطلاعات موجودی",en:"Stock data"},stock_any_negative:{fa:"موجودی آزاد منفی در حداقل یک انبار",en:"Negative free stock in any warehouse"}
+    };
+    const stockFields=["stock_warehouse","stock_sepidar","stock_free","stock_reserved","stock_presence","stock_any_negative"];
+    const stockChoices={
+        positive:{fa:"مثبت",en:"Positive"},zero:{fa:"صفر",en:"Zero"},negative:{fa:"منفی",en:"Negative"},
+        reserved:{fa:"دارای رزرو",en:"Reserved"},unreserved:{fa:"بدون رزرو",en:"Unreserved"},
+        known:{fa:"دارای اطلاعات",en:"Represented"},unknown:{fa:"فاقد اطلاعات قابل محاسبه",en:"Not represented"}
+    };
+    const stockErrors={
+        stock_unavailable:{fa:"اطلاعات موجودی در حافظه معتبر نیست. شروط موجودی را پاک کنید تا لیست عادی بارگذاری شود، سپس دوباره اعمال کنید.",en:"Stock cache unavailable. Clear stock conditions to load the normal list, then apply again."},
+        stock_limit:{fa:"دامنه فیلتر موجودی بیش از حد بزرگ است؛ ابتدا مشخصات کالا را محدود کنید.",en:"Stock filter scope is too large; narrow product conditions first."},
+        conflicting_stock_conditions:{fa:"فاقد اطلاعات با شروط عددی موجودی یا رزرو قابل ترکیب نیست.",en:"Not represented cannot be combined with numeric stock or reservation conditions."}
     };
     const modeLabels={
         "":{fa:"همه",en:"All"},sales_user:{fa:"کارشناس فروش",en:"Sales expert"},
@@ -45,12 +59,13 @@
             return null;
         }
         for(const field of schema.fields)field.label=labels[field.key][lang];
+        const warehouseLabels=Object.fromEntries(Object.entries(schema.warehouseLabels||{}).map(([key,name])=>[key,{fa:String(name),en:String(name)+" ("+key.slice(3)+")"}]));
         let calendar,initialMode=q;
         const scopeHint=host.querySelector("[data-simple-scope-hint]");
         function translateScope(next){
             scopeHint.textContent=next==="fa"?
-                "شروط جدید فقط‌خواندنی هستند. جستجوی ستون‌ها و کنترل‌های قبلی مستقل باقی می‌مانند. برای ثبت گروهی، شروط جدید را پاک کنید. تغییر حالت اختلاف وزن پکیج جدول را بازسازی می‌کند.":
-                "New conditions are read-only. Native searches and existing controls remain independent. Clear new conditions for bulk edits. Package weight mode rebuilds the table.";
+                "شروط جدید فقط‌خواندنی هستند. جستجوی ستون‌ها و کنترل‌های قبلی مستقل باقی می‌مانند. برای ثبت گروهی، شروط جدید را پاک کنید. تغییر حالت اختلاف وزن پکیج جدول را بازسازی می‌کند. فیلتر موجودی از حافظه ۱۲۰ ثانیه‌ای سپیدار استفاده می‌کند؛ انبار فاقد ردیف غیرصفر، موجودی صفر محسوب نمی‌شود. انتخاب انبار به‌تنهایی یعنی وجود ردیف معتبر در آن انبار.":
+                "New conditions are read-only. Native searches and existing controls remain independent. Clear new conditions for bulk edits. Package weight mode rebuilds the table. Stock uses the existing 120-second cache; absent or zero-only rows are not represented. A warehouse alone requires a represented row.";
         }
         translateScope(lang);
         const controller=root.PortalSimpleListFilters.mount(host,table,schema,{
@@ -58,12 +73,16 @@
             fieldLabels:labels,nativeDates:true,legacyModeField:modes.length?modeKey:null,
             legacyLinks:config.legacyLinks,interactiveLegacyLinks:!!modes.length,
             subtitle:{fa:"شرایط نمایش محصولات",en:"Product conditions"},
-            emptyChoiceLabels:{legacy_mode:modeLabels[""]},
-            choices:{...modeLabels,yes:{fa:"بله",en:"Yes"},no:{fa:"خیر",en:"No"},
+            extraGroups:[{key:"stock",label:{fa:"موجودی و رزرو",en:"Stock and reservation"},icon:"fa-warehouse",fields:stockFields}],
+            errorLabel:(code,key,next)=>stockErrors[code]?.[next],
+            emptyChoiceLabels:{legacy_mode:modeLabels[""],stock_warehouse:{fa:"مجموع تمام انبارها",en:"All warehouses"}},
+            choices:{...modeLabels,...stockChoices,...warehouseLabels,yes:{fa:"بله",en:"Yes"},no:{fa:"خیر",en:"No"},
                 ...root.PortalSimpleDateControls.choices},
             legacyLabels:modeLabels,
             validate:values=>{
                 const errors=root.PortalSimpleDateControls.validate(values);
+                if(values.stock_presence==="unknown"&&["stock_sepidar","stock_free","stock_reserved","stock_any_negative"].some(k=>values[k]))
+                    errors.stock_presence="conflicting_stock_conditions";
                 for(const [key,value] of Object.entries(values))
                     if(typeof value==="string"&&(!value.trim()||value.includes("\x00")))errors[key]="invalid_text";
                 if(values.sepidar_id&&(!/^\d+$/.test(values.sepidar_id)||BigInt(values.sepidar_id)<1n||

@@ -111,11 +111,11 @@ class SkuListView(LoginRequiredMixin, generic.ListView):
     context_object_name = 'items'
 
     def get_context_data(self, **kwargs):
-        from inquiry.unified_sku_filters import sku_page
+        from inquiry.unified_sku_filters import sku_schema
         from core.unified_filters import FilterAccessError
         context = super().get_context_data(**kwargs)
         try:
-            context['sku_filter_schema'] = sku_page(self.request.user).schema(self.request.user)
+            context['sku_filter_schema'] = sku_schema(self.request.user)
         except FilterAccessError:
             context['sku_filter_schema'] = None
         return context

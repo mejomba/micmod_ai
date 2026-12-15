@@ -171,15 +171,17 @@
             show:language==="fa"?"نمایش فیلترها":"Show filters",hide:language==="fa"?"بستن فیلترها":"Hide filters",
             applied:language==="fa"?"شروط فعال":"Active filters",clearAll:language==="fa"?"پاک کردن همه":"Clear all",
             conditions:language==="fa"?"وضعیت و مشخصات":"Status and details",dates:language==="fa"?"تاریخ‌ها":"Dates",
+            ...Object.fromEntries((config.extraGroups||[]).map(g=>[g.key,g.label[language]])),
             help:language==="fa"?"راهنمای دسترسی و فیلترها":"Access and filter help",
             hint:language==="fa"?"شرایط را انتخاب کنید و سپس اعمال کنید.":"Choose conditions, then apply filters."
         });
         const ui=root.PortalUnifiedFilterUI.mount(controls,state,{
             labels:uiLabels(),choiceLabel:(field,value)=>config.choices[value]?.[language]||value,
             emptyChoiceLabel:field=>config.emptyChoiceLabels?.[field.key]?.[language],
+            errorLabel:config.errorLabel?(code,key)=>config.errorLabel(code,key,language)||t.invalid:undefined,
             onApply:draw,nativeDates:config.nativeDates,validate:config.validate,locale:language,
             workspace:workspace?{
-                ...presentation(),
+                ...presentation(),extraGroups:config.extraGroups,
                 result:status,retry,warning,nativeChips:chips,nativeCount:count,nativeClear:clear,
                 quickControl,quick:host.querySelector("[data-simple-quick]"),facetFeedback:host.querySelector("[data-simple-facet-feedback]"),
                 saved:host.querySelector("#uofSaved"),scopeHint:host.querySelector("[data-simple-scope-hint]"),
@@ -302,12 +304,13 @@
             clear.disabled=!ready||!values.length;
             ui.setNativeCount(values.length);
         }
-        let resultPhase="loading",resultCount=0;
+        let resultPhase="loading",resultCount=0,resultError=null;
         function renderStatus(){
-            status.textContent=resultPhase==="ready"?t.ready+resultCount.toLocaleString(language):t[resultPhase];
+            status.textContent=resultPhase==="ready"?t.ready+resultCount.toLocaleString(language):
+                (resultError&&config.errorLabel?.(resultError,"_",language))||t[resultPhase];
         }
         function pending(){
-            accepted=false;retry.hidden=true;resultPhase="loading";renderStatus();
+            accepted=false;retry.hidden=true;resultPhase="loading";resultError=null;renderStatus();
         }
         table.on("preXhr.dt.portalSimpleFilters",(_event,_settings,data)=>{
             latestFilters=state.snapshot().applied;
@@ -333,7 +336,7 @@
             }
             if(Number(json.draw)!==latest)return;
             if(json.filter_errors||json.error){
-                ui.showErrors(json.filter_errors);resultPhase="invalid";renderStatus();
+                ui.showErrors(json.filter_errors);resultPhase="invalid";resultError=json.filter_errors?._||null;renderStatus();
                 retry.hidden=false;facetController?.clear();return;
             }
             if(!Number.isSafeInteger(json.recordsFiltered)||json.recordsFiltered<0){

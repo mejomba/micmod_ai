@@ -7,7 +7,7 @@ from django.views.decorators.http import require_GET, require_POST
 from core.unified_filters import FilterAccessError, FilterValidationError
 from extra_data.models import Item
 from .unified_sku_filters import (
-    MARKER, PAGE_SIZES, sku_page, validate_request, preview_window, filtered_queryset,
+    MARKER, PAGE_SIZES, sku_schema, validate_request, preview_window, filtered_queryset,
 )
 
 # Explicit projection of existing visible catalog columns only. No PK payload,
@@ -25,7 +25,7 @@ def forbidden():
 @require_GET
 def sku_filter_schema(request):
     try:
-        schema = sku_page(request.user).schema(request.user)
+        schema = sku_schema(request.user)
     except FilterAccessError:
         return forbidden()
     return JsonResponse({"schema": schema, "marker": MARKER,

@@ -123,6 +123,9 @@
                 return box;
             }
             group("conditions",workspace.conditions,"fa-layer-group");
+            for(const extra of workspace.extraGroups||[]){
+                if(schema.fields.some(f=>extra.fields.includes(f.key)))group(extra.key,workspace[extra.key],extra.icon);
+            }
             if(schema.fields.some(f=>f.kind==="date")){
                 const box=group("dates",workspace.dates,"fa-calendar-alt");
                 box.dataset.simpleDateGroup="";
@@ -217,7 +220,8 @@
             input.setAttribute("aria-describedby", error.id);
             wrapper.append(label, input, error);
             if(groups){
-                const key=groups.has("dates")&&(field.kind==="date"||field.key.endsWith("_period"))?"dates":"conditions";
+                const extra=workspace.extraGroups?.find(g=>g.fields.includes(field.key)&&groups.has(g.key));
+                const key=extra?extra.key:groups.has("dates")&&(field.kind==="date"||field.key.endsWith("_period"))?"dates":"conditions";
                 const grid=groups.get(key).grid;
                 // Pair the existing controls by date family. This changes
                 // presentation only: IDs, state keys and events stay intact.
@@ -249,7 +253,8 @@
                 if (code) input.setAttribute("aria-invalid", "true");
                 else input.removeAttribute("aria-invalid");
             });
-            status.textContent = Object.keys(errors).length ? labels.invalid : "";
+            status.textContent = errors._ && options.errorLabel ? options.errorLabel(errors._,"_") :
+                Object.keys(errors).length ? labels.invalid : "";
         }
         let lastApplied = null, nativeCount=0, lastErrors={}, lastFacetResult=null;
         function syncSummary(){

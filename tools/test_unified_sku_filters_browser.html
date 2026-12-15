@@ -65,10 +65,13 @@ function request(){
  if(fail){fail=false;emit("xhr",{iDraw:draw},null);return;}
  if(!hold)answer(draw);
 }
-const schema={page:"sku_list",version:1,preset:null,fields:[
+const schema={page:"sku_list",version:1,preset:null,warehouseLabels:{wh_2:"انبار مرکزی",wh_28:"گمرک"},fields:[
  ["legacy_mode","choice",["sales_user","not_confirm","weight_percentage","package_weight_percentage"]],
  ["sku","text",[]],["part_number","text",[]],["brand","text",[]],["technical_confirmed","choice",["yes","no"]],
- ["created_period","choice",["today"]],["created_from","date",[]],["created_to","date",[]]
+ ["created_period","choice",["today"]],["created_from","date",[]],["created_to","date",[]],
+ ["stock_warehouse","choice",["wh_2","wh_28"]],["stock_sepidar","choice",["positive","zero","negative"]],
+ ["stock_free","choice",["positive","zero","negative"]],["stock_reserved","choice",["reserved","unreserved"]],
+ ["stock_presence","choice",["known","unknown"]],["stock_any_negative","choice",["yes"]]
 ].map(([key,kind,choices])=>({key,kind,choices,label:key,maxLength:120,maxValues:30}))};
 let passed=0,failed=0;
 function check(v,m){if(!v)throw Error(m);}
@@ -151,6 +154,28 @@ test("language and calendar presentation do not draw",()=>{
  check(host.dir==="rtl"&&el('[data-payment-calendar="jalali"]').textContent==="شمسی","Persian");
  document.querySelector('.language[data-lang="en"]').click();
  check(host.dir==="ltr"&&requests.length===n,"English draw");
+});
+test("stock group, combined draft and one marked draw",()=>{
+ open();const n=requests.length;
+ const group=el('[data-uf-field="stock_free"]').closest("fieldset");
+ check(group.querySelector("legend").textContent.includes("Stock and reservation"),"stock group");
+ edit("stock_warehouse","wh_2");edit("stock_free","negative");edit("stock_any_negative","yes");
+ check(requests.length===n,"stock draft drew");apply();
+ const last=requests.at(-1);
+ check(requests.length===n+1&&last.uf_sku_version==="1"&&last["uf.stock_warehouse"]==="wh_2"&&last["uf.stock_free"]==="negative"&&last["uf.stock_any_negative"]==="yes","stock wire");
+ check(!bulk.canSubmit(),"marked stock bulk");
+});
+test("stock conflict, explicit cache error and retry",()=>{
+ open();let n=requests.length;edit("stock_presence","unknown");apply();
+ check(requests.length===n&&el('[data-uf-field="stock_presence"]').getAttribute("aria-invalid")==="true","conflict drew");
+ edit("stock_presence","");edit("stock_free","zero");hold=true;apply();
+ check(requests.length===n+1,"stock apply");
+ answer(draw,{recordsFiltered:0,filter_errors:{_:"stock_unavailable"},pk_values:""});
+ check(!el("[data-simple-retry]").hidden&&el("[data-simple-status]").textContent.includes("Stock cache unavailable"),"cache error hidden");
+ check(!bulk.canSubmit(),"error bulk");hold=false;el("[data-simple-retry]").click();
+ check(requests.at(-1)["uf.stock_free"]==="zero","retry lost stock state");
+ el('[data-uf-action="clear-all"]').click();
+ check(!requests.at(-1).uf_sku_version&&!requests.at(-1)["uf.stock_free"],"clear stock");
 });
 PortalFilterVisualMatrix.install(el(".uf-workspace"),()=>requests.length);
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";

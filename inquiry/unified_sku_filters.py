@@ -9,6 +9,8 @@ from core.unified_filters import (
     FilterValidationError, ordered_range,
 )
 
+from .sku_stock_filters import STOCK_KEYS, SIGNS, warehouse_catalog, stock_checks, evaluate_stock
+
 MARKER = "uf_sku_version"
 PAGE_KEY = "sku_list"
 LEGACY_MODES = ("sales_user", "not_confirm", "weight_percentage", "package_weight_percentage")
@@ -72,7 +74,21 @@ def sku_page(user):
     fields = base.fields
     if technical_menu(user):
         fields = (FieldSpec("legacy_mode", "choice", "List mode", LEGACY_MODES),) + fields
-    return PageSpec(base.key, fields, base.permission, checks=base.checks)
+    fields += (
+        FieldSpec("stock_warehouse", "choice", "Warehouse", tuple(warehouse_catalog())),
+        FieldSpec("stock_sepidar", "choice", "Sepidar quantity", SIGNS),
+        FieldSpec("stock_free", "choice", "Free quantity", SIGNS),
+        FieldSpec("stock_reserved", "choice", "Portal reservation", ("reserved", "unreserved")),
+        FieldSpec("stock_presence", "choice", "Stock data", ("known", "unknown")),
+        FieldSpec("stock_any_negative", "choice", "Negative free in any warehouse", ("yes",)),
+    )
+    return PageSpec(base.key, fields, base.permission, checks=base.checks + (stock_checks,))
+
+
+def sku_schema(user):
+    schema = sku_page(user).schema(user)
+    schema["warehouseLabels"] = warehouse_catalog()
+    return schema
 
 
 def validate_request(user, data):
@@ -109,11 +125,20 @@ def preview_window(data):
     return values["start"], values["length"]
 
 
-def filtered_queryset(user, scoped, mode, raw, legacy_queryset):
+def filtered_queryset(user, scoped, mode, raw, legacy_queryset, on_stock=None):
     """Use the original mode/order callback, then intersect registered Qs.
 
     Caller must supply the mandatory authorized catalog scope. No stock API,
     HTML rendering, cost aggregate or mutation data is produced here.
     """
+    cleaned = sku_page(user).validate(user, raw)
     legacy = legacy_queryset(mode, scoped)
-    return REGISTRY.get(PAGE_KEY).apply_predicates(user, legacy, raw)
+    metadata = {key: value for key, value in raw.items() if key not in STOCK_KEYS}
+    queryset = REGISTRY.get(PAGE_KEY).apply_predicates(user, legacy, metadata)
+    stock = {key: cleaned[key] for key in STOCK_KEYS if key in cleaned}
+    if stock:
+        selection = evaluate_stock(queryset, stock)
+        if on_stock is not None:
+            on_stock(selection)
+        queryset = selection.restrict(queryset)
+    return queryset

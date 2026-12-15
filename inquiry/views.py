@@ -43,6 +43,7 @@ from extra_data.models import Item, PriceSettings, ItemWeight, ItemStockSummary,
 from core.views import BaseView, JsonTemplateResponseMixin, Base, CustomAjaxDataTable
 from core.unified_filters import FilterAccessError, FilterValidationError
 from .unified_sku_filters import MARKER as SKU_FILTER_MARKER, validate_request as validate_sku_request, filtered_queryset as sku_filtered_queryset
+from .sku_stock_filters import StockUnavailable
 from translator import get_text as _
 
 from tools.utils import show_error, get_tuple_value_list, to_jalali_date, timer
@@ -248,7 +249,13 @@ class SkuListDataTableView(CustomAjaxDataTable):
             draw = int(raw_draw) if raw_draw.isascii() and raw_draw.isdigit() and len(raw_draw) <= 9 else 0
             return JsonResponse({"draw": draw, "recordsTotal": 0, "recordsFiltered": 0,
                                  "data": [], "filter_errors": exc.errors})
-        response = super().get(request, *args, **kwargs)
+        try:
+            response = super().get(request, *args, **kwargs)
+        except StockUnavailable as exc:
+            raw_draw = request.POST.get("draw", "0")
+            draw = int(raw_draw) if raw_draw.isascii() and raw_draw.isdigit() and len(raw_draw) <= 9 else 0
+            response = JsonResponse({"draw": draw, "recordsTotal": 0, "recordsFiltered": 0,
+                                     "data": [], "filter_errors": exc.errors})
         add_never_cache_headers(response)
         return response
 
@@ -274,15 +281,17 @@ class SkuListDataTableView(CustomAjaxDataTable):
         if SKU_FILTER_MARKER in self.request.POST:
             try:
                 mode, raw = validate_sku_request(self.request.user, self.request.POST)
-                scope = self.model.objects.get_access_object(self.request.user)
-                qs = sku_filtered_queryset(self.request.user, scope, mode, raw,
-                                           self._legacy_initial_queryset)
-                # Legacy weight mode rebuild drops the table annotation.
-                if 'sku_int' not in qs.query.annotations:
-                    qs = qs.annotate(sku_int=Cast('sku', IntegerField()))
-                return qs
             except (FilterAccessError, FilterValidationError):
                 return self.model.objects.none()
+            self._sku_stock_selection = None
+            scope = self.model.objects.get_access_object(self.request.user)
+            qs = sku_filtered_queryset(self.request.user, scope, mode, raw,
+                                       self._legacy_initial_queryset,
+                                       on_stock=lambda selection: setattr(self, "_sku_stock_selection", selection))
+            # Legacy weight mode rebuild drops the table annotation.
+            if 'sku_int' not in qs.query.annotations:
+                qs = qs.annotate(sku_int=Cast('sku', IntegerField()))
+            return qs
         import json
         status_array = json.loads(self.request.POST.get('status_array'))
         search_list = []
@@ -409,6 +418,13 @@ class SkuListDataTableView(CustomAjaxDataTable):
     def x(self, obj):
         obj.stock_summary.all()
     def qty_str(self, obj):
+        selection = getattr(self, "_sku_stock_selection", None)
+        if selection is not None:
+            from django.utils.html import escape
+            rows = selection.rows_by_pk.get(obj.pk)
+            if rows is None:
+                return 0, 0
+            return self._render_stock_rows(obj, ((escape(row.name), row.sepidar, row.reserved) for row in rows))
         all_stock_quantity = cache.get('all_stock_quantity')
         if not all_stock_quantity:
             print('not in cache...')
@@ -433,15 +449,19 @@ class SkuListDataTableView(CustomAjaxDataTable):
         stocks = all_stock_quantity.get(str(obj.sku))
         if not stocks:
             return 0, 0
+        def legacy_rows():
+            for code_name, sepidar_quantity in stocks.items():
+                if sepidar_quantity == 0:
+                    continue
+                code, name = code_name.split('__')
+                yield name, sepidar_quantity, obj.reserved_count_in_portal(code)
+        return self._render_stock_rows(obj, legacy_rows())
+
+    def _render_stock_rows(self, obj, rows):
         sepidar_qty_str = ''
         free_qty_str = ''
         reserve_detail_btn = ''
-        for code_name, sepidar_quantity in stocks.items():
-            if sepidar_quantity == 0:
-                continue
-            code, name = code_name.split('__')
-
-            portal_reserve = obj.reserved_count_in_portal(code)
+        for name, sepidar_quantity, portal_reserve in rows:
             free = sepidar_quantity - portal_reserve
 
             sepidar_qty_str += f'{name.replace("انبار", "")}: {parse_number(sepidar_quantity):,} <br>'
