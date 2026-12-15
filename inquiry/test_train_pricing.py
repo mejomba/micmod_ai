@@ -26,7 +26,14 @@ class TrainPricingTests(TestCase):
         obj = self.fixture()
         result = PriceInquiryResult._add_default_train_cost(obj, {'sea': {'price': 9}})
         self.assertAlmostEqual(result['train']['price'], 0.12)
+        self.assertEqual(result['train']['duration'], '12-14 هفته')
         self.assertEqual(result['sea'], {'price': 9})
+
+    def test_train_duration_matches_sea(self):
+        for method in ('train', 'TRAIN', 'sea'):
+            self.assertEqual(PriceInquiryResult.select_title(method), '12-14 هفته')
+        self.assertEqual(PriceInquiryResult.select_title('air'), '3-5 هفته')
+        self.assertEqual(PriceInquiryResult.select_title('express'), '2-3 هفته')
 
     def test_new_calculation(self):
         obj = self.fixture(calculation=CalculationMethod.New)
@@ -91,6 +98,7 @@ class TrainPricingTests(TestCase):
         append_default_train_price(item, price, 2)
         self.assertEqual(len(item['price_list']), 1)
         self.assertEqual(item['price_list'][0]['type'], 'train')
+        self.assertEqual(item['price_list'][0]['title'], '12-14 هفته')
         self.assertEqual(item['price_list'][0]['value'], 2)
         self.assertEqual(item['train_prices']['rial_final_price_new_order'], 110)
 
@@ -119,9 +127,9 @@ class TrainPricingTests(TestCase):
             custom_properties={'quantity_': 100, 'customer_grade_': 'A',
                                'payment_method_': 'cash', 'currency_': 2},
             transportations_cost={
-                'train': {'price': 10, 'duration': '6-8 هفته', 'method': 'train'},
+                'train': {'price': 10, 'duration': '12-14 هفته', 'method': 'train'},
                 'sea': {'price': 6, 'duration': '12-14 هفته', 'method': 'sea'},
-                'custom rail': {'price': 10, 'duration': '6-8 هفته', 'method': 'TRAIN'},
+                'custom rail': {'price': 10, 'duration': '12-14 هفته', 'method': 'TRAIN'},
             },
             sku=SimpleNamespace(extra_cost_percentage=0, express_extra_cost_percentage=0,
                                 air_extra_cost_percentage=0, sea_extra_cost_percentage=30,

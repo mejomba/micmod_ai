@@ -396,7 +396,7 @@ class PriceInquiryResult(BaseModel):
         elif title.lower() == 'sea':
             return "12-14 هفته"
         elif title.lower() == 'train':
-            return "6-8 هفته"
+            return "12-14 هفته"
 
     def rial_final_price_rendered(self):
         return render_to_string('inquiry/partial/item_price_irr.html',

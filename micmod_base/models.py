@@ -1303,7 +1303,7 @@ class QuotationItem(BaseModel):
                             "seen": None,
                             "type": 'train',
                             "iqref": None,
-                            "title": '6-8 هفته',
+                            "title": '12-14 هفته',
                             "value": item.train_transportation_cost_3 if self.quotation.currency_ref.title_en.lower() != 'rial' else item.train_transportation_cost_1,
                             "access_type": None,
                             "unique_title": 'train'
