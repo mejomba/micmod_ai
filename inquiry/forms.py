@@ -91,6 +91,9 @@ class SkuCreateForm(CustomBaseModelForm):
                         self.make_disable([name])
                         self.make_optional([name])
 
+        if request and not (request.user.is_superuser or request.user.groups.filter(name='total_admin').exists()):
+            self.make_disable(['train_extra_cost_percentage'])
+
         if not access:
             self.make_disable(self.fields)
             self.enable = False
