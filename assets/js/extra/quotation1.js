@@ -133,23 +133,29 @@ $(document).ready(function () {
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="express_transportation_cost_1"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="air_transportation_cost_1"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="sea_transportation_cost_1"]'), 'show')
+        hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="train_transportation_cost_1"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="express_transportation_cost_2"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="air_transportation_cost_2"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="sea_transportation_cost_2"]'), 'show')
+        hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="train_transportation_cost_2"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="express_transportation_cost_3"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="air_transportation_cost_3"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="sea_transportation_cost_3"]'), 'hide')
+        hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="train_transportation_cost_3"]'), 'hide')
     }
     else if (currencyRefValue == '2') {
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="express_transportation_cost_1"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="air_transportation_cost_1"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="sea_transportation_cost_1"]'), 'hide')
+        hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="train_transportation_cost_1"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="express_transportation_cost_2"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="air_transportation_cost_2"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="sea_transportation_cost_2"]'), 'hide')
+        hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="train_transportation_cost_2"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="express_transportation_cost_3"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="air_transportation_cost_3"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="sea_transportation_cost_3"]'), 'show')
+        hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="train_transportation_cost_3"]'), 'show')
     }
 
     if (all_prices){
@@ -577,12 +583,15 @@ function set_item_classes(item, idx=null) {
     copy_values(item, 'express_transportation_cost_1')
     copy_values(item, 'air_transportation_cost_1')
     copy_values(item, 'sea_transportation_cost_1')
+    copy_values(item, 'train_transportation_cost_1')
     copy_values(item, 'express_transportation_cost_2')
     copy_values(item, 'air_transportation_cost_2')
     copy_values(item, 'sea_transportation_cost_2')
+    copy_values(item, 'train_transportation_cost_2')
     copy_values(item, 'express_transportation_cost_3')
     copy_values(item, 'air_transportation_cost_3')
     copy_values(item, 'sea_transportation_cost_3')
+    copy_values(item, 'train_transportation_cost_3')
     copy_values(item, 'inquiry_price_json')
 
     const select01 = item.querySelector('[id*="select2-goods_code"][id*="container"]')
@@ -960,6 +969,13 @@ function set_price_data(data, elem, target, single=null, idx=null) {
         })
 
         elem.querySelector('textarea[name$="-price_json"]').value = JSON.stringify(data.price_list || null)
+        ['rial_final_price', 'rial_final_price_new_order', 'rmb_final_price'].forEach((key, index) => {
+            const entry = data[key]?.train;
+            const value = typeof entry === 'object' && entry !== null ? entry.price : entry;
+            elem.querySelectorAll('[name*="train_transportation_cost_' + (index + 1) + '"]').forEach(input => {
+                input.value = value ?? '';
+            });
+        });
 
 
         // set_values(elem.querySelectorAll('[name$="last__sale__goods__name"]'), data.text)

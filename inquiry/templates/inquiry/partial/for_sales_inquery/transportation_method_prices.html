@@ -11,6 +11,9 @@
         {% if rma_price.sea %}
             {% include 'core/partial/components/two_value_compare.html' with rma_key="sea" rma_value=rma_price.sea rma_second_value=rma_previous_price.sea  rma_class="py-3 " %}
         {% endif %}
+        {% if rma_price.train %}
+            {% include 'core/partial/components/two_value_compare.html' with rma_key="train" rma_value=rma_price.train rma_second_value=rma_previous_price.train  rma_class="py-3 " %}
+        {% endif %}
     {% else %}
         {% if rma_price.express %}
             {% include 'core/partial/components/two_value_compare.html' with rma_key="express" rma_value=rma_price.express rma_second_value=rma_previous_price  rma_class="py-3" %}
@@ -20,6 +23,9 @@
         {% endif %}
         {% if rma_price.sea %}
             {% include 'core/partial/components/two_value_compare.html' with rma_key="sea" rma_value=rma_price.sea rma_second_value=rma_previous_price  rma_class="py-3 " %}
+        {% endif %}
+        {% if rma_price.train %}
+            {% include 'core/partial/components/two_value_compare.html' with rma_key="train" rma_value=rma_price.train rma_second_value=rma_previous_price  rma_class="py-3 " %}
         {% endif %}
     {% endif %}
 </div>

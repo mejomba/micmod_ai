@@ -956,6 +956,7 @@ class QuotationItem(BaseModel):
             'price_sheet1': 'express',
             'price_sheet2': 'air',
             'price_sheet3': 'sea',
+            'price_sheet4': 'train',
         }
         out = d.get(self.price_method) if self.price_method in d.keys() else self.price_method
         return out
@@ -1293,6 +1294,21 @@ class QuotationItem(BaseModel):
                             "unique_title": 'sea'
                         }
                     )
+                if getattr(item, 'train_transportation_cost_1' if self.quotation.currency_ref.title_en.lower() == 'rial' else 'train_transportation_cost_3', None) is not None:
+                    price_list_json.append(
+                        {
+                            "ref": None,
+                            "date": item.price_update_date.isoformat() if item and item.price_update_date else None,
+                            "jdate": to_jalali_date(item.price_update_date) if item and item.price_update_date else None,
+                            "seen": None,
+                            "type": 'train',
+                            "iqref": None,
+                            "title": '6-8 هفته',
+                            "value": item.train_transportation_cost_3 if self.quotation.currency_ref.title_en.lower() != 'rial' else item.train_transportation_cost_1,
+                            "access_type": None,
+                            "unique_title": 'train'
+                        }
+                    )
                 if getattr(item, 'goods_price_market', None):
                     price_list_json.append(
                         {
@@ -1377,6 +1393,9 @@ class QuotationItem(BaseModel):
             case 'price_sheet3':
                 x = iqr.sea_transportation_cost_1 if self.quotation.currency_ref_id == 1 else iqr.sea_transportation_cost_3
                 return round_rial(x, currency_ref) if isinstance(x, (int, float)) else 1
+            case 'train' | 'price_sheet4':
+                x = iqr.train_transportation_cost_1 if self.quotation.currency_ref_id == 1 else iqr.train_transportation_cost_3
+                return round_rial(x, currency_ref) if isinstance(x, (int, float)) else None
             case 'price_market':
                 x = iqr.goods_price_market
                 return round_rial(x, currency_ref='RIAL') if isinstance(x, (int, float)) else 1
