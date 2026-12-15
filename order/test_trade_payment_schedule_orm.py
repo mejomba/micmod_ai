@@ -53,6 +53,26 @@ class TradePaymentDatatableTests(SimpleTestCase):
         self.assertIn('12,500 RMB 2026/11/30', row['future_payments'])
         self.assertIn('10 in 8', row['gio'])
         self.assertIn('5 in 9', row['packing'])
+        self.assertEqual(row['item__batch_count'], '')
+
+        # Packaging data must not prevent the remaining trade cells from rendering.
+        for final_item, expected in (
+            (None, ''),
+            (SimpleNamespace(), ''),
+            (SimpleNamespace(batch_count=None), ''),
+            (SimpleNamespace(batch_count=0), 0),
+            (SimpleNamespace(batch_count=24), 24),
+        ):
+            with self.subTest(final_item=final_item):
+                obj.final_item = final_item
+                row = {}
+                with patch('order.views.timezone.localdate', return_value=date(2026, 11, 28)), \
+                        patch('order.views.reverse_lazy', return_value='/document/'):
+                    view.customize_row_trade(row, obj)
+                self.assertEqual(row['item__batch_count'], expected)
+                self.assertIn('12,500 RMB 2026/11/30', row['future_payments'])
+                self.assertIn('10 in 8', row['gio'])
+                self.assertIn('5 in 9', row['packing'])
 
 
 class TradePaymentQueryTests(TestCase):

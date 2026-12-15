@@ -1164,7 +1164,7 @@ class OrderDataTableListView(AjaxDatatableView):
         self.customize_payment_columns(row, obj)
         row['delay_reason__description'] = [d.description for d in obj.delay_reason.all()]
         # Preserve the existing final-item batch count, including zero.
-        batch_count = getattr(obj.final_item, 'batch_count', None)
+        batch_count = getattr(getattr(obj, 'final_item', None), 'batch_count', None)
         row['item__batch_count'] = '' if batch_count is None else batch_count
         try:
             t = getattr(obj.workflows.filter(state='تایید مدیر فروش', wf_status=3).order_by('id').first(), 'created_date', None)
