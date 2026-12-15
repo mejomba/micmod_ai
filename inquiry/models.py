@@ -357,7 +357,11 @@ class PriceInquiryResult(BaseModel):
                 # if d:
                 #     self.extra_data._rmb_final_price_ = d
                 for k, v in self.extra_data._rmb_final_price_.items():
-                    if k.lower() in ['express']:
+                    if v.get('method', '').lower() == 'train':
+                        self.extra_data._rmb_final_price_[k] = {
+                            **v, 'price': v['price'] * (1 + (settings.train_extra_percent or 0) / 100)
+                        }
+                    elif k.lower() in ['express']:
                         express_extra_percent = (settings.express_extra_percent or 0) / 100
                         self.extra_data._rmb_final_price_[k] = {
                             'duration': self.extra_data._rmb_final_price_[k]['duration'],
@@ -378,10 +382,6 @@ class PriceInquiryResult(BaseModel):
                             'method': self.extra_data._rmb_final_price_[k]['method'],
                             'price': self.extra_data._rmb_final_price_[k]['price'] * (
                                     1 + sea_extra_percent)}
-                    elif v.get('method', '').lower() == 'train':
-                        self.extra_data._rmb_final_price_[k] = {
-                            **v, 'price': v['price'] * (1 + (settings.train_extra_percent or 0) / 100)
-                        }
                 return self.extra_data._rmb_final_price_
             except Exception as e:
                 show_error(e, __file__)
@@ -532,7 +532,8 @@ class PriceInquiryResult(BaseModel):
                 elif currency_type.lower() == 'rial':
                     rmb = (item.variable_cost + item.fixed_cost) / self.price_settings.customs_rmb_rate
 
-                out.update({item.title: {'price': rmb * self.weight / 1000,
+                train_multiplier = (self.sku.purchase_group.train_transportation or 1) if item.method.lower() == 'train' else 1
+                out.update({item.title: {'price': train_multiplier * rmb * self.weight / 1000,
                                          'method': item.method,
                                          'duration': self.select_title('train') if item.method.lower() == 'train' else 'xxxx'}
                             })

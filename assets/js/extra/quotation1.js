@@ -968,9 +968,17 @@ function set_price_data(data, elem, target, single=null, idx=null) {
                         })
         })
 
-        elem.querySelector('textarea[name$="-price_json"]').value = JSON.stringify(data.price_list || null)
+        const priceJsonInput = elem.querySelector('textarea[name$="-price_json"]');
+        const previousMethod = elem.querySelector('[data-previous_price_method]');
+        const previousPrices = JSON.parse(priceJsonInput.value || 'null') || [];
+        const previousTrain = previousPrices.some(item => item.type === 'train' && item.unique_title === previousMethod?.dataset.previous_price_method);
+        if (previousTrain && !data.price_list?.some(item => item.type === 'train' && item.unique_title === previousMethod.dataset.previous_price_method)) {
+            previousMethod.dataset.previous_price_method = '----------';
+            elem.querySelector('input[name$="-final_price"]').value = '';
+        }
+        priceJsonInput.value = JSON.stringify(data.price_list || null)
         ['rial_final_price', 'rial_final_price_new_order', 'rmb_final_price'].forEach((key, index) => {
-            const entry = data[key]?.train;
+            const entry = data.train_prices?.[key] ?? data[key]?.train;
             const value = typeof entry === 'object' && entry !== null ? entry.price : entry;
             elem.querySelectorAll('[name*="train_transportation_cost_' + (index + 1) + '"]').forEach(input => {
                 input.value = value ?? '';

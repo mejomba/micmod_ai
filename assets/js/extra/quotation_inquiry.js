@@ -67,28 +67,22 @@ $(document).ready(function () {
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="express_transportation_cost_1"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="air_transportation_cost_1"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="sea_transportation_cost_1"]'), 'show')
-        hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="train_transportation_cost_1"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="express_transportation_cost_2"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="air_transportation_cost_2"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="sea_transportation_cost_2"]'), 'show')
-        hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="train_transportation_cost_2"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="express_transportation_cost_3"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="air_transportation_cost_3"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="sea_transportation_cost_3"]'), 'hide')
-        hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="train_transportation_cost_3"]'), 'hide')
     } else if (currencyRefValue == '2') {
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="express_transportation_cost_1"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="air_transportation_cost_1"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="sea_transportation_cost_1"]'), 'hide')
-        hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="train_transportation_cost_1"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="express_transportation_cost_2"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="air_transportation_cost_2"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="sea_transportation_cost_2"]'), 'hide')
-        hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="train_transportation_cost_2"]'), 'hide')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="express_transportation_cost_3"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="air_transportation_cost_3"]'), 'show')
         hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="sea_transportation_cost_3"]'), 'show')
-        hideShowQuotationItemTransportationCost(document.querySelectorAll('[name*="train_transportation_cost_3"]'), 'show')
     }
 
     newInquiryResult.forEach(function (item){
@@ -336,15 +330,12 @@ function set_item_classes(item) {
     copy_values(item, 'express_transportation_cost_1')
     copy_values(item, 'air_transportation_cost_1')
     copy_values(item, 'sea_transportation_cost_1')
-    copy_values(item, 'train_transportation_cost_1')
     copy_values(item, 'express_transportation_cost_2')
     copy_values(item, 'air_transportation_cost_2')
     copy_values(item, 'sea_transportation_cost_2')
-    copy_values(item, 'train_transportation_cost_2')
     copy_values(item, 'express_transportation_cost_3')
     copy_values(item, 'air_transportation_cost_3')
     copy_values(item, 'sea_transportation_cost_3')
-    copy_values(item, 'train_transportation_cost_3')
 
     const select01 = item.querySelector('[id*="select2-goods_code"][id*="container"]')
     if (select01) {
@@ -502,7 +493,6 @@ function set_price_data(data, elem, target) {
             set_values(elem.querySelectorAll('[name*="express_transportation_cost_1"]'), data.rial_final_price.express)
             set_values(elem.querySelectorAll('[name*="air_transportation_cost_1"]'), data.rial_final_price.air)
             set_values(elem.querySelectorAll('[name*="sea_transportation_cost_1"]'), data.rial_final_price.sea)
-            set_values(elem.querySelectorAll('[name*="train_transportation_cost_1"]'), data.rial_final_price.train?.price ?? data.rial_final_price.train ?? '')
         } else {
             elem.querySelectorAll('[name*="express_transportation_cost_1"]').forEach(function (item){
                 item.classList.add('d-none')
@@ -518,7 +508,6 @@ function set_price_data(data, elem, target) {
             set_values(elem.querySelectorAll('[name*="express_transportation_cost_2"]'), data.rial_final_price_new_order.express)
             set_values(elem.querySelectorAll('[name*="air_transportation_cost_2"]'), data.rial_final_price_new_order.air)
             set_values(elem.querySelectorAll('[name*="sea_transportation_cost_2"]'), data.rial_final_price_new_order.sea)
-            set_values(elem.querySelectorAll('[name*="train_transportation_cost_2"]'), data.rial_final_price_new_order.train?.price ?? data.rial_final_price_new_order.train ?? '')
         } else {
             elem.querySelectorAll('[name*="express_transportation_cost_2"]').forEach(function (item){
                 item.classList.add('d-none')
@@ -534,7 +523,6 @@ function set_price_data(data, elem, target) {
             set_values(elem.querySelectorAll('[name*="express_transportation_cost_3"]'), data.rmb_final_price.express)
             set_values(elem.querySelectorAll('[name*="air_transportation_cost_3"]'), data.rmb_final_price.air)
             set_values(elem.querySelectorAll('[name*="sea_transportation_cost_3"]'), data.rmb_final_price.sea)
-            set_values(elem.querySelectorAll('[name*="train_transportation_cost_3"]'), data.rmb_final_price.train?.price ?? data.rmb_final_price.train ?? '')
         } else {
             elem.querySelectorAll('[name*="express_transportation_cost_3"]').forEach(function (item){
                 item.classList.add('d-none')

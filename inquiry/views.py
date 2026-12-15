@@ -742,7 +742,7 @@ class InquiryResultSaleView(JsonTemplateResponseMixin, BaseView):
 
 
 def inquiry_price_amount(prices, method):
-    value = (prices or {}).get(method)
+    value = prices.get(method) if isinstance(prices, dict) else None
     return value.get('price') if isinstance(value, dict) else value
 
 
@@ -750,8 +750,19 @@ def append_default_train_price(item, price_inquiry_result, currency_id):
     """The settings-based train method need not have a transportation DB row."""
     prices = item.get('rmb_final_price') if str(currency_id) == '2' else item.get('rial_final_price')
     value = inquiry_price_amount(prices, 'train')
-    if value is None or any(p.get('unique_title') == 'train' for p in item.get('price_list', [])):
+    # Store all three price snapshots with the same discount parameters.
+    item['train_prices'] = {
+        'rial_final_price': inquiry_price_amount(price_inquiry_result.rial_final_price, 'train'),
+        'rial_final_price_new_order': inquiry_price_amount(price_inquiry_result.rial_final_price_new_order, 'train'),
+        'rmb_final_price': inquiry_price_amount(price_inquiry_result.rmb_final_price, 'train'),
+    } if value is not None else {}
+    if value is None:
         return
+    for existing in item.get('price_list', []):
+        if existing.get('unique_title') == 'train':
+            if existing.get('type') == 'train' and existing.get('ref') is None:
+                existing['value'] = round(value, 3) if value > 1 else round(value, 5)
+            return
     item.setdefault('price_list', []).append({
         'type': 'train', 'ref': None, 'iqref': price_inquiry_result.pk,
         'value': round(value, 3) if value > 1 else round(value, 5),
@@ -1032,9 +1043,9 @@ def get_item(request):
                         trade_transportation_method_obj = TradeTransportationMethod.objects.filter(
                             pk__in=price_inquiry_result.trade_transportation_method_json.values()) if price_inquiry_result.trade_transportation_method_json else None
                         if trade_transportation_method_obj:
-                            trade_transportation_method_obj |= TradeTransportationMethod.objects.filter(Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express', 'train']))
+                            trade_transportation_method_obj |= TradeTransportationMethod.objects.filter(Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express']))
                         else:
-                            trade_transportation_method_obj = TradeTransportationMethod.objects.filter(Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express', 'train']))
+                            trade_transportation_method_obj = TradeTransportationMethod.objects.filter(Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express']))
 
                         if str(id_currency_ref) == str(1):  # rial
                             item['price'] = price_inquiry_result.price
@@ -1196,10 +1207,10 @@ def get_item(request):
                                 pk__in=price_inquiry_result.trade_transportation_method_json.values()) if price_inquiry_result.trade_transportation_method_json else None
                             if trade_transportation_method_obj:
                                 trade_transportation_method_obj |= TradeTransportationMethod.objects.filter(
-                                    Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express', 'train']))
+                                    Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express']))
                             else:
                                 trade_transportation_method_obj = TradeTransportationMethod.objects.filter(
-                                    Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express', 'train']))
+                                    Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express']))
 
                             if str(id_currency_ref) == str(1):  # rial
                                 item['price'] = price_inquiry_result.price
@@ -1429,10 +1440,10 @@ def get_items(request):
                             pk__in=price_inquiry_result.trade_transportation_method_json.values()) if price_inquiry_result.trade_transportation_method_json else None
                         if trade_transportation_method_obj:
                             trade_transportation_method_obj |= TradeTransportationMethod.objects.filter(
-                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express', 'train']))
+                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express']))
                         else:
                             trade_transportation_method_obj = TradeTransportationMethod.objects.filter(
-                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express', 'train']))
+                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express']))
 
                         if str(id_currency_ref) == str(1):  # rial
                             item["rial_final_price"] = price_inquiry_result.rial_final_price
@@ -1586,10 +1597,10 @@ def get_items(request):
                             pk__in=price_inquiry_result.trade_transportation_method_json.values()) if price_inquiry_result.trade_transportation_method_json else None
                         if trade_transportation_method_obj:
                             trade_transportation_method_obj |= TradeTransportationMethod.objects.filter(
-                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express', 'train']))
+                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express']))
                         else:
                             trade_transportation_method_obj = TradeTransportationMethod.objects.filter(
-                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express', 'train']))
+                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express']))
                         item["price_settings"] = price_setting.pk
                         if str(id_currency_ref) == str(1):  # rial
                             item["rial_final_price"] = price_inquiry_result.rial_final_price
@@ -2507,10 +2518,10 @@ def get_items_by_list(request):
                             pk__in=price_inquiry_result.trade_transportation_method_json.values()) if price_inquiry_result.trade_transportation_method_json else None
                         if trade_transportation_method_obj:
                             trade_transportation_method_obj |= TradeTransportationMethod.objects.filter(
-                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express', 'train']))
+                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express']))
                         else:
                             trade_transportation_method_obj = TradeTransportationMethod.objects.filter(
-                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express', 'train']))
+                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express']))
 
                         if str(id_currency_ref) == str(1):  # rial
                             item["rial_final_price"] = price_inquiry_result.rial_final_price
@@ -2553,8 +2564,8 @@ def get_items_by_list(request):
                             item['rmb_final_price'] = price_inquiry_result.rmb_final_price
                             if trade_transportation_method_obj:
                                 for ttm in trade_transportation_method_obj:
-                                    if ttm.title in (item['rmb_final_price'] or {}):
-                                        v = inquiry_price_amount(item['rmb_final_price'], ttm.title)
+                                    if ttm.title in item['rial_final_price']:
+                                        v = item['rmb_final_price'][ttm.title]
                                         item['price_list'].append({
                                             'type': ttm.method.lower(),
                                             'ref': ttm.pk,
@@ -2586,11 +2597,10 @@ def get_items_by_list(request):
                                         'lead_time': price_inquiry_result.lead_time,
                                         'variant_show': price_inquiry_result.variant_show,
                                     })
-                        append_default_train_price(item, price_inquiry_result, id_currency_ref)
                         item["price_update_date"] = to_jalali(price_inquiry_result.price_update_date, "%Y-%m-%d")
                     else:
-                        item["rial_final_price"] = {'express': None, 'air': None, 'sea': None, 'train': None}
-                        item["rial_final_price_new_order"] = {'express': None, 'air': None, 'sea': None, 'train': None}
+                        item["rial_final_price"] = {'express': None, 'air': None, 'sea': None}
+                        item["rial_final_price_new_order"] = {'express': None, 'air': None, 'sea': None}
 
                     if price_inquiry_result_bazar and price_inquiry_result_bazar.is_valid_time:
                         price_setting = price_inquiry_result_bazar.price_settings
@@ -2666,10 +2676,10 @@ def get_items_by_list(request):
                             pk__in=price_inquiry_result.trade_transportation_method_json.values()) if price_inquiry_result.trade_transportation_method_json else None
                         if trade_transportation_method_obj:
                             trade_transportation_method_obj |= TradeTransportationMethod.objects.filter(
-                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express', 'train']))
+                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express']))
                         else:
                             trade_transportation_method_obj = TradeTransportationMethod.objects.filter(
-                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express', 'train']))
+                                Q(access_type__isnull=False) | Q(title__in=['air', 'sea', 'express']))
                         item["price_settings"] = price_setting.pk
                         if str(id_currency_ref) == str(1):  # rial
                             item["rial_final_price"] = price_inquiry_result.rial_final_price
@@ -2724,8 +2734,8 @@ def get_items_by_list(request):
                             item['rmb_final_price'] = price_inquiry_result.rmb_final_price
                             if trade_transportation_method_obj:
                                 for ttm in trade_transportation_method_obj:
-                                    if ttm.title in (item['rmb_final_price'] or {}):
-                                        v = inquiry_price_amount(item['rmb_final_price'], ttm.title)
+                                    if ttm.title in item['rial_final_price']:
+                                        v = item['rmb_final_price'][ttm.title]
                                         item['price_list'].append({
                                             'type': ttm.method.lower(),
                                             'ref': ttm.pk,
@@ -2774,8 +2784,8 @@ def get_items_by_list(request):
                         #     item['rmb_final_price'] = price_inquiry_result.rmb_final_price
                         # item["price_update_date"] = to_jalali(price_inquiry_result.price_update_date, "%Y-%m-%d")
                     else:
-                        item["rial_final_price"] = {'express': None, 'air': None, 'sea': None, 'train': None}
-                        item["rial_final_price_new_order"] = {'express': None, 'air': None, 'sea': None, 'train': None}
+                        item["rial_final_price"] = {'express': None, 'air': None, 'sea': None}
+                        item["rial_final_price_new_order"] = {'express': None, 'air': None, 'sea': None}
 
                     # if price_inquiry_result_bazar and price_inquiry_result_bazar.is_valid_time:
                     #     price_setting = price_inquiry_result_bazar.price_settings
