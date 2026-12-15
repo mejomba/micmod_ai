@@ -1,0 +1,14 @@
+<div class="d-flex flex-column gap-1">
+    <div class="d-flex gap-4">
+        <span>تعداد در بسته</span>
+        <span>{% if packaging_item %}{{ packaging_item.batch_count|default_if_none:'-' }}{% else %}-{% endif %}</span>
+    </div>
+    <div class="d-flex gap-4">
+        <span>تعداد در جعبه</span>
+        <span>{% if packaging_item %}{{ packaging_item.count_in_box|default_if_none:'-' }}{% else %}-{% endif %}</span>
+    </div>
+    <div class="d-flex gap-4">
+        <span>تعداد در کارتن اصلی</span>
+        <span>{% if packaging_item %}{{ packaging_item.count_in_main_box|default_if_none:'-' }}{% else %}-{% endif %}</span>
+    </div>
+</div>

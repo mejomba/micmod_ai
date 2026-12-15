@@ -1,4 +1,7 @@
 {
+    "extra_data.models.Brand__auto__brand": "Brand",
+    "sale_item_brand": "Sale item brand",
+    "trade_item_brand": "Trade item brand",
     "title": "Title",
     "t-menu":"Menu",
     "t-dashboard":"Dashboard",
