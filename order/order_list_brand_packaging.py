@@ -60,7 +60,8 @@ def add_brand_packaging_columns(columns, user, fa):
         ])
 
     if 'item' in names:
-        insert_after('item__batch_count' if 'item__batch_count' in names else 'item_brand', [
+        insert_after('item__batch_count' if 'item__batch_count' in names else
+                     'order_brand_title' if can_view_independent_brand(user) else 'item_brand', [
             dict(name='count_in_box', title='تعداد در جعبه' if fa else 'Count in box',
                  visible=True, orderable=True, searchable=False, sort_field='item__count_in_box'),
             dict(name='count_in_main_box', title='تعداد در کارتن اصلی' if fa else 'Count in main box',

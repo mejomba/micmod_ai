@@ -1,5 +1,4 @@
 """Order-list brand and packaging regression tests (real ORM and export)."""
-from datetime import date
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -9,7 +8,6 @@ from openpyxl import load_workbook
 from extra_data.models import Brand, Item, PurchaseGroup
 from order.models import Order
 from order.order_list_brand_packaging import annotate_brand_packaging
-from order.trade_order_excel import build_order_export
 from order.views import OrderDataTableListView, trade_order_excel
 
 
@@ -27,6 +25,17 @@ def view_for(role='trade', admin=False, data=None):
 
 
 class BrandColumnTests(SimpleTestCase):
+    def test_farsi_titles(self):
+        request = RequestFactory().post('/order/list/datatable/')
+        request.user = user()
+        request.COOKIES['portal_scheduling_language'] = 'fa'
+        view = OrderDataTableListView()
+        view.setup(request)
+        columns = {c['name']: c for c in view.get_column_defs(request)}
+        self.assertEqual(columns['order_brand_title']['title'], 'برند')
+        self.assertEqual(columns['count_in_box']['title'], 'تعداد در جعبه')
+        self.assertEqual(columns['count_in_main_box']['title'], 'تعداد در کارتن اصلی')
+
     def test_role_columns_and_lookup_paths(self):
         for role in ('trade', 'mac', 'sales', 'bazar', None):
             for admin in (False, True):
@@ -91,6 +100,8 @@ class BrandQueryTests(TestCase):
         both = view.filter_queryset_by_column('trade_item_brand', 'beta', both)
         self.assertEqual(numbers(both), {'BR-A'})
         self.assertEqual(numbers(view.filter_queryset_all_columns('BetaTrade', qs)), {'BR-A', 'BR-C'})
+        self.assertEqual(numbers(view.filter_queryset_all_columns('ALPHASALE', qs)), {'BR-A', 'BR-B'})
+        self.assertEqual(numbers(view.filter_queryset_by_column('item_brand', 'alpha', qs.filter(order_number='BR-A'))), {'BR-A'})
         self.assertEqual(numbers(view.filter_queryset_all_columns('IndependentBrand', qs)), set())
         self.assertEqual(both.count(), 1)
         self.assertEqual(list(both.values_list('order_number', flat=True)[:1]), ['BR-A'])

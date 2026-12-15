@@ -1,21 +1,35 @@
 /* Keep the stock HTML5 formatters, but use the complete accepted server filter. */
 const OrderListFullExport = (() => {
-    function buttons(table, url, extraData) {
+    function buttons(table, url) {
         let snapshot = null;
         let busy = false;
-        table.on('preXhr.dt', () => { snapshot = null; });
-        table.on('draw.dt', () => {
-            const dt = table.DataTable();
-            const params = dt.ajax.params();
-            if (params && Number(params.draw) === dt.settings()[0].iDraw) {
-                snapshot = $.extend(true, {}, params, extraData);
-            }
-        });
+        const hasPaymentPanel = !!document.getElementById('tradePaymentPanel');
+        table.on('preXhr.dt tradeExportPending', () => { snapshot = null; });
+        if (hasPaymentPanel) {
+            // The payment controller validates the accepted response and its summary.
+            table.on('tradeExportReady', (event, data) => {
+                snapshot = $.extend(true, {}, data);
+            });
+        } else {
+            table.on('draw.dt', () => {
+                const dt = table.DataTable();
+                const params = dt.ajax.params();
+                const json = dt.ajax.json();
+                if (params && json && Number(json.draw) === Number(params.draw) &&
+                    Number(params.draw) === dt.settings()[0].iDraw) {
+                    snapshot = $.extend(true, {}, params);
+                }
+            });
+        }
         return ['copyHtml5', 'excelHtml5', 'csvHtml5', 'pdfHtml5'].map(kind => ({
             extend: kind,
             exportOptions: { columns: ':visible' },
             action: function(event, dt, node, config) {
-                if (busy || !snapshot) return;
+                if (busy) return;
+                if (!snapshot) {
+                    alert('ابتدا بارگذاری موفق جدول را کامل کنید.');
+                    return;
+                }
                 const button = this;
                 const settings = dt.settings()[0];
                 const indices = dt.columns(':visible').indexes().toArray().filter(i => {
@@ -43,9 +57,9 @@ const OrderListFullExport = (() => {
                         let result = strip(value == null ? '' : value, {
                             stripHtml: true, stripNewlines: true, decodeEntities: true, trim: true
                         });
-                        // CSV can execute spreadsheet formulas when opened in Excel.
-                        if (kind === 'csvHtml5' && typeof result === 'string' &&
-                            /^[\\s]*[=+@-]/.test(result) && !/^-?\\d+(\\.\\d+)?$/.test(result)) {
+                        // CSV and pasted text can execute spreadsheet formulas in Excel.
+                        if ((kind === 'csvHtml5' || kind === 'copyHtml5') && typeof result === 'string' &&
+                            /^\s*[=+@-]/.test(result) && !/^-?\d+(\.\d+)?$/.test(result)) {
                             result = "'" + result;
                         }
                         return result;

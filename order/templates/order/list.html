@@ -123,7 +123,7 @@ $(document).ready(function() {
             bFilter: true,
             dom: 'Blfrtip',
             buttons: OrderListFullExport.buttons($('#order_list'),
-                "{% url 'order:order.list.datatable' %}", extraData)
+                "{% url 'order:order.list.datatable' %}")
     };
     if (document.getElementById('tradePaymentPanel')) {
         TradeOrderExport.setup($('#order_list'));
