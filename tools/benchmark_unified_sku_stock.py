@@ -7,14 +7,85 @@ import json
 import math
 import statistics
 import time
+import traceback
+from pathlib import Path
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db import connection
 
 from extra_data.models import Item
-from inquiry.sku_stock_filters import StockUnavailable
+from inquiry.sku_stock_filters import CACHE_KEY, MAX_SNAPSHOT_ROWS, StockUnavailable
 from inquiry.unified_sku_filters import sku_page, filtered_queryset
 from inquiry.views import SkuListDataTableView
+
+
+def describe_payload(raw):
+    """Report only aggregate counts/types and a shape error, never stock values.
+
+    Mirrors the current snapshot input checks for diagnosis only. The actual
+    stock-filter validator remains authoritative.
+    """
+    result = {"payload_type": type(raw).__name__, "items": 0, "rows_checked": 0}
+    def invalid(reason, value=None):
+        result.update(status="INVALID", reason=reason)
+        if value is not None:
+            result["invalid_type"] = type(value).__name__
+        return result
+    if raw is None:
+        return {**result, "status": "MISSING", "reason": "cache_miss"}
+    if not isinstance(raw, dict):
+        return invalid("payload_not_dict", raw)
+    result["items"] = len(raw)
+    if not raw:
+        return invalid("empty_payload")
+    for sku, warehouses in raw.items():
+        if not isinstance(sku, str) or not sku:
+            return invalid("invalid_sku_key", sku)
+        if not isinstance(warehouses, dict):
+            return invalid("warehouse_rows_not_dict", warehouses)
+        seen = set()
+        for key, quantity in warehouses.items():
+            result["rows_checked"] += 1
+            if result["rows_checked"] > MAX_SNAPSHOT_ROWS:
+                return invalid("snapshot_row_limit")
+            if not isinstance(key, str) or key.count("__") != 1:
+                return invalid("warehouse_key_format", key)
+            code, name = key.split("__")
+            if not code.isascii() or not code.isdigit() or len(code) > 9 or not name:
+                return invalid("warehouse_code_or_name")
+            code = int(code)
+            if code <= 0 or code in seen:
+                return invalid("nonpositive_or_duplicate_warehouse_code")
+            seen.add(code)
+            if type(quantity) not in (int, float):
+                return invalid("quantity_type", quantity)
+            try:
+                valid = math.isfinite(quantity)
+            except OverflowError:
+                valid = False
+            if not valid:
+                return invalid("nonfinite_quantity")
+    return {**result, "status": "SHAPE_VALID"}
+
+
+def diagnose():
+    """Read-only cache diagnostic in the same process/settings as benchmark."""
+    try:
+        raw = cache.get(CACHE_KEY)
+    except Exception as exc:
+        print(json.dumps({"status": "CACHE_READ_ERROR",
+                          "exception_type": type(exc).__name__}))
+        return
+    result = describe_payload(raw)
+    # TTL is advisory: another process may refresh/expire the key between
+    # the GET and TTL commands. Never fetch from Sepidar or populate cache.
+    try:
+        ttl = getattr(cache, "ttl", None)
+        result["ttl_seconds_after_read"] = ttl(CACHE_KEY) if callable(ttl) else None
+    except Exception as exc:
+        result["ttl_error_type"] = type(exc).__name__
+    print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 def run(username, samples=5, product_text="", mode="", stock=None):
@@ -48,7 +119,10 @@ def run(username, samples=5, product_text="", mode="", stock=None):
                 # Evaluate only a normal page projection, not live row HTML.
                 page = list(queryset.values_list("pk", flat=True)[:25])
         except StockUnavailable as exc:
+            frame = traceback.extract_tb(exc.__traceback__)[-1]
             print(json.dumps({"status": "BLOCKED", "filter_errors": exc.errors,
+                              "failure_site": {"file": Path(frame.filename).name,
+                                               "function": frame.name, "line": frame.lineno},
                               "completed_samples": metrics}, ensure_ascii=False))
             return
         metrics.append({"total_ms": round((time.perf_counter() - start) * 1000, 3),
