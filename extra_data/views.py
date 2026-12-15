@@ -1,4 +1,5 @@
 import json
+import math
 import uuid
 from uuid import uuid4
 
@@ -778,6 +779,22 @@ class ItemListUpdate(View):
             sea_avg = data.get('sea')
             air_avg = data.get('air')
             express_avg = data.get('express')
+            train_avg = data.get('train')
+            update_train = train_avg is not None and train_avg != ''
+            if update_train:
+                # Match the access rule of the bulk-cost form.
+                if not request.user.is_authenticated or not (
+                    request.user.is_superuser or request.user.groups.filter(name='CEO').exists()
+                ):
+                    return JsonResponse({'res': 'fail'}, status=403)
+                try:
+                    if isinstance(train_avg, bool):
+                        raise ValueError('Expected a number')
+                    train_avg = float(train_avg)
+                    if not math.isfinite(train_avg):
+                        raise ValueError('Expected a finite number')
+                except (TypeError, ValueError, OverflowError):
+                    return JsonResponse({'res': 'fail'}, status=400)
             pk_values = data.get('pk_values')
             items = Item.objects.filter(pk__in=pk_values)
             for item in items:
@@ -789,7 +806,9 @@ class ItemListUpdate(View):
                     item.air_extra_cost_percentage=air_avg
                 if sea_avg:
                     item.sea_extra_cost_percentage = sea_avg
-                if extra_avg or express_avg or air_avg or sea_avg:
+                if update_train:
+                    item.train_extra_cost_percentage = train_avg
+                if extra_avg or express_avg or air_avg or sea_avg or update_train:
                     item.extra_data.request = request
                     item.save()
             # items.update(express_extra_cost_percentage=express_avg,

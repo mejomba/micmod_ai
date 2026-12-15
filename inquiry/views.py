@@ -284,7 +284,7 @@ class SkuListDataTableView(CustomAjaxDataTable):
         return ordered_qs
 
     def get_column_defs(self, request):
-        column = super().get_column_defs(request)
+        column = list(super().get_column_defs(request))
         if request.POST.get('q') == 'package_weight_percentage':
             column.append({'name': 'weight_percentage', 'title': 'اختلاف وزن', 'visible': True, 'searchable': False, 'orderable': True}) if {'name': 'weight_percentage', 'title': 'اختلاف وزن', 'visible': True, 'searchable': False, 'orderable': True} not in column else ''
             column.append({'name': 'package_weight_avg', 'visible': True, 'title': '<div style="max-width:50px;max-width: 60px;text-wrap: auto;">میانگین وزن پکیج</div>', 'searchable': False, 'orderable': False}) if {'name': 'package_weight_avg', 'visible': True, 'title': '<div style="max-width:50px;max-width: 60px;text-wrap: auto;">میانگین وزن پکیج</div>', 'searchable': False, 'orderable': False} not in column else ''
@@ -296,6 +296,7 @@ class SkuListDataTableView(CustomAjaxDataTable):
             column.append({'name': 'sea_extra_cost_percentage', 'visible': True}) if {'name': 'sea_extra_cost_percentage', 'visible': True} not in column else ''
             column.append({'name': 'air_extra_cost_percentage', 'visible': True}) if {'name': 'air_extra_cost_percentage', 'visible': True} not in column else ''
             column.append({'name': 'express_extra_cost_percentage', 'visible': True}) if {'name': 'express_extra_cost_percentage', 'visible': True} not in column else ''
+            column.append({'name': 'train_extra_cost_percentage', 'visible': True}) if not any(col.get('name') == 'train_extra_cost_percentage' for col in column) else ''
         elif request.user.is_superuser or 'total_admin' in request.user.groups.values_list('name', flat=True) and 'express_extra_cost_percentage' == column[-1].get('name'):
             pass
         else:
@@ -741,6 +742,41 @@ class InquiryResultSaleView(JsonTemplateResponseMixin, BaseView):
         return context
 
 
+def inquiry_price_amount(prices, method):
+    value = prices.get(method) if isinstance(prices, dict) else None
+    return value.get('price') if isinstance(value, dict) else value
+
+
+def append_default_train_price(item, price_inquiry_result, currency_id):
+    """The settings-based train method need not have a transportation DB row."""
+    prices = item.get('rmb_final_price') if str(currency_id) == '2' else item.get('rial_final_price')
+    value = inquiry_price_amount(prices, 'train')
+    # Store all three price snapshots with the same discount parameters.
+    item['train_prices'] = {
+        'rial_final_price': inquiry_price_amount(price_inquiry_result.rial_final_price, 'train'),
+        'rial_final_price_new_order': inquiry_price_amount(price_inquiry_result.rial_final_price_new_order, 'train'),
+        'rmb_final_price': inquiry_price_amount(price_inquiry_result.rmb_final_price, 'train'),
+    } if value is not None else {}
+    if value is None:
+        return
+    for existing in item.get('price_list', []):
+        if existing.get('unique_title') == 'train':
+            if existing.get('type') == 'train' and existing.get('ref') is None:
+                existing['value'] = round(value, 3) if value > 1 else round(value, 5)
+            return
+    item.setdefault('price_list', []).append({
+        'type': 'train', 'ref': None, 'iqref': price_inquiry_result.pk,
+        'value': round(value, 3) if value > 1 else round(value, 5),
+        'title': price_inquiry_result.select_title('train'),
+        'access_type': None, 'unique_title': 'train',
+        'date': price_inquiry_result.last_update_date,
+        'jdate': to_jalali_date(price_inquiry_result.last_update_date),
+        'seen': to_jalali(timezone.now()),
+        'lead_time': price_inquiry_result.lead_time,
+        'variant_show': price_inquiry_result.variant_show,
+    })
+
+
 def inquiry_result_sale_ajax(request, *args, **kwargs):
     if not has_one_group(request.user,
                          ["sales_user", "sales_admin", "total_admin", "store_admin", "bazar_user", "bazar_admin",
@@ -876,17 +912,20 @@ def inquiry_result_sale_ajax(request, *args, **kwargs):
             "stock_amount_res": item.get('stock_qty_res'),
             #  express - air - sea (1) => 7200
             #  ۹ تا از این ها نگه دار ۳ تا برای ۷۲۰۰ و ۳ تا برای ۷۴۰۰ و سه تا برای rmb_final_price همونی که ۳ تا قیمت برمیگردونه
-            "express_transportation_cost_1": price.rial_final_price.get('express'),
-            "air_transportation_cost_1": price.rial_final_price.get('air'),
-            "sea_transportation_cost_1": price.rial_final_price.get('sea'),
+            "express_transportation_cost_1": inquiry_price_amount(price.rial_final_price, 'express'),
+            "air_transportation_cost_1": inquiry_price_amount(price.rial_final_price, 'air'),
+            "sea_transportation_cost_1": inquiry_price_amount(price.rial_final_price, 'sea'),
+            "train_transportation_cost_1": inquiry_price_amount(price.rial_final_price, 'train'),
             #  express - air - sea (2) => 7400
-            "express_transportation_cost_2": price.rial_final_price_new_order.get('express'),
-            "air_transportation_cost_2": price.rial_final_price_new_order.get('air'),
-            "sea_transportation_cost_2": price.rial_final_price_new_order.get('sea'),
+            "express_transportation_cost_2": inquiry_price_amount(price.rial_final_price_new_order, 'express'),
+            "air_transportation_cost_2": inquiry_price_amount(price.rial_final_price_new_order, 'air'),
+            "sea_transportation_cost_2": inquiry_price_amount(price.rial_final_price_new_order, 'sea'),
+            "train_transportation_cost_2": inquiry_price_amount(price.rial_final_price_new_order, 'train'),
             #  express - air - sea (3) => transportations_cost
-            "express_transportation_cost_3": price.rmb_final_price.get('express'),
-            "air_transportation_cost_3": price.rmb_final_price.get('air'),
-            "sea_transportation_cost_3": price.rmb_final_price.get('sea'),
+            "express_transportation_cost_3": inquiry_price_amount(price.rmb_final_price, 'express'),
+            "air_transportation_cost_3": inquiry_price_amount(price.rmb_final_price, 'air'),
+            "sea_transportation_cost_3": inquiry_price_amount(price.rmb_final_price, 'sea'),
+            "train_transportation_cost_3": inquiry_price_amount(price.rmb_final_price, 'train'),
             "quotation_item": None,
             "price_settings": final_price_settings or None,
             "sales_price_inquery_log_id": inquiry_log_obj.id or None
@@ -1060,7 +1099,7 @@ def get_item(request):
                             if trade_transportation_method_obj:
                                 for ttm in trade_transportation_method_obj:
                                     if ttm.title in item['rmb_final_price']:
-                                        v = item['rmb_final_price'][ttm.title]
+                                        v = inquiry_price_amount(item['rmb_final_price'], ttm.title)
                                         item['price_list'].append({
                                             'type': ttm.method.lower(),
                                             'ref': ttm.pk,
@@ -1092,6 +1131,8 @@ def get_item(request):
                                         'lead_time': price_inquiry_result.lead_time,
                                         'variant_show': price_inquiry_result.variant_show,
                                     })
+
+                        append_default_train_price(item, price_inquiry_result, id_currency_ref)
 
                         item["price_update_date"] = to_jalali(price_inquiry_result.price_update_date, "%Y-%m-%d")
 
@@ -1225,7 +1266,7 @@ def get_item(request):
                                 if trade_transportation_method_obj:
                                     for ttm in trade_transportation_method_obj:
                                         if ttm.title in item['rmb_final_price']:
-                                            v = item['rmb_final_price'][ttm.title]
+                                            v = inquiry_price_amount(item['rmb_final_price'], ttm.title)
                                             item['price_list'].append({
                                                 'type': ttm.method.lower(),
                                                 'ref': ttm.pk,
@@ -1260,6 +1301,8 @@ def get_item(request):
                                             'variant_show': price_inquiry_result.variant_show,
                                         })
 
+                            append_default_train_price(item, price_inquiry_result, id_currency_ref)
+
                             item["price_update_date"] = to_jalali(price_inquiry_result.price_update_date, "%Y-%m-%d")
 
 
@@ -1278,6 +1321,7 @@ def get_item(request):
                                 item["rial_final_price_new_order"] = price_inquiry_result.rial_final_price_new_order
                             elif str(id_currency_ref) == str(2):  # rmb
                                 item['rmb_final_price'] = price_inquiry_result.rmb_final_price
+                            append_default_train_price(item, price_inquiry_result, id_currency_ref)
                             item["price_update_date"] = to_jalali(price_inquiry_result.price_update_date, "%Y-%m-%d")
 
                         if price_inquiry_result_bazar and price_inquiry_result_bazar.is_valid_time:
@@ -1443,8 +1487,8 @@ def get_items(request):
                             item['rmb_final_price'] = price_inquiry_result.rmb_final_price
                             if trade_transportation_method_obj:
                                 for ttm in trade_transportation_method_obj:
-                                    if ttm.title in item['rial_final_price']:
-                                        v = item['rmb_final_price'][ttm.title]
+                                    if ttm.title in (item['rmb_final_price'] or {}):
+                                        v = inquiry_price_amount(item['rmb_final_price'], ttm.title)
                                         item['price_list'].append({
                                             'type': ttm.method.lower(),
                                             'ref': ttm.pk,
@@ -1476,10 +1520,11 @@ def get_items(request):
                                         'lead_time': price_inquiry_result.lead_time,
                                         'variant_show': price_inquiry_result.variant_show,
                                     })
+                        append_default_train_price(item, price_inquiry_result, id_currency_ref)
                         item["price_update_date"] = to_jalali(price_inquiry_result.price_update_date, "%Y-%m-%d")
                     else:
-                        item["rial_final_price"] = {'express': None, 'air': None, 'sea': None}
-                        item["rial_final_price_new_order"] = {'express': None, 'air': None, 'sea': None}
+                        item["rial_final_price"] = {'express': None, 'air': None, 'sea': None, 'train': None}
+                        item["rial_final_price_new_order"] = {'express': None, 'air': None, 'sea': None, 'train': None}
 
                     if price_inquiry_result_bazar and price_inquiry_result_bazar.is_valid_time:
                         price_setting = price_inquiry_result_bazar.price_settings
@@ -1603,8 +1648,8 @@ def get_items(request):
                             item['rmb_final_price'] = price_inquiry_result.rmb_final_price
                             if trade_transportation_method_obj:
                                 for ttm in trade_transportation_method_obj:
-                                    if ttm.title in item['rial_final_price']:
-                                        v = item['rmb_final_price'][ttm.title]
+                                    if ttm.title in (item['rmb_final_price'] or {}):
+                                        v = inquiry_price_amount(item['rmb_final_price'], ttm.title)
                                         item['price_list'].append({
                                             'type': ttm.method.lower(),
                                             'ref': ttm.pk,
@@ -1640,10 +1685,11 @@ def get_items(request):
                                         'variant_show': price_inquiry_result.variant_show,
                                     })
                             item['rmb_final_price'] = price_inquiry_result.rmb_final_price
+                        append_default_train_price(item, price_inquiry_result, id_currency_ref)
                         item["price_update_date"] = to_jalali(price_inquiry_result.price_update_date, "%Y-%m-%d")
                     else:
-                        item["rial_final_price"] = {'express': None, 'air': None, 'sea': None}
-                        item["rial_final_price_new_order"] = {'express': None, 'air': None, 'sea': None}
+                        item["rial_final_price"] = {'express': None, 'air': None, 'sea': None, 'train': None}
+                        item["rial_final_price_new_order"] = {'express': None, 'air': None, 'sea': None, 'train': None}
 
                     if price_inquiry_result_bazar and price_inquiry_result_bazar.is_valid_time:
                         price_setting = price_inquiry_result_bazar.price_settings

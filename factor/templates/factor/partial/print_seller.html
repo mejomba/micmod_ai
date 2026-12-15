@@ -1,0 +1,17 @@
+{# Shared seller details for invoice and customer quotation printing. #}
+<div class="container border border-dark" dir="rtl">
+    <div class="row">
+        <div class="col">
+            <p><span data-key="seller_name">نام فروشنده : </span><span class="ms-5">{% if official %}رهاورد تجارت آینده{% else %}میکرومدرن{% endif %}</span></p>
+            <p><span data-key="address">نشانی: </span>{% if official %}تهران خیابان جمهوری خیابان سی تیر پلاک 596 ساختمان فرقانی طبقه دوم واحد2{% endif %}</p>
+        </div>
+        <div class="col">
+            <p><span data-key="economical_number">شماره اقتصادی: </span><bdi>{% if official %}411563971988{% endif %}</bdi></p>
+            <p><span data-key="postal_code">کد پستی: </span><bdi>{% if official %}1135716141{% endif %}</bdi></p>
+        </div>
+        <div class="col">
+            <p><span data-key="national_number">شماره ثبت/شماره ملی : </span><bdi>{% if official %}14006919030{% endif %}</bdi></p>
+            <p>تلفن/نمابر: <bdi>{% if official %}66737320/66730893{% endif %}</bdi></p>
+        </div>
+    </div>
+</div>

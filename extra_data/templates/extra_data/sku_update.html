@@ -115,8 +115,8 @@
 {#        </div>#}
 {#        {% endif %}#}
 
-        <div class="row row-cols-4 mt-2 pt-3 bg-white {% if request.user|has_group:'total_admin' %}{% else%}d-none{%endif %}">
-            {% render_field_by_order form form.extra_cost_percentage form.express_extra_cost_percentage form.air_extra_cost_percentage form.sea_extra_cost_percentage crispy=False label='on-border' margin_b=4 %}
+        <div class="row row-cols-2 row-cols-lg-5 mt-2 pt-3 bg-white {% if request.user|has_group:'total_admin' %}{% else%}d-none{%endif %}">
+            {% render_field_by_order form form.extra_cost_percentage form.express_extra_cost_percentage form.air_extra_cost_percentage form.sea_extra_cost_percentage form.train_extra_cost_percentage crispy=False label='on-border' margin_b=4 %}
         </div>
 
 
