@@ -3,9 +3,12 @@ import csv
 import io
 import json
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import patch, PropertyMock
 
 from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.contrib.contenttypes.models import ContentType
 from openpyxl import load_workbook
 
 from order.models import Order
@@ -178,6 +181,128 @@ class OrderExportFilterTests(TestCase):
                                      ['FULL-EXPORT-MATCH-B', 'FULL-EXPORT-MATCH-A'])
                 finally:
                     wb.close()
+
+    def test_real_narrow_export_does_not_render_unselected_columns(self):
+        req = request_for('copy')
+        req.POST = req.POST.copy()
+        req.POST['export_columns'] = '["order_number"]'
+        with patch.object(OrderDataTableListView, 'render_column', autospec=True,
+                          side_effect=lambda view, obj, column: obj.order_number) as render:
+            with CaptureQueriesContext(connection) as captured:
+                response = order_datatable_export(req)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.content)['rows'],
+                         [['FULL-EXPORT-MATCH-A'], ['FULL-EXPORT-MATCH-B']])
+        self.assertEqual([call.args[2] for call in render.call_args_list],
+                         ['order_number', 'order_number'])
+        self.assertLessEqual(len(captured), 2)
+        self.assertFalse(any('workflow_workflowforecast' in query['sql'].lower()
+                             for query in captured.captured_queries))
+
+    def test_real_related_export_query_count_does_not_grow_per_order(self):
+        # Exercise the actual renderer rather than a patched prepare_results.
+        Order.objects.filter(order_number__startswith='FULL-EXPORT-').update(quantity=10)
+        ContentType.objects.get_for_model(Order)
+        def run(search):
+            req = request_for('copy')
+            req.POST = req.POST.copy()
+            req.POST['export_columns'] = json.dumps([
+                'order_number', 'comments', 'co_conf', 'gio_quantity',
+                'packing_quantity', 'packing', 'order_status_icon',
+            ])
+            for key, value in list(req.POST.items()):
+                if key.endswith('[search][value]') and value == 'FULL-EXPORT-MATCH':
+                    req.POST[key] = search
+            with CaptureQueriesContext(connection) as captured:
+                response = order_datatable_export(req)
+            self.assertEqual(response.status_code, 200)
+            return len(captured), json.loads(response.content)
+        one_queries, one = run('FULL-EXPORT-MATCH-A')
+        many_queries, many = run('FULL-EXPORT-MATCH')
+        self.assertEqual(len(one['rows']), 1)
+        self.assertEqual(len(many['rows']), 2)
+        self.assertEqual(one_queries, many_queries)
+        self.assertLessEqual(many_queries, 7)
+        self.assertEqual(many['rows'][0], one['rows'][0])
+
+    def test_related_export_matches_interactive_renderer(self):
+        from datetime import date
+        from comments.models import Comments
+        from extra_data.models import Item, PurchaseGroup
+        from order.models import GIO, GIOItem, Packing, PackingItem
+
+        group = PurchaseGroup.objects.create(title='Export parity group')
+        item = Item.objects.bulk_create([
+            Item(sku='EXPT-001', part_number='Export parity item', purchase_group=group),
+        ])[0]
+        obj = Order.objects.get(order_number='FULL-EXPORT-MATCH-A')
+        Order.objects.filter(pk=obj.pk).update(item=item, quantity=10)
+        packing = Packing.objects.bulk_create([Packing(packing_number='EX-PACK')])[0]
+        gio = GIO.objects.bulk_create([GIO(gio_date=date(2026, 11, 1))])[0]
+        PackingItem.objects.bulk_create([
+            PackingItem(order=obj, packing=packing, quantity=4, wh_receipt_quantity=3),
+            PackingItem(order=obj, packing=packing, quantity=2, wh_receipt_quantity=1),
+            PackingItem(order=obj, packing=packing, quantity=99, is_deleted=True),
+        ])
+        GIOItem.objects.bulk_create([
+            GIOItem(order=obj, gio=gio, quantity=7),
+            GIOItem(order=obj, gio=gio, quantity=99, is_deleted=True),
+        ])
+        Comments.objects.bulk_create([
+            Comments(content_type=ContentType.objects.get_for_model(Order),
+                     object_id=obj.pk, comment_title='R', comment_content='Export parity error'),
+        ])
+        names = ['order_number', 'comments', 'order_status_icon', 'gio',
+                 'gio_quantity', 'packing', 'packing_quantity', 'co_conf',
+                 'estimated_arrive_date', 'forecast_status_code']
+        req = request_for('copy')
+        req.POST = req.POST.copy()
+        req.POST['export_columns'] = json.dumps(names)
+        for key, value in list(req.POST.items()):
+            if key.endswith('[search][value]') and value == 'FULL-EXPORT-MATCH':
+                req.POST[key] = 'FULL-EXPORT-MATCH-A'
+        view = OrderDataTableListView()
+        view.setup(req)
+        view.initialize(req)
+        columns = selected_export_columns(view, req.user, req.POST)
+        baseline = view.get_initial_queryset(req).get(pk=obj.pk)
+        with patch.object(Comments, 'elapsed_time', new_callable=PropertyMock, return_value='fixed'):
+            old_row = view.prepare_results(req, [baseline])[0]
+            expected = [plain_cell(old_row.get(col['name'])) for col in columns]
+            response = order_datatable_export(req)
+        self.assertEqual(response.status_code, 200)
+        result = json.loads(response.content)
+        self.assertEqual(result['rows'], [expected])
+        self.assertEqual(result['rows'][0][result['headers'].index('تعداد GIO')], 7)
+        self.assertEqual(result['rows'][0][result['headers'].index('تعداد پکینگ')], 6)
+
+    def test_payment_filter_survives_without_payment_columns(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from order.models import OrderPaymentItem
+        obj = Order.objects.get(order_number='FULL-EXPORT-MATCH-A')
+        OrderPaymentItem.objects.bulk_create([
+            OrderPaymentItem(order=obj, total_amount=100,
+                             pay_date=timezone.localdate() + timedelta(days=1)),
+        ])
+        req = request_for('copy', 'trade')
+        req.POST = req.POST.copy()
+        req.POST['export_columns'] = '["order_number"]'
+        req.POST['payment_filter'] = 'scheduled'
+        with CaptureQueriesContext(connection) as captured:
+            response = order_datatable_export(req)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.content)['rows'], [['FULL-EXPORT-MATCH-A']])
+        self.assertLessEqual(len(captured), 2)
+
+    def test_forecast_filter_survives_without_forecast_columns(self):
+        req = request_for('copy')
+        req.POST = req.POST.copy()
+        req.POST['export_columns'] = '["order_number"]'
+        req.POST['forecast_status'] = 'actual'
+        response = order_datatable_export(req)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.content)['rows'], [])
 
     def test_selected_columns_in_all_formats_keep_table_order_and_all_rows(self):
         for kind in ('copy', 'pdf', 'excel', 'csv'):

@@ -4,17 +4,20 @@ import io
 import json
 import logging
 import re
+from math import isfinite
 from html.parser import HTMLParser
 from itertools import islice
 from tempfile import SpooledTemporaryFile
 
 from django.http import FileResponse, JsonResponse
+from django.db.models import Prefetch, OuterRef, Subquery, Sum
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 
 from .order_list_access import can_view_order_payments
+from .datatable_export_rows import ExportRowMixin
 
 logger = logging.getLogger(__name__)
 
@@ -142,22 +145,109 @@ def validated_parameters(view, post):
     return view.read_parameters(data)
 
 
-def filtered_queryset(view, request):
+FORECAST_COLUMNS = {'estimated_arrive_date', 'forecast_source_code',
+                    'forecast_status_code', 'forecast_delay', 'forecast_initial_at'}
+
+
+def filtered_queryset(view, request, columns):
+    from comments.models import Comments
+    from workflow.models import WorkFlow
+    from .models import GIOItem, PackingItem
+
     params = validated_parameters(view, request.POST)
+    names = {col['name'] for col in columns}
+    view._export_column_names = names
+    # Keep annotations required by filters/sorting even if omitted from output.
+    sort_names = {order.get_order_mode().lstrip('-') for order in params['orders']}
+    view._export_skip_forecasts = not (
+        (names | sort_names) & FORECAST_COLUMNS
+        or any(request.POST.get(key) for key in ('forecast_status', 'forecast_from', 'forecast_to'))
+    )
+    view._export_skip_payment_rows = not bool(names & PAYMENT_COLUMNS)
     qs = view.get_initial_queryset(request)
     if getattr(view, 'payment_filter_error', ''):
         raise ValueError(view.payment_filter_error)
-    # Row customization needs full model fields, not the library's deferred only().
-    # Retain its normal relation optimizations and the payment prefetch.
+    # The complete schema is required for global search, column search and sort.
+    qs = view.prepare_queryset(params, qs)
+    # Only now project the row renderer and queryset optimizations.
+    view.column_specs = columns
     view.disable_queryset_optimization_only = True
     qs = view.optimize_queryset(qs)
-    qs = qs.select_related(
-        'item__brand', 'item__purchase_group', 'item_trade__brand',
-        'item_trade__purchase_group', 'qi__quotation__customer_party_id',
-        'customer_party_id', 'last_work_flow', 'currency', 'creator_user',
-        'trade_user',
-    ).prefetch_related('delay_reason')
-    return view.prepare_queryset(params, qs)
+    related = set()
+    for prefix in ('item', 'item_trade', 'customer_party_id', 'last_work_flow', 'creator_user', 'trade_user'):
+        if prefix in names or any(name.startswith(prefix + '__') for name in names):
+            related.add(prefix)
+    if names & {'item_brand'}:
+        related.add('item__brand')
+    if names & {'trade_item_brand'}:
+        related.add('item_trade__brand')
+    if names & {'item__purchase_group'}:
+        related.update(('item__purchase_group', 'item_trade__purchase_group'))
+    if names & {'weight', 'item__batch_count'}:
+        related.update(('item', 'item_trade'))
+    if names & {'qi', 'qi__quotation', 'qi__quotation__id', 'customer_party_id'}:
+        related.add('qi__quotation__customer_party_id')
+    if names & {'order_status_icon', 'work_day'} or (
+            request.user.base_group == 'mac' and names & {'gio', 'packing'}):
+        related.add('last_work_flow')
+    if related:
+        qs = qs.select_related(*sorted(related))
+    if names & {'comments', 'order_status_icon'}:
+        qs = qs.prefetch_related(Prefetch(
+            'comments', queryset=Comments.objects.filter(comment_title='R'),
+            to_attr='_export_errors',
+        ))
+    if names & {'gio', 'gio_quantity', 'order_status_icon'}:
+        qs = qs.prefetch_related(Prefetch(
+            'gio_items', queryset=GIOItem.objects.select_related('gio').only(
+                'id', 'order_id', 'quantity', 'gio_id', 'gio__id'),
+            to_attr='_export_gio',
+        ))
+    if names & {'packing', 'packing_quantity', 'order_status_icon'}:
+        qs = qs.prefetch_related(Prefetch(
+            'packing_item_order', queryset=PackingItem.objects.select_related('packing').only(
+                'id', 'order_id', 'quantity', 'packing_id', 'packing__id', 'packing__packing_number'),
+            to_attr='_export_packing',
+        ))
+    if 'delay_reason__description' in names:
+        qs = qs.prefetch_related('delay_reason')
+    # Fetch only one workflow timestamp per order instead of every workflow row.
+    if names & {'co_conf', 'trade_state_time'}:
+        from django.contrib.contenttypes.models import ContentType
+        workflow = WorkFlow.objects.filter(
+            content_type=ContentType.objects.get_for_model(qs.model),
+            object_id=OuterRef('pk'),
+        )
+        if 'co_conf' in names:
+            qs = qs.annotate(_export_engineer_at=Subquery(
+                workflow.filter(current_state_name='تایید مهندس').values('created_date')[:1],
+            ))
+        if 'trade_state_time' in names:
+            qs = qs.annotate(_export_trade_at=Subquery(
+                workflow.filter(state='تایید مدیر فروش', wf_status=3).order_by('id').values('created_date')[:1],
+            ))
+    return qs
+
+
+def prepare_export_batch(view, batch):
+    """Reuse receipt totals in the status icon; fall back for special cases."""
+    if 'order_status_icon' not in view._export_column_names:
+        return
+    from .models import PackingItem
+    # The standard packing_info property aggregates the same active rows and
+    # truncates to int. Preserve its special handling of dependent and bazar
+    # orders, zero/nonfinite quantities, and unexpected numeric data.
+    ordinary = [obj for obj in batch if not obj.cancel and not obj.is_bazar
+                and obj.final_quantity and isfinite(obj.final_quantity)]
+    if not ordinary:
+        return
+    totals = dict(PackingItem.objects.filter(order_id__in=[obj.pk for obj in ordinary])
+                  .order_by().values('order_id').annotate(total=Sum('wh_receipt_quantity'))
+                  .values_list('order_id', 'total'))
+    for obj in ordinary:
+        total = totals.get(obj.pk) or 0
+        if isfinite(total) and isfinite(total / obj.final_quantity * 100):
+            obj._export_receipt_info = (int(total), obj.final_quantity)
 
 
 def iter_rows(view, request, qs, columns):
@@ -167,6 +257,7 @@ def iter_rows(view, request, qs, columns):
             batch = list(islice(objects, BATCH_SIZE))
             if not batch:
                 break
+            prepare_export_batch(view, batch)
             for row in view.prepare_results(request, batch):
                 # customize_row may add non-table keys: never serialize them.
                 yield [plain_cell(row.get(col['name'])) for col in columns]
@@ -231,13 +322,16 @@ def order_datatable_export(request):
     # Import lazily to avoid a views/urls import cycle.
     from .views import OrderDataTableListView
     try:
-        view = OrderDataTableListView()
+        class ExportView(ExportRowMixin, OrderDataTableListView):
+            pass
+
+        view = ExportView()
         view.setup(request)
         view.initialize(request)
         columns = selected_export_columns(view, request.user, request.POST)
         if not columns:
             raise ValueError('ستونی برای خروجی وجود ندارد.')
-        qs = filtered_queryset(view, request)
+        qs = filtered_queryset(view, request, columns)
         headers = [str(plain_cell(col['title'])) for col in columns]
         rows = iter_rows(view, request, qs, columns)
         if kind in ('excel', 'csv'):
