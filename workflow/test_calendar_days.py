@@ -260,7 +260,7 @@ class CalendarDayGuardTests(TestCase):
         batch = self.version.holiday_batches.get()
         holiday = batch.holidays.first()
         publish_calendar_version(self.version.pk, user=self.admin)
-        self.rejected(lambda: batch.holidays.delete())
+        self.rejected(lambda: batch.holidays.all().delete())
         self.rejected(lambda: CalendarImportBatch.objects.filter(pk=batch.pk).delete())
         self.rejected(lambda: CalendarOverride.objects.filter(pk=self.override.pk).delete())
         holiday.description = 'Bad'
