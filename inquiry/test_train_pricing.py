@@ -82,3 +82,43 @@ class TrainPricingTests(TestCase):
         append_default_train_price(item, None, 1)
         self.assertEqual(item['price_list'], [])
         self.assertEqual(item['train_prices'], {})
+
+
+    @patch('inquiry.models.Currency.objects.filter')
+    def test_final_price_uses_independent_train_percentages(self, currency_filter):
+        currency_filter.return_value.first.return_value = object()
+        settings = SimpleNamespace(
+            office_cost_percentage=10, delivery_in_china=False,
+            get_discount_based_price=lambda price: -5,
+            get_discount_based_quantity=lambda qty: -3,
+            get_discount_based_customer=lambda grade: -2,
+            get_discount_based_payment_method=lambda method, currency: -2,
+            max_discount_for_final_step=-10, interest_percentage=20,
+            express_extra_percent=0, air_extra_percent=0, sea_extra_percent=5,
+            train_extra_percent=4,
+        )
+        obj = SimpleNamespace(
+            price_settings=settings,
+            custom_properties={'quantity_': 100, 'customer_grade_': 'A',
+                               'payment_method_': 'cash', 'currency_': 2},
+            transportations_cost={
+                'train': {'price': 10, 'duration': '6-8 هفته', 'method': 'train'},
+                'sea': {'price': 6, 'duration': '12-14 هفته', 'method': 'sea'},
+                'custom rail': {'price': 10, 'duration': '6-8 هفته', 'method': 'TRAIN'},
+            },
+            sku=SimpleNamespace(extra_cost_percentage=0, express_extra_cost_percentage=0,
+                                air_extra_cost_percentage=0, sea_extra_cost_percentage=30,
+                                train_extra_cost_percentage=8),
+            effective_rmb_price=100, rmb_price=100, customs_cost=0,
+            extra_data=SimpleNamespace(),
+        )
+        result = PriceInquiryResult.rmb_final_price_(obj)
+        base = 100 * 1.10 * 0.95
+        self.assertAlmostEqual(result['train']['price'], (base + 10) * 1.10 * 1.08 * 0.93 * 1.04)
+        self.assertAlmostEqual(result['custom rail']['price'], result['train']['price'])
+        self.assertAlmostEqual(result['sea']['price'], (base + 6) * 1.10 * 1.30 * 0.93 * 1.05)
+
+    def test_legacy_quotation_without_train_keeps_its_price_method(self):
+        qi = QuotationItem(price_method='air', price_json=[{'type': 'air', 'unique_title': 'air', 'value': 15}])
+        self.assertEqual(qi.get_price_method_type, 'air')
+        self.assertEqual(len(qi.price_json), 1)
