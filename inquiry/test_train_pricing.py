@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 from datetime import datetime, timezone
+from django.template.loader import get_template
 from micmod_base.models import QuotationItem
 from transportation.models import TradeTransportationMethod
 from extra_data.models import PriceSettings, PurchaseGroup, Item
@@ -147,3 +148,14 @@ class TrainPricingTests(TestCase):
         qi = QuotationItem(price_method='air', price_json=[{'type': 'air', 'unique_title': 'air', 'value': 15}])
         self.assertEqual(qi.get_price_method_type, 'air')
         self.assertEqual(len(qi.price_json), 1)
+
+    def test_sales_fourth_tab_exposes_train_item_and_purchase_group_costs(self):
+        template = get_template('inquiry/partial/for_sales_inquery/extra_data_tabs.html')
+        fourth_tab = template.template.source.split('id="kt_tab_pane_4"', 1)[1]
+        admin_content = fourth_tab.split('{% if request.user|has_group:"total_admin" %}', 1)[1]
+        trade_content = admin_content.split('{% if trade_price %}', 1)[1]
+        self.assertIn('rma_key="train_extra_cost_percentage" rma_value=sku.train_extra_cost_percentage', trade_content)
+        self.assertIn('rma_key="train_transportation" rma_value=real_sku.purchase_group.train_transportation', trade_content)
+        for method in ('sea', 'air', 'express'):
+            self.assertIn(f'rma_key="{method}_extra_cost_percentage"', trade_content)
+            self.assertIn(f'rma_key="{method}_transportation"', trade_content)
