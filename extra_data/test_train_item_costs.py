@@ -6,7 +6,9 @@ from unittest.mock import Mock, patch
 from django.test import RequestFactory, SimpleTestCase
 
 from core.views import CustomAjaxDataTable
+from extra_data.models import Item
 from extra_data.views import ItemListUpdate
+from inquiry.forms import SkuCreateForm
 from inquiry.views import SkuListDataTableView
 
 
@@ -98,7 +100,7 @@ class TrainItemCostTests(SimpleTestCase):
     def test_train_column_follows_cost_column_access_and_is_not_duplicated(self):
         view = SkuListDataTableView()
         base_columns = [dict(col) for col in view.column_defs]
-        original_names = [col['name'] for col in base_columns]
+        original_names = [col.get('name') for col in base_columns]
         for groups, superuser, allowed in ((('total_admin',), False, True), ((), True, True),
                                            (('sales_user',), False, False)):
             for mode in ('', 'package_weight_percentage'):
@@ -106,9 +108,65 @@ class TrainItemCostTests(SimpleTestCase):
                 request.user = self.user(groups, superuser)
                 with patch.object(CustomAjaxDataTable, 'get_column_defs', return_value=base_columns):
                     columns = view.get_column_defs(request)
-                names = [col['name'] for col in columns]
+                names = [col.get('name') for col in columns]
                 self.assertEqual(names.count('train_extra_cost_percentage'), int(allowed))
                 if allowed:
                     self.assertIn('sea_extra_cost_percentage', names)
                     self.assertIn('express_extra_cost_percentage', names)
-        self.assertEqual([col['name'] for col in base_columns], original_names)
+        self.assertEqual([col.get('name') for col in base_columns], original_names)
+
+
+    def test_single_edit_train_field_follows_admin_and_workflow_access(self):
+        for groups, superuser, workflow_access, disabled in (
+            (('total_admin',), False, True, False),
+            ((), True, True, False),
+            (('sales_user',), False, True, True),
+            (('total_admin',), False, False, True),
+        ):
+            with self.subTest(groups=groups, workflow_access=workflow_access):
+                request = self.factory.post('/extra_data/item/update/12/')
+                request.user = self.user(groups, superuser)
+                constraint = {
+                    'request': request, 'wf_access': workflow_access, 'form_state': 0,
+                    'form_constraint': [{'read': [], 'hide': []}],
+                    'formset_constraint': [[{'read': [], 'hide': []}]],
+                }
+                item = Item(part_number='TRAIN COST FORM TEST', train_extra_cost_percentage=4.5)
+                form = SkuCreateForm(data={'train_extra_cost_percentage': '0'},
+                                     instance=item, constraint=constraint)
+                field = form.fields['train_extra_cost_percentage']
+                self.assertEqual(field.disabled, disabled)
+                self.assertFalse(field.required)
+                self.assertEqual(field.clean('0'), 0.0)
+
+    def test_filtered_average_is_returned_for_authorized_groups(self):
+        for groups, allowed in ((('CEO',), True), (('total_admin',), True), (('sales_user',), False)):
+            with self.subTest(groups=groups):
+                view = SkuListDataTableView()
+                request = self.factory.get('/inquiry/sku/list/datatable/', HTTP_ACCEPT='application/json')
+                request.user = self.user(groups)
+                request.REQUEST = request.GET
+                queryset = Mock()
+                queryset.count.return_value = 2
+                queryset.values_list.return_value = [12, 14]
+                queryset.aggregate.side_effect = lambda **kwargs: {key: 4.5 for key in kwargs}
+                with patch.object(view, 'read_parameters', return_value={'length': 10, 'draw': 1, 'start': 0}), \
+                     patch.object(view, 'get_initial_queryset', return_value=queryset), \
+                     patch.object(view, 'optimize_queryset', return_value=queryset), \
+                     patch.object(view, 'prepare_queryset', return_value=queryset), \
+                     patch.object(view, 'get_response_dict', return_value={}), \
+                     patch.object(view, 'footer_message', return_value=''), \
+                     patch.object(view, 'toolbar_message', return_value=''), \
+                     patch('core.views.Paginator'):
+                    response = CustomAjaxDataTable.get(view, request)
+                self.assertEqual(response.status_code, 200)
+                data = json.loads(response.content)
+                self.assertEqual(data['pk_values'], '12,14')
+                self.assertEqual(data['count'], 2)
+                self.assertIn('sea_avg', data['avg'])
+                self.assertEqual('train_avg' in data['avg'], allowed)
+                if allowed:
+                    self.assertEqual(data['avg']['train_avg'], 4.5)
+                    expression = queryset.aggregate.call_args.kwargs['train_avg']
+                    self.assertEqual(expression.get_source_expressions()[0].get_source_expressions()[0].name,
+                                     'train_extra_cost_percentage')
