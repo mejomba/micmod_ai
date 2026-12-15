@@ -109,6 +109,10 @@ class SkuTableIntegrationTests(TestCase):
                        "csvHtml5", "pdfHtml5", "sku.list.datatable", "PortalSkuFilters.mount"):
             self.assertIn(marker, source)
         self.assertIn("unified_sku_filters.html", source)
+        self.assertIn("js/local/unified-saved-filters.js", source)
+        self.assertLess(source.index("js/local/unified-saved-filters.js"),
+                        source.index("js/local/unified-sku-filters.js"))
+        self.assertNotIn("PortalSavedFilters.prepare(", source)
         self.assertNotIn("uf_factor_version", source)
 
     def test_unmarked_legacy_table_ignores_new_fields(self):

@@ -36,6 +36,7 @@
 <script src="../assets/js/local/unified-order-compact-selects.js"></script>
 <script src="../assets/js/local/unified-order-facets.js"></script>
 <script src="../assets/js/local/unified-order-native-filters.js"></script>
+<script src="../assets/js/local/unified-saved-filters.js"></script>
 <script src="../assets/js/local/unified-simple-list-filters.js"></script>
 <script src="../assets/js/local/trade-payment-calendar.js"></script>
 <script src="../assets/js/local/unified-simple-date-controls.js"></script>
@@ -87,11 +88,20 @@ test("legacy initial draw and accepted bulk IDs",()=>{
  check(bulk.canSubmit()&&document.getElementById("pk_values").value==="1,2","bulk");
 });
 test("shared quick selector and collapsed workspace",()=>{
- check(el(".uf-workspace")&&el(".uof-panel").hidden&&el("[data-simple-quick-control]"),"workspace");
+ const workspace=el(".uf-workspace"),panel=el(".uof-panel");
+ check(workspace&&panel.hidden&&el("[data-simple-quick-control]"),"workspace");
+ check(["uof-disclosure-workspace","uof-density-v2","uof-shortcuts-v3"].every(name=>workspace.classList.contains(name)),"shared compact layout missing");
+ check(panel.parentElement.matches(".uof-disclosure-dock")&&el(".uof-shortcut-strip").contains(document.getElementById("legacy")),"shared disclosure/shortcut placement");
+ check(!el("#uofSaved")&&!el(".uof-saved-toggle"),"saved catalog must remain deferred to 6D-5");
  check([...el("[data-simple-quick-select]").options].map(x=>x.value).join(",")===",sales_user,not_confirm,weight_percentage,package_weight_percentage","modes");
 });
 test("draft apply sends marked SKU conditions and disables new bulk",()=>{
- open();edit("part_number","Alpha");check(requests.length===1,"draft drew");apply();
+ open();edit("part_number","Alpha");check(requests.length===1,"draft drew");
+ check(el(".uof-date-grid")&&el(".uof-date-pair").contains(el('[data-uf-field="created_from"]')),"shared date family");
+ hold=true;apply();
+ check(!el(".uof-panel").hidden&&requests.length===2,"pending apply closed panel or drew twice");
+ hold=false;answer(draw);
+ check(el(".uof-panel").hidden&&el(".uof-toggle:not(.uof-saved-toggle)").getAttribute("aria-expanded")==="false","accepted apply did not close disclosure");
  const last=requests.at(-1);check(last["uf.part_number"]==="Alpha"&&last.uf_sku_version==="1","marker");
  check(!bulk.canSubmit()&&document.getElementById("pk_values").value==="","marked IDs accepted");
 });
