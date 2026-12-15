@@ -66,3 +66,6 @@ The user reported one AttributeError among 28 calendar tests. The published-chil
 
 ### Test reuse policy and A1.2 status (2026-12-15)
 User reported successful tests after e590c24a494a4603333c5ef398112ea965f8bd37; raw logs/counts/individual commands not supplied. Prefer `--keepdb` only for iterative isolated test runs, never as a change to expected results or isolation. Keep migrations enabled and require clean acceptance; discrepancies are blockers. See central DEVELOPMENT and OPERATIONS. Operational provisioning/import/coverage acceptance remains open; no A1.3 implementation.
+
+### A1.3 design gate (2026-12-15)
+A1.2 accepted by user report after operational acceptance instructions; raw logs and independent DB evidence unavailable. [A1.3 proposal](../../docs/scheduling/REVIEW_A1_3_ENGINE_INTEGRATION.md) covers exact published central versions, materialized policy calendars, per-component coverage and immutable history. No runtime change until detailed rules are approved.

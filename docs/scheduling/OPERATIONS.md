@@ -221,3 +221,6 @@ dc exec web python manage.py test workflow.test_calendar_registry workflow.test_
 
 ### Gate عملیاتی A1.2 — 2026-12-15
 کاربر موفقیت تست‌های پس از اصلاح e590c24a494a4603333c5ef398112ea965f8bd37 را اعلام کرد؛ لاگ/تعداد دقیق/skip و نتیجه جداگانه هر فرمان دریافت نشده است. پذیرش عملیاتی هنوز باز است. روی portal_test ایزوله، ابتدا check/migration plan و وضعیت 0015 را بررسی کنید؛ سپس طبق دستورهای A1.2 بالا preview و apply چهار Draft، تکرار provisioning (چهار unchanged با همان ID)، preview و apply جداگانه چین 2026/2027 با token همان preview، تکرار import با preview تازه (noop و همان batch_id)، بررسی تعداد واقعی holiday و makeup و coverage. هیچ publish، Policy/Forecast/queue/worker/Sepidar یا production write انجام نشود. پیش و پس از عملیات شمارش Policy/Forecast/queue و وضعیت calendar versions را ثبت کنید؛ اختلاف غیرمنتظره یا conflict موجب توقف و بررسی است. ایران/گمرک بدون dataset معتبر unknown و continuous not_required باقی بمانند. پذیرش و تأیید کاربر قبل از طراحی A1.3 ضروری است.
+
+### 2026-12-15 — وضعیت Gate A1.2
+کاربر بعد از دستورهای پذیرش عملیاتی، خروجی تست‌ها را مطابق انتظار و تأییدشده اعلام کرد؛ عبور از Gate طبق گزارش کاربر، نه مشاهده مستقل DB. لاگ خام، ID و شمارش و parity keepdb/clean دریافت نشده. مرحله بعد تصویب [قواعد A1.3](REVIEW_A1_3_ENGINE_INTEGRATION.md)، نه اجرای migration/seed/publish/queue. هیچ عملیات DB جدید در این ثبت انجام نشده است.
