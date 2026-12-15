@@ -33,9 +33,26 @@ class TrainPricingTests(TestCase):
         result = PriceInquiryResult._add_default_train_cost(obj, {})
         self.assertEqual(result['train']['price'], 12)
 
-    def test_unconfigured_and_non_china(self):
-        for obj in (self.fixture(rate=None), self.fixture(country='HKG')):
-            self.assertNotIn('train', PriceInquiryResult._add_default_train_cost(obj, {}))
+    def test_unconfigured_rate_omits_train(self):
+        for rate in (None, -1):
+            self.assertNotIn('train', PriceInquiryResult._add_default_train_cost(self.fixture(rate=rate), {}))
+
+    def test_train_available_independent_of_supplier_country(self):
+        for country in ('CHN', 'HKG', 'IRI', None):
+            for calculation, expected in ((CalculationMethod.Old, 0.12), (CalculationMethod.New, 12)):
+                with self.subTest(country=country, calculation=calculation):
+                    obj = self.fixture(country=country, calculation=calculation)
+                    result = PriceInquiryResult._add_default_train_cost(obj, {})
+                    self.assertAlmostEqual(result['train']['price'], expected)
+
+    def test_train_available_without_supplier_in_any_currency(self):
+        for currency in ('RMB', 'Dollar', 'Rial'):
+            with self.subTest(currency=currency):
+                obj = self.fixture()
+                obj.supplier = None
+                obj.currency_type = SimpleNamespace(c_get=lambda *args: currency)
+                result = PriceInquiryResult._add_default_train_cost(obj, {})
+                self.assertAlmostEqual(result['train']['price'], 0.12)
 
     def test_explicit_method_preserved(self):
         result = {'train': {'price': 17}}

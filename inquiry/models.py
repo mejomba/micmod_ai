@@ -494,16 +494,12 @@ class PriceInquiryResult(BaseModel):
             return rmb_price * talar_rmb_rate / free_rmb_rate
 
     def _add_default_train_cost(self, out):
-        """Add the configured China rail rate without replacing explicit methods."""
+        """Add the configured rail rate independently of supplier country and purchase currency."""
         settings = self.price_settings
         rate = settings.train_transportation_cost
         if rate is None or rate < 0 or not self.sku or not self.sku.purchase_group or not self.weight:
             return out
-        if self.supplier:
-            eligible = self.supplier.country == 'CHN'
-        else:
-            eligible = self.currency_type.c_get("title_en", "RMB") == "RMB"
-        if eligible and not any(key.lower() == 'train' for key in out):
+        if not any(key.lower() == 'train' for key in out):
             multiplier = 1 / settings.free_rmb_rate if settings.calculation_method == CalculationMethod.Old else 1
             out['train'] = {
                 'price': multiplier * (self.sku.purchase_group.train_transportation or 1) * rate * self.weight / 1000,
