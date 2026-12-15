@@ -1,6 +1,7 @@
 """Regression tests for the isolated full-order export."""
 import csv
 import io
+import json
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -10,7 +11,7 @@ from openpyxl import load_workbook
 from order.models import Order
 from order.views import OrderDataTableListView
 from order.datatable_export import (
-    export_columns, order_datatable_export, plain_cell, spreadsheet_cell,
+    ExportParameterError, export_columns, order_datatable_export, plain_cell, spreadsheet_cell,
     validated_parameters,
 )
 
@@ -58,6 +59,37 @@ class OrderExportUnitTests(SimpleTestCase):
         req._dont_enforce_csrf_checks = True
         self.assertEqual(order_datatable_export(req).status_code, 403)
 
+    def test_initial_order_from_real_table_is_accepted(self):
+        for role in ('sales', 'trade', 'mac'):
+            with self.subTest(role=role):
+                req = request_for('excel', role)
+                view = OrderDataTableListView()
+                view.setup(req)
+                view.initialize(req)
+                req.POST = req.POST.copy()
+                # Use the same initialization ordering that DataTables receives.
+                initial = view.fix_initial_order(view.get_initial_order(req))
+                for i, (column, direction) in enumerate(initial):
+                    req.POST['order[%d][column]' % i] = str(column)
+                    req.POST['order[%d][dir]' % i] = direction
+                params = validated_parameters(view, req.POST)
+                expected = ['-' + view.column_specs[column]['name']
+                            for column, direction in initial]
+                self.assertEqual([o.get_order_mode() for o in params['orders']], expected)
+
+    def test_invalid_sort_still_rejected_with_specific_message(self):
+        req = request_for('excel')
+        view = OrderDataTableListView()
+        view.setup(req)
+        view.initialize(req)
+        req.POST = req.POST.copy()
+        req.POST['order[0][dir]'] = 'invalid'
+        with self.assertRaises(ExportParameterError):
+            validated_parameters(view, req.POST)
+        response = order_datatable_export(req)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.content)['error'], 'مرتب‌سازی نامعتبر است.')
+
     def test_roles_and_tampered_column(self):
         for role, admin in [('sales', False), ('trade', False), ('mac', False),
                             ('bazar', False), ('sales', True)]:
@@ -92,6 +124,29 @@ class OrderExportFilterTests(TestCase):
         return [{'order_number': '<a>' + obj.order_number + '</a>',
                  'payment': 'PRIVATE', 'description_sale': '=1+1'} for obj in batch]
 
+    def test_excel_accepts_legacy_descending_sort(self):
+        for direction in ('des', 'dsc', 'desc'):
+            with self.subTest(direction=direction):
+                req = request_for('excel')
+                req.POST = req.POST.copy()
+                req.POST['order[0][dir]'] = direction
+                with patch.object(OrderDataTableListView, 'prepare_results', autospec=True,
+                                  side_effect=lambda view, request, batch: self.render(request, batch)):
+                    response = order_datatable_export(req)
+                self.assertEqual(response.status_code, 200)
+                try:
+                    content = b''.join(response.streaming_content)
+                finally:
+                    with patch('django.http.response.signals.request_finished.send'):
+                        response.close()
+                wb = load_workbook(io.BytesIO(content))
+                try:
+                    headers, *rows = list(wb.active.values)
+                    self.assertEqual([row[headers.index('شماره سفارش')] for row in rows],
+                                     ['FULL-EXPORT-MATCH-B', 'FULL-EXPORT-MATCH-A'])
+                finally:
+                    wb.close()
+
     def test_all_formats_ignore_pagination_and_exclude_hidden_keys(self):
         for kind in ('copy', 'pdf', 'excel', 'csv'):
             with self.subTest(kind=kind):
@@ -101,7 +156,6 @@ class OrderExportFilterTests(TestCase):
                     response = order_datatable_export(req)
                 self.assertEqual(response.status_code, 200)
                 if kind in ('copy', 'pdf'):
-                    import json
                     data = json.loads(response.content)
                     headers, rows = data['headers'], data['rows']
                 else:

@@ -1,6 +1,7 @@
 """Full-filter exports for the main order table only (no table redraw)."""
 import csv
 import io
+import logging
 import re
 from html.parser import HTMLParser
 from itertools import islice
@@ -13,6 +14,13 @@ from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 
 from .order_list_access import can_view_order_payments
+
+logger = logging.getLogger(__name__)
+
+
+class ExportParameterError(ValueError):
+    """Safe, user-facing validation message (never raw database errors)."""
+
 
 BATCH_SIZE = 200
 PAYMENT_COLUMNS = {'payment', 'future_payments', 'past_payments'}
@@ -77,7 +85,7 @@ def validated_parameters(view, post):
     for i, col in enumerate(view.column_specs):
         prefix = 'columns[%d]' % i
         if data.get(prefix + '[name]') != col['name']:
-            raise ValueError('ستون‌های جدول تغییر کرده‌اند؛ صفحه را دوباره بارگذاری کنید.')
+            raise ExportParameterError('ستون‌های جدول تغییر کرده‌اند؛ صفحه را دوباره بارگذاری کنید.')
         data[prefix + '[data]'] = col['name']
         data[prefix + '[searchable]'] = 'true' if col['searchable'] else 'false'
         data[prefix + '[orderable]'] = 'true' if col['orderable'] else 'false'
@@ -87,14 +95,24 @@ def validated_parameters(view, post):
     for key in data:
         match = re.match(r'^columns\[(\d+)\]', key)
         if match and int(match.group(1)) >= len(view.column_specs):
-            raise ValueError('ستون نامعتبر است.')
+            raise ExportParameterError('ستون نامعتبر است.')
         match = re.fullmatch(r'order\[(\d+)\]\[column\]', key)
         if match:
-            i = int(data[key])
+            try:
+                i = int(data[key])
+            except (TypeError, ValueError):
+                raise ExportParameterError('مرتب‌سازی نامعتبر است.') from None
             if not 0 <= i < len(view.column_specs) or not view.column_specs[i]['orderable']:
-                raise ValueError('مرتب‌سازی نامعتبر است.')
-            if data.get('order[%s][dir]' % match.group(1)) not in ('asc', 'desc'):
-                raise ValueError('مرتب‌سازی نامعتبر است.')
+                raise ExportParameterError('مرتب‌سازی نامعتبر است.')
+            direction_key = 'order[%s][dir]' % match.group(1)
+            direction = data.get(direction_key)
+            # OrderDataTableListView.get_initial_order uses legacy "des" and
+            # "dsc". DataTables 1.13 forwards them unchanged; ajax_datatable
+            # treats both as descending. Preserve the table's actual ordering.
+            direction = {'des': 'desc', 'dsc': 'desc'}.get(direction, direction)
+            if direction not in ('asc', 'desc'):
+                raise ExportParameterError('مرتب‌سازی نامعتبر است.')
+            data[direction_key] = direction
     data['start'], data['length'] = '0', '-1'
     return view.read_parameters(data)
 
@@ -202,8 +220,11 @@ def order_datatable_export(request):
         else:
             # Browser Clipboard/PDF generation uses only the permitted plain cells.
             response = JsonResponse({'headers': headers, 'rows': list(rows)})
-    except (ValueError, KeyError, AssertionError, IndexError, TypeError) as exc:
-        # Do not expose exception details (which may contain internal field names).
+    except ExportParameterError as exc:
+        return JsonResponse({'error': str(exc)}, status=400)
+    except (ValueError, KeyError, AssertionError, IndexError, TypeError):
+        # Keep tracebacks in server logs, not in the user-facing response.
+        logger.exception('Order DataTable export failed (format=%s)', kind)
         return JsonResponse({'error': 'تهیه خروجی ناموفق بود. فیلترها و داده‌ها را بررسی کنید.'}, status=400)
     response['Cache-Control'] = 'private, no-store'
     return response
