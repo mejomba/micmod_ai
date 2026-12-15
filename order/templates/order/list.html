@@ -74,6 +74,7 @@
         {% include 'order/partial/trade_payment_filters.html' %}
     </div>
     {% include 'order/partial/trade_payment_summary.html' %}
+        <form id="orderListExportCsrf" class="d-none">{% csrf_token %}</form>
         <div class="main-content">
             <div class="page-content">
                 <div class="container-fluid">
@@ -103,6 +104,7 @@
 <script src="{% static 'js/local/trade-payment-filters.js' %}"></script>
 <script src="{% static 'js/local/trade-order-export.js' %}"></script>
 {% endif %}
+<script src="{% static 'js/local/order-list-full-export.js' %}"></script>
 <script language="javascript">
 let extraData = { q: null, filter_type: null, filter_value: null, filter_stage: null,
     forecast_status: null, forecast_from: null, forecast_to: null,
@@ -120,12 +122,8 @@ $(document).ready(function() {
             scrollX: false,
             bFilter: true,
             dom: 'Blfrtip',
-            buttons: [
-                'copyHtml5',
-                'excelHtml5',
-                'csvHtml5',
-                'pdfHtml5'
-            ]
+            buttons: OrderListFullExport.buttons($('#order_list'),
+                "{% url 'order:order.list.datatable' %}", extraData)
     };
     if (document.getElementById('tradePaymentPanel')) {
         TradeOrderExport.setup($('#order_list'));

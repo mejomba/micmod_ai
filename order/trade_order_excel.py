@@ -22,6 +22,11 @@ EXPORT_FIELDS = (
     ('creator_user', 'ایجادکننده', 24, True, 'order'),
     ('sku', 'SKU (Final Item)', 22, True, 'order'),
     ('part_number', 'Part Number (Final Item)', 30, True, 'order'),
+    ('order_brand_title', 'برند', 24, False, 'order'),
+    ('item_brand', 'برند کالای فروش', 24, False, 'order'),
+    ('trade_item_brand', 'برند کالای بازرگانی', 24, False, 'order'),
+    ('count_in_box', 'تعداد در جعبه', 18, False, 'order'),
+    ('count_in_main_box', 'تعداد در کارتن اصلی', 22, False, 'order'),
     ('transportation_method', 'روش حمل', 20, True, 'order'),
     ('total_weight', 'وزن کل', 18, True, 'order'),
     ('payments', 'تمام پرداخت‌ها', 46, False, 'payment'),
@@ -131,6 +136,10 @@ def _order_value(order, key, rows, today):
         return str(order.get_transportation_method_display() or '')
     if key in ('sku', 'part_number'):
         return str(getattr(order.final_item, key, '') or '')
+    if key in ('order_brand_title', 'item_brand', 'trade_item_brand'):
+        return getattr(order, key) or ''
+    if key in ('count_in_box', 'count_in_main_box'):
+        return _number(getattr(order, key))
     if key == 'total_weight':
         return _number(order.final_total_weight)
     if key in ('order_number', 'po_number_trade', 'po_number_mac'):
@@ -212,7 +221,7 @@ def build_order_export(orders, keys, today, payment_details=False):
         lines = max((str(value).count('\n') + 1 for value in values if value is not None), default=1)
         if lines > 1:
             sheet.row_dimensions[count + 1].height = min(400, 15 * lines + 6)
-        sheet.append([_cell(sheet, value, numeric=field[0] == 'total_weight') for field, value in zip(fields, values)])
+        sheet.append([_cell(sheet, value, numeric=field[0] in ('total_weight', 'count_in_box', 'count_in_main_box')) for field, value in zip(fields, values)])
         if detail is not None:
             for item, _, status, currency in rows:
                 detail_count += 1
