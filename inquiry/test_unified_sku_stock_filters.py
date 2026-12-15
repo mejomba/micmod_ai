@@ -184,9 +184,14 @@ class SkuStockTests(TestCase):
         req = self.request({"uf.stock_free": "negative"})
         view = SkuListDataTableView()
         view.setup(req)
-        with patch("inquiry.sku_stock_filters.cache.get", return_value=self.snapshot) as cache_read, \
-                patch("inquiry.views.cache.get") as render_cache, \
-                patch("extra_data.models.Item.reserved_count_in_portal") as reserve:
+        # Both modules import the same Django ConnectionProxy. Patching
+        # its get method twice overwrites the first mock and breaks cleanup.
+        # Replace each module's cache binding independently instead.
+        with patch("inquiry.sku_stock_filters.cache") as cache_read, \
+                patch("inquiry.views.cache") as render_cache, \
+                patch("extra_data.models.Item.reserved_count_in_portal") as reserve, \
+                patch("inquiry.views.SepidarApiCall.get_stock_quantity_list") as api:
+            cache_read.get.return_value = self.snapshot
             qs = view.get_initial_queryset(req)
             obj = qs.get(pk=self.a.pk)
             stock, free = view.qty_str(obj)
@@ -195,6 +200,8 @@ class SkuStockTests(TestCase):
             self.assertIn("-2", free)
             self.assertIn("getPortalReserveQuantity", free)
             self.assertFalse(view.get_response_metadata(qs)["sku_bulk_available"])
-            cache_read.assert_called_once()
-            render_cache.assert_not_called()
+            cache_read.get.assert_called_once_with("all_stock_quantity")
+            render_cache.get.assert_not_called()
+            render_cache.set.assert_not_called()
             reserve.assert_not_called()
+            api.assert_not_called()
