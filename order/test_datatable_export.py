@@ -12,7 +12,7 @@ from order.models import Order
 from order.views import OrderDataTableListView
 from order.datatable_export import (
     ExportParameterError, export_columns, order_datatable_export, plain_cell, spreadsheet_cell,
-    validated_parameters,
+    selected_export_columns, validated_parameters,
 )
 
 
@@ -90,6 +90,38 @@ class OrderExportUnitTests(SimpleTestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(json.loads(response.content)['error'], 'مرتب‌سازی نامعتبر است.')
 
+    def test_selection_rejects_hidden_unknown_duplicate_and_empty_columns(self):
+        for selected in ([], [''], ['payment'], ['future_payments'],
+                         ['created_date'], ['password'], ['order_number', 'order_number'],
+                         [1], {'order_number': True}, 'order_number'):
+            with self.subTest(selected=selected):
+                req = request_for('excel')
+                req.POST = req.POST.copy()
+                req.POST['export_columns'] = json.dumps(selected)
+                with patch.object(OrderDataTableListView, 'get_initial_queryset') as queryset:
+                    response = order_datatable_export(req)
+                self.assertEqual(response.status_code, 400)
+                queryset.assert_not_called()
+
+    def test_selection_rejects_malformed_or_repeated_payload(self):
+        for payload in (['not-json'], ['["order_number"]', '["description_sale"]']):
+            with self.subTest(payload=payload):
+                req = request_for('copy')
+                req.POST = req.POST.copy()
+                req.POST.setlist('export_columns', payload)
+                self.assertEqual(order_datatable_export(req).status_code, 400)
+
+    def test_selection_allows_payment_only_for_authorized_users(self):
+        for role, admin in [('trade', False), ('sales', True)]:
+            req = request_for('excel', role, admin)
+            view = OrderDataTableListView()
+            view.setup(req)
+            view.initialize(req)
+            req.POST = req.POST.copy()
+            req.POST['export_columns'] = '["payment"]'
+            self.assertEqual([col['name'] for col in
+                              selected_export_columns(view, req.user, req.POST)], ['payment'])
+
     def test_roles_and_tampered_column(self):
         for role, admin in [('sales', False), ('trade', False), ('mac', False),
                             ('bazar', False), ('sales', True)]:
@@ -146,6 +178,51 @@ class OrderExportFilterTests(TestCase):
                                      ['FULL-EXPORT-MATCH-B', 'FULL-EXPORT-MATCH-A'])
                 finally:
                     wb.close()
+
+    def test_selected_columns_in_all_formats_keep_table_order_and_all_rows(self):
+        for kind in ('copy', 'pdf', 'excel', 'csv'):
+            with self.subTest(kind=kind):
+                req = request_for(kind)
+                req.POST = req.POST.copy()
+                req.POST['export_columns'] = json.dumps(['description_sale', 'order_number'])
+                with patch.object(OrderDataTableListView, 'prepare_results', autospec=True,
+                                  side_effect=lambda view, request, batch: self.render(request, batch)):
+                    response = order_datatable_export(req)
+                self.assertEqual(response.status_code, 200)
+                if kind in ('copy', 'pdf'):
+                    data = json.loads(response.content)
+                    headers, rows = data['headers'], data['rows']
+                else:
+                    try:
+                        content = b''.join(response.streaming_content)
+                    finally:
+                        with patch('django.http.response.signals.request_finished.send'):
+                            response.close()
+                    if kind == 'excel':
+                        wb = load_workbook(io.BytesIO(content))
+                        try:
+                            headers, *rows = list(wb.active.values)
+                        finally:
+                            wb.close()
+                    else:
+                        headers, *rows = list(csv.reader(io.StringIO(content.decode('utf-8-sig'))))
+                self.assertEqual(list(headers), ['شماره سفارش', 'توضیحات'])
+                self.assertEqual([row[0] for row in rows],
+                                 ['FULL-EXPORT-MATCH-A', 'FULL-EXPORT-MATCH-B'])
+                expected = "'=1+1" if kind == 'csv' else '=1+1'
+                self.assertEqual([row[1] for row in rows], [expected, expected])
+
+    def test_unselected_search_column_still_filters_rows(self):
+        req = request_for('copy')
+        req.POST = req.POST.copy()
+        req.POST['export_columns'] = '["description_sale"]'
+        with patch.object(OrderDataTableListView, 'prepare_results', autospec=True,
+                          side_effect=lambda view, request, batch: self.render(request, batch)):
+            response = order_datatable_export(req)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.content), {
+            'headers': ['توضیحات'], 'rows': [['=1+1'], ['=1+1']],
+        })
 
     def test_all_formats_ignore_pagination_and_exclude_hidden_keys(self):
         for kind in ('copy', 'pdf', 'excel', 'csv'):

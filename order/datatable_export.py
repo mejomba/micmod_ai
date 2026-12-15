@@ -1,6 +1,7 @@
 """Full-filter exports for the main order table only (no table redraw)."""
 import csv
 import io
+import json
 import logging
 import re
 from html.parser import HTMLParser
@@ -77,6 +78,30 @@ def export_columns(view, user):
         if col['name'] and col.get('visible')
         and (col['name'] not in PAYMENT_COLUMNS or can_view_order_payments(user))
     ]
+
+
+def selected_export_columns(view, user, post):
+    """Project the output only; the full table schema still drives filters/order."""
+    allowed = export_columns(view, user)
+    # Older callers without a selection keep the original all-columns behavior.
+    if 'export_columns' not in post:
+        return allowed
+    try:
+        if len(post.getlist('export_columns')) != 1:
+            raise ValueError
+        selected = json.loads(post['export_columns'])
+    except (ValueError, TypeError):
+        raise ExportParameterError('انتخاب ستون‌های خروجی معتبر نیست.') from None
+    if not isinstance(selected, list) or not selected:
+        raise ExportParameterError('حداقل یک ستون برای خروجی انتخاب کنید.')
+    allowed_names = {col['name'] for col in allowed}
+    if (len(selected) > len(allowed_names)
+            or any(not isinstance(name, str) or name not in allowed_names for name in selected)
+            or len(set(selected)) != len(selected)):
+        raise ExportParameterError('یک یا چند ستون انتخاب‌شده مجاز نیست.')
+    # Never trust client-supplied ordering, titles or visibility.
+    names = set(selected)
+    return [col for col in allowed if col['name'] in names]
 
 
 def validated_parameters(view, post):
@@ -209,7 +234,7 @@ def order_datatable_export(request):
         view = OrderDataTableListView()
         view.setup(request)
         view.initialize(request)
-        columns = export_columns(view, request.user)
+        columns = selected_export_columns(view, request.user, request.POST)
         if not columns:
             raise ValueError('ستونی برای خروجی وجود ندارد.')
         qs = filtered_queryset(view, request)
