@@ -83,6 +83,9 @@ from translator import get_text as _
 from .serializers import OrderSerializer
 import json
 from collections import OrderedDict
+import re
+from django.db.models import TextField
+from django.db.models.functions import Cast
 
 # def factor_order_item(request, sku, quantity):
 #     items = get_object_or_404(QuotationItem, goods_code=sku)
@@ -3557,6 +3560,14 @@ def get_wh_reserve_order(request, *args, **kwargs):
         return JsonResponse(res)
 
 
+def find_by_first_component(x: int):
+    # الگو: کلیدهایی که با "(x, " شروع می‌شوند
+    pattern = r'"\(' + re.escape(str(x)) + r',\s*[0-9]+\)"'
+
+    return Order.objects.annotate(
+        json_text=Cast('buy_factors', output_field=TextField())
+    ).filter(json_text__regex=pattern)
+
 def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
     template_name = 'order/wh_packing_list.html'
 
@@ -3671,22 +3682,128 @@ def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
             context = {"buy_factor_id_dict": buy_factor_id_dict}
             return render(request, template_name, context=context)
 
-        res = SepidarApiCall.get('inventorypurchaseinvoice', sepidar_buy_factor_id)
+        res = SepidarApiCall.get(
+            'inventorypurchaseinvoice',
+            sepidar_buy_factor_id
+        )
 
         if res.ok:
+            import ast
+            from collections import defaultdict
+
             data = res.json()
+
+            # Sepidar item ID -> Portal order IDs
+            item_orders = defaultdict(set)
+
+            orders = Order.objects.filter(
+                buy_factors__isnull=False,
+                is_deleted=False,
+                is_bazar=True,
+                receipt_in_wh=False
+            ).exclude(
+                buy_factors=[]
+            ).values_list('pk', 'buy_factors')
+
+            # Find orders related to the current purchase invoice
+            for order_id, buy_factors in orders:
+                for buy_factor in buy_factors or []:
+                    if not isinstance(buy_factor, dict):
+                        continue
+
+                    for key, value in buy_factor.items():
+                        try:
+                            factor_id, _ = ast.literal_eval(key)
+
+                            if int(factor_id) != int(sepidar_buy_factor_id):
+                                continue
+
+                            item_id = int(value[0])
+
+                        except (ValueError, SyntaxError,
+                                TypeError, IndexError, KeyError):
+                            continue
+
+                        item_orders[item_id].add(order_id)
+
+            matched_order_ids = {
+                order_id
+                for order_ids in item_orders.values()
+                for order_id in order_ids
+            }
+
+            # Direct and indirect order relations
+            order_relations = defaultdict(set)
+
+            for order_id in matched_order_ids:
+                order_relations[order_id].add(order_id)
+
+            # Legacy intermediate orders (OrderOrder)
+            related_orders = OrderOrder.objects.filter(
+                order_rel_id__in=matched_order_ids,
+                order_base__is_deleted=False,
+                is_deleted=False,
+                quantity__gt=0
+            ).values_list(
+                'order_rel_id',
+                'order_base_id'
+            )
+
+            for source_id, base_id in related_orders:
+                order_relations[base_id].add(source_id)
+
+            # Get related legacy factors and customers
+            order_factors = defaultdict(set)
+            order_customers = defaultdict(set)
+
+            factor_items = FactorItem.objects.filter(
+                supply_locations_id__in=list(order_relations),
+                is_deleted=False,
+                factor__is_deleted=False,
+                factor__cancel=False
+            ).values_list(
+                'supply_locations_id',
+                'factor_id',
+                'factor__customer_party_id__title'
+            )
+
+            for order_id, factor_id, customer_title in factor_items:
+                for source_id in order_relations[order_id]:
+                    order_factors[source_id].add(factor_id)
+
+                    if customer_title:
+                        order_customers[source_id].add(
+                            customer_title
+                        )
+
+            # Build response
+            items = []
+
+            for row in data['inventorypurchaseinvoice_item']:
+                item_id = row['inventorypurchaseinvoiceitemid']
+
+                factors = set()
+                customers = set()
+
+                for order_id in item_orders.get(int(item_id), []):
+                    factors.update(order_factors[order_id])
+                    customers.update(order_customers[order_id])
+
+                items.append({
+                    'sku': row['sku'],
+                    'partnumber': row['fk_strs']['itemref'],
+                    'quantity': row['quantity'],
+                    'remaining_quantity': row['remainingquantity'],
+                    'id': item_id,
+                    'factors': sorted(factors),
+                    'customers': sorted(customers)
+                })
+
             data_ = {
                 'vendor': data['fk_strs']['vendordlref'],
-                'items': [
-                    {
-                        'sku': row['sku'],
-                        'partnumber': row['fk_strs']['itemref'],
-                        'quantity': row['quantity'],
-                        'remaining_quantity': row['remainingquantity'],
-                        'id': row['inventorypurchaseinvoiceitemid']
-                    } for row in data['inventorypurchaseinvoice_item']
-                ]
+                'items': items
             }
+
             return JsonResponse({'res': data_})
         else:
             return JsonResponse({'res': res.json()})

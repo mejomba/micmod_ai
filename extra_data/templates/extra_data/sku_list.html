@@ -83,7 +83,7 @@
             <span class="btn btn-light-primary">جستجو</span>
         </div>
 
-        <div class="input-group mt-3 gap-1 w-75 align-items-baseline">
+        <div class="input-group mt-3 gap-1 w-100 align-items-baseline flex-wrap">
             <span class="me-5">
                 تنظیم مقادیر
             <span id="count" class="bg-info px-1 rounded text-white"></span>
@@ -108,6 +108,11 @@
                 <label for="">اکسپرس</label>
                 <input type="number" step="0.1" name="express" id="express" class="form-control" style="text-align: left; direction: ltr;">
                 <span id="express_" class="d-flex px-3 bg-light-info" dir="ltr"></span>
+            </div>
+            <div class="on-border">
+                <label for="train">زمینی</label>
+                <input type="number" step="0.1" name="train" id="train" class="form-control" style="text-align: left; direction: ltr;">
+                <span id="train_" class="d-flex px-3 bg-light-info" dir="ltr"></span>
             </div>
             <div>
             <span class="btn btn-light-primary input-group-text" onclick="change_all_value(event)">ثبت</span>
@@ -261,6 +266,7 @@
             $('#sea_').text(json.avg.sea_avg);
             $('#air_').text(json.avg.air_avg);
             $('#express_').text(json.avg.express_avg);
+            $('#train_').text(json.avg.train_avg);
             $('#pk_values').val(json.pk_values);
             $('#count').html(json.count);
             $('#search_load').html('');
@@ -305,12 +311,14 @@
         const sea = document.querySelector("input[name='sea']")
         const air = document.querySelector("input[name='air']")
         const express = document.querySelector("input[name='express']")
+        const train = document.querySelector("input[name='train']")
         const pk_values = document.querySelector("input[name='pk_values']")
         const post_data = {
             kala: kala.value,
             sea: sea.value,
             air: air.value,
             express: express.value,
+            train: train.value,
             pk_values: pk_values.value.split(',').map(Number)
         }
         custom_ajax_post_data(JSON.stringify(post_data), '/extra_data/item/list/update/', $('#change_all_value_response'))

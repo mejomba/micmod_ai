@@ -91,6 +91,9 @@ class SkuCreateForm(CustomBaseModelForm):
                         self.make_disable([name])
                         self.make_optional([name])
 
+        if request and not (request.user.is_superuser or request.user.groups.filter(name='total_admin').exists()):
+            self.make_disable(['train_extra_cost_percentage'])
+
         if not access:
             self.make_disable(self.fields)
             self.enable = False
@@ -100,7 +103,7 @@ class SkuCreateForm(CustomBaseModelForm):
                             'package', 'batch_type', 'batch_count',
                             'image_1', 'image_2', 'file_1',
                             'extra_cost_percentage', 'express_extra_cost_percentage',
-                            'air_extra_cost_percentage', 'sea_extra_cost_percentage',])
+                            'air_extra_cost_percentage', 'sea_extra_cost_percentage', 'train_extra_cost_percentage',])
         self.make_disable(['sku', 'sepidar_id_0'])
         # try:
         #     initial = kwargs.get('initial')

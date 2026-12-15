@@ -35,6 +35,7 @@ class CHOICE:
     AIR = 'AIR'
     SEA = 'SEA'
     EXP = 'EXPRESS'
+    TRAIN = 'TRAIN'
 
     supplier_country = (
         ("CHN", _("china")),
@@ -46,6 +47,7 @@ class CHOICE:
         (AIR, _("air")),
         (SEA, _("sea")),
         (EXP, _("express")),
+        (TRAIN, _("train")),
     )
 
 

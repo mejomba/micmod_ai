@@ -191,6 +191,7 @@ class PriceSettings(AbsBaseModel):
     express_transportation_cost = models.FloatField(verbose_name=_('express_transportation_cost'), default=73)
     air_transportation_cost = models.FloatField(verbose_name=_('air_transportation_cost'), default=50)
     sea_transportation_cost = models.FloatField(verbose_name=_('sea_transportation_cost'), default=6)
+    train_transportation_cost = models.FloatField(verbose_name=_('train_transportation_cost'), null=True, blank=True, validators=[MinValueValidator(0)])
     discount_based_price_type = models.CharField(max_length=2, choices=DiscountBasedPriceType.choices,
                                                  default=DiscountBasedPriceType.RInv,
                                                  verbose_name=_('discount_based_price_type'))
@@ -206,6 +207,7 @@ class PriceSettings(AbsBaseModel):
     air_extra_percent = models.PositiveSmallIntegerField(_('درصد اضافی (هوایی)'), null=True, blank=True)
     sea_extra_percent = models.PositiveSmallIntegerField(_('درصد اضافی (دریایی)'), null=True, blank=True)
     express_extra_percent = models.PositiveSmallIntegerField(_('درصد اضافی (اکسپرس)'), null=True, blank=True)
+    train_extra_percent = models.PositiveSmallIntegerField(_('train_extra_percent'), default=0, blank=True, null=True)
 
     # auto_complete = 'title'
     @staticmethod
@@ -263,6 +265,7 @@ class PurchaseGroup(AbsBaseModel):
     sea_transportation = models.FloatField(verbose_name=_('sea_transportation'), default=1)
     air_transportation = models.FloatField(verbose_name=_('air_transportation'), default=1)
     express_transportation = models.FloatField(verbose_name=_('express_transportation'), default=1)
+    train_transportation = models.FloatField(verbose_name=_('train_transportation'), default=1, validators=[MinValueValidator(0)])
     sepidar_id = models.BigIntegerField(verbose_name=_('sepidar_id'), unique=True,null=True,blank=True)
     sepidar_code = models.BigIntegerField(verbose_name=_('sepidar_code'), unique=True,null=True,blank=True)
     # trade_transportation_method = models.ForeignKey(TradeTransportationMethod, verbose_name=_('trade_transportation_method'),
@@ -361,6 +364,7 @@ class Item(BaseModel):
     express_extra_cost_percentage = models.FloatField(verbose_name=_('express_extra_cost_percentage'), null=True, blank=True,default=0)
     air_extra_cost_percentage = models.FloatField(verbose_name=_('air_extra_cost_percentage'), null=True, blank=True,default=0)
     sea_extra_cost_percentage = models.FloatField(verbose_name=_('sea_extra_cost_percentage'), null=True, blank=True,default=5)
+    train_extra_cost_percentage = models.FloatField(verbose_name=_('train_extra_cost_percentage'), null=True, blank=True, default=0)
     customs_price = models.FloatField(verbose_name=_('customs_price'), null=True, blank=True)
     technical_confirm = models.BooleanField(verbose_name=_('technical_confirm'), default=False)
     price_settings = models.ForeignKey(PriceSettings, verbose_name=_("price_settings"), blank=True, null=True,

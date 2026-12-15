@@ -82,7 +82,7 @@
                                                 {% endif %}
                                             {% endfor %}
                                         {% endwith %}
-                                        {{ title }}
+                                        {% if title == 'train' %}<span data-key="train">حمل زمینی</span>{% else %}{{ title }}{% endif %}
                                     </td>
                                     <td class="text-danger persian-digit">{{ val|get_item:'price'|intcomma|floatformat:4 }}</td>
                                     <td class="text-danger persian-digit">{{ trade_price.rial_final_price|get_item:title|get_item:'price'|intcomma }}</td>
