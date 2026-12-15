@@ -59,10 +59,10 @@ FIXTURES = [
 ]
 # Counts of actual scenarios on the default fixture URLs, not regex .test()
 # calls, helper declarations, or Order's optional expert deep-link branch.
-EXPECTED = dict(zip(FIXTURES, (31, 22, 14, 16, 9, None, 14)))
+EXPECTED = dict(zip(FIXTURES, (31, 22, 14, 16, 9, None, 15)))
 SUMMARY = re.compile(r"(\d+) passed, (\d+) failed\.")
 # Current minimums and shared visual-matrix contract for the acceptance gate.
-MIN_DJANGO_TESTS = 302
+MIN_DJANGO_TESTS = 303
 VISUAL_FIXTURES = tuple(FIXTURES[:4]) + ("test_unified_sku_filters_browser.html",)
 VISUAL_VIEWPORTS = ((1440, 900), (1024, 768), (768, 900), (390, 640))
 VISUAL_LANGUAGES = ("fa", "en")

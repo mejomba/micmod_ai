@@ -39,6 +39,23 @@
         return value.startsWith("fa")?"fa":"en";
     }
     const nativeColumns=new Set(["id","sku_int","part_number","parent","brand","sale_group","purchase_group","package","package2","created_date","sepidar_id_0"]);
+    function normalizeNativeData(data){
+        // Some DataTables initializations report the structural row-tools
+        // column as their default order even though it cannot be sorted.
+        // Ignore ONLY an explicitly non-orderable row-tools entry. Never
+        // remove an actual business-column sort or normalize invalid directions.
+        if(!Array.isArray(data?.order)||!Array.isArray(data.columns))return data;
+        return {...data,order:data.order.filter(row=>{
+            const col=data.columns[Number(row.column)];
+            const structural=col&&(col.name==="row_tools"||col.data==="row_tools"||
+                (col.name===""&&(col.data===""||col.data===0||col.data==="0")));
+            return !(structural&&(col.orderable===false||col.orderable==="false")&&
+                ["asc","desc"].includes(row.dir));
+        })};
+    }
+    function savedConfig(){
+        return {pageSizes:[10,25,50,100,500],validateNative,normalizeNativeData};
+    }
     function validateNative(native){
         return !!native&&Array.isArray(native.order)&&native.order.every(([key])=>nativeColumns.has(key))&&
             Object.keys(native.columns||{}).every(key=>key!=="id"&&nativeColumns.has(key));
@@ -257,5 +274,5 @@
             });
         });
     }
-    root.PortalSkuFilters=Object.freeze({mount,schemaChanges,modeUrl,createBulkGuard,bindLegacy,supports,validateNative,facetGroups});
+    root.PortalSkuFilters=Object.freeze({mount,schemaChanges,modeUrl,createBulkGuard,bindLegacy,supports,validateNative,normalizeNativeData,savedConfig,facetGroups});
 })(window);

@@ -77,6 +77,28 @@ class SkuPersonalFacetTests(TestCase):
         state["filters"]["stock_presence"] = "unknown"
         self.post("create", 400, name="Invalid", state=state)
 
+    def test_initialize_native_contract_and_real_default_saved_state(self):
+        from core.saved_filters import native_columns, policy_user
+        from inquiry.views import SkuListDataTableView
+        for user, mode in ((self.user, ""), (self.technical, "package_weight_percentage")):
+            request = RequestFactory().post(reverse("inquiry:sku.list.datatable"),
+                                            {"action": "initialize", "q": mode})
+            request.user = user
+            response = SkuListDataTableView.as_view()(request)
+            self.assertEqual(response.status_code, 200)
+            wire = json.loads(response.content)
+            self.assertEqual(wire["order"], [])
+            self.assertEqual(wire["length_menu"][0], [10, 25, 50, 100, 500])
+            columns = {c["name"]: c for c in wire["columns"]}
+            for name, definition in native_columns(policy_user(user), SKU_PAGE).items():
+                self.assertIn(definition["wire_name"], columns, name)
+            state = self.state()
+            state["native"].update(length=10, order=[])
+            self.assertEqual(validate_state(SKU_PAGE, user, state), state)
+            self.client.force_login(user)
+            key = self.post("create", name="Real default", state=state)["id"]
+            self.assertEqual(self.post("load", id=key)["state"], state)
+
     def test_role_loss_invalidates_saved_mode(self):
         state = self.state()
         state["filters"]["legacy_mode"] = "package_weight_percentage"

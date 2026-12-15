@@ -12,7 +12,63 @@
 <a href="?" data-simple-mode="">All</a></div>
 <fieldset id="host" data-simple-workspace disabled>
 <div data-simple-link-warning role="alert" hidden></div><div data-simple-scope-hint></div>
-<div id="uofSaved" class="uof-saved"><div class="uof-saved-top"><button type="button" id="ufsToggle" aria-controls="ufsPanel" aria-expanded="false">Saved filters</button><div id="ufsPinned"></div><span id="ufsCurrent"></span></div><div id="ufsPanel" class="uof-saved-panel" hidden><label>Saved name <input id="fixtureSavedName"></label></div></div>
+<input type="hidden" name="csrfmiddlewaretoken" value="stub">
+<div id="uofSaved" class="uof-saved" data-url="/stub/saved/">
+    <div class="uof-saved-top">
+        <button type="button" class="uof-secondary" id="ufsToggle" aria-expanded="false" aria-controls="ufsPanel">
+            <i class="fas fa-bookmark" aria-hidden="true"></i><span data-ufs-text="title">فیلترهای ذخیره‌شده</span><span id="ufsCount" class="uof-saved-count" hidden></span>
+        </button>
+        <div id="ufsPinned" class="uof-saved-pinned" aria-label="Pinned views"></div>
+        <span id="ufsCurrent" class="uof-field-hint" aria-live="polite"></span>
+    </div>
+    <div id="ufsPersonal" class="uof-saved-pinned uof-saved-personal" hidden></div>
+    <div id="ufsPanel" class="uof-saved-panel" hidden>
+        <div class="uof-saved-grid">
+            <div>
+                <label for="ufsSelect" class="form-label" data-ufs-text="choose">انتخاب فیلتر ذخیره‌شده</label>
+                <select id="ufsSelect" class="form-select"></select>
+                <div class="uof-saved-actions">
+                    <button id="ufsLoad" type="button" class="uof-primary" data-ufs-text="load">اعمال فیلتر</button>
+                    <button id="ufsDuplicate" type="button" class="uof-secondary" data-ufs-text="duplicate">ایجاد نسخه شخصی</button>
+                </div>
+            </div>
+            <div>
+                <label for="ufsName" class="form-label" data-ufs-text="name">نام فیلتر</label>
+                <input id="ufsName" type="text" maxlength="120" class="form-control" autocomplete="off">
+                <div id="ufsRelative" class="uof-saved-relative"></div>
+                <div class="uof-saved-actions">
+                    <button id="ufsCreate" type="button" class="uof-primary" data-ufs-text="create">ذخیره فیلتر فعلی</button>
+                    <button id="ufsUpdate" type="button" class="uof-secondary" data-ufs-text="update">به‌روزرسانی با فیلتر فعلی</button>
+                    <button id="ufsRename" type="button" class="uof-text-action" data-ufs-text="rename">تغییر نام</button>
+                </div>
+                <details class="uof-inline-help">
+                    <summary data-ufs-text="save_help">راهنمای ذخیره</summary>
+                    <p class="uof-field-hint" data-ufs-text="save_hint">فقط آخرین نتیجه معتبر جدول ذخیره می‌شود؛ انتخاب‌های اعمال‌نشده ذخیره نمی‌شوند.</p>
+                </details>
+            </div>
+        </div>
+        <div id="ufsManage" hidden>
+            <div class="uof-saved-actions">
+                <button id="ufsDefault" type="button" class="uof-secondary" aria-pressed="false" data-ufs-text="default">پیش‌فرض</button>
+                <button id="ufsFavorite" type="button" class="uof-secondary" aria-pressed="false" data-ufs-text="favorite">علاقه‌مندی</button>
+                <button id="ufsPin" type="button" class="uof-secondary" aria-pressed="false" data-ufs-text="pin">سنجاق</button>
+                <button id="ufsDelete" type="button" class="uof-text-action uof-saved-delete" data-ufs-text="delete">حذف</button>
+            </div>
+            <label for="ufsRecipients" class="form-label mt-2" data-ufs-text="share_label">اشتراک با نام‌های کاربری (جداشده با کاما)</label>
+            <input id="ufsRecipients" class="form-control" type="text" maxlength="3020" autocomplete="off">
+            <div class="uof-saved-actions">
+                <button id="ufsShare" type="button" class="uof-secondary" data-ufs-text="share">ثبت اشتراک‌گذاری</button>
+                <details class="uof-inline-help">
+                    <summary data-ufs-text="share_help">راهنمای اشتراک‌گذاری</summary>
+                    <span class="uof-field-hint" data-ufs-text="share_hint">خالی کردن فهرست، دسترسی گیرندگان را لغو می‌کند.</span>
+                </details>
+            </div>
+        </div>
+        <div id="ufsRecent" class="uof-saved-pinned"></div>
+        <p id="ufsStatus" class="uof-field-hint" role="status" aria-live="polite"></p>
+        <button id="ufsRetry" type="button" class="uof-secondary" hidden data-ufs-text="retry">تلاش مجدد</button>
+    </div>
+</div>
 <div data-simple-fields></div><span data-simple-native-count hidden></span>
 <button type="button" data-simple-clear disabled hidden></button><div data-simple-chips></div>
 <span data-simple-status></span><button type="button" data-simple-retry hidden></button>
@@ -43,12 +99,12 @@
 <script src="../assets/js/local/unified-simple-date-controls.js"></script>
 <script src="../assets/js/local/unified-sku-filters.js"></script>
 <script>
-(function(){
+(async function(){
 "use strict";
 const host=document.getElementById("host"),node=document.getElementById("sku_list"),out=document.getElementById("results");
 const el=s=>host.querySelector(s),events={},requests=[],searches=["","","","",""],cols=
 ["sku_int","part_number","sale_group","purchase_group","package"].map((sName,i)=>({sName,nTh:node.tHead.rows[0].cells[i]}));
-let global="",draw=0,hold=false,fail=false;
+let global="",draw=0,hold=false,fail=false,wireOverride=null;
 const dt={
  search(v){if(v===undefined)return global;global=v;return this;},
  column(i){return {search(v){if(v===undefined)return searches[i];searches[i]=v;return this;}};},
@@ -62,6 +118,7 @@ function answer(id,extra={}){emit("xhr",{iDraw:draw},{draw:id,recordsFiltered:2,
 function request(){
  const data={draw:++draw,start:0,length:25,order:[],search:{value:global},
  columns:cols.map((c,i)=>({name:c.sName,search:{value:searches[i]}}))};
+ if(wireOverride)Object.assign(data,wireOverride);
  emit("preXhr",{iDraw:draw},data);requests.push(data);
  if(fail){fail=false;emit("xhr",{iDraw:draw},null);return;}
  if(!hold)answer(draw);
@@ -83,9 +140,30 @@ function apply(){el('[data-uf-action="apply"]').click();}
 function quick(value){const select=el("[data-simple-quick-select]");select.value=value;select.dispatchEvent(new Event("change",{bubbles:true}));}
 const bulk=PortalSkuFilters.createBulkGuard(document),reloads=[];
 localStorage.setItem("Dason-language","en");
-let savedHandle, savedSnapshots=[];
-const saved={connect(handle){savedHandle=handle;},initialized(){},pending(){},
- accepted(filters,data,relative){savedSnapshots.push({filters,native:PortalSavedFilters.captureNative(data,[10,25,50,100,500]),relative});}};
+let savedHandle,savedSnapshots=[],savedCalls=[],savedViews=[],savedStates={};
+const clone=v=>JSON.parse(JSON.stringify(v));
+const oldFetch=window.fetch.bind(window);
+window.fetch=async(url,options)=>{
+ if(url!=="/stub/saved/")return oldFetch(url,options);
+ if(options.method==="GET")return {ok:true,json:async()=>({version:1,views:clone(savedViews),recent:[],initial:{state:null}})};
+ const p=JSON.parse(options.body);savedCalls.push(p);
+ if(p.action==="remember")return {ok:true,json:async()=>({ok:true})};
+ if(p.action==="create"){
+   const id=String(savedViews.length+1);savedStates[id]=clone(p.state);
+   savedViews.push({id,name:p.name,owned:true,valid:true,pinned:false,favorite:false,default:false,recipients:[]});
+   return {ok:true,json:async()=>({id,views:clone(savedViews),recent:[]})};
+ }
+ if(p.action==="load")return {ok:true,json:async()=>({id:p.id,state:clone(savedStates[p.id]),views:clone(savedViews),recent:[p.id]})};
+ if(p.action==="delete"){savedViews=savedViews.filter(v=>v.id!==p.id);delete savedStates[p.id];return {ok:true,json:async()=>({views:clone(savedViews),recent:[]})};}
+ throw Error("unexpected saved action "+p.action);
+};
+const realSaved=await PortalSavedFilters.prepare(host,PortalSkuFilters.savedConfig());
+const saved={...realSaved,connect(handle){savedHandle=handle;realSaved.connect(handle);},
+ accepted(filters,data,relative){
+   realSaved.accepted(filters,data,relative);
+   if(realSaved.diagnostics().accepted)savedSnapshots.push({filters,native:PortalSavedFilters.captureNative(
+       PortalSkuFilters.normalizeNativeData(data),[10,25,50,100,500]),relative});
+ }};
 const controller=PortalSkuFilters.mount(host,table,schema,{saved,options:{},legacyLinks:document.getElementById("legacy"),
  reload:(url,state)=>reloads.push({url,state}),onSchemaReload:()=>bulk.invalidate()});
 PortalSkuFilters.bindLegacy(table,bulk,document);
@@ -200,6 +278,38 @@ test("facet workload policy and saved native allowlist",()=>{
  check(!PortalSkuFilters.validateNative({order:[],columns:{id:"1"}}),"hidden id search");
  check(PortalSkuFilters.validateNative({order:[["id","asc"]],columns:{part_number:"X"}}),"common columns");
 });
+await (async()=>{
+ const name="actual SKU saved manager creates a personal filter from a realistic default draw";
+ try{
+    // Same data shape as DataTables server-side wire, including a structural
+    // row-tools column and hidden pk. A real accepted result is required.
+    wireOverride={length:10,start:0,order:[{column:0,dir:"asc"}],columns:[
+      {name:"row_tools",data:"row_tools",orderable:false,searchable:false,search:{value:""}},
+      {name:"pk",data:"pk",orderable:true,searchable:false,search:{value:""}},
+      {name:"sku_int",data:"sku_int",orderable:true,searchable:true,search:{value:""}},
+      {name:"part_number",data:"part_number",orderable:true,searchable:true,search:{value:"Alpha"}}
+    ]};
+    hold=true;request();check(el("#ufsCreate").disabled,"pending can save");
+    hold=false;answer(draw);
+    check(realSaved.diagnostics().accepted&&!el("#ufsCreate").disabled,"real manager rejected default SKU wire");
+    if(el("#ufsPanel").hidden)el("#ufsToggle").click();
+    el("#ufsName").value="Negative free stock";el("#ufsCreate").click();
+    await new Promise(resolve=>setTimeout(resolve,0));
+    const create=savedCalls.filter(p=>p.action==="create").at(-1);
+    check(create?.state.filters.stock_free==="negative"&&create.state.native.length===10,"create not sent");
+    check(create.state.native.order.length===0&&create.state.native.columns.part_number==="Alpha","structural sort or search lost");
+    check(el("#ufsPersonal").querySelector('[data-ufs-personal-id="1"]'),"personal shortcut missing");
+    // A real unsupported business sort is NOT silently discarded.
+    wireOverride={...wireOverride,order:[{column:2,dir:"asc"}],columns:wireOverride.columns.map((c,i)=>
+      i===2?{...c,name:"extra_cost_percentage",data:"extra_cost_percentage"}:c)};
+    request();check(el("#ufsCreate").disabled&&!realSaved.diagnostics().accepted,"cost sort allowed");
+    wireOverride=null;request();check(!el("#ufsCreate").disabled,"valid draw did not recover");
+    // Cleanup the stub catalog so mobile visual matrix measures normal layout.
+    window.confirm=()=>true;el("#ufsDelete").click();await new Promise(resolve=>setTimeout(resolve,0));
+    passed++;out.textContent+="PASS "+name+"\\n";
+ }catch(e){failed++;out.textContent+="FAIL "+name+": "+e.message+"\\n";}
+ finally{wireOverride=null;}
+})();
 PortalFilterVisualMatrix.install(el(".uf-workspace"),()=>requests.length);
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";
 })();

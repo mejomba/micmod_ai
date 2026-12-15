@@ -270,6 +270,12 @@
             }
             el("ufsLoad").disabled=!enabled||!ready||!valid;el("ufsDuplicate").disabled=!enabled||!valid;
             el("ufsCreate").disabled=!enabled||!accepted;el("ufsUpdate").disabled=!enabled||!accepted||!own;
+            if(config.normalizeNativeData){
+                const reason=!available?t("failed"):busy?t("loading"):!accepted?
+                    (error&&lastMessage?t(lastMessage):lang==="fa"?"ابتدا یک نتیجه معتبر جدول دریافت کنید.":"Wait for a successful table result."):"";
+                el("ufsCreate").title=reason;
+                el("ufsUpdate").title=reason;
+            }
             el("ufsRename").disabled=!enabled||!own;el("ufsDelete").disabled=!enabled||!own;el("ufsShare").disabled=!enabled||!own;
             el("ufsRetry").hidden=available;el("ufsRetry").disabled=busy;
             el("ufsCurrent").textContent=!available&&!busy?t("failed"):current==="last"?t("last"):current==="default"?t("default_loaded"):current||"";
@@ -361,6 +367,8 @@
         translate();await refresh(true);
         return {
             initial,
+            // No saved names, filter values, user IDs, CSRF or stock data.
+            diagnostics(){return {available,ready,busy,accepted:!!accepted,reason:lastMessage||null};},
             connect(value){handle=value;},
             initialized(){ready=true;renderList();},
             useInitial(options,choice,onIncompatible){
@@ -380,7 +388,8 @@
             accepted(filters,data,relative){
                 firstDraw=false;
                 try{
-                    const native=captureNative(data,config.pageSizes||sizes,config.preservePk);
+                    const source=config.normalizeNativeData?config.normalizeNativeData(data):data;
+                    const native=captureNative(source,config.pageSizes||sizes,config.preservePk);
                     if(config.validateNative&&!config.validateNative(native))throw Error("incompatible_table");
                     accepted={filters:copy(filters),native,relative:copy(relative)};
                     if(["incompatible_table","invalid_table_sort","invalid_table_pagination"].includes(lastMessage))message("");

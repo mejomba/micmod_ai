@@ -205,13 +205,17 @@
         let controller=null;
         const options={
             processing:true,autoWidth:false,full_row_select:false,scrollX:false,bFilter:true,
+            // Match the SKU initialize response (no explicit initial sort)
+            // and its first permitted page size. Saved state may override both.
+            order:[],pageLength:10,
             dom:'Blfrtip',buttons:['copyHtml5','excelHtml5','csvHtml5','pdfHtml5']
         };
         if(host&&schemaNode){
             const schema=JSON.parse(schemaNode.textContent);
             const saved=PortalSkuFilters.supports(schema,location.href)?
-                await PortalSavedFilters.prepare(host,{pageSizes:[10,25,50,100,500],
-                    validateNative:PortalSkuFilters.validateNative}):null;
+                await PortalSavedFilters.prepare(host,PortalSkuFilters.savedConfig()):null;
+            // Read-only debugging: no filter values, data, tokens or usernames.
+            window.portalSkuSavedDiagnostic=()=>saved?.diagnostics()||{available:false,reason:"unsupported_mode"};
             controller=PortalSkuFilters.mount(host,table,schema,{
                 saved,options,facetsUrl:"{% url 'inquiry:sku.filter.facets' %}",
                 legacyLinks:document.getElementById("skuLegacyModes"),
