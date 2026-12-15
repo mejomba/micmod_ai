@@ -108,11 +108,21 @@ class OrderExportFilterTests(TestCase):
                     try:
                         content = b''.join(response.streaming_content)
                     finally:
-                        response.close()
+                        # RequestFactory bypasses Django's ClientHandler, which
+                        # suppresses connection cleanup when closing streaming
+                        # responses inside TestCase's outer transaction.
+                        # Close the file normally, without emitting the HTTP
+                        # lifecycle signal for this direct view invocation.
+                        with patch('django.http.response.signals.request_finished.send'):
+                            response.close()
+                    self.assertTrue(response.closed)
+                    # Regression: closing Excel must not break the next CSV query.
+                    self.assertEqual(Order.objects.count(), 4)
                     if kind == 'excel':
                         wb = load_workbook(io.BytesIO(content))
                         headers, *rows = list(wb.active.values)
                         self.assertTrue(all(cell.data_type != 'f' for row in wb.active for cell in row))
+                        wb.close()
                     else:
                         headers, *rows = list(csv.reader(io.StringIO(content.decode('utf-8-sig'))))
                 self.assertEqual(len(rows), 2)
