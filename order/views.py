@@ -59,6 +59,9 @@ from .trade_payment_schedule import render_payment_links, render_payment_schedul
 from .trade_payment_filters import apply_payment_filter, payment_totals, PAYMENT_FILTERS
 from .trade_order_excel import EXPORT_FIELDS, PAYMENT_KEYS, selected_fields, build_order_export
 from .order_list_access import can_view_order_payments, visible_order_filters
+from .order_list_brand_packaging import (
+    add_brand_packaging_columns, annotate_brand_packaging, apply_brand_packaging_cells,
+)
 from .packing_error_messages import packing_error_payload
 from .packing_change_history import build_packing_change_history
 from .packing_workflow_timeline import build_packing_workflow_timeline
@@ -1029,7 +1032,20 @@ class OrderDataTableListView(AjaxDatatableView):
         if getattr(self, '_export_skip_forecasts', False):
             return qs.distinct()
         from .forecast_presentation import annotate_order_forecasts, filter_order_forecasts
-        return filter_order_forecasts(annotate_order_forecasts(qs.distinct()), request.POST)
+        qs = filter_order_forecasts(annotate_order_forecasts(qs.distinct()), request.POST)
+        if user_group == 'trade':
+            # The existing work_day column participates in global search, but its
+            # display property is not an ORM field. Mirror that property in SQL
+            # so it cannot break the new brand (or any existing global) search.
+            today = timezone.localtime(timezone.now()).date()
+            cutoff = timezone.make_aware(datetime.combine(today, datetime.min.time()).replace(hour=16),
+                                         timezone.get_current_timezone())
+            qs = qs.annotate(work_day=Case(
+                When(last_work_flow__current_state_name='تایید بازرگانی',
+                     last_work_flow__created_date__gte=cutoff, then=Value('فردا')),
+                default=Value('-'), output_field=CharField(),
+            ))
+        return annotate_brand_packaging(qs, request.user)
 
     def get_response_dict(self, request, paginator, draw_idx, start_pos):
         response = super().get_response_dict(request, paginator, draw_idx, start_pos)
@@ -1089,10 +1105,9 @@ class OrderDataTableListView(AjaxDatatableView):
                             ])
         row['weight'] = f'{parse_number(obj.final_total_weight):,}'
         row['item__purchase_group'] = obj.final_purchase_group
-        row['work_day'] = obj.trade_work_day
+        row['work_day'] = obj.work_day if hasattr(obj, 'work_day') else obj.trade_work_day
 
-        row['item_brand'] = obj.item.brand.title if obj.item.brand else ''
-        row['trade_item_brand'] = obj.item_trade.brand.title if obj.item_trade and obj.item_trade.brand else ''
+        apply_brand_packaging_cells(row, obj)
         row['commitment_date_difference'] = obj.commitment_date_difference if obj.commitment_date_difference else '-'
 
         try:
@@ -1150,7 +1165,9 @@ class OrderDataTableListView(AjaxDatatableView):
     def customize_row_trade(self, row, obj):
         self.customize_payment_columns(row, obj)
         row['delay_reason__description'] = [d.description for d in obj.delay_reason.all()]
-        row['item__batch_count'] = obj.final_item.batch_count
+        # Preserve the existing final-item batch count, including zero.
+        batch_count = getattr(getattr(obj, 'final_item', None), 'batch_count', None)
+        row['item__batch_count'] = '' if batch_count is None else batch_count
         try:
             t = getattr(obj.workflows.filter(state='تایید مدیر فروش', wf_status=3).order_by('id').first(), 'created_date', None)
             row['trade_state_time'] = timezone.localtime(t).strftime('%m/%d/%Y \n%H:%M') if t else '-'
@@ -1435,7 +1452,7 @@ class OrderDataTableListView(AjaxDatatableView):
                 {'name':'forecast_status_code','title':'وضعیت پیش‌بینی' if fa else 'Forecast status','visible':True,'orderable':True,'searchable':False},
                 {'name':'forecast_delay','title':'انحراف (روز)' if fa else 'Variance (days)','visible':True,'orderable':True,'searchable':False},
             ])
-        self.column_defs = columns
+        self.column_defs = add_brand_packaging_columns(columns, request.user, fa)
         # Keep the base group's layout; add financial columns once for non-trade superusers.
         if can_view_order_payments(request.user) and request.user.base_group != 'trade':
             existing_names = {column['name'] for column in self.column_defs}
