@@ -3,6 +3,7 @@ import json
 from unittest.mock import patch
 
 from django.db import connection
+from django.db.models import Sum
 from django.test import RequestFactory, TestCase
 from django.test.utils import CaptureQueriesContext
 
@@ -69,12 +70,29 @@ class SkuStockTests(TestCase):
         return request
 
     def test_grouped_reservation_parity_overlap_join_and_clamp(self):
+        def frozen_reference(item, code):
+            # Independent exact legacy predicates; do not call the new shared
+            # source builder here, otherwise a source regression could self-pass.
+            receipts = Order.objects.filter(
+                item=item, is_wh=True, receipt_in_wh=True, sepidar_wh_code=code,
+                is_deleted=False, factor_items__factor__sepidar_id__isnull=True,
+                cancel=False, is_kasri=False)
+            excluded = receipts.values_list("id", flat=True)
+            receipt = receipts.aggregate(total=Sum("quantity"))["total"] or 0
+            allocation = OrderOrder.objects.filter(
+                sepidar_wh_code__isnull=False, sepidar_wh_code=code, item=item,
+                fi__factor__sepidar_id__isnull=True).exclude(
+                    order_rel_id__in=excluded).aggregate(total=Sum("quantity"))["total"] or 0
+            result = allocation + receipt
+            return 0 if not result or result < 0 else result
         result = grouped_reservations(self.ids, [2, 28])
         self.assertEqual(self.a.reserved_count_in_portal(2), 10)
         self.assertEqual(self.a.reserved_count_in_portal(28), 7)
         for item in (self.a, self.b, self.c):
             for code in (2, 28):
-                self.assertEqual(result.get((item.pk, code), 0), item.reserved_count_in_portal(code))
+                expected = frozen_reference(item, code)
+                self.assertEqual(item.reserved_count_in_portal(code), expected)
+                self.assertEqual(result.get((item.pk, code), 0), expected)
         self.assertEqual(result.get((self.b.pk, 2)), 0)
 
     def test_snapshot_matches_legacy_free_helper(self):
@@ -173,6 +191,7 @@ class SkuStockTests(TestCase):
             obj = qs.get(pk=self.a.pk)
             stock, free = view.qty_str(obj)
             self.assertIn("Central", stock)
+            self.assertIn("جمع: 15", stock)
             self.assertIn("-2", free)
             self.assertIn("getPortalReserveQuantity", free)
             self.assertFalse(view.get_response_metadata(qs)["sku_bulk_available"])

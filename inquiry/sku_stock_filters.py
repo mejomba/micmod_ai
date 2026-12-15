@@ -45,7 +45,11 @@ def _ids(ids):
 def _snapshot():
     # Legacy cache uses a falsy value as a miss. Its payload has no completeness
     # timestamp; validate shape, not an invented guarantee from Sepidar.
-    raw = cache.get(CACHE_KEY)
+    try:
+        raw = cache.get(CACHE_KEY)
+    except Exception as exc:
+        # A failed cache read is not proof of empty stock.
+        raise StockUnavailable() from exc
     if not isinstance(raw, dict) or not raw:
         raise StockUnavailable()
     count = 0
@@ -118,9 +122,12 @@ def matches(rows, values):
     if not scoped:
         # Warehouse alone means represented stock in that warehouse.
         return False
-    if not _sign(sum(row.sepidar for row in scoped), values.get("stock_sepidar")):
+    sepidar, free = sum(row.sepidar for row in scoped), sum(row.free for row in scoped)
+    if not isfinite(sepidar) or not isfinite(free):
+        raise StockUnavailable()
+    if not _sign(sepidar, values.get("stock_sepidar")):
         return False
-    if not _sign(sum(row.free for row in scoped), values.get("stock_free")):
+    if not _sign(free, values.get("stock_free")):
         return False
     reservation = values.get("stock_reserved")
     has_reservation = any(row.reserved > 0 for row in scoped)

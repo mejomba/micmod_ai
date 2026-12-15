@@ -15,8 +15,8 @@ def reservation_sources(**filters):
 
 
 def reserved_total(receipt, allocation):
-    result = (receipt or 0) + (allocation or 0)
-    return result if result and result >= 0 else 0
+    result = (allocation or 0) + (receipt or 0)
+    return 0 if not result or result < 0 else result
 
 
 def reserved_for_item(item, warehouse):

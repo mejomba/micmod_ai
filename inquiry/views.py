@@ -424,7 +424,9 @@ class SkuListDataTableView(CustomAjaxDataTable):
             rows = selection.rows_by_pk.get(obj.pk)
             if rows is None:
                 return 0, 0
-            return self._render_stock_rows(obj, ((escape(row.name), row.sepidar, row.reserved) for row in rows))
+            return self._render_stock_rows(
+                obj, ((escape(row.name), row.sepidar, row.reserved) for row in rows),
+                total_quantity=sum(row.sepidar for row in rows))
         all_stock_quantity = cache.get('all_stock_quantity')
         if not all_stock_quantity:
             print('not in cache...')
@@ -457,7 +459,7 @@ class SkuListDataTableView(CustomAjaxDataTable):
                 yield name, sepidar_quantity, obj.reserved_count_in_portal(code)
         return self._render_stock_rows(obj, legacy_rows())
 
-    def _render_stock_rows(self, obj, rows):
+    def _render_stock_rows(self, obj, rows, total_quantity=None):
         sepidar_qty_str = ''
         free_qty_str = ''
         reserve_detail_btn = ''
@@ -477,7 +479,8 @@ class SkuListDataTableView(CustomAjaxDataTable):
                                         </span>'''
 
         free_qty_str += reserve_detail_btn
-        sepidar_qty_str += f'\n<hr> جمع: {parse_number(obj.total_quantity):,}'
+        total = obj.total_quantity if total_quantity is None else total_quantity
+        sepidar_qty_str += f'\n<hr> جمع: {parse_number(total):,}'
 
         return sepidar_qty_str, free_qty_str
 
