@@ -1016,15 +1016,18 @@ class OrderDataTableListView(AjaxDatatableView):
                 qs = qs.none()
             # AjaxDatatable may defer non-column fields via only(); an annotation
             # avoids a select_related/deferred-field conflict or extra currency queries.
-            qs = qs.annotate(list_order_currency_title=F('currency__title_en')).prefetch_related(
-                Prefetch(
-                    'order_payment_items',
-                    queryset=OrderPaymentItem.objects.filter(is_deleted=False).select_related(
-                        'payment__currency', 'currency'
-                    ).order_by('pay_date', 'pk'),
-                    to_attr='list_payment_items',
+            if not getattr(self, '_export_skip_payment_rows', False):
+                qs = qs.annotate(list_order_currency_title=F('currency__title_en')).prefetch_related(
+                    Prefetch(
+                        'order_payment_items',
+                        queryset=OrderPaymentItem.objects.filter(is_deleted=False).select_related(
+                            'payment__currency', 'currency'
+                        ).order_by('pay_date', 'pk'),
+                        to_attr='list_payment_items',
+                    )
                 )
-            )
+        if getattr(self, '_export_skip_forecasts', False):
+            return qs.distinct()
         from .forecast_presentation import annotate_order_forecasts, filter_order_forecasts
         return filter_order_forecasts(annotate_order_forecasts(qs.distinct()), request.POST)
 
