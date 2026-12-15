@@ -327,6 +327,8 @@ class PriceInquiryResult(BaseModel):
                                                                                             if v.get('method', '').lower() == "express" else
                                                                                 (self.sku.air_extra_cost_percentage or 0 if not settings.delivery_in_china else 0)
                                                                                             if v.get('method', '').lower() == "air" else
+                                                                                (self.sku.train_extra_cost_percentage or 0 if not settings.delivery_in_china else 0)
+                                                                                            if v.get('method', '').lower() == "train" else
                                                                                 (self.sku.sea_extra_cost_percentage or 0
                                                                                             if not settings.delivery_in_china else 0)
                                                                             )
@@ -355,7 +357,11 @@ class PriceInquiryResult(BaseModel):
                 # if d:
                 #     self.extra_data._rmb_final_price_ = d
                 for k, v in self.extra_data._rmb_final_price_.items():
-                    if k.lower() in ['express']:
+                    if v.get('method', '').lower() == 'train':
+                        self.extra_data._rmb_final_price_[k] = {
+                            **v, 'price': v['price'] * (1 + (settings.train_extra_percent or 0) / 100)
+                        }
+                    elif k.lower() in ['express']:
                         express_extra_percent = (settings.express_extra_percent or 0) / 100
                         self.extra_data._rmb_final_price_[k] = {
                             'duration': self.extra_data._rmb_final_price_[k]['duration'],
@@ -388,6 +394,8 @@ class PriceInquiryResult(BaseModel):
         elif title.lower() == 'air':
             return "3-5 هفته"
         elif title.lower() == 'sea':
+            return "12-14 هفته"
+        elif title.lower() == 'train':
             return "12-14 هفته"
 
     def rial_final_price_rendered(self):
@@ -485,6 +493,21 @@ class PriceInquiryResult(BaseModel):
         else:
             return rmb_price * talar_rmb_rate / free_rmb_rate
 
+    def _add_default_train_cost(self, out):
+        """Add the configured rail rate independently of supplier country and purchase currency."""
+        settings = self.price_settings
+        rate = settings.train_transportation_cost
+        if rate is None or rate < 0 or not self.sku or not self.sku.purchase_group or not self.weight:
+            return out
+        if not any(key.lower() == 'train' for key in out):
+            multiplier = 1 / settings.free_rmb_rate if settings.calculation_method == CalculationMethod.Old else 1
+            out['train'] = {
+                'price': multiplier * (self.sku.purchase_group.train_transportation or 1) * rate * self.weight / 1000,
+                'method': 'train',
+                'duration': self.select_title('train'),
+            }
+        return out
+
     @queryable_property
     def transportations_cost(self):
         trade_transportation_method_json = self.trade_transportation_method_json # or self.sku.trade_transportation_method_json or self.supplier.trade_transportation_method_json or self.sku.purchase_group.trade_transportation_method_json
@@ -505,9 +528,10 @@ class PriceInquiryResult(BaseModel):
                 elif currency_type.lower() == 'rial':
                     rmb = (item.variable_cost + item.fixed_cost) / self.price_settings.customs_rmb_rate
 
-                out.update({item.title: {'price': rmb * self.weight / 1000,
+                train_multiplier = (self.sku.purchase_group.train_transportation or 1) if item.method.lower() == 'train' else 1
+                out.update({item.title: {'price': train_multiplier * rmb * self.weight / 1000,
                                          'method': item.method,
-                                         'duration': 'xxxx'}
+                                         'duration': self.select_title('train') if item.method.lower() == 'train' else 'xxxx'}
                             })
 
             cost_multiplier = 1/self.price_settings.free_rmb_rate if self.price_settings.calculation_method == CalculationMethod.Old else 1
@@ -567,7 +591,7 @@ class PriceInquiryResult(BaseModel):
                             'duration': '12-14 هفته'}
                 })
 
-            return out
+            return self._add_default_train_cost(out)
         else:
             # trade_transportation_method_obj |= TradeTransportationMethod.objects.filter(access_type__isnull=False)
             trade_transportation_method_obj |= TradeTransportationMethod.objects.filter(access_type__in=dj_settings.PUBLIC_TRADE_TRANSPORTATION_METHOD)
@@ -586,9 +610,9 @@ class PriceInquiryResult(BaseModel):
 
                 out.update({item.title: {'price': transportation_cost_multiplier * rmb * self.weight / 1000,
                                          'method': item.method,
-                                         'duration': 'xxxx'}
+                                         'duration': self.select_title('train') if item.method.lower() == 'train' else 'xxxx'}
                             })
-            return out
+            return self._add_default_train_cost(out)
 
     @queryable_property
     def customs_cost(self):
@@ -759,18 +783,21 @@ class InquiryResult(AbsBaseModel):
                                                       blank=True)
     air_transportation_cost_1 = models.FloatField(verbose_name=_('air_transportation_cost_1'), null=True, blank=True)
     sea_transportation_cost_1 = models.FloatField(verbose_name=_('sea_transportation_cost_1'), null=True, blank=True)
+    train_transportation_cost_1 = models.FloatField(verbose_name=_('train_transportation_cost_1'), null=True, blank=True)
 
     #  express - air - sea (2) => 7400
     express_transportation_cost_2 = models.FloatField(verbose_name=_('express_transportation_cost_2'), null=True,
                                                       blank=True)
     air_transportation_cost_2 = models.FloatField(verbose_name=_('air_transportation_cost_2'), null=True, blank=True,)
     sea_transportation_cost_2 = models.FloatField(verbose_name=_('sea_transportation_cost_2'), null=True, blank=True)
+    train_transportation_cost_2 = models.FloatField(verbose_name=_('train_transportation_cost_2'), null=True, blank=True)
 
     #  express - air - sea (3) => transportations_cost
     express_transportation_cost_3 = models.FloatField(verbose_name=_('express_transportation_cost_3'), null=True,
                                                       blank=True)
     air_transportation_cost_3 = models.FloatField(verbose_name=_('air_transportation_cost_3'), null=True, blank=True)
     sea_transportation_cost_3 = models.FloatField(verbose_name=_('sea_transportation_cost_3'), null=True, blank=True)
+    train_transportation_cost_3 = models.FloatField(verbose_name=_('train_transportation_cost_3'), null=True, blank=True)
 
     inquiry_price_json = models.JSONField(null=True, blank=True)
 

@@ -45,9 +45,37 @@ class LegalProfileFactorPrintTests(SimpleTestCase):
         self.assertEqual(info['type'], 'مسئولیت محدود')
         self.assertEqual(info['address'], 'آدرس ب')
         self.assertEqual(info['phone'], '021222222')
-        self.assertEqual(info['economical_number'], '-')
+        self.assertEqual(info['economical_number'], '00123456780')
         self.assertTrue(ctx['legal_profile_options'][1]['selected'])
         self.assertEqual(self.customer.title, 'مشتری پایه')
+
+    def test_explicit_and_blank_economic_number(self):
+        profile = self.customer.legal_profiles[0]
+        profile['economic_number'] = '001234567890'
+        buyer = customer_print_context(self.customer, '0')['buyer_info']
+        self.assertEqual(buyer['economical_number'], '001234567890')
+        self.assertEqual(buyer['national_number'], '00123456789')
+        for value in ('', '   ', None):
+            profile['economic_number'] = value
+            buyer = customer_print_context(self.customer, '0')['buyer_info']
+            self.assertEqual(buyer['economical_number'], buyer['national_number'])
+
+    def test_shared_seller_template_has_only_official_values_when_official(self):
+        template = get_template('factor/partial/print_seller.html')
+        official = template.render({'official': True})
+        regular = template.render({'official': False})
+        for value in ('رهاورد تجارت آینده', '411563971988', '14006919030',
+                      '1135716141', '66737320/66730893', 'پلاک 596', 'واحد2'):
+            self.assertIn(value, official)
+            self.assertNotIn(value, regular)
+        self.assertIn('میکرومدرن', regular)
+        self.assertNotIn('میکرومدرن', official)
+        for html in (official, regular):
+            self.assertIn('تلفن/نمابر:', html)
+            self.assertNotIn('data-key="fax"', html)
+            self.assertNotIn('data-key="phone"', html)
+        for path in ('factor/factor_print.html', 'micmod-base/quotation/view-print-raw.html'):
+            self.assertIn("with official=data.is_official only", get_template(path).template.source)
 
     def test_invalid_foreign_or_injected_selection_rejected(self):
         for invalid in ('2', '-1', '1;DROP', '۰۰', '00', 'abc', '99999999999999'):

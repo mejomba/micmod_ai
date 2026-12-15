@@ -615,8 +615,8 @@ def print_view(request,id=-1, *, context_only=False):
                                 item['rmb_final_price'] = price_inquiry_result.rmb_final_price
                             item["price_update_date"] = to_jalali(price_inquiry_result.price_update_date, "%Y-%m-%d")
                         else:
-                            item["rial_final_price"] = {'express': None, 'air': None, 'sea': None}
-                            item["rial_final_price_new_order"] = {'express': None, 'air': None, 'sea': None}
+                            item["rial_final_price"] = {'express': None, 'air': None, 'sea': None, 'train': None}
+                            item["rial_final_price_new_order"] = {'express': None, 'air': None, 'sea': None, 'train': None}
 
                         if price_inquiry_result_bazar:
                             price_setting = price_inquiry_result_bazar.price_settings

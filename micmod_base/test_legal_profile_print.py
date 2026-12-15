@@ -61,9 +61,16 @@ class QuotationLegalProfilePrintTests(SimpleTestCase):
                               {'legal_profile': '1'})
         self.assertEqual(result['buyer_info']['name'], 'شرکت دوم')
         self.assertEqual(result['buyer_info']['national_number'], '00123456780')
+        self.assertEqual(result['buyer_info']['economical_number'], '00123456780')
         self.assertEqual(result['buyer_info']['postal_code'], '9988776655')
         self.assertEqual(result['buyer_info']['address'], 'آدرس شرکت دوم')
         self.assertEqual(result['selected_legal_profile'], '1')
+
+    def test_quotation_print_explicit_economic_number(self):
+        self.first.legal_profiles[0]['economic_number'] = '001234567890'
+        result = self._single(reverse('micmod_base:print_customer', args=[101]), {'legal_profile': '0'})
+        self.assertEqual(result['buyer_info']['economical_number'], '001234567890')
+        self.assertEqual(result['buyer_info']['national_number'], '00123456789')
 
     def test_expert_print_has_same_selection(self):
         result = self._single(reverse('micmod_base:quotations.print-view', args=[101]),

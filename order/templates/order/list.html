@@ -82,6 +82,25 @@
                         <div class="col-12">
                             <div class="container-fluid">
                                 {% include 'order/partial/trade_order_export.html' %}
+                                 <div id="orderFullExportToken" hidden>{% csrf_token %}</div>
+                                 <div id="orderFullExportStatus" class="small my-1" role="status" aria-live="polite"></div>
+                                 <section id="orderExportColumnPanel" class="border rounded p-3 mb-3"
+                                          dir="rtl" aria-labelledby="orderExportColumnTitle" hidden>
+                                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                         <h3 id="orderExportColumnTitle" class="fs-6 fw-bold mb-0">انتخاب ستون‌های خروجی</h3>
+                                         <div class="d-flex gap-2">
+                                             <button type="button" class="btn btn-sm btn-outline-primary" id="orderExportColumnAll">انتخاب همه</button>
+                                             <button type="button" class="btn btn-sm btn-outline-secondary" id="orderExportColumnNone">لغو انتخاب همه</button>
+                                         </div>
+                                     </div>
+                                     <p class="text-muted small mb-2">خروجی شامل تمام سفارش‌های منطبق با فیلتر فعلی و فقط ستون‌های انتخاب‌شده است.</p>
+                                     <div id="orderExportColumnFields" class="row g-2 mx-0 mb-3"></div>
+                                     <div class="d-flex flex-wrap align-items-center gap-2">
+                                         <button type="button" class="btn btn-sm btn-primary" id="orderExportColumnConfirm" disabled>تهیه خروجی</button>
+                                         <button type="button" class="btn btn-sm btn-light" id="orderExportColumnCancel">انصراف</button>
+                                         <span id="orderExportColumnCount" class="small text-muted" role="status" aria-live="polite"></span>
+                                     </div>
+                                 </section>
                                 <div class="table-responsive p-2">
                                     <table id="order_list" width="100%" class="m-table table-striped table-bordered w-100">
 
@@ -104,7 +123,9 @@
 <script src="{% static 'js/local/trade-payment-filters.js' %}"></script>
 <script src="{% static 'js/local/trade-order-export.js' %}"></script>
 {% endif %}
+
 <script src="{% static 'js/local/order-list-full-export.js' %}"></script>
+<script src="{% static 'js/local/order-datatable-export.js' %}"></script>
 <script language="javascript">
 let extraData = { q: null, filter_type: null, filter_value: null, filter_stage: null,
     forecast_status: null, forecast_from: null, forecast_to: null,
@@ -130,6 +151,7 @@ $(document).ready(function() {
         TradePaymentFilters.setup($('#order_list'), extraData, tableOptions,
             "{% url 'order:order.list.datatable' %}");
     }
+    OrderDatatableExport.setup($('#order_list'), tableOptions, "{% url 'order:order.list.export' %}");
     AjaxDatatableViewUtils.initialize_table(
         $('#order_list'), "{% url 'order:order.list.datatable' %}", tableOptions, extraData
     );

@@ -168,3 +168,26 @@ class SaleDocumentRMBRenderTests(SimpleTestCase):
         for path in ('factor/templates/factor/factor.html',
                      'micmod_base/templates/micmod-base/quotation/view.html'):
             self.assertIn(EDITOR, (ROOT / path).read_text(encoding='utf-8'))
+
+
+    def test_legacy_factor_conditions_above_item_headers_without_ajax_duplicate(self):
+        templates = ROOT / 'factor/templates/factor'
+        parent = (templates / 'factor.html').read_text(encoding='utf-8')
+        include = "{% include 'factor/partial/sale_conditions_editor.html' %}"
+        # Saved factor paths delegate to the respective item template. The
+        # quotation-selection path retains its own single persistent editor,
+        # outside the AJAX replacement container.
+        self.assertEqual(parent.count(include), 1)
+        self.assertEqual(parent.count("sac_inline=True"), 3)
+        self.assertLess(parent.index("id_select_quotation_for_factor"), parent.index(include))
+        self.assertLess(parent.index(include), parent.index('id="ajax_quotation_items"'))
+        self.assertIn("{% include 'factor/factor_item.html' with form_s=form_s quotation=quotation sac_inline=True %}", parent)
+        self.assertIn("{% include 'factor/wh_factor_items.html' with form_s=form_s quotation=quotation sac_inline=True %}", parent)
+        for name in ('factor_item.html', 'wh_factor_items.html'):
+            with self.subTest(template=name):
+                source = (templates / name).read_text(encoding='utf-8')
+                self.assertEqual(source.count(include), 1)
+                self.assertRegex(source, r"\{% if sac_inline %\}\s*" + re.escape(include) + r"\s*\{% endif %\}")
+                self.assertLess(source.index('id="factor-header"'), source.index(include))
+                self.assertLess(source.index(include), source.index('<!-- items header -->'))
+                self.assertLess(source.index('<!-- items header -->'), source.index('id="sortable-container"'))

@@ -669,5 +669,13 @@
   "sac_cheque_rmb_basis": "Rate reference date",
   "sac_cheque_rmb_missing": "Select the cheque receipt date",
   "sac_cheque_rmb_loading": "Loading exchange rate…",
-  "sac_cheque_rmb_fallback": "Last valid rate before reference date"
+  "sac_cheque_rmb_fallback": "Last valid rate before reference date",
+    "train": "Train",
+    "train_transportation_cost": "Train transportation cost",
+    "train_transportation": "Train transportation coefficient",
+    "train_extra_percent": "Train extra percentage",
+    "train_extra_cost_percentage": "Train item extra cost percentage",
+    "train_transportation_cost_1": "Train price (Rial)",
+    "train_transportation_cost_2": "Train new order price (Rial)",
+    "train_transportation_cost_3": "Train price (RMB)"
 }

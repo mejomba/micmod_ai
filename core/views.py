@@ -1478,11 +1478,15 @@ class CustomAjaxDataTable(AjaxDatatableView):
         response_dict['footer_message'] = self.footer_message(qs, params)
         response_dict['toolbar_message'] = self.toolbar_message(qs, params)
 
-        response_dict['avg'] = qs.aggregate(sea_avg=Avg(Coalesce('sea_extra_cost_percentage', Value(0.0))),
-                                            kala_avg=Avg(Coalesce('extra_cost_percentage', Value(0.0))),
-                                            air_avg=Avg(Coalesce('air_extra_cost_percentage', Value(0.0))),
-                                            express_avg=Avg(Coalesce('express_extra_cost_percentage', Value(0.0)))
-                                            )
+        cost_averages = {
+            'sea_avg': Avg(Coalesce('sea_extra_cost_percentage', Value(0.0))),
+            'kala_avg': Avg(Coalesce('extra_cost_percentage', Value(0.0))),
+            'air_avg': Avg(Coalesce('air_extra_cost_percentage', Value(0.0))),
+            'express_avg': Avg(Coalesce('express_extra_cost_percentage', Value(0.0))),
+        }
+        if request.user.is_superuser or request.user.groups.filter(name__in=['CEO', 'total_admin']).exists():
+            cost_averages['train_avg'] = Avg(Coalesce('train_extra_cost_percentage', Value(0.0)))
+        response_dict['avg'] = qs.aggregate(**cost_averages)
         response_dict['count'] = qs.count()
         response_dict['pk_values'] = ','.join(map(str, qs.values_list('pk', flat=True)))
 

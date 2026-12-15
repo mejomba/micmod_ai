@@ -1274,5 +1274,13 @@
   "sac_cheque_rmb_basis": "تاریخ مبنای نرخ",
   "sac_cheque_rmb_missing": "تاریخ وصول چک را انتخاب کنید",
   "sac_cheque_rmb_loading": "در حال دریافت نرخ ارز…",
-  "sac_cheque_rmb_fallback": "آخرین نرخ معتبر قبل از تاریخ مبنا"
+  "sac_cheque_rmb_fallback": "آخرین نرخ معتبر قبل از تاریخ مبنا",
+    "train": "حمل زمینی",
+    "train_transportation_cost": "هزینه حمل زمینی",
+    "train_transportation": "ضریب حمل زمینی",
+    "train_extra_percent": "درصد اضافی (زمینی)",
+    "train_extra_cost_percentage": "%ه.م کالا زمینی",
+    "train_transportation_cost_1": "قیمت زمینی (ریال)",
+    "train_transportation_cost_2": "قیمت زمینی سفارش جدید (ریال)",
+    "train_transportation_cost_3": "قیمت زمینی (یوان)"
 }

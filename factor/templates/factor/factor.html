@@ -58,11 +58,11 @@
     {% if obj %}
         <div>
         {% if request.user.is_superuser %}
-            {% include 'factor/factor_item.html' with form_s=form_s quotation=quotation %}
+            {% include 'factor/factor_item.html' with form_s=form_s quotation=quotation sac_inline=True %}
         {% elif request.user.base_group == 'wh' %}
-            {% include 'factor/wh_factor_items.html' with form_s=form_s quotation=quotation %}
+            {% include 'factor/wh_factor_items.html' with form_s=form_s quotation=quotation sac_inline=True %}
         {% else %}
-            {% include 'factor/factor_item.html' with form_s=form_s quotation=quotation %}
+            {% include 'factor/factor_item.html' with form_s=form_s quotation=quotation sac_inline=True %}
         {% endif %}
         </div>
     {% else %}
@@ -100,10 +100,10 @@
         </div>
         <div class="select2 select_quotation_for_factor" id="id_select_quotation_for_factor" name="select_quotation_for_factor"></div>
 
+        {% include 'factor/partial/sale_conditions_editor.html' %}
         <div id="ajax_quotation_items"></div>
     {% endif %}
 
-    {% include 'factor/partial/sale_conditions_editor.html' %}
 {% endblock form_content %}
 
 {% block before_button %}

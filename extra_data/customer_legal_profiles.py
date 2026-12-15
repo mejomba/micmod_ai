@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError
 PROFILE_FIELDS = (
     ('name', 'نام', 255),
     ('national_id', 'شناسه ملی', 11),
+    ('economic_number', 'شماره اقتصادی', 12),
     ('type', 'نوع', 100),
     ('postal_code', 'کد پستی', 10),
     ('address', 'آدرس', 1000),
@@ -49,6 +50,15 @@ def normalize_customer_legal_profiles(value):
                     f'پروفایل {row_number}: {label} باید متن باشد.'
                 )
             text = raw.strip()
+            if key == 'economic_number':
+                # Optional; keep older JSON entries valid and preserve leading zeros.
+                if not text:
+                    continue
+                text = text.translate(PERSIAN_ARABIC_DIGITS)
+                if not re.fullmatch(r'[0-9]{1,12}', text):
+                    raise ValidationError(
+                        f'پروفایل {row_number}: {label} باید حداکثر ۱۲ رقم باشد.'
+                    )
             if not text:
                 raise ValidationError(f'پروفایل {row_number}: {label} الزامی است.')
             if key in ('national_id', 'postal_code'):
