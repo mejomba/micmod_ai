@@ -116,8 +116,11 @@ class OrderExportFilterTests(TestCase):
                         with patch('django.http.response.signals.request_finished.send'):
                             response.close()
                     self.assertTrue(response.closed)
-                    # Regression: closing Excel must not break the next CSV query.
-                    self.assertEqual(Order.objects.count(), 4)
+                    # Regression: the connection must remain usable after close.
+                    # BaseManager excludes soft-deleted orders by default.
+                    fixture_filter = {'order_number__startswith': 'FULL-EXPORT-'}
+                    self.assertEqual(Order.objects.filter(**fixture_filter).count(), 3)
+                    self.assertEqual(Order.objects.full_queryset(**fixture_filter).count(), 4)
                     if kind == 'excel':
                         wb = load_workbook(io.BytesIO(content))
                         headers, *rows = list(wb.active.values)
