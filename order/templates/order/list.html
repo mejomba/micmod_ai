@@ -81,6 +81,8 @@
                         <div class="col-12">
                             <div class="container-fluid">
                                 {% include 'order/partial/trade_order_export.html' %}
+                                 <div id="orderFullExportToken" hidden>{% csrf_token %}</div>
+                                 <div id="orderFullExportStatus" class="small my-1" role="status" aria-live="polite"></div>
                                 <div class="table-responsive p-2">
                                     <table id="order_list" width="100%" class="m-table table-striped table-bordered w-100">
 
@@ -103,6 +105,7 @@
 <script src="{% static 'js/local/trade-payment-filters.js' %}"></script>
 <script src="{% static 'js/local/trade-order-export.js' %}"></script>
 {% endif %}
+<script src="{% static 'js/local/order-datatable-export.js' %}"></script>
 <script language="javascript">
 let extraData = { q: null, filter_type: null, filter_value: null, filter_stage: null,
     forecast_status: null, forecast_from: null, forecast_to: null,
@@ -119,19 +122,14 @@ $(document).ready(function() {
             full_row_select: false,
             scrollX: false,
             bFilter: true,
-            dom: 'Blfrtip',
-            buttons: [
-                'copyHtml5',
-                'excelHtml5',
-                'csvHtml5',
-                'pdfHtml5'
-            ]
+            dom: 'Blfrtip'
     };
     if (document.getElementById('tradePaymentPanel')) {
         TradeOrderExport.setup($('#order_list'));
         TradePaymentFilters.setup($('#order_list'), extraData, tableOptions,
             "{% url 'order:order.list.datatable' %}");
     }
+    OrderDatatableExport.setup($('#order_list'), tableOptions, "{% url 'order:order.list.export' %}");
     AjaxDatatableViewUtils.initialize_table(
         $('#order_list'), "{% url 'order:order.list.datatable' %}", tableOptions, extraData
     );

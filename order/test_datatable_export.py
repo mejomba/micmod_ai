@@ -1,0 +1,121 @@
+"""Regression tests for the isolated full-order export."""
+import csv
+import io
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from django.test import RequestFactory, SimpleTestCase, TestCase
+from openpyxl import load_workbook
+
+from order.models import Order
+from order.views import OrderDataTableListView
+from order.datatable_export import (
+    export_columns, order_datatable_export, plain_cell, spreadsheet_cell,
+    validated_parameters,
+)
+
+
+def user(role='sales', admin=False):
+    return SimpleNamespace(is_authenticated=True, base_group=role, is_superuser=admin)
+
+
+def request_for(kind, role='sales', admin=False, start=1):
+    factory = RequestFactory()
+    request = factory.post('/order/list/export/')
+    request.user = user(role, admin)
+    view = OrderDataTableListView()
+    view.setup(request)
+    view.initialize(request)
+    payload = {'export_format': kind, 'q': 'all', 'draw': '4', 'start': str(start),
+               'length': '1', 'search[value]': ''}
+    for i, col in enumerate(view.column_specs):
+        prefix = 'columns[%d]' % i
+        payload[prefix + '[name]'] = col['name']
+        payload[prefix + '[data]'] = col['name']
+        payload[prefix + '[searchable]'] = str(col['searchable']).lower()
+        payload[prefix + '[orderable]'] = str(col['orderable']).lower()
+        payload[prefix + '[search][value]'] = ''
+        if col['name'] == 'order_number':
+            payload[prefix + '[search][value]'] = 'FULL-EXPORT-MATCH'
+            payload['order[0][column]'] = str(i)
+            payload['order[0][dir]'] = 'asc'
+    request = factory.post('/order/list/export/', payload)
+    request.user = user(role, admin)
+    request._dont_enforce_csrf_checks = True
+    return request
+
+
+class OrderExportUnitTests(SimpleTestCase):
+    def test_text_and_formula_safety(self):
+        self.assertEqual(plain_cell('<a href="/x">A</a><hr>B &amp; C'), 'A\nB & C')
+        self.assertEqual(plain_cell('<script>secret</script>ok'), 'ok')
+        self.assertEqual(spreadsheet_cell(' =2+2'), "' =2+2")
+        self.assertEqual(spreadsheet_cell(-2), -2)
+
+    def test_anonymous(self):
+        req = RequestFactory().post('/order/list/export/')
+        req.user = SimpleNamespace(is_authenticated=False)
+        req._dont_enforce_csrf_checks = True
+        self.assertEqual(order_datatable_export(req).status_code, 403)
+
+    def test_roles_and_tampered_column(self):
+        for role, admin in [('sales', False), ('trade', False), ('mac', False),
+                            ('bazar', False), ('sales', True)]:
+            req = request_for('copy', role, admin)
+            view = OrderDataTableListView()
+            view.setup(req)
+            view.initialize(req)
+            names = [c['name'] for c in export_columns(view, req.user)]
+            self.assertNotIn('', names)
+            self.assertEqual('future_payments' in names, role == 'trade' or admin)
+            self.assertEqual('past_payments' in names, role == 'trade' or admin)
+            self.assertEqual(validated_parameters(view, req.POST)['start'], 0)
+            self.assertEqual(validated_parameters(view, req.POST)['length'], -1)
+            req.POST = req.POST.copy()
+            req.POST['columns[0][name]'] = 'password'
+            self.assertEqual(order_datatable_export(req).status_code, 400)
+
+
+class OrderExportFilterTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Order.objects.bulk_create([
+            Order(order_number='FULL-EXPORT-MATCH-B'),
+            Order(order_number='FULL-EXPORT-MATCH-A'),
+            Order(order_number='FULL-EXPORT-OTHER'),
+            Order(order_number='FULL-EXPORT-MATCH-DELETED', is_deleted=True),
+        ])
+
+    def render(self, request, batch):
+        # Exercise the real filtered queryset, with an isolated cell renderer.
+        # Full row rendering also needs item/workflow fixtures from the live project.
+        return [{'order_number': '<a>' + obj.order_number + '</a>',
+                 'payment': 'PRIVATE', 'description_sale': '=1+1'} for obj in batch]
+
+    def test_all_formats_ignore_pagination_and_exclude_hidden_keys(self):
+        for kind in ('copy', 'pdf', 'excel', 'csv'):
+            with self.subTest(kind=kind):
+                req = request_for(kind)
+                with patch.object(OrderDataTableListView, 'prepare_results', autospec=True,
+                                  side_effect=lambda view, request, batch: self.render(request, batch)):
+                    response = order_datatable_export(req)
+                self.assertEqual(response.status_code, 200)
+                if kind in ('copy', 'pdf'):
+                    import json
+                    data = json.loads(response.content)
+                    headers, rows = data['headers'], data['rows']
+                else:
+                    try:
+                        content = b''.join(response.streaming_content)
+                    finally:
+                        response.close()
+                    if kind == 'excel':
+                        wb = load_workbook(io.BytesIO(content))
+                        headers, *rows = list(wb.active.values)
+                        self.assertTrue(all(cell.data_type != 'f' for row in wb.active for cell in row))
+                    else:
+                        headers, *rows = list(csv.reader(io.StringIO(content.decode('utf-8-sig'))))
+                self.assertEqual(len(rows), 2)
+                self.assertEqual([row[headers.index('شماره سفارش')] for row in rows],
+                                 ['FULL-EXPORT-MATCH-A', 'FULL-EXPORT-MATCH-B'])
+                self.assertNotIn('PRIVATE', str(rows))
