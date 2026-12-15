@@ -272,7 +272,12 @@ test("saved stock snapshot and cross-schema restoration",()=>{
 });
 test("facet workload policy and saved native allowlist",()=>{
  check(PortalSkuFilters.facetGroups({},schema).join(",")==="technical_confirmed","technical groups");
- check(PortalSkuFilters.facetGroups({stock_free:"negative"},schema).length===5,"stock groups");
+ check(PortalSkuFilters.facetGroups({stock_free:"negative"},schema).length===7,"stock and technical groups");
+ check(PortalSkuFilters.facetGroups({stock_free:"negative"},schema).includes("stock_warehouse"),"warehouse counts");
+ const ordinary={...schema,fields:schema.fields.filter(f=>f.key!=="technical_confirmed")};
+ check(PortalSkuFilters.facetGroups({stock_free:"negative"},ordinary).length===6,"ordinary stock groups");
+ const native=PortalSkuFilters.facetNative({search:{value:"Alpha"},columns:[],date_from:"2026-12-14"});
+ check(native.date_from==="2026-12-14"&&native.search==="Alpha","native date facet parity");
  check(!PortalSkuFilters.facetGroups({legacy_mode:"weight_percentage",stock_free:"negative"},schema).length,"weight facet fanout");
  check(!PortalSkuFilters.validateNative({order:[["extra_cost_percentage","asc"]],columns:{}}),"cost sort");
  check(!PortalSkuFilters.validateNative({order:[],columns:{id:"1"}}),"hidden id search");

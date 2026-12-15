@@ -139,7 +139,7 @@ def run(username, samples=5, product_text="", mode="", stock=None, *, _source="r
                       "p95_ms": times[math.ceil(0.95 * len(times)) - 1],
                       "samples": metrics}, ensure_ascii=False, indent=2))
 
-def run_from_summary(username, samples=5, product_text="", stock=None):
+def run_from_summary(username, samples=5, product_text="", stock=None, *, _runner=None):
     """Replay stored current-fiscal-year stock rows in this shell only.
 
     Use a development/test database. Summary rows can be stale or incomplete,
@@ -190,5 +190,5 @@ def run_from_summary(username, samples=5, product_text="", stock=None):
     # Replace the module binding, not Django's shared ConnectionProxy method.
     # No Redis write, no persistent change, restored even on exceptions.
     with patch("inquiry.sku_stock_filters.cache", SimpleNamespace(get=get_snapshot)):
-        run(username, samples=samples, product_text=product_text, stock=stock,
-            _source="summary_replay")
+        (_runner or run)(username, samples=samples, product_text=product_text, stock=stock,
+                         _source="summary_replay")

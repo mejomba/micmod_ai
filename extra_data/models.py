@@ -550,17 +550,23 @@ class Item(BaseModel):
 
     @property
     def weight(self):
+        if "_sku_page_weights" in self.__dict__:
+            return self._sku_page_weights[0]
         # obj = self.item_weights.order_by('-creator_user__groups__name', '-created_date').first()
         obj = self.item_weights.filter(creator_user__isnull=False).order_by('-editor_user__groups__name', '-created_date').first()
         return obj.weight if obj else None
 
     @property
     def wh_last_weight(self):
+        if "_sku_page_weights" in self.__dict__:
+            return self._sku_page_weights[1]
         obj = self.item_weights.filter(Q(creator_user__isnull=False) & Q(creator_user__groups__name='wh_user')).order_by('id').last()
         return obj.weight if obj else None
 
     @property
     def trade_last_weight(self):
+        if "_sku_page_weights" in self.__dict__:
+            return self._sku_page_weights[2]
         obj = self.item_weights.filter(Q(creator_user__isnull=False) & Q(creator_user__groups__name='trade_user')).order_by('id').last()
         return obj.weight if obj else None
 

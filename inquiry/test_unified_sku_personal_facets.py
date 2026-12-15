@@ -146,6 +146,118 @@ class SkuPersonalFacetTests(TestCase):
         with self.assertRaises(ValueError):
             self.facets({"legacy_mode": "weight_percentage"}, ["technical_confirmed"], self.technical)
 
+    def test_warehouse_options_respect_other_stock_conditions(self):
+        with patch("inquiry.sku_stock_filters.cache") as cache, \
+                patch("inquiry.sku_facets.evaluate_stock", wraps=evaluate_stock) as evaluate:
+            cache.get.return_value = self.snapshot
+            result = self.facets({"stock_warehouse": "wh_2", "stock_free": "negative",
+                                  "part_number": "UF6D2"}, ["stock_warehouse", "stock_free"])
+            self.assertEqual(result["matched_count"], 0)
+            counts = {o["value"]: o["count"] for o in result["facets"]["stock_warehouse"]["options"]}
+            self.assertEqual(counts["wh_2"], 0)
+            self.assertEqual(counts["wh_28"], 2)
+            self.assertEqual(result["facets"]["stock_free"]["options"],
+                             [{"value": "positive", "count": 1}, {"value": "zero", "count": 1},
+                              {"value": "negative", "count": 0}])
+            evaluate.assert_called_once()
+            cache.get.assert_called_once()
+
+    def test_combined_technical_stock_facets_remove_only_own_condition(self):
+        with patch("inquiry.sku_stock_filters.cache") as cache, \
+                patch("inquiry.sku_facets.evaluate_stock", wraps=evaluate_stock) as evaluate:
+            cache.get.return_value = self.snapshot
+            result = self.facets({"technical_confirmed": "no", "stock_presence": "known",
+                                  "part_number": "UF6D2"}, ["technical_confirmed", "stock_free"],
+                                 self.technical)
+            self.assertEqual(result["matched_count"], 1)
+            self.assertEqual(result["facets"]["technical_confirmed"]["options"],
+                             [{"value": "yes", "count": 1}, {"value": "no", "count": 1}])
+            self.assertEqual(result["facets"]["stock_free"]["options"],
+                             [{"value": "positive", "count": 0}, {"value": "zero", "count": 1},
+                              {"value": "negative", "count": 0}])
+            evaluate.assert_called_once()
+            cache.get.assert_called_once()
+        with self.assertRaises(PermissionDenied):
+            self.facets({"stock_presence": "known"}, ["technical_confirmed"], self.user)
+
+    def test_unknown_warehouse_counts_and_any_negative_global(self):
+        with patch("inquiry.sku_stock_filters.cache") as cache:
+            cache.get.return_value = self.snapshot
+            result = self.facets({"stock_presence": "unknown", "stock_warehouse": "wh_2",
+                                  "part_number": "UF6D2"}, ["stock_warehouse"])
+            self.assertEqual(result["matched_count"], 1)
+            counts = {o["value"]: o["count"] for o in result["facets"]["stock_warehouse"]["options"]}
+            self.assertEqual(counts["wh_2"], 1)
+            self.assertEqual(counts["wh_28"], 1)
+            result = self.facets({"stock_warehouse": "wh_2", "stock_free": "positive",
+                                  "stock_any_negative": "yes", "part_number": "UF6D2"},
+                                 ["stock_warehouse", "stock_free"])
+            self.assertEqual(result["matched_count"], 1)
+            counts = {o["value"]: o["count"] for o in result["facets"]["stock_free"]["options"]}
+            self.assertEqual(counts, {"positive": 1, "zero": 1, "negative": 0})
+
+    def test_facet_budget_fails_closed_before_reservation_queries(self):
+        from inquiry.sku_stock_filters import StockUnavailable
+        with patch("inquiry.sku_stock_filters.cache") as cache, \
+                patch("inquiry.sku_facets.MAX_FACET_MATCH_CHECKS", 1), \
+                patch("inquiry.sku_stock_filters.grouped_reservations") as reserve:
+            cache.get.return_value = self.snapshot
+            with self.assertRaises(StockUnavailable) as error:
+                self.facets({"stock_presence": "known"}, ["stock_warehouse"])
+            self.assertEqual(error.exception.errors, {"_": "stock_limit"})
+            reserve.assert_not_called()
+
+    def test_native_facet_dates_are_validated_and_forwarded(self):
+        from core.unified_filters import FilterValidationError
+        from inquiry.views import SkuListDataTableView
+        with patch("inquiry.sku_stock_filters.cache") as cache:
+            cache.get.return_value = self.snapshot
+            with self.assertRaises(FilterValidationError):
+                self.facets({"stock_presence": "known"}, ["stock_free"],
+                            native={"search": "", "columns": {}, "date_from": "2026-02-30"})
+            cache.get.assert_not_called()
+            original = SkuListDataTableView.filter_queryset
+            def check(view, params, qs):
+                self.assertEqual(params["date_from"], "2026-12-14")
+                return original(view, params, qs)
+            with patch.object(SkuListDataTableView, "filter_queryset", check):
+                result = self.facets({"stock_presence": "known"}, ["stock_free"],
+                                     native={"search": "", "columns": {}, "date_from": "2026-12-14"})
+                self.assertGreaterEqual(result["matched_count"], 0)
+
+    def test_actual_marked_draw_matches_facets_without_refresh_or_bulk_ids(self):
+        from inquiry.views import SkuListDataTableView
+        from tools.benchmark_unified_sku_6d6 import build_wire
+        factory = RequestFactory()
+        init = factory.post("/", {"action": "initialize", "q": ""})
+        init.user = self.user
+        columns = json.loads(SkuListDataTableView.as_view()(init).content)["columns"]
+        filters = {"stock_presence": "known", "part_number": "UF6D2"}
+        request = factory.post("/", build_wire(columns, filters, 25, 1))
+        request.user = self.user
+        request._dont_enforce_csrf_checks = True
+        with patch("inquiry.sku_stock_filters.cache") as cache, \
+                patch("inquiry.views.cache") as render_cache, \
+                patch("inquiry.views.SepidarApiCall.get_stock_quantity_list") as api, \
+                patch("extra_data.models.Item.reserved_count_in_portal") as reserve:
+            cache.get.return_value = self.snapshot
+            response = SkuListDataTableView.as_view()(request)
+            self.assertEqual(response.status_code, 200)
+            result = json.loads(response.content)
+            self.assertNotIn("filter_errors", result)
+            self.assertEqual(result["recordsFiltered"], 2)
+            self.assertEqual(len(result["data"]), 2)
+            self.assertTrue(all("جمع:" in row["sepidar_qty"] for row in result["data"]))
+            self.assertNotIn("pk_values", result)
+            self.assertIs(result["sku_bulk_available"], False)
+            cache.get.assert_called_once()
+            counts = self.facets(filters, ["stock_warehouse", "stock_free"])
+            self.assertEqual(counts["matched_count"], result["recordsFiltered"])
+            render_cache.get.assert_not_called()
+            render_cache.set.assert_not_called()
+            reserve.assert_not_called()
+            api.assert_not_called()
+
     def test_facet_endpoint_unavailable_and_access(self):
         url = reverse("inquiry:sku.filter.facets")
         payload = {"version": 1, "filters": {"stock_presence": "known"},

@@ -14,6 +14,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse_lazy, reverse
 from django.utils import timezone
 from django.utils.cache import add_never_cache_headers
+from django.utils.html import escape, format_html
 from django.views import generic
 from django.views.generic import View
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -44,6 +45,7 @@ from core.views import BaseView, JsonTemplateResponseMixin, Base, CustomAjaxData
 from core.unified_filters import FilterAccessError, FilterValidationError
 from .unified_sku_filters import MARKER as SKU_FILTER_MARKER, validate_request as validate_sku_request, filtered_queryset as sku_filtered_queryset
 from .sku_stock_filters import StockUnavailable
+from .unified_sku_filters import validate_draw_window, validate_draw_native
 from translator import get_text as _
 
 from tools.utils import show_error, get_tuple_value_list, to_jalali_date, timer
@@ -228,27 +230,48 @@ class SkuListDataTableView(CustomAjaxDataTable):
         # Legacy CEO lookup and package columns mutate this list.
         self.column_defs = deepcopy(self.column_defs)
 
+    @staticmethod
+    def _no_store(response):
+        add_never_cache_headers(response)
+        return response
+
     def dispatch(self, request, *args, **kwargs):
-        if SKU_FILTER_MARKER in request.POST:
-            if not (request.user.is_authenticated and request.user.is_active):
-                return JsonResponse({"filter_errors": {"_": "forbidden"}}, status=403)
-            # Marked transport is for a table draw only, never row details.
-            if "draw" not in request.POST or request.POST.get("action") in ("initialize", "row_details", "row_detail"):
-                return JsonResponse({"filter_errors": {"_": "invalid_action"}}, status=400)
-        return super().dispatch(request, *args, **kwargs)
+        # The catalog page already requires login; direct table/row-detail
+        # URLs must not bypass that requirement. No new role grants.
+        if not (request.user.is_authenticated and request.user.is_active):
+            return self._no_store(JsonResponse({"filter_errors": {"_": "forbidden"}}, status=403))
+        marked = SKU_FILTER_MARKER in request.POST or SKU_FILTER_MARKER in request.GET
+        if marked:
+            # ajax-datatable's actual row-details action is "details".
+            # Allow only POST draws, never GET, initialize or any action.
+            if (request.method != "POST" or SKU_FILTER_MARKER in request.GET
+                    or "draw" not in request.POST
+                    or any(request.POST.getlist("action")) or any(request.GET.getlist("action"))):
+                return self._no_store(JsonResponse({"filter_errors": {"_": "invalid_action"}}, status=400))
+        elif (request.GET if request.method == "GET" else request.POST).get("action") == "details":
+            data = request.GET if request.method == "GET" else request.POST
+            key = self.table_row_id_fieldname
+            ids = data.getlist(key)
+            if (len(ids) != 1 or not ids[0].isascii() or not ids[0].isdigit()
+                    or len(ids[0]) > 19 or not 0 < int(ids[0]) <= 9223372036854775807
+                    or not self.model.objects.get_access_object(request.user).filter(pk=int(ids[0])).exists()):
+                return self._no_store(JsonResponse({"error": "not_found"}, status=404))
+        return self._no_store(super().dispatch(request, *args, **kwargs))
 
     def get(self, request, *args, **kwargs):
         if SKU_FILTER_MARKER not in request.POST:
             return super().get(request, *args, **kwargs)
         try:
-            validate_sku_request(request.user, request.POST)
+            self._sku_validated_request = (request, validate_sku_request(request.user, request.POST))
+            validate_draw_window(request.POST)
+            validate_draw_native(request.POST, getattr(self, "column_specs", ()))
         except FilterAccessError:
-            return JsonResponse({"filter_errors": {"_": "forbidden"}}, status=403)
+            return self._no_store(JsonResponse({"filter_errors": {"_": "forbidden"}}, status=403))
         except FilterValidationError as exc:
             raw_draw = request.POST.get("draw", "0")
             draw = int(raw_draw) if raw_draw.isascii() and raw_draw.isdigit() and len(raw_draw) <= 9 else 0
-            return JsonResponse({"draw": draw, "recordsTotal": 0, "recordsFiltered": 0,
-                                 "data": [], "filter_errors": exc.errors})
+            return self._no_store(JsonResponse({"draw": draw, "recordsTotal": 0, "recordsFiltered": 0,
+                                                "data": [], "filter_errors": exc.errors}))
         try:
             response = super().get(request, *args, **kwargs)
         except StockUnavailable as exc:
@@ -256,8 +279,7 @@ class SkuListDataTableView(CustomAjaxDataTable):
             draw = int(raw_draw) if raw_draw.isascii() and raw_draw.isdigit() and len(raw_draw) <= 9 else 0
             response = JsonResponse({"draw": draw, "recordsTotal": 0, "recordsFiltered": 0,
                                      "data": [], "filter_errors": exc.errors})
-        add_never_cache_headers(response)
-        return response
+        return self._no_store(response)
 
     def get_response_metadata(self, qs):
         if SKU_FILTER_MARKER not in self.request.POST:
@@ -280,7 +302,9 @@ class SkuListDataTableView(CustomAjaxDataTable):
     def get_initial_queryset(self, request=None):
         if SKU_FILTER_MARKER in self.request.POST:
             try:
-                mode, raw = validate_sku_request(self.request.user, self.request.POST)
+                validated = getattr(self, "_sku_validated_request", None)
+                mode, raw = (validated[1] if validated and validated[0] is self.request else
+                             validate_sku_request(self.request.user, self.request.POST))
             except (FilterAccessError, FilterValidationError):
                 return self.model.objects.none()
             self._sku_stock_selection = None
@@ -383,6 +407,22 @@ class SkuListDataTableView(CustomAjaxDataTable):
                     row.update({'lookup_field': '__iexact'})
         return column
 
+    def prepare_results(self, request, qs):
+        if SKU_FILTER_MARKER not in request.POST:
+            return super().prepare_results(request, qs)
+        from .sku_page_weights import load_page_weights
+        objects = list(qs)
+        weights = load_page_weights([obj.pk for obj in objects])
+        try:
+            for obj in objects:
+                if obj.pk in weights:
+                    obj._sku_page_weights = weights[obj.pk]
+            return super().prepare_results(request, objects)
+        finally:
+            # Only these instances, only during this rendering pass.
+            for obj in objects:
+                obj.__dict__.pop("_sku_page_weights", None)
+
     def customize_row(self, row, obj):
         if self.request.POST.get('q') == 'package_weight_percentage':
             items = obj.package2.item_set.all() if obj.package2 else []
@@ -395,14 +435,13 @@ class SkuListDataTableView(CustomAjaxDataTable):
             else:
                 row['package_weight_diff'] = f'{round(((avg_weight / effective_weight) - 1) * 100, 1)} %'
 
-        row['sku_int'] = '<a class="fw-bold" href="%s">%s</a>' % (
-            reverse('extra_data:sku.update', args=(obj.id,)),
-            obj.sku if obj.sku else '_'
-        )
+        row['sku_int'] = format_html('<a class="fw-bold" href="{}">{}</a>',
+                                     reverse('extra_data:sku.update', args=(obj.id,)), obj.sku or '_')
         row['technical_confirm'] = f'<b class="text-success" >Yes</b>' if obj.technical_confirm else '<p>No</p>'
-        x = 'text-danger' if abs(obj.weight_percentage or 0) >= 20 else ''
-        row['weight_percentage'] = f'<b class="{x}">% {obj.weight_percentage}</b>' \
-            if obj.weight_percentage else '<p>-</p>'
+        weight_percentage = obj.weight_percentage
+        x = 'text-danger' if abs(weight_percentage or 0) >= 20 else ''
+        row['weight_percentage'] = f'<b class="{x}">% {weight_percentage}</b>' \
+            if weight_percentage else '<p>-</p>'
         row['duplicate_item'] = f'<a href="/extra_data/item/create/?object_id={obj.pk}&ctt_id={obj.content_type().id}&request_type=duplicate" class="" target="_blank"><i class="ki-duotone ki-copy fs-2qx"></i></a>'
 
         sepidar_qty_str, free_qty_str = self.qty_str(obj)
@@ -420,12 +459,11 @@ class SkuListDataTableView(CustomAjaxDataTable):
     def qty_str(self, obj):
         selection = getattr(self, "_sku_stock_selection", None)
         if selection is not None:
-            from django.utils.html import escape
             rows = selection.rows_by_pk.get(obj.pk)
             if rows is None:
                 return 0, 0
             return self._render_stock_rows(
-                obj, ((escape(row.name), row.sepidar, row.reserved) for row in rows),
+                obj, ((row.name, row.sepidar, row.reserved) for row in rows),
                 total_quantity=sum(row.sepidar for row in rows))
         all_stock_quantity = cache.get('all_stock_quantity')
         if not all_stock_quantity:
@@ -466,11 +504,12 @@ class SkuListDataTableView(CustomAjaxDataTable):
         for name, sepidar_quantity, portal_reserve in rows:
             free = sepidar_quantity - portal_reserve
 
-            sepidar_qty_str += f'{name.replace("انبار", "")}: {parse_number(sepidar_quantity):,} <br>'
-            free_qty_str += f'{name.replace("انبار", "")}: {parse_number(free):,} <br>'
+            safe_name = escape(name.replace("انبار", ""))
+            sepidar_qty_str += f'{safe_name}: {parse_number(sepidar_quantity):,} <br>'
+            free_qty_str += f'{safe_name}: {parse_number(free):,} <br>'
 
             if portal_reserve:
-                reserve_detail_btn = f'''<span class="cursor-pointer" data-sku={obj.sku} onclick="getPortalReserveQuantity(event)" data-bs-toggle="modal" data-bs-target="#id_kt_empty_modal">
+                reserve_detail_btn = f'''<span class="cursor-pointer" data-sku="{escape(obj.sku)}" onclick="getPortalReserveQuantity(event)" data-bs-toggle="modal" data-bs-target="#id_kt_empty_modal">
                                             <i class="ki-duotone ki-question-2 fs-1 text-primary">
                                              <span class="path1"></span>
                                              <span class="path2"></span>

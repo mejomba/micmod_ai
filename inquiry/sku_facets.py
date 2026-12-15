@@ -5,11 +5,63 @@ from django.db.models import Count
 from django.http import QueryDict
 from core.filter_facets import facet_members, count_members
 from core.saved_filters import SKU_PAGE, native_columns, policy_user, validate_filters, validate_native
-from .unified_sku_filters import PAGE, MARKER, sku_page
-from .sku_stock_filters import STOCK_KEYS, evaluate_stock, matches, stock_checks
+from .unified_sku_filters import PAGE, MARKER, sku_page, validate_native_date
+from .sku_stock_filters import (
+    STOCK_KEYS, MAX_CANDIDATES, evaluate_stock, stock_facts, matches_facts, stock_checks,
+)
 
-STOCK_GROUPS = ("stock_sepidar", "stock_free", "stock_reserved", "stock_presence", "stock_any_negative")
+STOCK_GROUPS = STOCK_KEYS
 FACET_GROUPS = ("technical_confirmed",) + STOCK_GROUPS
+# Bound candidate x option work, before running reservation SQL. No false
+# zeros or partial counts when this limit is exceeded.
+MAX_FACET_MATCH_CHECKS = 5_000_000
+
+
+def count_stock_facets(searched, stock, technical, fields, groups):
+    include_technical = "technical_confirmed" in groups
+    variants = []
+    facets = {group: {"options": []} for group in groups}
+    for group in groups:
+        for value in fields[group].choices:
+            candidate = stock if group == "technical_confirmed" else {**stock, group: value}
+            if stock_checks(candidate):
+                continue
+            option = {"value": value, "count": 0}
+            facets[group]["options"].append(option)
+            variants.append((group, value, candidate, option))
+    limit = min(MAX_CANDIDATES, MAX_FACET_MATCH_CHECKS // (len(variants) + 1))
+    selection = evaluate_stock(searched, {}, include_unrepresented=True,
+                               include_technical=include_technical, candidate_limit=limit)
+    matched = 0
+    for pk, rows in selection.rows_by_pk.items():
+        rows = rows or ()
+        all_facts = stock_facts(rows)
+        by_warehouse = {f"wh_{row.code}": row for row in rows}
+        facts_cache = {None: all_facts}
+
+        def accepts(values):
+            warehouse = values.get("stock_warehouse")
+            if warehouse not in facts_cache:
+                row = by_warehouse.get(warehouse)
+                facts_cache[warehouse] = stock_facts((row,) if row is not None else (),
+                                                     any_negative=all_facts.any_negative)
+            return matches_facts(facts_cache[warehouse], values)
+
+        flag = selection.technical_by_pk.get(pk)
+        # When technical is not a requested group, it was already applied
+        # in SQL. Otherwise omit it only for its own two options.
+        technical_ok = not include_technical or not technical or flag == (technical == "yes")
+        stock_ok = accepts(stock)
+        if stock_ok and technical_ok:
+            matched += 1
+        for group, value, candidate, option in variants:
+            if group == "technical_confirmed":
+                ok = stock_ok and flag == (value == "yes")
+            else:
+                ok = technical_ok and accepts(candidate)
+            if ok:
+                option["count"] += 1
+    return matched, facets
 
 
 def sku_facets(request, payload):
@@ -36,13 +88,14 @@ def sku_facets(request, payload):
     if any(group not in fields for group in groups):
         raise PermissionDenied
     stock = {k: v for k, v in filters.items() if k in STOCK_KEYS}
-    if (stock and any(g not in STOCK_GROUPS for g in groups)) or (
-            not stock and any(g in STOCK_GROUPS for g in groups)):
+    if not stock and any(g in STOCK_GROUPS for g in groups):
         raise ValueError("facet_scope_deferred")
     raw_native = payload["native"]
-    if not isinstance(raw_native, dict) or set(raw_native) - {"search", "columns"}:
+    if not isinstance(raw_native, dict) or set(raw_native) - {"search", "columns", "date_from", "date_to"}:
         raise ValueError("invalid_native")
-    native = validate_native(raw_native, SKU_PAGE)
+    dates = {key: validate_native_date(raw_native[key]) for key in ("date_from", "date_to")
+             if key in raw_native}
+    native = validate_native({key: value for key, value in raw_native.items() if key not in dates}, SKU_PAGE)
     allowed = native_columns(policy, SKU_PAGE)
     if any(name not in allowed or not allowed[name]["searchable"] for name in native["columns"]):
         raise PermissionDenied
@@ -50,14 +103,15 @@ def sku_facets(request, payload):
     data = QueryDict("", mutable=True)
     data.update({MARKER: "1", "q": mode, "draw": "1", "start": "0", "length": "25",
                  "status_array": "[]", "search[value]": native["search"], "search[regex]": "false"})
+    data.update(dates)
     req = copy(request)
     req.POST = data
     view = SkuListDataTableView()
     view.setup(req)
     # Use real role/mode definitions, including CEO native lookup behavior.
-    definitions = view.get_column_defs(req)
-    names = [(d["name"], d) for d in definitions if d.get("name") and d["name"] != "id"
-             and d.get("searchable", d.get("visible", True))]
+    view.initialize(req)
+    names = [(d["name"], d) for d in view.column_specs if d.get("name") not in ("", "id", "pk", None)
+             and d["searchable"]]
     data.update({"columns[0][name]": "pk", "columns[0][data]": "pk",
                  "columns[0][searchable]": "false", "columns[0][orderable]": "true",
                  "columns[0][search][value]": "", "columns[0][search][regex]": "false",
@@ -69,11 +123,10 @@ def sku_facets(request, payload):
                      prefix + "[orderable]": str(definition.get("orderable", definition.get("visible", True))).lower(),
                      prefix + "[search][value]": native["columns"].get(name, ""),
                      prefix + "[search][regex]": "false"})
-    view.initialize(req)
     params = view.read_parameters(data)
     scoped = view._legacy_initial_queryset(mode, Item.objects.get_access_object(user))
     metadata = {k: v for k, v in filters.items() if k not in STOCK_KEYS}
-    projected = metadata if stock else {k: v for k, v in metadata.items() if k not in groups}
+    projected = {k: v for k, v in metadata.items() if k not in groups}
     scoped = PAGE.apply_predicates(policy, scoped, projected)
     searched = view.filter_queryset(deepcopy(params), scoped).prefetch_related(None)
     facets = {}
@@ -86,15 +139,6 @@ def sku_facets(request, payload):
         matched = count_members(PAGE.apply_predicates(policy, members,
             {k: v for k, v in metadata.items() if k in groups}))
     else:
-        selection = evaluate_stock(searched, {}, include_unrepresented=True)
-        rows = selection.rows_by_pk.values()
-        matched = sum(matches(row, stock) for row in rows)
-        for group in groups:
-            options = []
-            for value in fields[group].choices:
-                candidate = {**stock, group: value}
-                if stock_checks(candidate):
-                    continue
-                options.append({"value": value, "count": sum(matches(row, candidate) for row in rows)})
-            facets[group] = {"options": options}
+        matched, facets = count_stock_facets(searched, stock, metadata.get("technical_confirmed"),
+                                              fields, groups)
     return {"version": 1, "page": SKU_PAGE, "matched_count": matched, "facets": facets}

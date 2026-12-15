@@ -1,4 +1,6 @@
 """6D-2 opt-in SKU filter contract, not the legacy table or mutation API."""
+import re
+from datetime import date
 from django.db.models import Q
 from core.saved_filter_dates import (
     PAST_PERIODS, civil_datetime_predicate, period_datetime_predicate,
@@ -126,6 +128,87 @@ def preview_window(data):
     if values["length"] not in PAGE_SIZES:
         raise FilterValidationError({"length": "invalid_pagination"})
     return values["start"], values["length"]
+
+
+def validate_draw_window(data):
+    """Marked table draws are bounded; legacy unmarked transport is unchanged."""
+    draw = data.getlist("draw")
+    if len(draw) != 1 or not draw[0].isascii() or not draw[0].isdigit() or len(draw[0]) > 9:
+        raise FilterValidationError({"_": "invalid_draw"})
+    if any(len(data.getlist(key)) != 1 for key in ("start", "length")):
+        raise FilterValidationError({"_": "invalid_pagination"})
+    preview_window(data)
+
+
+def validate_native_date(value):
+    # Same ISO civil-date wire as ajax-datatable's native date controls.
+    if value == "":
+        return value
+    if not isinstance(value, str) or len(value) != 10:
+        raise FilterValidationError({"_": "invalid_native"})
+    try:
+        if date.fromisoformat(value).isoformat() != value:
+            raise ValueError()
+    except ValueError:
+        raise FilterValidationError({"_": "invalid_native"})
+    return value
+
+
+def validate_draw_native(data, specs):
+    """Use initialized role-specific column specs, never client flags alone.
+
+    This is not the narrower saved-state allowlist: legitimate visible legacy
+    native search/sort remains supported. Only marked draws use this guard.
+    """
+    def one(key, default=""):
+        values = data.getlist(key)
+        if len(values) > 1:
+            raise FilterValidationError({"_": "invalid_native"})
+        return values[0] if values else default
+
+    def valid_search(value):
+        if len(value) > 500 or "\x00" in value:
+            raise FilterValidationError({"_": "invalid_native"})
+
+    valid_search(one("search[value]"))
+    for key in ("date_from", "date_to"):
+        validate_native_date(one(key))
+    if one("search[regex]") not in ("", "false"):
+        raise FilterValidationError({"_": "invalid_native"})
+    by_name = {spec["name"]: spec for spec in specs}
+    columns, orders = set(), set()
+    for key in data:
+        if key.startswith(("columns[", "order[")):
+            match = re.match(r"^(columns|order)\[(\d{1,3})\]", key)
+            if not match or int(match.group(2)) >= 128:
+                raise FilterValidationError({"_": "invalid_native"})
+            (columns if match.group(1) == "columns" else orders).add(int(match.group(2)))
+            one(key)
+    if columns != set(range(len(columns))) or orders != set(range(len(orders))) or len(orders) > 8:
+        raise FilterValidationError({"_": "invalid_native"})
+    names, seen = [], set()
+    for i in sorted(columns):
+        prefix = f"columns[{i}]"
+        name = one(prefix + "[name]") or one(prefix + "[data]")
+        spec = by_name.get(name)
+        search = one(prefix + "[search][value]")
+        valid_search(search)
+        if (spec is None or name in seen or one(prefix + "[search][regex]") not in ("", "false")
+                or (search and not spec["searchable"])
+                or (one(prefix + "[searchable]") == "true" and not spec["searchable"])
+                or (one(prefix + "[orderable]") == "true" and not spec["orderable"])):
+            raise FilterValidationError({"_": "invalid_native"})
+        names.append(name)
+        seen.add(name)
+    for i in sorted(orders):
+        prefix = f"order[{i}]"
+        raw_index = one(prefix + "[column]")
+        if (not raw_index.isascii() or not raw_index.isdigit() or len(raw_index) > 3
+                or int(raw_index) >= len(names) or one(prefix + "[dir]") not in ("asc", "desc")):
+            raise FilterValidationError({"_": "invalid_native"})
+        name = names[int(raw_index)]
+        if name and not by_name[name]["orderable"]:
+            raise FilterValidationError({"_": "invalid_native"})
 
 
 def filtered_queryset(user, scoped, mode, raw, legacy_queryset, on_stock=None):

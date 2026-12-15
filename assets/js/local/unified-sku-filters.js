@@ -23,6 +23,9 @@
         known:{fa:"دارای اطلاعات",en:"Represented"},unknown:{fa:"فاقد اطلاعات قابل محاسبه",en:"Not represented"}
     };
     const stockErrors={
+        invalid_draw:{fa:"شماره درخواست جدول نامعتبر است؛ صفحه را دوباره بارگذاری کنید.",en:"Invalid table draw. Reload the page."},
+        invalid_pagination:{fa:"اندازه صفحه یا موقعیت صفحه‌بندی معتبر نیست.",en:"Invalid table pagination."},
+        invalid_native:{fa:"جستجو یا مرتب‌سازی جدول با ستون‌های مجاز سازگار نیست.",en:"Invalid or incompatible table search/sort."},
         stock_unavailable:{fa:"اطلاعات موجودی در حافظه معتبر نیست. شروط موجودی را پاک کنید تا لیست عادی بارگذاری شود، سپس دوباره اعمال کنید.",en:"Stock cache unavailable. Clear stock conditions to load the normal list, then apply again."},
         stock_limit:{fa:"دامنه فیلتر موجودی بیش از حد بزرگ است؛ ابتدا مشخصات کالا را محدود کنید.",en:"Stock filter scope is too large; narrow product conditions first."},
         conflicting_stock_conditions:{fa:"فاقد اطلاعات با شروط عددی موجودی یا رزرو قابل ترکیب نیست.",en:"Not represented cannot be combined with numeric stock or reservation conditions."}
@@ -64,10 +67,16 @@
         const params=new URL(href).searchParams,modes=schema.fields.find(f=>f.key===modeKey)?.choices||[];
         return params.getAll("q").length<=1&&(!params.get("q")||modes.includes(params.get("q")));
     }
+    function facetNative(data){
+        const result=root.PortalOrderFacets.nativeSearch(data);
+        for(const key of ["date_from","date_to"])if(data[key])result[key]=String(data[key]);
+        return result;
+    }
     function facetGroups(filters,schema){
         if(filters[modeKey]==="weight_percentage")return [];
-        if(stockFields.some(k=>filters[k]))return stockFields.filter(k=>k!=="stock_warehouse");
-        return schema.fields.some(f=>f.key==="technical_confirmed")?["technical_confirmed"]:[];
+        const technical=schema.fields.some(f=>f.key==="technical_confirmed")?["technical_confirmed"]:[];
+        if(stockFields.some(k=>filters[k]))return [...technical,...stockFields];
+        return technical;
     }
     function schemaChanges(from,to){return (from===packageMode)!==(to===packageMode);}
     function modeUrl(href,schema,applied){
@@ -119,7 +128,8 @@
                 return null;
             },
             facets:config.facetsUrl?{url:config.facetsUrl,groups:filters=>facetGroups(filters,schema),quick:[],
-                readyLabel:{fa:"شمارش گزینه‌ها در محدوده مجاز",en:"Counts in authorized scope"}}:null,
+                nativeSearch:facetNative,manualRefresh:true,maxAgeMs:120000,
+                readyLabel:{fa:"شمارش گزینه‌ها بر اساس آخرین درخواست مستقل",en:"Counts from the last separate request"}}:null,
             beforeRestore:value=>{
                 if(!validateNative(value.native))throw Error("incompatible_table");
                 const next=value.filters[modeKey]||"";
@@ -274,5 +284,5 @@
             });
         });
     }
-    root.PortalSkuFilters=Object.freeze({mount,schemaChanges,modeUrl,createBulkGuard,bindLegacy,supports,validateNative,normalizeNativeData,savedConfig,facetGroups});
+    root.PortalSkuFilters=Object.freeze({mount,schemaChanges,modeUrl,createBulkGuard,bindLegacy,supports,validateNative,normalizeNativeData,savedConfig,facetGroups,facetNative});
 })(window);

@@ -149,7 +149,7 @@ class SkuStockTests(TestCase):
             self.assertFalse(restricted.exists())
 
     def test_preview_and_table_error_do_not_fallback(self):
-        req = self.request({"draw": "7", "uf.stock_presence": "unknown"})
+        req = self.request({"draw": "7", "start": "0", "length": "25", "uf.stock_presence": "unknown"})
         with patch("inquiry.sku_stock_filters.cache.get", return_value=None), patch("inquiry.views.SepidarApiCall.get_stock_quantity_list") as api:
             response = sku_filter_preview(req)
             self.assertEqual(response.status_code, 400)

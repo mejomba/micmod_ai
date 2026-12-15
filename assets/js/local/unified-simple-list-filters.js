@@ -205,7 +205,7 @@
             });
         }
         const facetApi=root.PortalOrderFacets;
-        let facetKey=null,facetPayload=null,facetPhase="idle";
+        let facetKey=null,facetPayload=null,facetPhase="idle",facetReceivedAt=null;
         const quick=host.querySelector("[data-simple-quick]");
         const facetStatus=host.querySelector("[data-simple-facet-status]");
         const facetRetry=host.querySelector("[data-simple-facet-retry]");
@@ -258,8 +258,8 @@
                 if(!response.ok)throw Error("facet_request");
                 return response.json();
             },
-            onChange({phase,result}){
-                facetPhase=phase;facetResult=result;ui.setFacetCounts(result);renderQuick();renderFacetStatus();
+            onChange({phase,result,receivedAt}){
+                facetPhase=phase;facetReceivedAt=receivedAt;facetResult=result;ui.setFacetCounts(result);renderQuick();renderFacetStatus();
                 if(facetConfig.legacyGroup)renderLegacy(acceptedMode??(params?.get("q")||""));
             }
         });
@@ -267,10 +267,14 @@
             if(!facetConfig)return;
             facetStatus.textContent=facetPhase==="ready"&&facetConfig.readyLabel?facetConfig.readyLabel[language]:facetPhase==="loading"?(language==="fa"?"در حال شمارش گزینه‌ها…":"Loading counts…"):
                 facetPhase==="error"?(language==="fa"?"شمارش گزینه‌ها در دسترس نیست.":"Counts unavailable."):"";
-            facetRetry.hidden=facetPhase!=="error";
+            const refresh=!!facetConfig.manualRefresh&&facetPhase==="ready";
+            facetRetry.hidden=facetPhase!=="error"&&!refresh;
+            facetRetry.textContent=refresh?(language==="fa"?"به‌روزرسانی شمارنده‌ها":"Refresh counts"):t.retry;
         }
         if(facetController){
-            facetRetry.textContent=t.retry;facetRetry.onclick=()=>facetController.retry();
+            facetRetry.textContent=t.retry;
+            facetRetry.onclick=()=>facetPhase==="ready"&&facetConfig.manualRefresh?
+                facetController.refresh():facetController.retry();
         }
         if(facetController||quickSelect){state.subscribe(renderQuick);renderQuick();}
         function prepareFacets(data){
@@ -278,7 +282,8 @@
             try{
                 const groups=typeof facetConfig.groups==="function"?facetConfig.groups(latestFilters):facetConfig.groups;
                 if(!groups?.length){facetPayload=null;facetKey=null;facetController.clear();return;}
-                facetPayload={version:1,filters:latestFilters,native:facetApi.nativeSearch(data),groups};
+                facetPayload={version:1,filters:latestFilters,
+                    native:facetConfig.nativeSearch?facetConfig.nativeSearch(data):facetApi.nativeSearch(data),groups};
                 const key=facetApi.signature(facetPayload);
                 if(key!==facetKey){facetController.clear();facetKey=key;}
             }catch(_){facetPayload=null;facetKey=null;facetController.clear();}
@@ -345,7 +350,10 @@
                 resultPhase="failed";renderStatus();retry.hidden=false;facetController?.clear();return;
             }
             accepted=true;ui.showErrors();resultPhase="ready";resultCount=json.recordsFiltered;renderStatus();
-            retry.hidden=true;facetController?.update(facetPayload);
+            retry.hidden=true;
+            const oldCounts=facetPhase==="ready"&&facetReceivedAt!==null&&facetConfig?.maxAgeMs&&
+                Date.now()-facetReceivedAt>=facetConfig.maxAgeMs;
+            facetController?.update(facetPayload,!!oldCounts);
             if(modeField&&acceptedMode!==mode(latestFilters)){
                 acceptedMode=mode(latestFilters);
                 renderLegacy(acceptedMode);

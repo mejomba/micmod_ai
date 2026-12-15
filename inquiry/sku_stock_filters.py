@@ -3,7 +3,7 @@
 No Sepidar call, cache write, stock upsert or per-item reservation query.
 PostgreSQL array transport avoids one SQL bind parameter per candidate ID.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import isfinite
 
 from django.core.cache import cache
@@ -102,6 +102,7 @@ class StockRow:
 class StockSelection:
     rows_by_pk: dict
     matched_ids: list
+    technical_by_pk: dict = field(default_factory=dict)
 
     def restrict(self, queryset):
         return queryset.filter(pk__in=_ids(self.matched_ids)) if self.matched_ids else queryset.none()
@@ -112,38 +113,64 @@ def _sign(number, desired):
             (desired == "zero" and number == 0) or (desired == "negative" and number < 0))
 
 
-def matches(rows, values):
-    all_rows = rows or ()
-    warehouse = values.get("stock_warehouse")
-    scoped = tuple(row for row in all_rows if not warehouse or row.code == int(warehouse[3:]))
-    presence = values.get("stock_presence")
-    if presence == "unknown":
-        return not scoped
-    if not scoped:
-        # Warehouse alone means represented stock in that warehouse.
+@dataclass(frozen=True)
+class StockFacts:
+    represented: bool
+    sepidar: float
+    free: float
+    reserved: bool
+    any_negative: bool
+
+
+def stock_facts(rows, *, any_negative=None):
+    rows = rows or ()
+    return StockFacts(bool(rows), sum(row.sepidar for row in rows),
+                      sum(row.free for row in rows),
+                      any(row.reserved > 0 for row in rows),
+                      any(row.free < 0 for row in rows) if any_negative is None else any_negative)
+
+
+def matches_facts(facts, values):
+    if values.get("stock_presence") == "unknown":
+        return not facts.represented
+    if not facts.represented:
         return False
-    sepidar, free = sum(row.sepidar for row in scoped), sum(row.free for row in scoped)
-    if not isfinite(sepidar) or not isfinite(free):
+    try:
+        finite = isfinite(facts.sepidar) and isfinite(facts.free)
+    except OverflowError:
+        finite = False
+    if not finite:
         raise StockUnavailable()
-    if not _sign(sepidar, values.get("stock_sepidar")):
+    if not _sign(facts.sepidar, values.get("stock_sepidar")):
         return False
-    if not _sign(free, values.get("stock_free")):
+    if not _sign(facts.free, values.get("stock_free")):
         return False
     reservation = values.get("stock_reserved")
-    has_reservation = any(row.reserved > 0 for row in scoped)
-    if reservation and (reservation == "reserved") != has_reservation:
+    if reservation and (reservation == "reserved") != facts.reserved:
         return False
-    if values.get("stock_any_negative") and not any(row.free < 0 for row in all_rows):
+    if values.get("stock_any_negative") and not facts.any_negative:
         return False
     return True
 
 
-def evaluate_stock(queryset, values, *, include_unrepresented=False):
+def matches(rows, values):
+    all_rows = rows or ()
+    warehouse = values.get("stock_warehouse")
+    scoped = tuple(row for row in all_rows if not warehouse or row.code == int(warehouse[3:]))
+    return matches_facts(stock_facts(scoped, any_negative=any(row.free < 0 for row in all_rows)), values)
+
+
+def evaluate_stock(queryset, values, *, include_unrepresented=False,
+                   include_technical=False, candidate_limit=MAX_CANDIDATES):
+    # Facet work may impose a tighter server-owned limit before reserve SQL.
+    limit = min(MAX_CANDIDATES, candidate_limit)
     snapshot = _snapshot()
-    candidates = list(queryset.order_by().values_list("pk", "sku").distinct()[:MAX_CANDIDATES + 1])
-    if len(candidates) > MAX_CANDIDATES:
+    fields = ("pk", "sku", "technical_confirm") if include_technical else ("pk", "sku")
+    candidates = list(queryset.order_by().values_list(*fields).distinct()[:limit + 1])
+    if len(candidates) > limit:
         raise StockUnavailable("stock_limit")
-    represented = {pk: snapshot.get(str(sku)) for pk, sku in candidates}
+    represented = {row[0]: snapshot.get(str(row[1])) for row in candidates}
+    technical = {row[0]: row[2] for row in candidates} if include_technical else {}
     ids = [pk for pk, rows in represented.items() if rows]
     warehouses = {code for rows in represented.values() if rows for code, _, _ in rows}
     totals = grouped_reservations(_ids(ids), warehouses) if ids else {}
@@ -156,4 +183,4 @@ def evaluate_stock(queryset, values, *, include_unrepresented=False):
         if include_unrepresented or matches(result, values):
             evaluated[pk] = result
             matched.append(pk)
-    return StockSelection(evaluated, matched)
+    return StockSelection(evaluated, matched, technical)

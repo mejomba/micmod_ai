@@ -62,6 +62,111 @@ class SkuTableIntegrationTests(TestCase):
             view, request = self.view(data)
             self.assertEqual(view.dispatch(request).status_code, 400)
 
+    def test_actual_details_action_and_get_marker_are_rejected(self):
+        for action in ("details", "initialize", "anything"):
+            view, request = self.view({MARKER: "1", "draw": "1", "action": action})
+            with patch.object(CustomAjaxDataTable, "dispatch") as parent:
+                response = view.dispatch(request)
+            parent.assert_not_called()
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("no-store", response["Cache-Control"])
+        request = RequestFactory().get("/", {MARKER: "1", "action": "details", "pk": self.a.pk})
+        request.user = self.user
+        self.assertEqual(SkuListDataTableView.as_view()(request).status_code, 400)
+
+    def test_legacy_direct_catalog_and_details_require_auth_and_scope(self):
+        for user in (AnonymousUser(), self.inactive):
+            view, request = self.view({"action": "initialize"}, user)
+            self.assertEqual(view.dispatch(request).status_code, 403)
+        for pk in (self.deleted.pk, 9223372036854775807, "bad"):
+            request = RequestFactory().get("/", {"action": "details", "pk": pk})
+            request.user = self.user
+            with patch.object(CustomAjaxDataTable, "dispatch") as parent:
+                response = SkuListDataTableView.as_view()(request)
+            self.assertEqual(response.status_code, 404)
+            parent.assert_not_called()
+        request = RequestFactory().get("/", {"action": "details", "pk": self.a.pk})
+        request.user = self.user
+        from django.http import JsonResponse
+        with patch.object(CustomAjaxDataTable, "dispatch", return_value=JsonResponse({"html": "ok"})) as parent:
+            response = SkuListDataTableView.as_view()(request)
+        parent.assert_called_once()
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response["Cache-Control"])
+
+    def test_marked_window_bounds_reject_before_data_query(self):
+        base = {MARKER: "1", "draw": "1", "start": "0", "length": "25"}
+        for change in ({"length": "-1"}, {"length": "1000"}, {"start": "-1"},
+                       {"start": "1000001"}, {"draw": ["1", "2"]}, {"length": ["25", "50"]}):
+            view, request = self.view({**base, **change})
+            with patch.object(CustomAjaxDataTable, "get") as parent:
+                response = view.get(request)
+            parent.assert_not_called()
+            self.assertIn("filter_errors", json.loads(response.content))
+            self.assertIn("no-store", response["Cache-Control"])
+
+    def test_marked_native_cannot_forge_hidden_or_unknown_columns(self):
+        base = {MARKER: "1", "draw": "1", "start": "0", "length": "25",
+                "columns[0][name]": "part_number", "columns[0][data]": "part_number",
+                "columns[0][searchable]": "true", "columns[0][orderable]": "true",
+                "columns[0][search][value]": "Alpha", "columns[0][search][regex]": "false"}
+        for change in ({"columns[0][name]": "extra_cost_percentage"},
+                       {"columns[0][name]": "pk"}, {"columns[0][name]": "free_qty"},
+                       {"columns[0][search][regex]": "true"}, {"search[value]": "x"*501},
+                       {"order[0][column]": "999", "order[0][dir]": "asc"}):
+            view, request = self.view({**base, **change})
+            view.initialize(request)
+            with patch.object(CustomAjaxDataTable, "get") as parent:
+                response = view.get(request)
+            parent.assert_not_called()
+            self.assertEqual(json.loads(response.content)["filter_errors"]["_"], "invalid_native")
+        view, request = self.view(base)
+        view.initialize(request)
+        from django.http import JsonResponse
+        with patch.object(CustomAjaxDataTable, "get", return_value=JsonResponse({"ok": True})) as parent:
+            self.assertEqual(view.get(request).status_code, 200)
+        parent.assert_called_once()
+
+    def test_stock_html_escapes_warehouse_names_and_sku_attribute(self):
+        from types import SimpleNamespace
+        view = SkuListDataTableView()
+        stock, free = view._render_stock_rows(SimpleNamespace(sku='1" onclick="bad', total_quantity=3),
+                                                [("<script>bad</script>", 3, 1)])
+        self.assertIn("&lt;script&gt;", stock)
+        self.assertNotIn("<script>", free)
+        self.assertIn('data-sku="1&quot; onclick=&quot;bad"', free)
+
+    def test_page_weight_loader_matches_legacy_and_uses_one_query(self):
+        from inquiry.sku_page_weights import load_page_weights
+        objects = list(Item.objects.filter(pk__in=[self.a.pk, self.b.pk, self.c.pk]))
+        expected = {obj.pk: (obj.weight, obj.wh_last_weight, obj.trade_last_weight,
+                             obj.weight_percentage) for obj in objects}
+        with self.assertNumQueries(1):
+            values = load_page_weights([obj.pk for obj in objects])
+        with self.assertNumQueries(0):
+            for obj in objects:
+                obj._sku_page_weights = values[obj.pk]
+                self.assertEqual((obj.weight, obj.wh_last_weight, obj.trade_last_weight,
+                                  obj.weight_percentage), expected[obj.pk])
+                obj.__dict__.pop("_sku_page_weights")
+        self.assertEqual(load_page_weights([]), {})
+
+    def test_page_weights_are_request_local_and_removed_after_render(self):
+        view, request = self.view({MARKER: "1"})
+        objects = list(Item.objects.filter(pk__in=[self.a.pk, self.b.pk]))
+        def render(req, rows):
+            self.assertIs(req, request)
+            for obj in rows:
+                self.assertIn("_sku_page_weights", obj.__dict__)
+            return ["rendered"]
+        with patch.object(CustomAjaxDataTable, "prepare_results", side_effect=render):
+            self.assertEqual(view.prepare_results(request, objects), ["rendered"])
+        self.assertTrue(all("_sku_page_weights" not in obj.__dict__ for obj in objects))
+        with patch.object(CustomAjaxDataTable, "prepare_results", side_effect=ValueError("test")):
+            with self.assertRaises(ValueError):
+                view.prepare_results(request, objects)
+        self.assertTrue(all("_sku_page_weights" not in obj.__dict__ for obj in objects))
+
     def test_marked_metadata_never_issues_bulk_ids(self):
         for user in (self.user, self.technical, self.sales, self.admin):
             view, _ = self.view({MARKER: "1"}, user)
