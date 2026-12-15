@@ -58,3 +58,9 @@ Read its [development rules](docs/scheduling/DEVELOPMENT.md),
   not persistence. Maintain current object-level authorization and validators.
 - Existing migrations, published policies and append-only history are
   protected. Never rewrite historical facts to make a report/test pass.
+
+## Test database reuse (repository-wide)
+- Prefer Django `manage.py test --keepdb` for iterative development only on a dedicated, isolated test database. Reuse is a performance optimization, never a change to expected outcomes, assertions, fixtures, transaction/flush isolation, permissions, triggers or test coverage. Do not rely on residual rows, schema or sequence values from a previous run.
+- Keep migrations enabled; apply all pending migrations normally. Never fake migrations, disable migration execution, weaken guards, skip required PostgreSQL tests or use an operational database to speed up tests.
+- Run a clean database test (without `--keepdb`) for final phase/release acceptance, migration installation/rollback verification, incompatible branch/migration history changes, unexpected schema/data drift or interrupted DDL/cleanup. Verify the exact dedicated test DB target before confirming recreation. Never delete operational data or Docker volumes. Do not run independent test processes against the same preserved database concurrently.
+- Any difference in outcomes between reused and clean DB is a defect/blocker, not an acceptable tradeoff. Reproduce the same suite on a clean DB, diagnose and repair isolation/schema drift; never select the favorable result. Record mode, commit, settings/backend, counts/pass/fail/skip and evidence. See [development policy](docs/scheduling/DEVELOPMENT.md).

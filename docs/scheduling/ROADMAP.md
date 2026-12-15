@@ -243,3 +243,9 @@
 - مبنا a8772b68287ce6116765cdb65c14e53c0bd6cd3e؛ حساب mejomba و backup/pre-a1-2-test-fix-20261215-a8772b68 مستقل تأیید شدند.
 - گزارش کاربر: ۲۸ تست در 5.228s، یک error در CalendarDayGuardTests.test_published_children_immutable؛ RelatedManager.delete وجود ندارد و قبل از رسیدن به guard خطا رخ می‌دهد. فقط batch.holidays.all().delete() جایگزین شد؛ assertRaises(IntegrityError) و transaction.atomic و سایر assertionها محفوظ. فراخوانی‌های delete در دو suite تقویم بررسی شدند؛ مورد مشابه دیگری مشاهده نشد.
 - فقط تست و مستندات؛ قرارداد ARCHITECTURE و OPERATIONS بدون تغییر، Migration/Trigger/مدل/Policy/Forecast/queue/worker/DB/Sepidar/Merge بدون تغییر. اجرای مجدد تست در محیط دستیار انجام نشده؛ ابتدا تست منفرد، سپس ۲۸ تست بدون skip PostgreSQL، regression و check/migration dry-run/plan در portal_test. پذیرش عملیاتی provisioning/import و تأیید کاربر همچنان باز؛ A1.3 شروع نشود.
+
+### 2026-12-15 — keepdb policy / A1.2 user-reported test success
+- مبنا e590c24a494a4603333c5ef398112ea965f8bd37؛ حساب mejomba و backup/pre-keepdb-a1-2-20261215-e590c24a مستقل تأیید شدند.
+- کاربر موفقیت اجرای تست‌های پس از اصلاح را اعلام کرد؛ خروجی خام، تعداد دقیق pass/fail/skip و وضعیت جداگانه هر فرمان موجود نیست؛ اجرای مستقل دستیار انجام نشده. پذیرش عملیاتی A1.2 همچنان باز.
+- سیاست عمومی مصوب: keepdb در توسعه روزمره فقط DB تست اختصاصی؛ migrationها فعال، هیچ تغییر نتیجه یا معیار تست پذیرفته نیست، clean acceptance و رفع اختلاف warm/clean الزامی. AGENTS/DEVELOPMENT/OPERATIONS/TEST_MATRIX/README/Review/module README به‌روز شدند. هیچ تغییر runtime/settings/runner/migration/DB/Policy/Forecast/queue/worker/Merge. parity و صرفه‌جویی هنوز اندازه‌گیری نشده. ARCHITECTURE قرارداد اجرایی بدون تغییر.
+- مرحله بعد پذیرش عملیاتی چهار تقویم و import چین در portal_test طبق OPERATIONS، سپس تأیید کاربر و طراحی قواعد A1.3؛ هیچ عملیات واقعی در این کامیت انجام نشده است.

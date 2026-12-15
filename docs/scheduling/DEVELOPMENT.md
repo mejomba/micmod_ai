@@ -50,3 +50,9 @@ SHA همان کامیتی که سند در آن است را نمی‌توان پ
 ## کنترل نگهداری اسناد در Review
 
 برای هر PR، reviewer بررسی کند: رفتار مستند با کد و تست همخوان است؛ نسخه و تاریخ واقعی است؛ تصمیم و محدودیت قابل ردیابی است؛ لینک‌ها و دستورات موجودند؛ هیچ مسئله‌ای بی‌دلیل «تکمیل» معرفی نشده؛ و مستندات همراه همان تغییر ثبت شده‌اند. این فایل و AGENTS.md الزام فرایندی هستند، نه ادعای CI/branch protection اجباری؛ اگر اجرای خودکار این کنترل بعداً اضافه شد، سازوکار و تست آن نیز مستند شود.
+
+## سیاست استفاده مجدد از دیتابیس تست (2026-12-15؛ مصوب کاربر)
+- اجرای روزمره `python manage.py test <labels> --keepdb -v 2` روی test DB اختصاصی؛ اولین اجرا schema را می‌سازد و اجرای بعدی migrationهای اعمال‌نشده را اجرا می‌کند. این گزینه صرفاً بهینه‌سازی زمان setup/teardown است؛ نباید هیچ اثر قابل قبول بر نتیجه، assertion، fixture، isolation، rollback/flush، permission، trigger یا coverage داشته باشد. داده و sequence قبلی پیش‌شرط تست نیستند.
+- Migrationها فعال بمانند؛ `TEST.MIGRATE=False`، fake، حذف guard، skip اجباری PG یا تضعیف تست ممنوع. دو runner مستقل همزمان از یک test DB محفوظ استفاده نکنند.
+- پذیرش نهایی فاز/Release، نصب/rollback migration، تغییر ناسازگار branch/history، drift یا توقف غیرمنتظره DDL/cleanup: همان suite بدون `--keepdb` روی DB تست تمیز، با تأیید نام DB اختصاصی پیش از recreation. هیچ حذف portal_test/main یا volume مجاز نیست.
+- اختلاف نتیجه warm/clean یا وابستگی به داده مانده blocker است؛ همان labels/settings/backend/commit را روی DB تمیز تکرار و علت را رفع کنید. انتخاب نتیجه مطلوب ممنوع. ثبت mode، SHA، محیط، تعداد pass/fail/skip و زمان؛ بدون ادعای parity تا مشاهده شواهد. [OPERATIONS](OPERATIONS.md)، [TEST_MATRIX](TEST_MATRIX.md).

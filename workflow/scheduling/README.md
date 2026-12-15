@@ -63,3 +63,6 @@ calendar_days.py provides strict offline CSV/JSON preview/apply, source and cove
 
 ### A1.2 guard test correction (2026-12-15)
 The user reported one AttributeError among 28 calendar tests. The published-child deletion test now uses `batch.holidays.all().delete()` rather than the unsupported RelatedManager.delete call. The original IntegrityError assertion and transaction remain unchanged. No runtime, schema or guard change. PostgreSQL rerun and user acceptance remain pending; see the central test matrix and A1.2 review.
+
+### Test reuse policy and A1.2 status (2026-12-15)
+User reported successful tests after e590c24a494a4603333c5ef398112ea965f8bd37; raw logs/counts/individual commands not supplied. Prefer `--keepdb` only for iterative isolated test runs, never as a change to expected results or isolation. Keep migrations enabled and require clean acceptance; discrepancies are blockers. See central DEVELOPMENT and OPERATIONS. Operational provisioning/import/coverage acceptance remains open; no A1.3 implementation.

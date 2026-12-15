@@ -65,3 +65,6 @@
 
 ## ۹. اصلاح تست حفاظت Published — 2026-12-15
 در اجرای گزارش‌شده کاربر (۲۸ تست، یک error)، تست `CalendarDayGuardTests.test_published_children_immutable` قبل از اجرای حذف با `AttributeError` مواجه شد: `RelatedManager` متد مستقیم `delete` ندارد. در `workflow/test_calendar_days.py` فقط فراخوانی به `batch.holidays.all().delete()` تغییر کرد تا عملیات حذف QuerySet به guard برسد؛ انتظار `IntegrityError` در transaction و سایر assertionها بدون تغییر است. هیچ تغییر مدل، سرویس، trigger، migration یا رفتار عملیاتی وجود ندارد. اجرای مجدد PostgreSQL، regression، check و بررسی migration و سپس پذیرش provisioning/import و تأیید کاربر همچنان لازم است؛ نتیجه PASS ادعا نمی‌شود و A1.3 باز نشده است.
+
+## ۱۰. گزارش تست و پذیرش عملیاتی — 2026-12-15
+کاربر موفقیت تست‌ها پس از اصلاح e590c24a494a4603333c5ef398112ea965f8bd37 را اعلام کرد؛ لاگ خام، شمارش دقیق و نتیجه جداگانه هر فرمان دریافت نشده. سیاست keepdb مصوب در DEVELOPMENT و AGENTS: بهینه‌سازی صرف، بدون تغییر قابل قبول نتایج، migration فعال و clean acceptance. پذیرش عملیاتی طبق OPERATIONS هنوز نیازمند شواهد چهار Draft، idempotent provisioning، import چین 39/34 ردیف (6/5 جبرانی)، coverage و عدم تغییر Policy/Forecast/queue است. هیچ publish یا عملیات production؛ A1.3 هنوز شروع نشده.

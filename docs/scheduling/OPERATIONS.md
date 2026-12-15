@@ -207,3 +207,17 @@ dc exec web python manage.py test workflow.test_calendar_days workflow.test_cale
 dc exec web python manage.py import_schedule_holidays --user USER --version-id ID --file workflow/scheduling/calendar_data/china_2026.csv --source 'State Council General Office 2025 No. 7' --reference 'https://www.shache.gov.cn/scx/c118335/202511/5048185cc52b402eaf7115296e881827.shtml' --start-date 2026-01-01 --end-date 2026-12-31 --completeness complete
 ```
 خروجی preview token و 39 ردیف؛ همان فرمان با `--apply --preview-token TOKEN` ذخیره می‌کند؛ 2027 با china_2027.csv، source 'State Council General Office 2026 No. 10'، reference https://www.shache.gov.cn/scx/c118335/202611/6dbd74b2ceba40f886c7decc9a81e527.shtml و بازه 2027-01-01 تا 2027-12-31 (34 ردیف). مسیر فایل نسبی از پوشه manage.py. هر import پیش‌نمایش مستقل؛ هیچ auto-publish. در صورت stale پیش‌نمایش جدید، replacement همان بازه با --replace --reason و token جدید. ایران/گمرک فقط بعد از فایل معتبر reviewed import. این دستورات هنوز اجرا نشده‌اند؛ عملیات Forecast/queue یا policy seed/publish مجاز نیست.
+
+## استفاده مجدد از test DB — 2026-12-15
+در محیط Docker ایزوله، `portal_test` داده آزمایشی عملیاتی است؛ Django باید test DB اختصاصی (طبق تنظیمات جاری، معمولاً `test_portal_test`) را ایجاد/حفظ کند. قبل از اجرا نام TEST.NAME، backend و isolation واقعی را بررسی کنید. اجرای روزمره:
+```bash
+dc exec web python manage.py test workflow.test_calendar_registry workflow.test_calendar_days --keepdb -v 2
+```
+پذیرش نهایی و بررسی migration با DB تمیز:
+```bash
+dc exec web python manage.py test workflow.test_calendar_registry workflow.test_calendar_days -v 2
+```
+اگر prompt حذف DB موجود ظاهر شد فقط پس از تطبیق نام test DB اختصاصی تأیید کنید؛ `dc down -v` و حذف main/portal_test ممنوع. migrationها فعال؛ هیچ تغییر settings/runner در این مصوبه نیست. اجرای همزمان runnerهای مستقل روی یک DB محفوظ ممنوع. اختلاف نتیجه clean/reused، drift، تغییر ناسازگار branch یا وقفه DDL/cleanup مستلزم clean rerun و رفع علت است. زمان صرفه‌جویی و parity هنوز اندازه‌گیری نشده‌اند.
+
+### Gate عملیاتی A1.2 — 2026-12-15
+کاربر موفقیت تست‌های پس از اصلاح e590c24a494a4603333c5ef398112ea965f8bd37 را اعلام کرد؛ لاگ/تعداد دقیق/skip و نتیجه جداگانه هر فرمان دریافت نشده است. پذیرش عملیاتی هنوز باز است. روی portal_test ایزوله، ابتدا check/migration plan و وضعیت 0015 را بررسی کنید؛ سپس طبق دستورهای A1.2 بالا preview و apply چهار Draft، تکرار provisioning (چهار unchanged با همان ID)، preview و apply جداگانه چین 2026/2027 با token همان preview، تکرار import با preview تازه (noop و همان batch_id)، بررسی تعداد واقعی holiday و makeup و coverage. هیچ publish، Policy/Forecast/queue/worker/Sepidar یا production write انجام نشود. پیش و پس از عملیات شمارش Policy/Forecast/queue و وضعیت calendar versions را ثبت کنید؛ اختلاف غیرمنتظره یا conflict موجب توقف و بررسی است. ایران/گمرک بدون dataset معتبر unknown و continuous not_required باقی بمانند. پذیرش و تأیید کاربر قبل از طراحی A1.3 ضروری است.
