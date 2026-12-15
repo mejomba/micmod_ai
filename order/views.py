@@ -83,6 +83,9 @@ from translator import get_text as _
 from .serializers import OrderSerializer
 import json
 from collections import OrderedDict
+import re
+from django.db.models import TextField
+from django.db.models.functions import Cast
 
 # def factor_order_item(request, sku, quantity):
 #     items = get_object_or_404(QuotationItem, goods_code=sku)
@@ -1145,6 +1148,7 @@ class OrderDataTableListView(AjaxDatatableView):
     def customize_row_trade(self, row, obj):
         self.customize_payment_columns(row, obj)
         row['delay_reason__description'] = [d.description for d in obj.delay_reason.all()]
+        row['item__batch_count'] = obj.final_item.batch_count
         try:
             t = getattr(obj.workflows.filter(state='تایید مدیر فروش', wf_status=3).order_by('id').first(), 'created_date', None)
             row['trade_state_time'] = timezone.localtime(t).strftime('%m/%d/%Y \n%H:%M') if t else '-'
@@ -1359,6 +1363,7 @@ class OrderDataTableListView(AjaxDatatableView):
                 {'name': 'transportation_method', 'orderable': True, 'visible': True, 'title': 'Transport'},
                 {'name': 'quantity', 'orderable': True, 'visible': True, 'title': 'Request Qty', },
                 {'name': 'weight', 'orderable': False, 'searchable': False, 'visible': True, 'title': 'weight total', },
+                {'name': 'item__batch_count', 'orderable': True, 'searchable': True, 'visible': True, 'title': 'تعداد در بسته', },
                 {'name': 'item__purchase_group', 'orderable': False, 'visible': True, 'title': 'purchase group', 'lookup_field': '__title__icontains' },
                 {'name': 'description_sale', 'orderable': True, 'visible': True, 'title': 'Sales Description'},
                 {'name': 'quantity_trade', 'orderable': True, 'visible': True, 'title': 'Order Qty (T)', },
@@ -2154,6 +2159,7 @@ class GIODataTableListView(AjaxDatatableView):
         {'name': 'pk', 'visible': True, 'title': _('id'), 'className': 'py-1',},
         {'name': 'gio_date', 'visible': True, 'title': _('gio_date'), 'className': 'py-1',},
         {'name': 'gioitems__order', 'visible': True, 'title': _('Order'), 'className': 'py-1'},
+        {'name': 'total_weight', 'visible': True, 'title': _('total weight'), 'orderable': False, 'searchable': False, 'className': 'py-1'},
         {'name': 'creator_user', 'title': _('creator_user'), 'className': 'py-1', },
         {'name': 'created_date', 'orderable': True, 'visible': True, },
     ]
@@ -2175,12 +2181,33 @@ class GIODataTableListView(AjaxDatatableView):
             reverse('order:quick_gio', args=(obj.id,)),
             obj.id if obj.id else 'بدون عنوان'
         )
-        order_ids = list(set(obj.gioitems.filter(order__isnull=False).values_list('order_id', flat=True)))
+        order_ids = list(
+                        obj.gioitems.filter(
+                            order__isnull=False
+                        ).values_list(
+                            'order_id',
+                            'order__order_number'
+                        ).order_by().distinct()
+                    )
+
         order_links = [
-            f'<a class="fw-bold" target=_blank href="{reverse("order:order.view.safe", args=(order_id,))}">{order_id}</a>'
-            for order_id in order_ids
+            f'<a class="hover-link" target=_blank href="{reverse("order:order.view.safe", args=(order_id,))}">{order_number}</a>'
+            for order_id, order_number in order_ids
         ]
         row['gioitems__order'] = ", ".join(order_links)
+        total_weight = sum(
+            row.quantity * (row.order.final_weight or 0)
+            for row in obj.gioitems.filter(
+                is_deleted=False,
+                order__isnull=False
+            ).select_related(
+                'order__item',
+                'order__item_trade'
+            )
+        )
+
+        total_weight = round(total_weight, 1)
+        row['total_weight'] = total_weight
 
 
 class PaymentView(LoginRequiredMixin, BaseView):
@@ -3533,6 +3560,14 @@ def get_wh_reserve_order(request, *args, **kwargs):
         return JsonResponse(res)
 
 
+def find_by_first_component(x: int):
+    # الگو: کلیدهایی که با "(x, " شروع می‌شوند
+    pattern = r'"\(' + re.escape(str(x)) + r',\s*[0-9]+\)"'
+
+    return Order.objects.annotate(
+        json_text=Cast('buy_factors', output_field=TextField())
+    ).filter(json_text__regex=pattern)
+
 def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
     template_name = 'order/wh_packing_list.html'
 
@@ -3621,8 +3656,12 @@ def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
                             buy_factor_id_dict[key_tuple].append(order.pk)
                         else:
                             buy_factor_id_dict[key_tuple] = [order.pk]
-                    else:
-                        buy_factor_id_dict[key_tuple].append(1)
+
+                        if 1 in buy_factor_id_dict[key_tuple]:
+                            buy_factor_id_dict[key_tuple].remove(1)
+                            buy_factor_id_dict[key_tuple].append(1)
+                        else:
+                            buy_factor_id_dict[key_tuple].append(1)
 
             for order in orders:
                 for buy_factor in order.buy_factors:
@@ -3633,28 +3672,138 @@ def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
                             buy_factor_id_dict[key_tuple].append(order.pk)
                         else:
                             buy_factor_id_dict[key_tuple] = [order.pk]
-                    else:
-                        buy_factor_id_dict[key_tuple].append(0)
+
+                        if 0 in buy_factor_id_dict[key_tuple]:
+                            buy_factor_id_dict[key_tuple].remove(0)
+                            buy_factor_id_dict[key_tuple].append(0)
+                        else:
+                            buy_factor_id_dict[key_tuple].append(0)
 
             context = {"buy_factor_id_dict": buy_factor_id_dict}
             return render(request, template_name, context=context)
 
-        res = SepidarApiCall.get('inventorypurchaseinvoice', sepidar_buy_factor_id)
+        res = SepidarApiCall.get(
+            'inventorypurchaseinvoice',
+            sepidar_buy_factor_id
+        )
 
         if res.ok:
+            import ast
+            from collections import defaultdict
+
             data = res.json()
+
+            # Sepidar item ID -> Portal order IDs
+            item_orders = defaultdict(set)
+
+            orders = Order.objects.filter(
+                buy_factors__isnull=False,
+                is_deleted=False,
+                is_bazar=True,
+                receipt_in_wh=False
+            ).exclude(
+                buy_factors=[]
+            ).values_list('pk', 'buy_factors')
+
+            # Find orders related to the current purchase invoice
+            for order_id, buy_factors in orders:
+                for buy_factor in buy_factors or []:
+                    if not isinstance(buy_factor, dict):
+                        continue
+
+                    for key, value in buy_factor.items():
+                        try:
+                            factor_id, _ = ast.literal_eval(key)
+
+                            if int(factor_id) != int(sepidar_buy_factor_id):
+                                continue
+
+                            item_id = int(value[0])
+
+                        except (ValueError, SyntaxError,
+                                TypeError, IndexError, KeyError):
+                            continue
+
+                        item_orders[item_id].add(order_id)
+
+            matched_order_ids = {
+                order_id
+                for order_ids in item_orders.values()
+                for order_id in order_ids
+            }
+
+            # Direct and indirect order relations
+            order_relations = defaultdict(set)
+
+            for order_id in matched_order_ids:
+                order_relations[order_id].add(order_id)
+
+            # Legacy intermediate orders (OrderOrder)
+            related_orders = OrderOrder.objects.filter(
+                order_rel_id__in=matched_order_ids,
+                order_base__is_deleted=False,
+                is_deleted=False,
+                quantity__gt=0
+            ).values_list(
+                'order_rel_id',
+                'order_base_id'
+            )
+
+            for source_id, base_id in related_orders:
+                order_relations[base_id].add(source_id)
+
+            # Get related legacy factors and customers
+            order_factors = defaultdict(set)
+            order_customers = defaultdict(set)
+
+            factor_items = FactorItem.objects.filter(
+                supply_locations_id__in=list(order_relations),
+                is_deleted=False,
+                factor__is_deleted=False,
+                factor__cancel=False
+            ).values_list(
+                'supply_locations_id',
+                'factor_id',
+                'factor__customer_party_id__title'
+            )
+
+            for order_id, factor_id, customer_title in factor_items:
+                for source_id in order_relations[order_id]:
+                    order_factors[source_id].add(factor_id)
+
+                    if customer_title:
+                        order_customers[source_id].add(
+                            customer_title
+                        )
+
+            # Build response
+            items = []
+
+            for row in data['inventorypurchaseinvoice_item']:
+                item_id = row['inventorypurchaseinvoiceitemid']
+
+                factors = set()
+                customers = set()
+
+                for order_id in item_orders.get(int(item_id), []):
+                    factors.update(order_factors[order_id])
+                    customers.update(order_customers[order_id])
+
+                items.append({
+                    'sku': row['sku'],
+                    'partnumber': row['fk_strs']['itemref'],
+                    'quantity': row['quantity'],
+                    'remaining_quantity': row['remainingquantity'],
+                    'id': item_id,
+                    'factors': sorted(factors),
+                    'customers': sorted(customers)
+                })
+
             data_ = {
                 'vendor': data['fk_strs']['vendordlref'],
-                'items': [
-                    {
-                        'sku': row['sku'],
-                        'partnumber': row['fk_strs']['itemref'],
-                        'quantity': row['quantity'],
-                        'remaining_quantity': row['remainingquantity'],
-                        'id': row['inventorypurchaseinvoiceitemid']
-                    } for row in data['inventorypurchaseinvoice_item']
-                ]
+                'items': items
             }
+
             return JsonResponse({'res': data_})
         else:
             return JsonResponse({'res': res.json()})
@@ -3815,7 +3964,7 @@ def portal_reserve_(request, sku, *args, **kwargs):
                     quantity = sl.quantity
                     factor_id = sl.fi.factor.pk
                     row = sl.fi.index or '-'
-                    out.append({'creator_user': creator_user, 'quantity': parse_number(quantity), 'factor': factor_id, 'row_index': row})
+                    out.append({'creator_user': creator_user, 'quantity': parse_number(quantity), 'factor': factor_id, 'row_index': row, 'is_reserve': sl.fi.factor.is_reserve})
 
         context = {'data': out, 'sku': sku}
         html = render_to_string('order/partial/portal_reserve.html', context=context)

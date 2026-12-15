@@ -79,3 +79,14 @@ urlpatterns = [
     path('websoket/', views.websoket, name='websoket'),
     path('item/qty_str/<int:sepidar_id_0>/', views.qty_str, name='qty.str'),
 ]
+
+
+from extra_data.views import export_negative_portal_reserve
+
+urlpatterns += [
+    path(
+        'export-negative-portal-reserve/',
+        export_negative_portal_reserve,
+        name='export_negative_portal_reserve',
+    ),
+]

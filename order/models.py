@@ -169,7 +169,7 @@ class Order(BaseModeWF):
 
     buy_operator = models.CharField(verbose_name=_('buy_operator'), null=True, blank=True, choices=BUY_OPERATOR_CHOICE)
     buy_operator_date = models.DateTimeField(null=True, blank=True)
-    pay_operator = models.CharField(verbose_name=_('buy_operator'), null=True, blank=True, choices=PAY_OPERATOR_CHOICE)
+    pay_operator = models.CharField(verbose_name=_('pay_operator'), null=True, blank=True, choices=PAY_OPERATOR_CHOICE)
     pay_operator_date = models.DateTimeField(null=True, blank=True)
 
     is_bazar = models.BooleanField(_('is_bazar'), default=False)
@@ -501,9 +501,18 @@ class Order(BaseModeWF):
     @property
     def payment_info(self):
         total_price = self.total_price
-        pay_in_percent = total_pay = is_complete = None
-        total_pay, pay_in_percent = self.order_payment_items.aggregate(total_pay=Sum("total_amount"), pay_in_percent=Sum("total_amount")/total_price*100).values()
-        return int(pay_in_percent or 0), total_pay, total_price, (is_complete or False)
+
+        total_pay = self.order_payment_items.aggregate(
+            total_pay=Sum("total_amount")
+        )["total_pay"]
+
+        pay_in_percent = (
+            (total_pay or 0) / total_price * 100
+            if total_price != 0
+            else 0
+        )
+
+        return int(pay_in_percent), total_pay, total_price, False
 
     @property
     def gio_info(self):
@@ -846,7 +855,9 @@ class Order(BaseModeWF):
         90: "انبار کالای بین راهی لوئیز",
         91: "انبار کالای بین راهی ایران",
         92: "انبار آقای هادی رفیع اصفهان",
-        93: "انبار توليد E -100 شرکت ارميا"
+        93: "انبار توليد E -100 شرکت ارميا",
+        96: "تولید main ermiya",
+        97: "تولید DEAILER ارمیا"
     }
 
     @property
@@ -989,7 +1000,9 @@ class OrderOrder(BaseModel):
         90: "انبار کالای بین راهی لوئیز",
         91: "انبار کالای بین راهی ایران",
         92: "انبار آقای هادی رفیع اصفهان",
-        93: "انبار توليد E -100 شرکت ارميا"
+        93: "انبار توليد E -100 شرکت ارميا",
+        96: "تولید main ermiya",
+        97: "تولید DEAILER ارمیا"
     }
 
     STATUS_CHOICES = [("-1", _("wh__central__1")), ("-2", _("wh__resalat__1")),

@@ -1,4 +1,5 @@
 import json
+import math
 import uuid
 from uuid import uuid4
 
@@ -778,6 +779,22 @@ class ItemListUpdate(View):
             sea_avg = data.get('sea')
             air_avg = data.get('air')
             express_avg = data.get('express')
+            train_avg = data.get('train')
+            update_train = train_avg is not None and train_avg != ''
+            if update_train:
+                # Match the access rule of the bulk-cost form.
+                if not request.user.is_authenticated or not (
+                    request.user.is_superuser or request.user.groups.filter(name='CEO').exists()
+                ):
+                    return JsonResponse({'res': 'fail'}, status=403)
+                try:
+                    if isinstance(train_avg, bool):
+                        raise ValueError('Expected a number')
+                    train_avg = float(train_avg)
+                    if not math.isfinite(train_avg):
+                        raise ValueError('Expected a finite number')
+                except (TypeError, ValueError, OverflowError):
+                    return JsonResponse({'res': 'fail'}, status=400)
             pk_values = data.get('pk_values')
             items = Item.objects.filter(pk__in=pk_values)
             for item in items:
@@ -789,7 +806,9 @@ class ItemListUpdate(View):
                     item.air_extra_cost_percentage=air_avg
                 if sea_avg:
                     item.sea_extra_cost_percentage = sea_avg
-                if extra_avg or express_avg or air_avg or sea_avg:
+                if update_train:
+                    item.train_extra_cost_percentage = train_avg
+                if extra_avg or express_avg or air_avg or sea_avg or update_train:
                     item.extra_data.request = request
                     item.save()
             # items.update(express_extra_cost_percentage=express_avg,
@@ -1215,3 +1234,102 @@ def qty_str(reqeust, sepidar_id_0, *args, **kwargs):
     qty_dict["data"] = i.qty_str()
     html = render_to_string("extra_data/partials/qty_str.html", context=qty_dict)
     return JsonResponse({'res': html})
+
+
+from io import BytesIO
+
+from django.contrib.auth.decorators import login_required
+from django.http import HttpResponse
+from openpyxl import Workbook
+
+from extra_data.models import Item
+from order.models import OrderOrder
+
+
+@login_required
+def export_negative_portal_reserve(request):
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Negative Free Quantity'
+    ws.sheet_view.rightToLeft = True
+
+    ws.append([
+        'SKU',
+        'Part Number',
+        'کد انبار',
+        'نام انبار',
+        'موجودی سپیدار',
+        'رزرو پرتال',
+        'موجودی آزاد',
+    ])
+
+    items = Item.objects.exclude(sku__isnull=True).exclude(
+        sku=''
+    ).order_by('sku')
+
+    rows = []
+
+    for item in items.iterator(chunk_size=500):
+
+        qty_dict = item.free_qty_dict()
+
+        if not isinstance(qty_dict, dict):
+            continue
+
+        for wh_code, quantities in qty_dict.items():
+
+            free = quantities['free']
+            sepidar = quantities['sepidar']
+
+            if free < 0:
+                rows.append([
+                    item.sku,
+                    item.part_number,
+                    int(wh_code),
+                    OrderOrder.sepidar_wh_map.get(
+                        int(wh_code), '-'
+                    ),
+                    sepidar,
+                    sepidar - free,
+                    free,
+                ])
+
+    rows.sort(key=lambda row: row[-1])
+
+    for row in rows:
+        ws.append(row)
+
+    ws.freeze_panes = 'C2'
+    ws.auto_filter.ref = ws.dimensions
+
+    widths = {
+        'A': 15,
+        'B': 45,
+        'C': 15,
+        'D': 35,
+        'E': 20,
+        'F': 20,
+        'G': 20,
+    }
+
+    for column, width in widths.items():
+        ws.column_dimensions[column].width = width
+
+    output = BytesIO()
+    wb.save(output)
+    output.seek(0)
+
+    response = HttpResponse(
+        output.getvalue(),
+        content_type=(
+            'application/vnd.openxmlformats-'
+            'officedocument.spreadsheetml.sheet'
+        ),
+    )
+
+    response['Content-Disposition'] = (
+        'attachment; filename="negative_portal_reserve.xlsx"'
+    )
+
+    return response
