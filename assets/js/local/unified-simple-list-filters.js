@@ -72,6 +72,8 @@
         const native=root.PortalOrderNativeFilters.create(table,root.PortalOrderFacets.nativeSearch,config.columnLabels);
         function draw(applied,action){
             if(!ready)return;
+            // A schema-sensitive page may rebuild instead of drawing stale columns.
+            if(config.beforeDraw?.(state.snapshot(),action)===false)return;
             if(action==="apply")applyIntent={signature:JSON.stringify(applied),token:ui.applyToken()};
             table.DataTable().ajax.reload(null,true);
         }

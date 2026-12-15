@@ -1,3 +1,4 @@
+from copy import deepcopy
 import re
 import datetime
 import threading
@@ -12,6 +13,7 @@ from django.http import JsonResponse, HttpResponse
 from django.template.loader import render_to_string
 from django.urls import reverse_lazy, reverse
 from django.utils import timezone
+from django.utils.cache import add_never_cache_headers
 from django.views import generic
 from django.views.generic import View
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -21,7 +23,7 @@ from accounts.templatetags.accounts_tag import has_one_group
 from ajax_datatable.views import AjaxDatatableView
 
 from jalali_date.templatetags.jalali_tags import to_jalali
-from django.db.models import IntegerField, F, Q, When, Case, Sum, Value, FloatField
+from django.db.models import IntegerField, F, Q, When, Case, Sum, Value, FloatField, Avg
 from django.db.models.functions import Cast, Coalesce
 
 from dw.models import DimOrder
@@ -39,6 +41,8 @@ from .models import PriceInquiryFile, PriceInquiryResult, SalesPriceInqueryLog, 
     CurrencyAmount
 from extra_data.models import Item, PriceSettings, ItemWeight, ItemStockSummary, Customer
 from core.views import BaseView, JsonTemplateResponseMixin, Base, CustomAjaxDataTable
+from core.unified_filters import FilterAccessError, FilterValidationError
+from .unified_sku_filters import MARKER as SKU_FILTER_MARKER, validate_request as validate_sku_request, filtered_queryset as sku_filtered_queryset
 from translator import get_text as _
 
 from tools.utils import show_error, get_tuple_value_list, to_jalali_date, timer
@@ -218,15 +222,67 @@ class SkuListDataTableView(CustomAjaxDataTable):
         {'name': 'duplicate_item', 'visible': True, 'searchable': False},
     ]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Legacy CEO lookup and package columns mutate this list.
+        self.column_defs = deepcopy(self.column_defs)
+
+    def dispatch(self, request, *args, **kwargs):
+        if SKU_FILTER_MARKER in request.POST:
+            if not (request.user.is_authenticated and request.user.is_active):
+                return JsonResponse({"filter_errors": {"_": "forbidden"}}, status=403)
+            # Marked transport is for a table draw only, never row details.
+            if "draw" not in request.POST or request.POST.get("action") in ("initialize", "row_details", "row_detail"):
+                return JsonResponse({"filter_errors": {"_": "invalid_action"}}, status=400)
+        return super().dispatch(request, *args, **kwargs)
+
     def get(self, request, *args, **kwargs):
-        res = super().get(request, *args, **kwargs)
-        return res
+        if SKU_FILTER_MARKER not in request.POST:
+            return super().get(request, *args, **kwargs)
+        try:
+            validate_sku_request(request.user, request.POST)
+        except FilterAccessError:
+            return JsonResponse({"filter_errors": {"_": "forbidden"}}, status=403)
+        except FilterValidationError as exc:
+            raw_draw = request.POST.get("draw", "0")
+            draw = int(raw_draw) if raw_draw.isascii() and raw_draw.isdigit() and len(raw_draw) <= 9 else 0
+            return JsonResponse({"draw": draw, "recordsTotal": 0, "recordsFiltered": 0,
+                                 "data": [], "filter_errors": exc.errors})
+        response = super().get(request, *args, **kwargs)
+        add_never_cache_headers(response)
+        return response
+
+    def get_response_metadata(self, qs):
+        if SKU_FILTER_MARKER not in self.request.POST:
+            return super().get_response_metadata(qs)
+        # New conditions are read-only pending independent bulk policy.
+        result = {"count": qs.count(), "sku_bulk_available": False}
+        user = self.request.user
+        if user.is_superuser or user.groups.filter(name="CEO").exists():
+            result["avg"] = qs.aggregate(
+                sea_avg=Avg(Coalesce('sea_extra_cost_percentage', Value(0.0))),
+                kala_avg=Avg(Coalesce('extra_cost_percentage', Value(0.0))),
+                air_avg=Avg(Coalesce('air_extra_cost_percentage', Value(0.0))),
+                express_avg=Avg(Coalesce('express_extra_cost_percentage', Value(0.0))))
+        return result
 
     def get_initial_order(self, request):
         res = super().get_initial_order(request)
         return []
 
     def get_initial_queryset(self, request=None):
+        if SKU_FILTER_MARKER in self.request.POST:
+            try:
+                mode, raw = validate_sku_request(self.request.user, self.request.POST)
+                scope = self.model.objects.get_access_object(self.request.user)
+                qs = sku_filtered_queryset(self.request.user, scope, mode, raw,
+                                           self._legacy_initial_queryset)
+                # Legacy weight mode rebuild drops the table annotation.
+                if 'sku_int' not in qs.query.annotations:
+                    qs = qs.annotate(sku_int=Cast('sku', IntegerField()))
+                return qs
+            except (FilterAccessError, FilterValidationError):
+                return self.model.objects.none()
         import json
         status_array = json.loads(self.request.POST.get('status_array'))
         search_list = []

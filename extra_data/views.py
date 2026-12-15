@@ -110,6 +110,16 @@ class SkuListView(LoginRequiredMixin, generic.ListView):
     template_name = 'extra_data/sku_list.html'
     context_object_name = 'items'
 
+    def get_context_data(self, **kwargs):
+        from inquiry.unified_sku_filters import sku_page
+        from core.unified_filters import FilterAccessError
+        context = super().get_context_data(**kwargs)
+        try:
+            context['sku_filter_schema'] = sku_page(self.request.user).schema(self.request.user)
+        except FilterAccessError:
+            context['sku_filter_schema'] = None
+        return context
+
 
 class SkuUpdateView(LoginRequiredMixin,
                     # PermissionRequiredMixin,

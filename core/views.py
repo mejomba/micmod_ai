@@ -1488,13 +1488,7 @@ class CustomAjaxDataTable(AjaxDatatableView):
         response_dict['footer_message'] = self.footer_message(qs, params)
         response_dict['toolbar_message'] = self.toolbar_message(qs, params)
 
-        response_dict['avg'] = qs.aggregate(sea_avg=Avg(Coalesce('sea_extra_cost_percentage', Value(0.0))),
-                                            kala_avg=Avg(Coalesce('extra_cost_percentage', Value(0.0))),
-                                            air_avg=Avg(Coalesce('air_extra_cost_percentage', Value(0.0))),
-                                            express_avg=Avg(Coalesce('express_extra_cost_percentage', Value(0.0)))
-                                            )
-        response_dict['count'] = qs.count()
-        response_dict['pk_values'] = ','.join(map(str, qs.values_list('pk', flat=True)))
+        response_dict.update(self.get_response_metadata(qs))
 
         # Prepare response
         response = HttpResponse(
@@ -1505,6 +1499,17 @@ class CustomAjaxDataTable(AjaxDatatableView):
             content_type="application/json")
 
         return response
+
+    def get_response_metadata(self, qs):
+        # Default legacy metadata contract; marked pages may opt out.
+        return {
+            'avg': qs.aggregate(sea_avg=Avg(Coalesce('sea_extra_cost_percentage', Value(0.0))),
+                                kala_avg=Avg(Coalesce('extra_cost_percentage', Value(0.0))),
+                                air_avg=Avg(Coalesce('air_extra_cost_percentage', Value(0.0))),
+                                express_avg=Avg(Coalesce('express_extra_cost_percentage', Value(0.0)))),
+            'count': qs.count(),
+            'pk_values': ','.join(map(str, qs.values_list('pk', flat=True))),
+        }
 
 
 class Select2BaseSearch_(View):

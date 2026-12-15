@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>SKU filter integration — offline</title>
+<link rel="stylesheet" href="../assets/css/local/unified-filter-workspace.css">
+<link rel="stylesheet" href="../assets/css/local/trade-payment-filters.css">
+<link rel="stylesheet" href="../assets/css/local/unified-order-filters.css">
+<style>.d-none{display:none!important}</style></head><body>
+<h1>SKU filter integration</h1>
+<div id="legacy"><a href="?q=sales_user" data-simple-mode="sales_user">Sales</a>
+<a href="?q=not_confirm" data-simple-mode="not_confirm">Not confirmed</a>
+<a href="?q=weight_percentage" data-simple-mode="weight_percentage">Weight</a>
+<a href="?q=package_weight_percentage" data-simple-mode="package_weight_percentage">Package</a>
+<a href="?" data-simple-mode="">All</a></div>
+<fieldset id="host" data-simple-workspace disabled>
+<div data-simple-link-warning role="alert" hidden></div><div data-simple-scope-hint></div>
+<div data-simple-fields></div><span data-simple-native-count hidden></span>
+<button type="button" data-simple-clear disabled hidden></button><div data-simple-chips></div>
+<span data-simple-status></span><button type="button" data-simple-retry hidden></button>
+</fieldset>
+<div id="mohandes_search"><span><i></i></span><input>
+<span><i></i></span><input><span><i></i></span><input><span><i></i></span><input></div>
+<span id="skuBulkSubmit" class="disabled" aria-disabled="true">Register</span>
+<input id="pk_values" type="hidden"><span id="skuBulkFilterHint" hidden></span>
+<span id="kala_"></span><span id="sea_"></span><span id="air_"></span><span id="express_"></span>
+<span id="count"></span><span id="search_load"></span>
+<div id="sku_list_wrapper" class="dataTables_wrapper"><div class="dataTables_filter"><input type="search"></div>
+<table id="sku_list"><thead><tr><th>SKU</th><th>Part</th><th>Sales</th><th>Purchase</th><th>Package</th></tr>
+<tr class="datatable-column-filter-row"><th><input data-index="0"></th><th class="part_number_search"><input data-index="1"></th>
+<th class="sale_group_search"><input data-index="2"></th><th class="purchase_group_search"><input data-index="3"></th>
+<th class="package_search"><input data-index="4"></th></tr></thead></table></div>
+<pre id="results"></pre>
+<script src="../assets/lang/translate.js"></script>
+<a class="language" data-lang="fa" href="javascript:void(0)">FA</a><a class="language" data-lang="en" href="javascript:void(0)">EN</a>
+<script src="test_unified_filter_visual_matrix.js"></script>
+<script src="../assets/js/local/unified-filter-core.js"></script>
+<script src="../assets/js/local/unified-filter-ui.js"></script>
+<script src="../assets/js/local/unified-order-compact-selects.js"></script>
+<script src="../assets/js/local/unified-order-facets.js"></script>
+<script src="../assets/js/local/unified-order-native-filters.js"></script>
+<script src="../assets/js/local/unified-simple-list-filters.js"></script>
+<script src="../assets/js/local/trade-payment-calendar.js"></script>
+<script src="../assets/js/local/unified-simple-date-controls.js"></script>
+<script src="../assets/js/local/unified-sku-filters.js"></script>
+<script>
+(function(){
+"use strict";
+const host=document.getElementById("host"),node=document.getElementById("sku_list"),out=document.getElementById("results");
+const el=s=>host.querySelector(s),events={},requests=[],searches=["","","","",""],cols=
+["sku_int","part_number","sale_group","purchase_group","package"].map((sName,i)=>({sName,nTh:node.tHead.rows[0].cells[i]}));
+let global="",draw=0,hold=false,fail=false;
+const dt={
+ search(v){if(v===undefined)return global;global=v;return this;},
+ column(i){return {search(v){if(v===undefined)return searches[i];searches[i]=v;return this;}};},
+ columns(){return {every(fn){searches.forEach((_,i)=>fn.call(dt.column(i),i));}};},
+ settings(){return [{aoColumns:cols}];},ajax:{reload(){request();}}
+};
+const table={0:node,DataTable:()=>dt,on(event,fn){(events[event.split(".")[0]]??=[]).push(fn);}};
+function emit(name,...args){for(const fn of events[name]||[])fn({},...args);}
+function answer(id,extra={}){emit("xhr",{iDraw:draw},{draw:id,recordsFiltered:2,count:2,avg:{kala_avg:4},
+ pk_values:"1,2",...extra});emit("draw",{});}
+function request(){
+ const data={draw:++draw,start:0,length:25,order:[],search:{value:global},
+ columns:cols.map((c,i)=>({name:c.sName,search:{value:searches[i]}}))};
+ emit("preXhr",{iDraw:draw},data);requests.push(data);
+ if(fail){fail=false;emit("xhr",{iDraw:draw},null);return;}
+ if(!hold)answer(draw);
+}
+const schema={page:"sku_list",version:1,preset:null,fields:[
+ ["legacy_mode","choice",["sales_user","not_confirm","weight_percentage","package_weight_percentage"]],
+ ["sku","text",[]],["part_number","text",[]],["brand","text",[]],["technical_confirmed","choice",["yes","no"]],
+ ["created_period","choice",["today"]],["created_from","date",[]],["created_to","date",[]]
+].map(([key,kind,choices])=>({key,kind,choices,label:key,maxLength:120,maxValues:30}))};
+let passed=0,failed=0;
+function check(v,m){if(!v)throw Error(m);}
+function test(name,fn){try{fn();passed++;out.textContent+="PASS "+name+"\n";}catch(e){failed++;out.textContent+="FAIL "+name+": "+e.message+"\n";}}
+function edit(key,value){const input=el('[data-uf-field="'+key+'"]');input.value=value;input.dispatchEvent(new Event("change",{bubbles:true}));}
+function open(){const panel=el(".uof-panel");if(panel.hidden)el(".uof-toggle:not(.uof-saved-toggle)").click();}
+function apply(){el('[data-uf-action="apply"]').click();}
+function quick(value){const select=el("[data-simple-quick-select]");select.value=value;select.dispatchEvent(new Event("change",{bubbles:true}));}
+const bulk=PortalSkuFilters.createBulkGuard(document),reloads=[];
+localStorage.setItem("Dason-language","en");
+const controller=PortalSkuFilters.mount(host,table,schema,{legacyLinks:document.getElementById("legacy"),
+ reload:(url,state)=>reloads.push({url,state}),onSchemaReload:()=>bulk.invalidate()});
+PortalSkuFilters.bindLegacy(table,bulk,document);
+test("legacy initial draw and accepted bulk IDs",()=>{
+ request();emit("init",{});
+ check(!requests[0].uf_sku_version&&requests[0].q===""&&requests[0].status_array==="[false,false,false,false]","wire");
+ check(bulk.canSubmit()&&document.getElementById("pk_values").value==="1,2","bulk");
+});
+test("shared quick selector and collapsed workspace",()=>{
+ check(el(".uf-workspace")&&el(".uof-panel").hidden&&el("[data-simple-quick-control]"),"workspace");
+ check([...el("[data-simple-quick-select]").options].map(x=>x.value).join(",")===",sales_user,not_confirm,weight_percentage,package_weight_percentage","modes");
+});
+test("draft apply sends marked SKU conditions and disables new bulk",()=>{
+ open();edit("part_number","Alpha");check(requests.length===1,"draft drew");apply();
+ const last=requests.at(-1);check(last["uf.part_number"]==="Alpha"&&last.uf_sku_version==="1","marker");
+ check(!bulk.canSubmit()&&document.getElementById("pk_values").value==="","marked IDs accepted");
+});
+test("quick mode preserves applied conditions and unrelated draft",()=>{
+ open();edit("brand","Draft");el(".uof-toggle:not(.uof-saved-toggle)").click();
+ quick("sales_user");
+ check(requests.at(-1).q==="sales_user"&&requests.at(-1)["uf.part_number"]==="Alpha","mode wire");
+ check(controller.state.snapshot().draft.brand==="Draft"&&!requests.at(-1)["uf.brand"],"draft lost/applied");
+});
+test("package schema crossing preserves URL and draft without Ajax",()=>{
+ const n=requests.length;quick("package_weight_percentage");
+ check(reloads.length===1&&requests.length===n,"no rebuild");
+ const url=new URL(reloads[0].url);
+ check(url.searchParams.get("q")==="package_weight_percentage"&&url.searchParams.get("uf.part_number")==="Alpha","rebuild URL");
+ check(reloads[0].state.portalSkuRebuild.draft.brand==="Draft","draft");
+ check(PortalSkuFilters.schemaChanges("package_weight_percentage","")&&!PortalSkuFilters.schemaChanges("sales_user","not_confirm"),"boundary");
+ controller.state.commitFields(["legacy_mode"],{legacy_mode:"sales_user"});
+});
+test("native search remains independent of unified conditions",()=>{
+ searches[1]="|Beta";global="test";request();
+ check(requests.at(-1).columns[1].search.value==="|Beta"&&requests.at(-1).search.value==="test","native");
+ check(requests.at(-1)["uf.part_number"]==="Alpha","unified");
+});
+test("clear all returns to unmarked bulk and clears native search",()=>{
+ el('[data-uf-action="clear-all"]').click();
+ const last=requests.at(-1);check(!last.uf_sku_version&&last.q===""&&last.search.value===""&&!last.columns[1].search.value,"clear");
+ check(bulk.canSubmit(),"legacy bulk not restored");
+});
+test("stale and failed requests never restore bulk snapshot",()=>{
+ hold=true;request();const older=draw;request();const current=draw;
+ answer(older);check(!bulk.canSubmit(),"stale accepted");
+ answer(current,{pk_values:"8,9"});check(bulk.canSubmit()&&document.getElementById("pk_values").value==="8,9","latest");
+ hold=false;fail=true;request();check(!bulk.canSubmit(),"failed accepted");
+ el("[data-simple-retry]").click();check(bulk.canSubmit(),"retry");
+});
+test("pending edit prevents old draw from re-enabling bulk",()=>{
+ hold=true;request();const id=draw;
+ const input=document.querySelector("#mohandes_search > input");
+ input.value="new";input.dispatchEvent(new Event("input",{bubbles:true}));
+ answer(id);check(!bulk.canSubmit(),"CEO pending accepted");
+ request();answer(draw);check(!bulk.canSubmit(),"unapplied edit accepted");
+ hold=false;
+});
+test("language and calendar presentation do not draw",()=>{
+ get_translation_data=async()=>({});get_translate();
+ const n=requests.length;document.querySelector('.language[data-lang="fa"]').click();
+ check(host.dir==="rtl"&&el('[data-payment-calendar="jalali"]').textContent==="شمسی","Persian");
+ document.querySelector('.language[data-lang="en"]').click();
+ check(host.dir==="ltr"&&requests.length===n,"English draw");
+});
+PortalFilterVisualMatrix.install(el(".uf-workspace"),()=>requests.length);
+out.textContent+="\n"+passed+" passed, "+failed+" failed.";
+})();
+</script></body></html>

@@ -1,5 +1,5 @@
 # Phase 6D-2 — SKU unified backend / staged opt-in
-Date: 2026-12-14. Status: implemented, tests pending. Branch feature/unified-filter-system.
+Date: 2026-12-14. Status: automated PASS; live/browser acceptance pending. Branch feature/unified-filter-system.
 Baseline source e7b22278db1e06578f03435b580a184aa4d0b235; accepted 6D-1 test SHA dd2a04cd949874cb6e9dbb10f6b587dc29272b5c; implementation parent b0aef288e8d507adc5a0c0405a405950957ffa7c.
 References: [6D audit](UNIFIED_FILTER_PHASE_6D_AUDIT.md), [6UX](UNIFIED_FILTER_PHASE_6UX_SPEC.md), [rollout gate](UNIFIED_FILTER_ROLLOUT_GATE.md). User approved all seven 6D-2 rules in the current conversation.
 
@@ -30,3 +30,6 @@ python tools/run_unified_filter_6r_regression.py --suite django --report 6r-djan
 python -m unittest tools.test_unified_filter_acceptance -v
 ```
 No live Sepidar/production writes. Pending actual local tests, live UI, role policy decision, integration of main-only reserve badge/XLSX and stock filtering semantics. No merge or deploy.
+
+### 6D-2 — user-supplied automated acceptance (2026-12-14)
+Tested SHA `243ac478318e96833655dcca7873254c4312d6f3`. Dedicated 15/15 OK (0.890s), Django 274/274 OK (38.432s), tooling 16/16 OK (0.007s). Django report timestamp 2026-12-14T09:30:15.917615+00:00; clean tracked worktree before/after, same revision, suite django, status PASS, returncode 0, browser NOT_RUN. Isolated test database destroyed. No independent live/HTTP/browser acceptance inferred. Automated 6D-2 gate PASS; approved seven constraints remain in force. User requested continuation to 6D-3 after GitHub connection was restored.

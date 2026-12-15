@@ -43,7 +43,8 @@ MODULES = [
     "core.test_unified_filter_6r_regression",
     "core.test_saved_quotation_filters",
     "inquiry.test_unified_sku_legacy_contract",
-    "inquiry.test_unified_sku_filters"
+    "inquiry.test_unified_sku_filters",
+    "inquiry.test_unified_sku_table"
 ]
 FIXTURES = [
     "test_unified_order_filters_browser.html",
@@ -51,15 +52,16 @@ FIXTURES = [
     "test_unified_factor_filters_browser.html",
     "test_unified_quotation_filters_browser.html",
     "test_saved_filters_browser.html",
-    "test_order_facets_controller.html"
+    "test_order_facets_controller.html",
+    "test_unified_sku_filters_browser.html"
 ]
 # Counts of actual scenarios on the default fixture URLs, not regex .test()
 # calls, helper declarations, or Order's optional expert deep-link branch.
-EXPECTED = dict(zip(FIXTURES, (31, 22, 14, 16, 9, None)))
+EXPECTED = dict(zip(FIXTURES, (31, 22, 14, 16, 9, None, 10)))
 SUMMARY = re.compile(r"(\d+) passed, (\d+) failed\.")
 # Current minimums and shared visual-matrix contract for the acceptance gate.
-MIN_DJANGO_TESTS = 274
-VISUAL_FIXTURES = tuple(FIXTURES[:4])
+MIN_DJANGO_TESTS = 284
+VISUAL_FIXTURES = tuple(FIXTURES[:4]) + ("test_unified_sku_filters_browser.html",)
 VISUAL_VIEWPORTS = ((1440, 900), (1024, 768), (768, 900), (390, 640))
 VISUAL_LANGUAGES = ("fa", "en")
 VISUAL_THEMES = ("light", "dark")
