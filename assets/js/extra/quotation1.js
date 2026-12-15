@@ -925,7 +925,7 @@ function setTrainPriceData(data, elem) {
         previousMethod.dataset.previous_price_method = '----------';
         elem.querySelector('input[name$="-final_price"]').value = '';
     }
-    priceJsonInput.value = JSON.stringify(data.price_list || null)
+    priceJsonInput.value = JSON.stringify(data.price_list || null);
     ['rial_final_price', 'rial_final_price_new_order', 'rmb_final_price'].forEach((key, index) => {
         const entry = data.train_prices?.[key] ?? data[key]?.train;
         const value = typeof entry === 'object' && entry !== null ? entry.price : entry;
