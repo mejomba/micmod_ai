@@ -1,5 +1,6 @@
 """Order-list fields: keep stable client keys and search actual ORM paths."""
 from django.db.models import F
+from django.utils.html import escape
 from translator import get_text
 
 
@@ -24,8 +25,19 @@ def annotate_brand_packaging(qs, user):
     return qs.annotate(**fields)
 
 
+def apply_brand_packaging_cells(row, obj):
+    """Normalize only declared cells; don't load related objects or hide zero."""
+    brands = ('item_brand', 'trade_item_brand', 'order_brand_title')
+    for key in (*brands, 'count_in_box', 'count_in_main_box'):
+        if key in row:
+            value = getattr(obj, key, None)
+            row[key] = '' if value is None else escape(value) if key in brands else value
+
+
 def add_brand_packaging_columns(columns, user, fa):
-    columns = [dict(column) for column in columns]
+    # get_column_defs may be called repeatedly, including on the fallback layout.
+    owned = {'order_brand_title', 'count_in_box', 'count_in_main_box'}
+    columns = [dict(column) for column in columns if column['name'] not in owned]
     names = {column['name'] for column in columns}
     lang = 'fa' if fa else 'en'
 

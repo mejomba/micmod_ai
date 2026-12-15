@@ -59,7 +59,9 @@ from .trade_payment_schedule import render_payment_links, render_payment_schedul
 from .trade_payment_filters import apply_payment_filter, payment_totals, PAYMENT_FILTERS
 from .trade_order_excel import EXPORT_FIELDS, PAYMENT_KEYS, selected_fields, build_order_export
 from .order_list_access import can_view_order_payments, visible_order_filters
-from .order_list_brand_packaging import add_brand_packaging_columns, annotate_brand_packaging
+from .order_list_brand_packaging import (
+    add_brand_packaging_columns, annotate_brand_packaging, apply_brand_packaging_cells,
+)
 from .packing_error_messages import packing_error_payload
 from .packing_change_history import build_packing_change_history
 from .packing_workflow_timeline import build_packing_workflow_timeline
@@ -1029,6 +1031,18 @@ class OrderDataTableListView(AjaxDatatableView):
             )
         from .forecast_presentation import annotate_order_forecasts, filter_order_forecasts
         qs = filter_order_forecasts(annotate_order_forecasts(qs.distinct()), request.POST)
+        if user_group == 'trade':
+            # The existing work_day column participates in global search, but its
+            # display property is not an ORM field. Mirror that property in SQL
+            # so it cannot break the new brand (or any existing global) search.
+            today = timezone.localtime(timezone.now()).date()
+            cutoff = timezone.make_aware(datetime.combine(today, datetime.min.time()).replace(hour=16),
+                                         timezone.get_current_timezone())
+            qs = qs.annotate(work_day=Case(
+                When(last_work_flow__current_state_name='تایید بازرگانی',
+                     last_work_flow__created_date__gte=cutoff, then=Value('فردا')),
+                default=Value('-'), output_field=CharField(),
+            ))
         return annotate_brand_packaging(qs, request.user)
 
     def get_response_dict(self, request, paginator, draw_idx, start_pos):
@@ -1089,15 +1103,9 @@ class OrderDataTableListView(AjaxDatatableView):
                             ])
         row['weight'] = f'{parse_number(obj.final_total_weight):,}'
         row['item__purchase_group'] = obj.final_purchase_group
-        row['work_day'] = obj.trade_work_day
+        row['work_day'] = obj.work_day if hasattr(obj, 'work_day') else obj.trade_work_day
 
-        # These values are scalar SQL annotations, not related-object reads.
-        for key in ('item_brand', 'trade_item_brand', 'order_brand_title',
-                    'count_in_box', 'count_in_main_box'):
-            if key in row:
-                value = getattr(obj, key, None)
-                row[key] = ('' if value is None else
-                            escape(value) if key in ('item_brand', 'trade_item_brand', 'order_brand_title') else value)
+        apply_brand_packaging_cells(row, obj)
         row['commitment_date_difference'] = obj.commitment_date_difference if obj.commitment_date_difference else '-'
 
         try:

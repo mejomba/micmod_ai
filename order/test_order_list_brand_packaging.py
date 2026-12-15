@@ -1,4 +1,5 @@
 """Order-list brand and packaging regression tests (real ORM and export)."""
+import json
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -7,7 +8,9 @@ from openpyxl import load_workbook
 
 from extra_data.models import Brand, Item, PurchaseGroup
 from order.models import Order
-from order.order_list_brand_packaging import annotate_brand_packaging
+from order.order_list_brand_packaging import (
+    annotate_brand_packaging, add_brand_packaging_columns, apply_brand_packaging_cells,
+)
 from order.views import OrderDataTableListView, trade_order_excel
 
 
@@ -35,6 +38,21 @@ class BrandColumnTests(SimpleTestCase):
         self.assertEqual(columns['order_brand_title']['title'], 'برند')
         self.assertEqual(columns['count_in_box']['title'], 'تعداد در جعبه')
         self.assertEqual(columns['count_in_main_box']['title'], 'تعداد در کارتن اصلی')
+
+    def test_render_cells_no_fallback_and_no_hidden_keys(self):
+        obj = SimpleNamespace(order_brand_title=None, item_brand='<Alpha>', trade_item_brand='Beta',
+                              count_in_box=0, count_in_main_box=None)
+        row = dict(order_brand_title=None, item_brand=None, count_in_box=None, count_in_main_box=None)
+        apply_brand_packaging_cells(row, obj)
+        self.assertEqual(row, dict(order_brand_title='', item_brand='&lt;Alpha&gt;',
+                                   count_in_box=0, count_in_main_box=''))
+
+    def test_repeated_column_configuration_preserves_unique_keys(self):
+        base = [{'name': 'item', 'visible': True}, {'name': 'item__part_number', 'visible': True},
+                {'name': 'item_trade', 'visible': True}, {'name': 'item_trade__part_number', 'visible': True}]
+        first = add_brand_packaging_columns(base, user('sales', True), True)
+        second = add_brand_packaging_columns(first, user('sales', True), True)
+        self.assertEqual([c['name'] for c in first], [c['name'] for c in second])
 
     def test_role_columns_and_lookup_paths(self):
         for role in ('trade', 'mac', 'sales', 'bazar', None):
@@ -103,8 +121,34 @@ class BrandQueryTests(TestCase):
         self.assertEqual(numbers(view.filter_queryset_all_columns('ALPHASALE', qs)), {'BR-A', 'BR-B'})
         self.assertEqual(numbers(view.filter_queryset_by_column('item_brand', 'alpha', qs.filter(order_number='BR-A'))), {'BR-A'})
         self.assertEqual(numbers(view.filter_queryset_all_columns('IndependentBrand', qs)), set())
+        self.assertEqual(numbers(view.filter_queryset_by_column('work_day', '-', qs)), {'BR-A', 'BR-B', 'BR-C', 'BR-D'})
         self.assertEqual(both.count(), 1)
         self.assertEqual(list(both.values_list('order_number', flat=True)[:1]), ['BR-A'])
+
+    def test_datatable_pagination_counts_and_rendered_values(self):
+        payload = {
+            'q': 'all', 'draw': '1', 'start': '0', 'length': '1',
+            'columns[0][name]': 'item_brand', 'columns[0][searchable]': 'true',
+            'columns[0][orderable]': 'false', 'columns[0][search][value]': 'ALPHA',
+            'columns[1][name]': 'order_number', 'columns[1][searchable]': 'true',
+            'columns[1][orderable]': 'true', 'columns[1][search][value]': '',
+            'order[0][column]': '1', 'order[0][dir]': 'asc',
+        }
+        def page(start):
+            request = RequestFactory().post('/order/list/datatable/', dict(payload, start=str(start)))
+            request.user = user()
+            response = OrderDataTableListView.as_view()(request)
+            self.assertEqual(response.status_code, 200)
+            return json.loads(response.content)
+        first, second = page(0), page(1)
+        for response in (first, second):
+            self.assertEqual(response['recordsFiltered'], 2)
+            self.assertEqual(len(response['data']), 1)
+            self.assertEqual(response['data'][0]['item_brand'], 'AlphaSale')
+            self.assertEqual(response['data'][0]['count_in_box'], 0)
+        self.assertEqual(first['data'][0]['order_brand_title'], 'IndependentBrand')
+        self.assertEqual(second['data'][0]['order_brand_title'], '')
+        self.assertEqual(second['data'][0]['trade_item_brand'], '')
 
     def test_excel_selected_values_and_filter_ignore_pagination(self):
         request = RequestFactory().post('/order/list/trade-excel/', {
