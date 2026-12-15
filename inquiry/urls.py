@@ -2,6 +2,7 @@ from django.urls import path, re_path
 from . import views
 from .currency_history_views import currency_history_view
 from .unified_sku_filter_views import sku_filter_schema, sku_filter_preview
+from .sku_facet_views import sku_facets_api
 
 app_name = 'inquiry'
 
@@ -38,6 +39,7 @@ urlpatterns = [
     # 6D-2 staging: read-only schema/preview; no legacy table or write integration.
     path('sku/filter/schema/', sku_filter_schema, name='sku.filter.schema'),
     path('sku/filter/preview/', sku_filter_preview, name='sku.filter.preview'),
+    path('sku/filter/facets/', sku_facets_api, name='sku.filter.facets'),
 
     path('item_list/', views.get_item, name='item_list'),
     path('items_list/', views.get_items, name='items_list'),

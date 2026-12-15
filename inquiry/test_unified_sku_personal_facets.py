@@ -1,0 +1,135 @@
+"""6D-5 SKU saved API / read-only facet scope and snapshot tests."""
+import json
+from unittest.mock import patch
+
+from django.test import TestCase, RequestFactory
+from django.urls import reverse
+from django.core.exceptions import PermissionDenied
+
+from core.saved_filters import SKU_PAGE, validate_state
+from inquiry import test_unified_sku_stock_filters as baseline
+from inquiry.sku_facets import sku_facets
+from inquiry.sku_stock_filters import evaluate_stock
+
+
+class SkuPersonalFacetTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        baseline.SkuStockTests.setUpTestData.__func__(cls)
+
+    def setUp(self):
+        self.client.force_login(self.user)
+        self.url = reverse("core:saved_filters", args=[SKU_PAGE])
+
+    def state(self):
+        return {"filters": {"stock_warehouse": "wh_2", "stock_free": "zero", "created_period": "today"},
+                "native": {"search": "", "columns": {"part_number": "Alpha"}, "order": [["sku_int", "asc"]],
+                           "length": 25, "start": 0}, "relative": {}}
+
+    def post(self, action, status=200, **payload):
+        response = self.client.post(self.url, json.dumps({"version": 1, "action": action, **payload}),
+                                    content_type="application/json")
+        self.assertEqual(response.status_code, status, response.content[:500])
+        return response.json()
+
+    def facets(self, filters, groups, user=None, native=None):
+        request = RequestFactory().post("/")
+        request.user = user or self.user
+        return sku_facets(request, {"version": 1, "filters": filters, "groups": groups,
+                                  "native": native or {"search": "", "columns": {}}})
+
+    def test_saved_stock_state_roundtrip_default_and_no_cache(self):
+        state = self.state()
+        with patch("inquiry.sku_stock_filters.cache") as cache:
+            key = self.post("create", name="Stock", state=state)["id"]
+            self.post("remember", state=state)
+            self.post("default", id=key, enabled=True)
+            self.assertEqual(self.post("load", id=key)["state"], state)
+            self.assertEqual(self.client.get(self.url).json()["initial"]["state"], state)
+            cache.get.assert_not_called()
+
+    def test_share_revalidation_revocation_and_page_isolation(self):
+        self.client.force_login(self.technical)
+        state = self.state()
+        state["filters"]["legacy_mode"] = "package_weight_percentage"
+        key = self.post("create", name="Technical", state=state)["id"]
+        self.post("share", 400, id=key, recipients=[self.user.username])
+        self.client.force_login(self.user)
+        self.post("load", 404, id=key)
+        key = self.post("create", name="Common", state=self.state())["id"]
+        self.post("share", id=key, recipients=[self.sales.username])
+        self.client.force_login(self.sales)
+        self.assertEqual(self.post("load", id=key)["state"], self.state())
+        self.post("delete", 404, id=key)
+        self.assertEqual(self.client.get(reverse("core:saved_filters", args=["factor_list"])).json()["views"], [])
+        self.client.force_login(self.user)
+        self.post("share", id=key, recipients=[])
+        self.client.force_login(self.sales)
+        self.post("load", 404, id=key)
+
+    def test_invalid_native_and_stock_values_rejected(self):
+        for changes in ({"columns": {"id": "1"}}, {"order": [["extra_cost_percentage", "asc"]]},
+                        {"order": [["duplicate_item", "asc"]]}, {"length": -1}):
+            state = self.state()
+            state["native"].update(changes)
+            self.post("create", 400, name="Invalid", state=state)
+        state = self.state()
+        state["filters"]["stock_presence"] = "unknown"
+        self.post("create", 400, name="Invalid", state=state)
+
+    def test_role_loss_invalidates_saved_mode(self):
+        state = self.state()
+        state["filters"]["legacy_mode"] = "package_weight_percentage"
+        self.assertEqual(validate_state(SKU_PAGE, self.technical, state), state)
+        self.client.force_login(self.technical)
+        key = self.post("create", name="Package", state=state)["id"]
+        self.technical.groups.clear()
+        catalog = self.client.get(self.url).json()
+        self.assertFalse(next(row for row in catalog["views"] if row["id"] == key)["valid"])
+        self.post("load", 400, id=key)
+
+    def test_technical_counts_own_condition_removed_without_cache(self):
+        with patch("inquiry.sku_stock_filters.cache") as cache:
+            result = self.facets({"technical_confirmed": "yes", "part_number": "UF6D2"},
+                                 ["technical_confirmed"], self.technical)
+            self.assertEqual(result["matched_count"], 1)
+            self.assertEqual(result["facets"]["technical_confirmed"]["options"],
+                             [{"value": "yes", "count": 1}, {"value": "no", "count": 2}])
+            cache.get.assert_not_called()
+
+    def test_stock_facets_single_snapshot_and_own_condition_projection(self):
+        with patch("inquiry.sku_stock_filters.cache") as cache, \
+                patch("inquiry.sku_facets.evaluate_stock", wraps=evaluate_stock) as evaluate, \
+                patch("inquiry.views.SepidarApiCall.get_stock_quantity_list") as api:
+            cache.get.return_value = self.snapshot
+            result = self.facets({"stock_free": "negative", "part_number": "UF6D2"},
+                                 ["stock_free", "stock_reserved", "stock_presence"])
+            self.assertEqual(result["matched_count"], 1)
+            self.assertEqual(result["facets"]["stock_free"]["options"],
+                             [{"value": "positive", "count": 0}, {"value": "zero", "count": 1},
+                              {"value": "negative", "count": 1}])
+            self.assertEqual(result["facets"]["stock_presence"]["options"], [{"value": "known", "count": 1}])
+            evaluate.assert_called_once()
+            cache.get.assert_called_once()
+            api.assert_not_called()
+
+    def test_native_scope_and_forbidden_group(self):
+        with patch("inquiry.sku_stock_filters.cache") as cache:
+            cache.get.return_value = self.snapshot
+            result = self.facets({"stock_presence": "known"}, ["stock_free"],
+                                 native={"search": "", "columns": {"part_number": "Alpha"}})
+            self.assertEqual(result["matched_count"], 1)
+        with self.assertRaises(PermissionDenied):
+            self.facets({}, ["technical_confirmed"])
+        with self.assertRaises(ValueError):
+            self.facets({"legacy_mode": "weight_percentage"}, ["technical_confirmed"], self.technical)
+
+    def test_facet_endpoint_unavailable_and_access(self):
+        url = reverse("inquiry:sku.filter.facets")
+        payload = {"version": 1, "filters": {"stock_presence": "known"},
+                   "native": {"search": "", "columns": {}}, "groups": ["stock_free"]}
+        with patch("inquiry.sku_stock_filters.cache") as cache:
+            cache.get.return_value = None
+            self.assertEqual(self.client.post(url, json.dumps(payload), content_type="application/json").status_code, 503)
+        self.client.logout()
+        self.assertEqual(self.client.post(url, json.dumps(payload), content_type="application/json").status_code, 403)

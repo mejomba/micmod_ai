@@ -48,8 +48,8 @@
         }
         if(config.validate&&Object.keys(config.validate(initial)).length){initial=modeField&&initial[modeField]?{[modeField]:initial[modeField]}:{};invalidLink=true;}
         const explicit=params&&(params.has(config.marker)||(modeField&&params.has("q"))||[...params.keys()].some(k=>k.startsWith("uf.")));
-        const choice=saved&&!invalidLink&&personalization.chooseInitial(saved.initial,explicit,
-            params?.has("uf_restore"),history.state?.portalSimplePage===schema.page,initial);
+        const choice=saved&&!invalidLink&&(config.initialChoice?.(initial)||personalization.chooseInitial(saved.initial,explicit,
+            params?.has("uf_restore"),history.state?.portalSimplePage===schema.page,initial));
         const state=api.createState(schema,initial);
         if(choice){
             try{
@@ -276,7 +276,9 @@
         function prepareFacets(data){
             if(!facetController)return;
             try{
-                facetPayload={version:1,filters:latestFilters,native:facetApi.nativeSearch(data),groups:facetConfig.groups};
+                const groups=typeof facetConfig.groups==="function"?facetConfig.groups(latestFilters):facetConfig.groups;
+                if(!groups?.length){facetPayload=null;facetKey=null;facetController.clear();return;}
+                facetPayload={version:1,filters:latestFilters,native:facetApi.nativeSearch(data),groups};
                 const key=facetApi.signature(facetPayload);
                 if(key!==facetKey){facetController.clear();facetKey=key;}
             }catch(_){facetPayload=null;facetKey=null;facetController.clear();}
@@ -412,6 +414,7 @@
             restore(value){
                 api.createState(schema,value.filters);
                 if(config.validate&&Object.keys(config.validate(value.filters)).length)throw Error("invalid_filters");
+                if(config.beforeRestore?.(value)===false)return;
                 const dt=personalization.applyNative(table,value.native,config.preservePk);
                 state.restore(value.filters);
                 if(warning)warning.hidden=true;

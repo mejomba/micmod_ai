@@ -1,5 +1,5 @@
 /* SKU page adapter: shared workspace/state + legacy DataTables/CEO controls.
- * Stock conditions are read-only; saved/facet registration stays in 6D-5.
+ * Stock conditions and facets are read-only; saved views use the common API.
  */
 (function(root){
     "use strict";
@@ -38,6 +38,20 @@
         try{value=localStorage.getItem("Dason-language")||value;}catch(_){}
         return value.startsWith("fa")?"fa":"en";
     }
+    const nativeColumns=new Set(["id","sku_int","part_number","parent","brand","sale_group","purchase_group","package","package2","created_date","sepidar_id_0"]);
+    function validateNative(native){
+        return !!native&&Array.isArray(native.order)&&native.order.every(([key])=>nativeColumns.has(key))&&
+            Object.keys(native.columns||{}).every(key=>key!=="id"&&nativeColumns.has(key));
+    }
+    function supports(schema,href){
+        const params=new URL(href).searchParams,modes=schema.fields.find(f=>f.key===modeKey)?.choices||[];
+        return params.getAll("q").length<=1&&(!params.get("q")||modes.includes(params.get("q")));
+    }
+    function facetGroups(filters,schema){
+        if(filters[modeKey]==="weight_percentage")return [];
+        if(stockFields.some(k=>filters[k]))return stockFields.filter(k=>k!=="stock_warehouse");
+        return schema.fields.some(f=>f.key==="technical_confirmed")?["technical_confirmed"]:[];
+    }
     function schemaChanges(from,to){return (from===packageMode)!==(to===packageMode);}
     function modeUrl(href,schema,applied){
         const url=new URL(href);
@@ -54,22 +68,47 @@
         const modes=schema.fields.find(f=>f.key===modeKey)?.choices||[];
         const q=params.get("q")||"";
         // Preserve historical direct URLs outside the approved role menu.
-        if(params.getAll("q").length>1||(q&&!modes.includes(q))){
+        if(!supports(schema,location.href)){
             host.hidden=true;
             return null;
         }
         for(const field of schema.fields)field.label=labels[field.key][lang];
         const warehouseLabels=Object.fromEntries(Object.entries(schema.warehouseLabels||{}).map(([key,name])=>[key,{fa:String(name),en:String(name)+" ("+key.slice(3)+")"}]));
         let calendar,initialMode=q;
+        const rebuild=history.state?.portalSkuRebuild;
+        const reload=(applied,draft,native)=>{
+            config.onSchemaReload?.();
+            const target=modeUrl(location.href,schema,applied);
+            const state={...history.state,portalSkuRebuild:{url:target.href,draft,...(native?{native,filters:applied}:{})}};
+            (config.reload||((url,nextState)=>{
+                history.replaceState(nextState,"",url);location.reload();
+            }))(target.href,state);
+            return false;
+        };
         const scopeHint=host.querySelector("[data-simple-scope-hint]");
         function translateScope(next){
             scopeHint.textContent=next==="fa"?
-                "شروط جدید فقط‌خواندنی هستند. جستجوی ستون‌ها و کنترل‌های قبلی مستقل باقی می‌مانند. برای ثبت گروهی، شروط جدید را پاک کنید. تغییر حالت اختلاف وزن پکیج جدول را بازسازی می‌کند. فیلتر موجودی از حافظه ۱۲۰ ثانیه‌ای سپیدار استفاده می‌کند؛ انبار فاقد ردیف غیرصفر، موجودی صفر محسوب نمی‌شود. انتخاب انبار به‌تنهایی یعنی وجود ردیف معتبر در آن انبار.":
-                "New conditions are read-only. Native searches and existing controls remain independent. Clear new conditions for bulk edits. Package weight mode rebuilds the table. Stock uses the existing 120-second cache; absent or zero-only rows are not represented. A warehouse alone requires a represented row.";
+                "شروط جدید فقط‌خواندنی هستند. جستجوی ستون‌ها و کنترل‌های قبلی مستقل باقی می‌مانند. برای ثبت گروهی، شروط جدید را پاک کنید. تغییر حالت اختلاف وزن پکیج جدول را بازسازی می‌کند. فیلتر موجودی از حافظه ۱۲۰ ثانیه‌ای سپیدار استفاده می‌کند؛ انبار فاقد ردیف غیرصفر، موجودی صفر محسوب نمی‌شود. انتخاب انبار به‌تنهایی یعنی وجود ردیف معتبر در آن انبار. شمارنده موجودی پس از اعمال شرط موجودی فعال می‌شود.":
+                "New conditions are read-only. Native searches and existing controls remain independent. Clear new conditions for bulk edits. Package weight mode rebuilds the table. Stock uses the existing 120-second cache; absent or zero-only rows are not represented. A warehouse alone requires a represented row. Stock counts activate after applying a stock condition.";
         }
         translateScope(lang);
         const controller=root.PortalSimpleListFilters.mount(host,table,schema,{
             marker,markerWhenFiltered:true,urlState:true,language:lang,
+            saved:config.saved,options:config.options,
+            initialChoice:initial=>{
+                if(rebuild?.url===location.href&&rebuild.native&&validateNative(rebuild.native)&&
+                    root.PortalSavedFilters.sameFilters(rebuild.filters,initial))
+                    return {state:{filters:initial,native:rebuild.native,relative:{}},source:"rebuild"};
+                return null;
+            },
+            facets:config.facetsUrl?{url:config.facetsUrl,groups:filters=>facetGroups(filters,schema),quick:[],
+                readyLabel:{fa:"شمارش گزینه‌ها در محدوده مجاز",en:"Counts in authorized scope"}}:null,
+            beforeRestore:value=>{
+                if(!validateNative(value.native))throw Error("incompatible_table");
+                const next=value.filters[modeKey]||"";
+                if(!schemaChanges(initialMode,next))return true;
+                return reload(value.filters,value.filters,{...value.native,start:0});
+            },
             fieldLabels:labels,nativeDates:true,legacyModeField:modes.length?modeKey:null,
             legacyLinks:config.legacyLinks,interactiveLegacyLinks:!!modes.length,
             subtitle:{fa:"شرایط نمایش محصولات",en:"Product conditions"},
@@ -97,19 +136,12 @@
             beforeDraw:snapshot=>{
                 const next=snapshot.applied[modeKey]||"";
                 if(!schemaChanges(initialMode,next))return true;
-                config.onSchemaReload?.();
-                const target=modeUrl(location.href,schema,snapshot.applied);
-                // One-shot same-tab draft survives full legacy schema rebuild.
-                // Native searches/order/page reset as on old q navigation.
-                const state={...history.state,portalSkuRebuild:{url:target.href,draft:snapshot.draft}};
-                (config.reload||((url,nextState)=>{
-                    history.replaceState(nextState,"",url);location.reload();
-                }))(target.href,state);
-                return false;
+                // Ordinary mode changes retain the historic native reset.
+                // Saved restores separately carry their validated native state.
+                return reload(snapshot.applied,snapshot.draft);
             }
         });
         initialMode=controller.state.snapshot().applied[modeKey]||"";
-        const rebuild=history.state?.portalSkuRebuild;
         if(rebuild?.url===location.href){
             const next={...history.state};delete next.portalSkuRebuild;
             history.replaceState(next,"",location.href);
@@ -225,5 +257,5 @@
             });
         });
     }
-    root.PortalSkuFilters=Object.freeze({mount,schemaChanges,modeUrl,createBulkGuard,bindLegacy});
+    root.PortalSkuFilters=Object.freeze({mount,schemaChanges,modeUrl,createBulkGuard,bindLegacy,supports,validateNative,facetGroups});
 })(window);

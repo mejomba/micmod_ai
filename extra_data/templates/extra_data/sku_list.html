@@ -158,7 +158,7 @@
     <script src="{% static 'js/local/unified-order-compact-selects.js' %}"></script>
     <script src="{% static 'js/local/unified-order-facets.js' %}"></script>
     <script src="{% static 'js/local/unified-order-native-filters.js' %}"></script>
-    {# Shared disclosure/compact layout only; no SKU saved catalog mounted until 6D-5. #}
+    {# Shared saved views and disclosure layout. #}
     <script src="{% static 'js/local/unified-saved-filters.js' %}"></script>
     <script src="{% static 'js/local/unified-simple-list-filters.js' %}"></script>
     <script src="{% static 'js/local/trade-payment-calendar.js' %}"></script>
@@ -195,7 +195,7 @@
     </script>
 
     <script language="javascript">
-    $(document).ready(function() {
+    $(document).ready(async function() {
         const table=$('#sku_list');
         const host=document.getElementById("skuUnifiedFilters");
         const schemaNode=document.getElementById("sku-filter-schema");
@@ -203,8 +203,17 @@
         const bulk=PortalSkuFilters.createBulkGuard(document);
         window.portalSkuBulkGuard=bulk;
         let controller=null;
+        const options={
+            processing:true,autoWidth:false,full_row_select:false,scrollX:false,bFilter:true,
+            dom:'Blfrtip',buttons:['copyHtml5','excelHtml5','csvHtml5','pdfHtml5']
+        };
         if(host&&schemaNode){
-            controller=PortalSkuFilters.mount(host,table,JSON.parse(schemaNode.textContent),{
+            const schema=JSON.parse(schemaNode.textContent);
+            const saved=PortalSkuFilters.supports(schema,location.href)?
+                await PortalSavedFilters.prepare(host,{pageSizes:[10,25,50,100,500],
+                    validateNative:PortalSkuFilters.validateNative}):null;
+            controller=PortalSkuFilters.mount(host,table,schema,{
+                saved,options,facetsUrl:"{% url 'inquiry:sku.filter.facets' %}",
                 legacyLinks:document.getElementById("skuLegacyModes"),
                 onSchemaReload:()=>bulk.invalidate(),
             });
@@ -215,15 +224,7 @@
         AjaxDatatableViewUtils.initialize_table(
             table,
             "{% url 'inquiry:sku.list.datatable' %}",
-            {
-                processing: true,
-                autoWidth: false,
-                full_row_select: false,
-                scrollX: false,
-                bFilter: true,
-                dom: 'Blfrtip',
-                buttons: ['copyHtml5','excelHtml5','csvHtml5','pdfHtml5']
-            }, {
+            options, {
                 q:controller?(controller.state.snapshot().applied.legacy_mode||""):q,
                 status_array:"[]"
             }

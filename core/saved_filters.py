@@ -30,6 +30,12 @@ QUOTATION_COLUMNS = frozenset(("pk", "title", "customer_party_id", "created_date
     "expiration_date", "creator_user", "last_work_flow__to_user", "description",
     "last_work_flow", "sepidar_number", "cancel", "description_sales",
     "quotation__goods_code_fk", "sales_admin_confirm"))
+SKU_PAGE = "sku_list"
+SKU_PAGE_SIZES = (10, 25, 50, 100, 500)
+# Common to both schemas; hidden identifier for sorting only. Exclude costs,
+# computed values and row actions.
+SKU_COLUMNS = frozenset(("id", "sku_int", "part_number", "parent", "brand",
+    "sale_group", "purchase_group", "package", "package2", "created_date", "sepidar_id_0"))
 RELATIVE_FIELDS = {"forecast": ("forecast_from", "forecast_to"), "payment": ("payment_start", "payment_end")}
 
 
@@ -45,6 +51,9 @@ def page_spec(page, user):
     if page == QUOTATION_PAGE:
         from micmod_base.unified_quotation_filters import quotation_page
         return quotation_page(user)
+    if page == SKU_PAGE:
+        from inquiry.unified_sku_filters import sku_page
+        return sku_page(user)
     if page == "order_list":
         from order.unified_order_filters import order_page
         return order_page(user)
@@ -97,6 +106,12 @@ def native_columns(user, page="order_list"):
             searchable=c.get("searchable", c.get("visible", True)),
             orderable=c.get("orderable", c.get("visible", True)))
             for c in QuotationListDatatable.column_defs if c.get("name") in QUOTATION_COLUMNS}
+    if page == SKU_PAGE:
+        from inquiry.views import SkuListDataTableView
+        return {c["name"]: dict(c, wire_name="pk" if c["name"] == "id" else c["name"],
+            searchable=c["name"] != "id" and c.get("searchable", c.get("visible", True)),
+            orderable=c.get("orderable", c.get("visible", True)))
+            for c in SkuListDataTableView.column_defs if c.get("name") in SKU_COLUMNS}
     if page != "order_list":
         raise PermissionDenied
     if not hasattr(user, "_saved_columns"):
@@ -152,13 +167,14 @@ def validate_filters(page, user, raw):
 
 
 def validate_native(raw, page="order_list"):
-    if page not in ("order_list", BAZAR_PAGE, FACTOR_PAGE, QUOTATION_PAGE):
+    if page not in ("order_list", BAZAR_PAGE, FACTOR_PAGE, QUOTATION_PAGE, SKU_PAGE):
         raise PermissionDenied
     allowed_columns, allowed_sizes = {
         "order_list": (ORDER_COLUMNS, PAGE_SIZES),
         BAZAR_PAGE: (BAZAR_COLUMNS, BAZAR_PAGE_SIZES),
         FACTOR_PAGE: (FACTOR_COLUMNS, FACTOR_PAGE_SIZES),
         QUOTATION_PAGE: (QUOTATION_COLUMNS, QUOTATION_PAGE_SIZES),
+        SKU_PAGE: (SKU_COLUMNS, SKU_PAGE_SIZES),
     }[page]
     if not isinstance(raw, dict) or set(raw) - {"search", "order", "length", "start", "columns"}:
         invalid("invalid_table_state")

@@ -20,7 +20,11 @@ MAX_OFFSET = 1_000_000
 
 def technical_menu(user):
     # Same visibility as accounts_tag.has_group("technical_admin").
-    return bool(user.is_superuser or user.groups.filter(name="technical_admin").exists())
+    if user.is_superuser:
+        return True
+    if getattr(user, "_saved_policy", False):
+        return "technical_admin" in user.group_names
+    return user.groups.filter(name="technical_admin").exists()
 
 
 def text_field(key, label, lookup, max_length):
@@ -62,8 +66,7 @@ PAGE = PageSpec(
     permission=lambda user: bool(getattr(user, "is_active", False)),
     checks=(ordered_range("created_from", "created_to"), creation_date_check, clean_text),
 )
-# Local registration only. Do not opt the SKU page into the saved-view registry
-# until its own role, native column and scope review (6D-5).
+# Predicate registry stays local; the saved API explicitly registers sku_page.
 REGISTRY = FilterRegistry()
 REGISTRY.register(PAGE)
 

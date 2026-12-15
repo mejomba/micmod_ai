@@ -1,5 +1,5 @@
 <fieldset id="skuUnifiedFilters" data-simple-workspace disabled>
     {% csrf_token %}
-    {% include 'order/partial/unified_simple_filter_slots.html' with scope_hint=True %}
+    {% include 'order/partial/unified_simple_filter_slots.html' with saved_filter_page="sku_list" with_facets=True scope_hint=True %}
 </fieldset>
 {{ sku_filter_schema|json_script:"sku-filter-schema" }}

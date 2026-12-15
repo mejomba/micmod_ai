@@ -112,7 +112,8 @@ class SkuTableIntegrationTests(TestCase):
         self.assertIn("js/local/unified-saved-filters.js", source)
         self.assertLess(source.index("js/local/unified-saved-filters.js"),
                         source.index("js/local/unified-sku-filters.js"))
-        self.assertNotIn("PortalSavedFilters.prepare(", source)
+        self.assertIn("PortalSavedFilters.prepare(", source)
+        self.assertIn("sku.filter.facets", source)
         self.assertNotIn("uf_factor_version", source)
 
     def test_unmarked_legacy_table_ignores_new_fields(self):

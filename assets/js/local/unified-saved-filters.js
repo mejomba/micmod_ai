@@ -380,7 +380,9 @@
             accepted(filters,data,relative){
                 firstDraw=false;
                 try{
-                    accepted={filters:copy(filters),native:captureNative(data,config.pageSizes||sizes,config.preservePk),relative:copy(relative)};
+                    const native=captureNative(data,config.pageSizes||sizes,config.preservePk);
+                    if(config.validateNative&&!config.validateNative(native))throw Error("incompatible_table");
+                    accepted={filters:copy(filters),native,relative:copy(relative)};
                     if(["incompatible_table","invalid_table_sort","invalid_table_pagination"].includes(lastMessage))message("");
                     renderRelative();renderList();remember(accepted);
                 }catch(error){accepted=null;renderRelative();renderList();

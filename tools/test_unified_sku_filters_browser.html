@@ -12,6 +12,7 @@
 <a href="?" data-simple-mode="">All</a></div>
 <fieldset id="host" data-simple-workspace disabled>
 <div data-simple-link-warning role="alert" hidden></div><div data-simple-scope-hint></div>
+<div id="uofSaved" class="uof-saved"><div class="uof-saved-top"><button type="button" id="ufsToggle" aria-controls="ufsPanel" aria-expanded="false">Saved filters</button><div id="ufsPinned"></div><span id="ufsCurrent"></span></div><div id="ufsPanel" class="uof-saved-panel" hidden><label>Saved name <input id="fixtureSavedName"></label></div></div>
 <div data-simple-fields></div><span data-simple-native-count hidden></span>
 <button type="button" data-simple-clear disabled hidden></button><div data-simple-chips></div>
 <span data-simple-status></span><button type="button" data-simple-retry hidden></button>
@@ -82,7 +83,10 @@ function apply(){el('[data-uf-action="apply"]').click();}
 function quick(value){const select=el("[data-simple-quick-select]");select.value=value;select.dispatchEvent(new Event("change",{bubbles:true}));}
 const bulk=PortalSkuFilters.createBulkGuard(document),reloads=[];
 localStorage.setItem("Dason-language","en");
-const controller=PortalSkuFilters.mount(host,table,schema,{legacyLinks:document.getElementById("legacy"),
+let savedHandle, savedSnapshots=[];
+const saved={connect(handle){savedHandle=handle;},initialized(){},pending(){},
+ accepted(filters,data,relative){savedSnapshots.push({filters,native:PortalSavedFilters.captureNative(data,[10,25,50,100,500]),relative});}};
+const controller=PortalSkuFilters.mount(host,table,schema,{saved,options:{},legacyLinks:document.getElementById("legacy"),
  reload:(url,state)=>reloads.push({url,state}),onSchemaReload:()=>bulk.invalidate()});
 PortalSkuFilters.bindLegacy(table,bulk,document);
 test("legacy initial draw and accepted bulk IDs",()=>{
@@ -95,7 +99,7 @@ test("shared quick selector and collapsed workspace",()=>{
  check(workspace&&panel.hidden&&el("[data-simple-quick-control]"),"workspace");
  check(["uof-disclosure-workspace","uof-density-v2","uof-shortcuts-v3"].every(name=>workspace.classList.contains(name)),"shared compact layout missing");
  check(panel.parentElement.matches(".uof-disclosure-dock")&&el(".uof-shortcut-strip").contains(document.getElementById("legacy")),"shared disclosure/shortcut placement");
- check(!el("#uofSaved")&&!el(".uof-saved-toggle"),"saved catalog must remain deferred to 6D-5");
+ check(el("#uofSaved")&&el("#ufsToggle").parentElement===el(".uof-toggle:not(.uof-saved-toggle)").parentElement,"saved disclosure");
  check([...el("[data-simple-quick-select]").options].map(x=>x.value).join(",")===",sales_user,not_confirm,weight_percentage,package_weight_percentage","modes");
 });
 test("draft apply sends marked SKU conditions and disables new bulk",()=>{
@@ -176,6 +180,25 @@ test("stock conflict, explicit cache error and retry",()=>{
  check(requests.at(-1)["uf.stock_free"]==="zero","retry lost stock state");
  el('[data-uf-action="clear-all"]').click();
  check(!requests.at(-1).uf_sku_version&&!requests.at(-1)["uf.stock_free"],"clear stock");
+});
+test("saved stock snapshot and cross-schema restoration",()=>{
+ open();edit("stock_free","negative");apply();
+ check(savedSnapshots.at(-1).filters.stock_free==="negative","accepted stock missing");
+ const n=requests.length;
+ savedHandle.restore({filters:{legacy_mode:"package_weight_percentage",stock_free:"negative"},
+ native:{search:"abc",columns:{part_number:"X"},order:[["sku_int","asc"]],length:25,start:25},relative:{}});
+ check(requests.length===n,"cross-schema draw");
+ const item=reloads.at(-1);
+ check(item.state.portalSkuRebuild.native.search==="abc"&&item.state.portalSkuRebuild.native.start===0,"native reload state");
+ check(item.state.portalSkuRebuild.filters.stock_free==="negative","saved stock reload");
+});
+test("facet workload policy and saved native allowlist",()=>{
+ check(PortalSkuFilters.facetGroups({},schema).join(",")==="technical_confirmed","technical groups");
+ check(PortalSkuFilters.facetGroups({stock_free:"negative"},schema).length===5,"stock groups");
+ check(!PortalSkuFilters.facetGroups({legacy_mode:"weight_percentage",stock_free:"negative"},schema).length,"weight facet fanout");
+ check(!PortalSkuFilters.validateNative({order:[["extra_cost_percentage","asc"]],columns:{}}),"cost sort");
+ check(!PortalSkuFilters.validateNative({order:[],columns:{id:"1"}}),"hidden id search");
+ check(PortalSkuFilters.validateNative({order:[["id","asc"]],columns:{part_number:"X"}}),"common columns");
 });
 PortalFilterVisualMatrix.install(el(".uf-workspace"),()=>requests.length);
 out.textContent+="\n"+passed+" passed, "+failed+" failed.";

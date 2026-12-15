@@ -138,7 +138,7 @@ def matches(rows, values):
     return True
 
 
-def evaluate_stock(queryset, values):
+def evaluate_stock(queryset, values, *, include_unrepresented=False):
     snapshot = _snapshot()
     candidates = list(queryset.order_by().values_list("pk", "sku").distinct()[:MAX_CANDIDATES + 1])
     if len(candidates) > MAX_CANDIDATES:
@@ -153,7 +153,7 @@ def evaluate_stock(queryset, values):
             StockRow(code, name, quantity, totals.get((pk, code), 0)) for code, name, quantity in rows)
         if result and any(not isfinite(row.reserved) or not isfinite(row.free) for row in result):
             raise StockUnavailable()
-        if matches(result, values):
+        if include_unrepresented or matches(result, values):
             evaluated[pk] = result
             matched.append(pk)
     return StockSelection(evaluated, matched)
