@@ -136,6 +136,26 @@ class SkuTableIntegrationTests(TestCase):
         self.assertNotIn("<script>", free)
         self.assertIn('data-sku="1&quot; onclick=&quot;bad"', free)
 
+    def test_marked_render_projection_loads_required_fields_and_relations(self):
+        from inquiry.views import SkuListDataTableView
+        from inquiry.unified_sku_filters import MARKER
+        from extra_data.models import Item
+        from django.test import RequestFactory
+        request = RequestFactory().post("/", {MARKER: "1", "q": ""})
+        request.user = self.user
+        view = SkuListDataTableView()
+        view.setup(request)
+        view.initialize(request)
+        qs = view.optimize_queryset(Item.objects.filter(pk__in=[self.a.pk, self.b.pk, self.c.pk]))
+        with self.assertNumQueries(1):
+            rows = list(qs)
+        with self.assertNumQueries(0):
+            for obj in rows:
+                _ = (obj.sku, obj.technical_confirm, obj.part_number,
+                     str(obj.parent), str(obj.brand), str(obj.sale_group),
+                     str(obj.purchase_group), str(obj.package2))
+        self.assertEqual({obj.pk for obj in rows}, {self.a.pk, self.b.pk, self.c.pk})
+
     def test_page_weight_loader_matches_legacy_and_uses_one_query(self):
         from inquiry.sku_page_weights import load_page_weights
         objects = list(Item.objects.filter(pk__in=[self.a.pk, self.b.pk, self.c.pk]))

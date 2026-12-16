@@ -407,6 +407,22 @@ class SkuListDataTableView(CustomAjaxDataTable):
                     row.update({'lookup_field': '__iexact'})
         return column
 
+    def optimize_queryset(self, qs):
+        qs = super().optimize_queryset(qs)
+        if SKU_FILTER_MARKER not in self.request.POST:
+            return qs
+        # The generic optimization only knows the declared column names.
+        # The computed sku_int/technical status/HTML also need sku and
+        # technical_confirm, and related __str__ reads must not lazy-load
+        # a related object per row. Project the actual render dependencies.
+        related_fields = ("parent", "brand", "sale_group", "purchase_group", "package2")
+        concrete = {field.name for field in self.model._meta.concrete_fields}
+        fields = {"id", "sku", "technical_confirm", "part_number", *related_fields}
+        fields.update(spec["name"] for spec in self.column_specs if spec["name"] in concrete)
+        fields.update(("parent__sku", "brand__title", "sale_group__title",
+                       "purchase_group__title", "package2__title"))
+        return qs.defer(None).select_related(*related_fields).only(*sorted(fields))
+
     def prepare_results(self, request, qs):
         if SKU_FILTER_MARKER not in request.POST:
             return super().prepare_results(request, qs)
@@ -414,12 +430,15 @@ class SkuListDataTableView(CustomAjaxDataTable):
         objects = list(qs)
         weights = load_page_weights([obj.pk for obj in objects])
         try:
+            if objects:
+                self._sku_page_content_type_id = self.model.content_type().id
             for obj in objects:
                 if obj.pk in weights:
                     obj._sku_page_weights = weights[obj.pk]
             return super().prepare_results(request, objects)
         finally:
             # Only these instances, only during this rendering pass.
+            self.__dict__.pop("_sku_page_content_type_id", None)
             for obj in objects:
                 obj.__dict__.pop("_sku_page_weights", None)
 
@@ -442,7 +461,10 @@ class SkuListDataTableView(CustomAjaxDataTable):
         x = 'text-danger' if abs(weight_percentage or 0) >= 20 else ''
         row['weight_percentage'] = f'<b class="{x}">% {weight_percentage}</b>' \
             if weight_percentage else '<p>-</p>'
-        row['duplicate_item'] = f'<a href="/extra_data/item/create/?object_id={obj.pk}&ctt_id={obj.content_type().id}&request_type=duplicate" class="" target="_blank"><i class="ki-duotone ki-copy fs-2qx"></i></a>'
+        content_type_id = getattr(self, "_sku_page_content_type_id", None)
+        if content_type_id is None:
+            content_type_id = obj.content_type().id
+        row['duplicate_item'] = f'<a href="/extra_data/item/create/?object_id={obj.pk}&ctt_id={content_type_id}&request_type=duplicate" class="" target="_blank"><i class="ki-duotone ki-copy fs-2qx"></i></a>'
 
         sepidar_qty_str, free_qty_str = self.qty_str(obj)
         row['sepidar_qty'] = sepidar_qty_str

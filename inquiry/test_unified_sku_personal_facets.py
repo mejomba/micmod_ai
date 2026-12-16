@@ -207,6 +207,48 @@ class SkuPersonalFacetTests(TestCase):
             self.assertEqual(error.exception.errors, {"_": "stock_limit"})
             reserve.assert_not_called()
 
+    def test_sparse_warehouse_counts_match_exhaustive_reference(self):
+        from inquiry.sku_facets import count_stock_facets
+        from inquiry.sku_stock_filters import StockRow, StockSelection, matches, stock_checks
+        from inquiry.unified_sku_filters import sku_page
+        from types import SimpleNamespace
+        fields = {field.key: field for field in sku_page(self.technical).visible_fields(self.technical)}
+        groups = ["technical_confirmed", "stock_warehouse", "stock_sepidar",
+                  "stock_free", "stock_presence", "stock_reserved", "stock_any_negative"]
+        rows = {1: (StockRow(2, "A", 10, 4), StockRow(28, "B", 3, 5)),
+                2: (StockRow(2, "A", 3, 3),), 3: None, 4: (),
+                5: (StockRow(999999999, "Other", -3, 0),),
+                6: (StockRow(28, "B", 4, 0),)}
+        flags = {1: True, 2: False, 3: True, 4: False, 5: False, 6: False}
+        selection = StockSelection(rows, list(rows), flags)
+        cases = ({"stock_presence": "known"}, {"stock_presence": "unknown"},
+                 {"stock_warehouse": "wh_2", "stock_free": "negative"},
+                 {"stock_warehouse": "wh_28", "stock_presence": "unknown"},
+                 {"stock_free": "zero", "stock_reserved": "reserved"},
+                 {"stock_warehouse": "wh_2", "stock_free": "positive", "stock_any_negative": "yes"})
+        with patch("inquiry.sku_facets.evaluate_stock", return_value=selection):
+            for stock in cases:
+                for technical in (None, "yes", "no"):
+                    with self.subTest(stock=stock, technical=technical):
+                        matched, facets = count_stock_facets(None, stock, technical, fields, groups)
+                        def tech_ok(pk, choice):
+                            return not choice or flags[pk] == (choice == "yes")
+                        self.assertEqual(matched, sum(tech_ok(pk, technical) and matches(row, stock)
+                                                      for pk, row in rows.items()))
+                        expected = {}
+                        for group in groups:
+                            options = []
+                            for value in fields[group].choices:
+                                variant = stock if group == "technical_confirmed" else {**stock, group: value}
+                                if stock_checks(variant):
+                                    continue
+                                choice = value if group == "technical_confirmed" else technical
+                                count = sum(tech_ok(pk, choice) and matches(row, variant)
+                                            for pk, row in rows.items())
+                                options.append({"value": value, "count": count})
+                            expected[group] = {"options": options}
+                        self.assertEqual(facets, expected)
+
     def test_native_facet_dates_are_validated_and_forwarded(self):
         from core.unified_filters import FilterValidationError
         from inquiry.views import SkuListDataTableView

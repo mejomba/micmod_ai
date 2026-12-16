@@ -32,6 +32,16 @@ def count_stock_facets(searched, stock, technical, fields, groups):
     limit = min(MAX_CANDIDATES, MAX_FACET_MATCH_CHECKS // (len(variants) + 1))
     selection = evaluate_stock(searched, {}, include_unrepresented=True,
                                include_technical=include_technical, candidate_limit=limit)
+    # Only represented warehouses can satisfy a positive presence/sign/
+    # reserve condition. Unknown is the complement of representation.
+    # Avoid candidate × all warehouses loops for the sparse stock snapshot.
+    warehouse_options = {value: option for group, value, _, option in variants
+                         if group == "stock_warehouse"}
+    warehouse_values = dict(stock)
+    warehouse_unknown = stock.get("stock_presence") == "unknown"
+    unknown_eligible = 0
+    non_warehouse_variants = [(g, v, candidate, option) for g, v, candidate, option in variants
+                              if g != "stock_warehouse"]
     matched = 0
     for pk, rows in selection.rows_by_pk.items():
         rows = rows or ()
@@ -54,13 +64,30 @@ def count_stock_facets(searched, stock, technical, fields, groups):
         stock_ok = accepts(stock)
         if stock_ok and technical_ok:
             matched += 1
-        for group, value, candidate, option in variants:
+        if technical_ok and warehouse_options:
+            if warehouse_unknown:
+                # stock_checks rejects numeric/reserve/any-negative with
+                # unknown, so every absent warehouse satisfies this variant.
+                unknown_eligible += 1
+                for warehouse in by_warehouse:
+                    if warehouse in warehouse_options:
+                        warehouse_options[warehouse]["count"] -= 1
+            else:
+                for warehouse in by_warehouse:
+                    if warehouse in warehouse_options:
+                        warehouse_values["stock_warehouse"] = warehouse
+                        if accepts(warehouse_values):
+                            warehouse_options[warehouse]["count"] += 1
+        for group, value, candidate, option in non_warehouse_variants:
             if group == "technical_confirmed":
                 ok = stock_ok and flag == (value == "yes")
             else:
                 ok = technical_ok and accepts(candidate)
             if ok:
                 option["count"] += 1
+    if warehouse_unknown:
+        for option in warehouse_options.values():
+            option["count"] += unknown_eligible
     return matched, facets
 
 

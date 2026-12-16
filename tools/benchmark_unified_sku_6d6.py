@@ -77,13 +77,25 @@ class BenchmarkBlocked(Exception):
         self.report = {"reason": reason, **details}
 
 
-def execute_sample(kind, user, filters, columns, groups, length, draw, *, memory=False, plans=False):
+def execute_sample(kind, user, filters, columns, groups, length, draw, *, memory=False, plans=False, profile=False):
     factory = RequestFactory()
     query_count = 0
     db_ms = 0.0
     slow = []
+    callsites = {}
     def measure(execute, sql, params, many, context):
         nonlocal query_count, db_ms
+        source = None
+        if profile:
+            # Separate diagnostic run; do not time stack collection in normal
+            # latency samples or expose SQL/params/user data/absolute paths.
+            frames = traceback.extract_stack()
+            for frame in reversed(frames[:-1]):
+                path = Path(frame.filename)
+                if path.parent.name in ("inquiry", "extra_data", "core", "ajax_datatable"):
+                    source = f"{path.parent.name}/{path.name}:{frame.lineno}:{frame.name}"
+                    break
+            source = source or "other"
         start = time.perf_counter()
         try:
             return execute(sql, params, many, context)
@@ -91,6 +103,10 @@ def execute_sample(kind, user, filters, columns, groups, length, draw, *, memory
             elapsed = (time.perf_counter() - start) * 1000
             query_count += 1
             db_ms += elapsed
+            if profile:
+                entry = callsites.setdefault(source, {"queries": 0, "db_execute_ms": 0.0})
+                entry["queries"] += 1
+                entry["db_execute_ms"] += elapsed
             if plans and not many and isinstance(sql, str) and sql.lstrip().upper().startswith("SELECT"):
                 slow.append((elapsed, sql, params))
                 slow.sort(key=lambda row: row[0], reverse=True)
@@ -146,6 +162,12 @@ def execute_sample(kind, user, filters, columns, groups, length, draw, *, memory
             result["option_counts"] = sum(len(group["options"]) for group in body["facets"].values())
         if memory:
             result["peak_python_bytes"] = peak
+        if profile:
+            result["query_callsites"] = [
+                {"source": source, "queries": entry["queries"],
+                 "db_execute_ms": round(entry["db_execute_ms"], 3)}
+                for source, entry in sorted(callsites.items(),
+                    key=lambda pair: pair[1]["queries"], reverse=True)]
         if plans:
             result["slow_select_estimated_plans"] = []
             for elapsed, sql, params in slow:
@@ -171,7 +193,7 @@ def summarize(rows):
 
 
 def run(username, samples=10, product_text="", stock=None, *, length=25,
-        mode="", plans=True, memory=True, _source="redis"):
+        mode="", plans=True, memory=True, profile=False, _source="redis"):
     if type(samples) is not int or not 1 <= samples <= 20 or length not in PAGE_SIZES:
         raise ValueError("samples must be 1..20; length must be a SKU page size")
     if mode == "weight_percentage":
@@ -216,6 +238,10 @@ def run(username, samples=10, product_text="", stock=None, *, length=25,
             report["memory_samples"] = {kind: execute_sample(kind, user, filters, columns, groups,
                                                                length, samples + 1, memory=True)
                                         for kind in metrics}
+        if profile:
+            report["profile_samples"] = {kind: execute_sample(kind, user, filters, columns, groups,
+                                                               length, samples + 2, profile=True)
+                                         for kind in metrics}
     except BenchmarkBlocked as exc:
         report.update(status="BLOCKED", **exc.report, completed_samples=metrics)
     except Exception as exc:
@@ -229,6 +255,6 @@ def run(username, samples=10, product_text="", stock=None, *, length=25,
 
 
 def run_replay(username, samples=10, product_text="", stock=None, *, length=25,
-               mode="", plans=True, memory=True):
+               mode="", plans=True, memory=True, profile=False):
     return run_from_summary(username, samples=samples, product_text=product_text, stock=stock,
-                            _runner=partial(run, length=length, mode=mode, plans=plans, memory=memory))
+                            _runner=partial(run, length=length, mode=mode, plans=plans, memory=memory, profile=profile))
