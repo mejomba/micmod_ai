@@ -56,3 +56,6 @@ SHA همان کامیتی که سند در آن است را نمی‌توان پ
 - Migrationها فعال بمانند؛ `TEST.MIGRATE=False`، fake، حذف guard، skip اجباری PG یا تضعیف تست ممنوع. دو runner مستقل همزمان از یک test DB محفوظ استفاده نکنند.
 - پذیرش نهایی فاز/Release، نصب/rollback migration، تغییر ناسازگار branch/history، drift یا توقف غیرمنتظره DDL/cleanup: همان suite بدون `--keepdb` روی DB تست تمیز، با تأیید نام DB اختصاصی پیش از recreation. هیچ حذف portal_test/main یا volume مجاز نیست.
 - اختلاف نتیجه warm/clean یا وابستگی به داده مانده blocker است؛ همان labels/settings/backend/commit را روی DB تمیز تکرار و علت را رفع کنید. انتخاب نتیجه مطلوب ممنوع. ثبت mode، SHA، محیط، تعداد pass/fail/skip و زمان؛ بدون ادعای parity تا مشاهده شواهد. [OPERATIONS](OPERATIONS.md)، [TEST_MATRIX](TEST_MATRIX.md).
+
+## Gate A1.3a (2026-12-16)
+معماری ده‌قاعده‌ای تصویب شده؛ فقط persistence/link/materialization/clone/validation/guard. پذیرش با suite جدید و regression یکسان روی keepdb و clean PostgreSQL؛ skip یا اختلاف نتیجه blocker. Migration 0016 بدون backfill، reversal فقط بدون linked row. A1.3b به نتیجه و تأیید مستقل نیاز دارد؛ A1.3c برای Forecast history و propagation، هیچ استفاده عملیاتی از linked Policy قبل از پذیرش کامل. [جزئیات](REVIEW_A1_3_ENGINE_INTEGRATION.md).

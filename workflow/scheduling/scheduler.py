@@ -5,6 +5,7 @@ from .configuration import Policy, StageTiming, validate_policy, calculate
 from .engine import Calendar, Component, Edge, Rule, SchedulingError
 from .registry import registry, StageState
 from .policies import select_policy, publish_policy
+from .policy_calendars import validate_materialized_calendar
 
 
 def stage_key(workflow, stage):
@@ -14,7 +15,9 @@ def stage_key(workflow, stage):
 def compile_policy(row, binding):
     calendars = {}
     for calendar in row.calendars.filter(is_active=True).prefetch_related('exceptions'):
-        calendar.full_clean(exclude=['policy'], validate_unique=False, validate_constraints=False)
+        calendar.full_clean(exclude=['policy', 'central_calendar_version'],
+                            validate_unique=False, validate_constraints=False)
+        validate_materialized_calendar(calendar)
         calendars[calendar.code] = Calendar(calendar.timezone, frozenset(calendar.working_weekdays),
             {exception.date: exception.is_working_day for exception in calendar.exceptions.all()})
     timings = {}

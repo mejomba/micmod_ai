@@ -9,7 +9,7 @@ from django.db import connection, transaction
 
 @contextmanager
 def scheduling_write_scope(operation, object_id):
-    if operation not in ('publish', 'detail_revision'):
+    if operation not in ('publish', 'detail_revision', 'calendar_link'):
         raise ValueError('Unknown scheduling write operation.')
     if type(object_id) is not int or object_id <= 0:
         raise ValueError('A persisted scheduling object is required.')

@@ -224,3 +224,14 @@ dc exec web python manage.py test workflow.test_calendar_registry workflow.test_
 
 ### 2026-12-15 — وضعیت Gate A1.2
 کاربر بعد از دستورهای پذیرش عملیاتی، خروجی تست‌ها را مطابق انتظار و تأییدشده اعلام کرد؛ عبور از Gate طبق گزارش کاربر، نه مشاهده مستقل DB. لاگ خام، ID و شمارش و parity keepdb/clean دریافت نشده. مرحله بعد تصویب [قواعد A1.3](REVIEW_A1_3_ENGINE_INTEGRATION.md)، نه اجرای migration/seed/publish/queue. هیچ عملیات DB جدید در این ثبت انجام نشده است.
+
+## A1.3a — اجرای پذیرش ایزوله (2026-12-16)
+روی Docker / portal_test ابتدا backend PostgreSQL و test DB اختصاصی را طبق سیاست keepdb بالا تأیید کنید. هیچ seed، publish عملیاتی یا refresh انجام نشود. 0016_policy_calendar_link افزایشی است؛ در تست roundtrip نصب و برگشت بدون linked rows بررسی می‌شود؛ برگشت با linked rows عمداً رد می‌شود؛ قفل انحصاری جدول در rollback PostgreSQL جلوی race با ایجاد لینک را می‌گیرد. هرگز برای rollback داده عملیاتی/تاریخچه را حذف نکنید.
+```bash
+dc exec web python manage.py check
+dc exec web python manage.py makemigrations workflow --check --dry-run
+dc exec web python manage.py migrate --plan
+dc exec web python manage.py test workflow.test_policy_calendar_link workflow.test_calendar_registry workflow.test_calendar_days workflow.test_scheduling_models workflow.test_scheduling_policies workflow.test_configured_scheduler workflow.test_scheduling_engine workflow.test_scheduling_configuration workflow.test_scheduling_history_values workflow.test_scheduling_protection workflow.test_scheduling_guard_migration workflow.test_scheduling_concurrency order.test_forecast_history order.test_scheduling_business_rules order.test_operational_scheduling order.test_scheduling_portal --keepdb -v 2
+dc exec web python manage.py test workflow.test_policy_calendar_link workflow.test_calendar_registry workflow.test_calendar_days workflow.test_scheduling_models workflow.test_scheduling_policies workflow.test_configured_scheduler workflow.test_scheduling_engine workflow.test_scheduling_configuration workflow.test_scheduling_history_values workflow.test_scheduling_protection workflow.test_scheduling_guard_migration workflow.test_scheduling_concurrency order.test_forecast_history order.test_scheduling_business_rules order.test_operational_scheduling order.test_scheduling_portal -v 2
+```
+همان SHA/settings/backend/labels در دو اجرا؛ ثبت pass/fail/skip/time؛ بدون skip PostgreSQL. Django test مهاجرت‌های فعال را روی DB اختصاصی اجرا می‌کند، نه روی portal_test. اگر prompt حذف بود فقط test DB تأییدشده؛ هیچ حذف volume یا DB عملیاتی. هیچ فرمان فوق در محیط دستیار اجرا نشده. A1.3b فقط با پذیرش مستقل.
