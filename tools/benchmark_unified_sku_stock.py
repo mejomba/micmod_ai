@@ -190,5 +190,5 @@ def run_from_summary(username, samples=5, product_text="", stock=None, *, _runne
     # Replace the module binding, not Django's shared ConnectionProxy method.
     # No Redis write, no persistent change, restored even on exceptions.
     with patch("inquiry.sku_stock_filters.cache", SimpleNamespace(get=get_snapshot)):
-        (_runner or run)(username, samples=samples, product_text=product_text, stock=stock,
-                         _source="summary_replay")
+        return (_runner or run)(username, samples=samples, product_text=product_text, stock=stock,
+                                _source="summary_replay")
