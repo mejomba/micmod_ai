@@ -217,3 +217,10 @@ workflow.test_policy_calendar_link: ۱۲ test method نوشته‌شده؛ exact
 
 ### 2026-12-17 — وضعیت داده و Gate مرورگر A1.3a
 کاربر گزارش کرد هیچ Policy در `portal_test` موجود نیست. بنابراین UI-01 بدون ردیف و UI-02…UI-07 تا ساخت Draft **BLOCKED**؛ آزمون برچسب Draft/Published تنها با ID واقعی. راهنمای ساخت یک Draft مصنوعی، غیرفعال و idempotent در [چک‌لیست پذیرش](ACCEPTANCE_A1_3A_PORTAL.md) قرار گرفت. `test_portal_test` جدا و قابل حذف/بازسازی برای Clean Django test است، نه منبع fixture مرورگر. پس از ایجاد Draft باید سناریوها دوباره آزمایش و نتیجه واقعی مستقل ثبت شوند. 
+
+
+### 2026-12-17 — نتیجه Clean Regression و مانع Schema پرتال آزمایشی
+- گزارش کاربر: همان Regression بدون `--keepdb` **PASS** شد؛ اجرا توسط کاربر در Django test database `test_portal_test` و تعداد دقیق تست/skip در خروجی این پیام ارائه نشده است. PASS فنی نیازمند پذیرش عملی جداست.
+- گزارش کاربر: Migration `workflow.0016_policy_calendar_link` در دیتابیس مرورگر `portal_test` هنوز اعمال نشده و صفحات ویرایش خطای دیتابیس می‌دهند. این نقص در DB پرتال است، نه شکست تأییدشده Migrationهای `test_portal_test`.
+- روش رفع فقط در Ubuntu ایزوله کاربر: تأیید connection settings `ENGINE=django.db.backends.postgresql`, `NAME=portal_test`, `HOST=db`, `USER=portal_test`؛ بررسی `dc exec web python manage.py showmigrations workflow` و `dc exec web python manage.py migrate workflow 0016_policy_calendar_link --plan`؛ پس از تأیید برنامه مهاجرت، `dc exec web python manage.py migrate workflow 0016_policy_calendar_link`، سپس `showmigrations` و `check`. `--fake`، حذف حجم دیتابیس، `dc down -v` و اعمال در production ممنوع. اگر plan غیرمنتظره یا fail بود، بررسی و توقف.
+- آزمون مرورگر UI-01…UI-07 تا اعمال واقعی Migration و تأمین Draft مصنوعی لازم هنوز **BLOCKED** است؛ هیچ پذیرش مرورگر یا اجرای Migration توسط دستیار ادعا نمی‌شود؛ A1.3b همچنان gate نشده است.

@@ -281,3 +281,10 @@
 - راهکار مستند: ایجاد صرفاً Draft مصنوعی غیرفعال `qa-a13a-ui-20261217` در `portal_test` با ORM و guard قطعی محیط؛ شناسه واقعی در خروجی چاپ می‌شود و UI-01,02(Draft),03–05,07 قابل آزمایش می‌شوند؛ Published بدون fixture همچنان BLOCKED. کد تست و دیتابیس موجود دست‌نخورده، بدون seed خانواده عملیاتی یا publish/queue/refresh.
 - کاربر درباره prompt حذف `test_portal_test` هنگام اجرای بدون `--keepdb` گزارش داد؛ فقط آن دیتابیس اختصاصی و پس از تأیید اتصال ایزوله قابل recreation است؛ Clean regression هنوز نتیجه اعلام‌شده ندارد.
 - این تغییر فقط اصلاح اسناد و دستورالعمل پذیرش است؛ اجرای ORM در VM کاربر و نتیجه مرورگر هنوز **انجام نشده**؛ A1.3a همچنان Gate باز و A1.3b شروع نشده است.
+
+
+### 2026-12-17 — نتیجه Clean Regression و مانع Schema پرتال آزمایشی
+- گزارش کاربر: همان Regression بدون `--keepdb` **PASS** شد؛ اجرا توسط کاربر در Django test database `test_portal_test` و تعداد دقیق تست/skip در خروجی این پیام ارائه نشده است. PASS فنی نیازمند پذیرش عملی جداست.
+- گزارش کاربر: Migration `workflow.0016_policy_calendar_link` در دیتابیس مرورگر `portal_test` هنوز اعمال نشده و صفحات ویرایش خطای دیتابیس می‌دهند. این نقص در DB پرتال است، نه شکست تأییدشده Migrationهای `test_portal_test`.
+- روش رفع فقط در Ubuntu ایزوله کاربر: تأیید connection settings `ENGINE=django.db.backends.postgresql`, `NAME=portal_test`, `HOST=db`, `USER=portal_test`؛ بررسی `dc exec web python manage.py showmigrations workflow` و `dc exec web python manage.py migrate workflow 0016_policy_calendar_link --plan`؛ پس از تأیید برنامه مهاجرت، `dc exec web python manage.py migrate workflow 0016_policy_calendar_link`، سپس `showmigrations` و `check`. `--fake`، حذف حجم دیتابیس، `dc down -v` و اعمال در production ممنوع. اگر plan غیرمنتظره یا fail بود، بررسی و توقف.
+- آزمون مرورگر UI-01…UI-07 تا اعمال واقعی Migration و تأمین Draft مصنوعی لازم هنوز **BLOCKED** است؛ هیچ پذیرش مرورگر یا اجرای Migration توسط دستیار ادعا نمی‌شود؛ A1.3b همچنان gate نشده است.

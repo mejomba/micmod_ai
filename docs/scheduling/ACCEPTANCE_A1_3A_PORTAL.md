@@ -2,7 +2,7 @@
 
 [استاندارد سراسری پذیرش](../PORTAL_ACCEPTANCE_STANDARD.md) | [ماتریس تست](TEST_MATRIX.md) | [عملیات](OPERATIONS.md) | [معماری A1.3](REVIEW_A1_3_ENGINE_INTEGRATION.md)
 
-**وضعیت 2026-12-17:** پس از رفع خطای `wf_sched_calendar_link_pair`، کاربر موفقیت تست‌های اصلاحی و کل Regression را گزارش کرد؛ شمارش دقیق PASS/FAIL/SKIP اجرای نهایی به‌صورت لاگ مستقل دریافت نشده است. اجرای clean-DB هنوز **NOT RUN / pending** است؛ اجرای مرورگر به‌دلیل نبود Policy در portal_test تا آماده‌سازی fixture آزمایشی **BLOCKED** است؛ A1.3a هنوز accepted نیست.
+**وضعیت 2026-12-17:** پس از رفع خطای `wf_sched_calendar_link_pair`، کاربر موفقیت تست‌های اصلاحی و کل Regression را گزارش کرد؛ شمارش دقیق PASS/FAIL/SKIP اجرای نهایی به‌صورت لاگ مستقل دریافت نشده است. اجرای clean-DB طبق گزارش کاربر **PASS** است؛ اجرای مرورگر به‌دلیل نبود Policy در portal_test تا آماده‌سازی fixture آزمایشی **BLOCKED** است؛ A1.3a هنوز accepted نیست.
 
 ## دامنه واقعی قابل مشاهده
 
@@ -118,6 +118,12 @@ PY
 ## موارد فنی مکمل و Gate
 
 - **فنی گزارش‌شده توسط کاربر:** ۱۳ تست اصلاحی موفق، Regression کامل `--keepdb` موفق؛ شمارش دقیق/skip و سند log نهایی دریافت نشده. این نتایج **user-reported** هستند، نه اجرا توسط دستیار.
-- **فنیِ باقی‌مانده:** `check`، `makemigrations workflow --check --dry-run`، `migrate --plan` و اجرای همان ۱۶ ماژول تست **بدون** `--keepdb` با تأیید نام DB اختصاصی `test_portal_test` قبل از recreation. از `dc down -v` یا پاک‌کردن `portal_test` استفاده نشود.
+- **فنیِ باقی‌مانده:** `check`، `makemigrations workflow --check --dry-run`، `migrate --plan` و اعمال واقعی Migration `0016_policy_calendar_link` **روی `portal_test` آزمایشی**؛ Regression بدون `--keepdb` به گزارش کاربر PASS شده است. از `dc down -v` یا پاک‌کردن `portal_test` استفاده نشود.
 - **پذیرش link/materialization مرکزی:** تست‌های `workflow.test_policy_calendar_link` شامل exact Published version، repin، clone، provenance، override/makeup، SQL guard، race و rollback؛ **هیچ UI برای انجام آن در A1.3a وجود ندارد.** وضعیت آزمون دستی این قابلیت: N/A (بدون UI در دامنه). UI موجودِ تقویم Legacy باید توسط کاربر طبق UI-01 تا UI-07 تأیید شود.
-- **شرط عبور:** clean suite موفق، بررسی/تأیید عملی سناریوهای مرتبط توسط کاربر، ثبت نتایج PASS/FAIL/NOT RUN و تأیید صریح Gate. تا آن زمان A1.3b آغاز نشود؛ هیچ publish linked policy، refresh/queue، seed عملیاتی یا ادعای UI مرکزی نداشته باشیم.
+- **شرط عبور:** clean suite موفق، Migration تأییدشده در `portal_test`، بررسی/تأیید عملی سناریوهای مرتبط توسط کاربر، ثبت نتایج PASS/FAIL/NOT RUN و تأیید صریح Gate. تا آن زمان A1.3b آغاز نشود؛ هیچ publish linked policy، refresh/queue، seed عملیاتی یا ادعای UI مرکزی نداشته باشیم.
+
+
+## مانع جدید گزارش‌شده در 2026-12-17
+- کاربر موفقیت Regression بدون `--keepdb` را تأیید کرد؛ خروجی خام تعداد تست و skip ارائه نشده است. وضعیت Clean test gate: PASS by user، مستقل از portal DB.
+- Migration `0016_policy_calendar_link` در DB `portal_test` هنوز `[ ]` بوده و فرم‌های ویرایش خطای دیتابیس می‌دهند. سناریوهای UI-02 تا UI-07 فعلاً BLOCKED هستند؛ حتی در صورت وجود Draft، قبل از اعمال Migration نباید اجرا شوند.
+- ترتیب رفع در Ubuntu: با `dc exec web python manage.py shell` نام/میزبان/کاربر دیتابیس را تطبیق دهید؛ `showmigrations workflow` و `migrate workflow 0016_policy_calendar_link --plan`؛ فقط در DB ایزوله آزمایشی و با برنامه مورد انتظار، migrate هدف را اجرا کنید. پس از `[X] 0016_policy_calendar_link` و `manage.py check`، Draft مصنوعی دستور بالا و آزمون UI را پیگیری کنید. هیچ Migration واقعی در GitHub یا VM توسط دستیار اجرا نشده است.
