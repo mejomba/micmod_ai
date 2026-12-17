@@ -32,6 +32,10 @@ maintenance. Read any more specific instructions in the affected module too.
   documentation or test fixtures. No production writes or deployments without
   explicit approval.
 
+## Mandatory portal acceptance handoff (repository-wide)
+
+After **every** development increment, in addition to passing code/database/regression tests, the assistant MUST provide the user with an explicit, step-by-step manual portal acceptance checklist and persist it with the phase documentation. Follow [Portal Acceptance Standard](docs/PORTAL_ACCEPTANCE_STANDARD.md). For each relevant screen: verify the exact URL from routes (and concrete base URL for the environment), access role/permissions, sample data/preconditions, how to navigate, each visible field/column/button and its location, visual/layout expectations (including RTL/responsive), exact interactions and expected saved/results, negative/edge cases, existing features that must remain, and observable pass/fail criteria. Record user-observed results as distinct from automated test evidence. A link to documentation alone is not a substitute for giving the user the actual instructions. Backend-only stages must explicitly state that no new UI exists, describe existing portal regression checks and direct non-UI verification without inventing features/URLs. Never mark a phase accepted or proceed to the next without the required technical gate plus explicit user manual acceptance (or an explicitly documented agreed exception).
+
 ## Workflow scheduling feature
 
 The authoritative navigation point is [Scheduling documentation](docs/scheduling/README.md).

@@ -266,3 +266,11 @@
 - تغییر محدود: فقط هنگام خالی بودن هر دو فیلد مرکزی، `WorkflowCalendar.validate_constraints()` بررسی ORM قید جفتی را کنار می‌گذارد؛ `clean()` همچنان هر حالت ناسازگار را رد می‌کند؛ UniqueConstraintهای دیگر، CHECK واقعی دیتابیس، triggerهای 0013 و 0016 و محافظت نسخه منتشرشده فعال می‌مانند. Migration، schema، requirement، engine، history و Forecast بدون تغییر.
 - یک تست جدید (مجموعاً ۱۲ تست اختصاصی): `full_clean()` و ذخیره تقویم Legacy، حفاظت UniqueConstraint، رد دو حالت ناسازگار، و صحت `full_clean()` پس از لینک نسخه Published. تست پورتال موجود بدون تغییر معیار `302` نگه داشته شد.
 - اجرای اصلاح در محیط دستیار امکان‌پذیر نبود؛ پذیرش باز. ابتدا `workflow.test_policy_calendar_link` و تست پورتال ناموفق را با `--keepdb` اجرا کنید، سپس Regression کامل یکسان با keepdb و clean؛ بدون Skip PostgreSQL و با حفظ test DB اختصاصی.
+
+
+### 2026-12-17 — تصویب Gate دائمی پذیرش عملی و ثبت نتیجه Regression A1.3a
+- خواسته جدید کاربر: پس از **هر** فاز، همراه خروجی تست کدنویسی، دستیار موظف به ارائه مسیر کامل پرتال، نقش، گام‌های دقیق آزمون، نام/مکان عناصر UI، رفتار قبل/بعد، طراحی/RTL/responsive، حالت منفی و معیار PASS است. این مصوبه سراسری در `AGENTS.md` و [سند استاندارد پذیرش](../PORTAL_ACCEPTANCE_STANDARD.md) ثبت و برای موتور زمان‌بندی در DEVELOPMENT/TEST_MATRIX/OPERATIONS و [چک‌لیست A1.3a](ACCEPTANCE_A1_3A_PORTAL.md) اجرا شده است.
+- مبنا: branch `feature/workflow-scheduling-engine`، SHA `0dc14ce74900c1e78a0b7c3b12a74a43e19705d3`، backup `backup/pre-portal-acceptance-standard-20261217-0dc14ce7` با SHA برابر و independently verified.
+- **تست‌ها:** کاربر موفقیت تست‌های اصلاحی (۱۳ تست مورد انتظار) و Regression کامل `--keepdb` را گزارش کرده است. آخرین اجراکننده کاربر است؛ raw result/count/skip Regression اصلاح‌شده ارائه نشده و توسط دستیار اجرا نشده. هیچ smoke/clean جدیدی در این تغییر مستنداتی اجرا نشده است.
+- **پذیرش:** اجرای ۱۶ ماژول بدون `--keepdb` و تأیید DB اختصاصی `test_portal_test`، `check`/migration checks و آزمون مرورگر UI-01…UI-07 با تأیید صریح کاربر هنوز **باز** است. A1.3a کاملاً accepted نیست و A1.3b آغاز نشده. UI مرکزی link در A1.3a وجود ندارد؛ backend-only است و نباید صفحه خیالی ادعا شود.
+- **Scope:** فقط تغییر مستندات توسعه/پذیرش و ثبت وضعیت؛ هیچ مدل، migration، API، تغییر عملیاتی، seed/publish/queue/worker/Sepidar/merge/production write انجام نشده است. ARCHITECTURE و قرارداد runtime بدون تغییر.

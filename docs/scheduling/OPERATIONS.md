@@ -225,6 +225,10 @@ dc exec web python manage.py test workflow.test_calendar_registry workflow.test_
 ### 2026-12-15 — وضعیت Gate A1.2
 کاربر بعد از دستورهای پذیرش عملیاتی، خروجی تست‌ها را مطابق انتظار و تأییدشده اعلام کرد؛ عبور از Gate طبق گزارش کاربر، نه مشاهده مستقل DB. لاگ خام، ID و شمارش و parity keepdb/clean دریافت نشده. مرحله بعد تصویب [قواعد A1.3](REVIEW_A1_3_ENGINE_INTEGRATION.md)، نه اجرای migration/seed/publish/queue. هیچ عملیات DB جدید در این ثبت انجام نشده است.
 
+## پذیرش عملی اجباری همراه تست کد — 2026-12-17
+
+هر release/fix/phase علاوه بر اجرای دستورهای تست، نیازمند راهنمای صفحه‌به‌صفحه و تأیید مستقل کاربر است: [سند سراسری](../PORTAL_ACCEPTANCE_STANDARD.md). برای A1.3a، قبل از بستن Gate، [راهنمای عملی UI-01…UI-07](ACCEPTANCE_A1_3A_PORTAL.md) را با URL `http://127.0.0.1:1000/workflow/scheduling/` به کاربر ارائه و نتیجه هر مورد را ثبت کنید. این فاز صفحه جدید اتصال تقویم مرکزی ندارد. هیچ publish/refresh/queue برای این آزمایش انجام نشود. نتیجه گزارش‌شده توسط کاربر: تست‌های اصلاحی و Regression keepdb موفق؛ clean و UI هنوز باز.
+
 ## A1.3a — اجرای پذیرش ایزوله (2026-12-16)
 روی Docker / portal_test ابتدا backend PostgreSQL و test DB اختصاصی را طبق سیاست keepdb بالا تأیید کنید. هیچ seed، publish عملیاتی یا refresh انجام نشود. 0016_policy_calendar_link افزایشی است؛ در تست roundtrip نصب و برگشت بدون linked rows بررسی می‌شود؛ برگشت با linked rows عمداً رد می‌شود؛ قفل انحصاری جدول در rollback PostgreSQL جلوی race با ایجاد لینک را می‌گیرد. هرگز برای rollback داده عملیاتی/تاریخچه را حذف نکنید.
 ```bash
