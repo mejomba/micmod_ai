@@ -2,13 +2,61 @@
 
 [استاندارد سراسری پذیرش](../PORTAL_ACCEPTANCE_STANDARD.md) | [ماتریس تست](TEST_MATRIX.md) | [عملیات](OPERATIONS.md) | [معماری A1.3](REVIEW_A1_3_ENGINE_INTEGRATION.md)
 
-**وضعیت 2026-12-17:** پس از رفع خطای `wf_sched_calendar_link_pair`، کاربر موفقیت تست‌های اصلاحی و کل Regression را گزارش کرد؛ شمارش دقیق PASS/FAIL/SKIP اجرای نهایی به‌صورت لاگ مستقل دریافت نشده است. اجرای clean-DB، آزمون مرورگر و تأیید عملی این چک‌لیست هنوز **NOT RUN / pending** هستند؛ A1.3a هنوز accepted نیست.
+**وضعیت 2026-12-17:** پس از رفع خطای `wf_sched_calendar_link_pair`، کاربر موفقیت تست‌های اصلاحی و کل Regression را گزارش کرد؛ شمارش دقیق PASS/FAIL/SKIP اجرای نهایی به‌صورت لاگ مستقل دریافت نشده است. اجرای clean-DB هنوز **NOT RUN / pending** است؛ اجرای مرورگر به‌دلیل نبود Policy در portal_test تا آماده‌سازی fixture آزمایشی **BLOCKED** است؛ A1.3a هنوز accepted نیست.
 
 ## دامنه واقعی قابل مشاهده
 
 A1.3a **فقط سرویس/مدل/Guard اتصال نسخه Published تقویم مرکزی به Draft policy و materialization** را پیاده کرده است؛ در این فاز **صفحه/دکمه/فیلد تازه برای انتخاب نسخه تقویم مرکزی در UI وجود ندارد**. نه فیلد `central_calendar_version` و نه snapshot در فرم `CalendarForm` نمایش داده نمی‌شوند. این وضعیت آگاهانه است، نه PASS از منظر UI اتصال؛ اعتبارسنجی link/repin/clone/snapshot و SQL guard از طریق تست‌های `workflow.test_policy_calendar_link` انجام می‌شود. در مراحل UI بعدی باید سناریوهای انتخاب نسخه/نمایش Coverage/منشأ جدا تعریف شوند؛ در A1.3a نباید ادعای وجود آن‌ها یا قابلیت عملیاتی linked policy داشت.
 
-**محیط امن:** پرتال Docker تست در همان ماشین با base URL `http://127.0.0.1:1000` (یا `http://localhost:1000`)؛ localhost از روی سیستم میزبان Windows الزاماً همان محیط Ubuntu نیست. فقط داده مصنوعی در `portal_test` ایزوله و فقط Draft آزمایشی؛ نه محیط production، نه policy منتشرشده جدید، نه refresh/queue/سرویس بیرونی. `<draft_id>` شناسه واقعی Draft و `<published_id>` شناسه Published خود آن محیط است؛ URLها از `_keenthemes/urls.py` و `workflow/scheduling/urls.py` تأیید شده‌اند. اگر Policy/Draft آزمایشی وجود ندارد، مورد را BLOCKED گزارش کنید و برای ایجاد آن از دستور ایزوله و مجاز استفاده کنید؛ هیچ IDای حدس زده نشود.
+**محیط امن:** پرتال Docker تست در همان ماشین با base URL `http://127.0.0.1:1000` (یا `http://localhost:1000`)؛ localhost از روی سیستم میزبان Windows الزاماً همان محیط Ubuntu نیست. فقط داده مصنوعی در `portal_test` ایزوله و فقط Draft آزمایشی؛ نه محیط production، نه policy منتشرشده جدید، نه refresh/queue/سرویس بیرونی. `<draft_id>` شناسه واقعی Draft و `<published_id>` شناسه Published خود آن محیط است؛ URLها از `_keenthemes/urls.py` و `workflow/scheduling/urls.py` تأیید شده‌اند. در صورت نبود Policy/Draft، طبق دستور ایزوله و idempotent همین سند یک Draft غیرفعال با کد مستقل QA بسازید؛ قبل از انجام آن سناریوها BLOCKED هستند و هیچ IDای حدس زده نشود.
+
+## رفع مانع داده: فهرست Policy خالی است — 2026-12-17
+
+**گزارش واقعی کاربر:** `/workflow/scheduling/` در دیتابیس `portal_test` هیچ Policy ندارد و بنابراین UI-02 تا UI-07 برای `<draft_id>` قابل اجرا نبوده‌اند؛ وضعیت فعلی **BLOCKED (no draft fixture)**، نه PASS. در Django، اجرای `manage.py test` داده‌های خود را در `test_portal_test` جداگانه ایجاد می‌کند؛ عدم وجود Policy در `portal_test` نتیجه شکست Unit Test نیست. هرگز `test_portal_test` را به UI عملیاتی وصل یا داده‌های آن را کپی نکنید.
+
+**گام ایمن آماده‌سازی یک پیش‌نویس تست، بدون اجرای Seed عملیاتی/انتشار/Forecast/Queue** (فقط در Ubuntu با Compose `portal-test`، و پس از تأیید `portal_test` / `db` و محیط ایزوله):
+
+```bash
+dc exec -T web python manage.py shell <<'PY'
+import os
+from django.db import connection, transaction
+from workflow.scheduling.models import WorkflowSchedulePolicy
+
+db = connection.settings_dict
+if (db['ENGINE'] != 'django.db.backends.postgresql'
+    or db['NAME'] != 'portal_test'
+    or db['HOST'] != 'db'
+    or db['USER'] != 'portal_test'
+    or os.environ.get('WORKFLOW_SCHEDULING_AUTO_ENABLED') != '0'):
+    raise RuntimeError('Refusing to seed outside isolated portal_test Docker configuration.')
+
+with transaction.atomic():
+    policy, created = WorkflowSchedulePolicy.objects.get_or_create(
+        workflow_key='order',
+        code='qa-a13a-ui-20261217',
+        version=1,
+        defaults={
+            'name': 'QA A1.3a Portal',
+            'description': 'Isolated manual UI acceptance draft; never publish or refresh.',
+            'status': 'draft',
+            'is_active': False,
+        },
+    )
+    if policy.status != 'draft' or policy.is_active:
+        raise RuntimeError('QA policy is not an inactive draft; stop.')
+print('Created:', created, '| Draft ID:', policy.pk)
+print('Index: http://127.0.0.1:1000/workflow/scheduling/')
+print(f'Detail: http://127.0.0.1:1000/workflow/scheduling/{policy.pk}/')
+print(f'Calendar: http://127.0.0.1:1000/workflow/scheduling/{policy.pk}/edit/calendar/')
+print(f'Exception: http://127.0.0.1:1000/workflow/scheduling/{policy.pk}/edit/exception/')
+PY
+```
+
+این فرمان **مستقیم Django ORM، فقط یک ردیف Draft جدید یا همان ردیف موجود با همان کلید** را می‌سازد و اجرای تکراری آن نباید ردیف تکراری بسازد. `seed_policy('order')` عمداً استفاده نشود زیرا خانواده `central-arrival` عملیاتی را هدف می‌گیرد. دکمه Publish، Apply-to-open یا Refresh را نزنید. هیچ داده customer/order واقعی در این سناریو لازم نیست. برای نقش دارای permission (ترجیحاً superuser ایزوله) صفحه فهرست را دوباره بارگذاری کنید، روی `QA A1.3a Portal` کلیک و شناسه واقعی چاپ‌شده را در سناریوهای زیر جایگزین کنید.
+
+**سیاست Published:** اگر `portal_test` نمونه Published از قبل ندارد، سناریوهای Published در UI-02 و UI-06 به‌صورت **BLOCKED / NOT RUN** باقی می‌مانند؛ برای سبز کردن این سناریوها Published خیالی نسازید، داده Production منتقل نکنید و Policy عملیاتی منتشر نکنید. تست‌های دسترسی/guard آن در Regression جداگانه اجرا شده‌اند؛ برای تأیید بصری Published، طرح مستقل fixture مصنوعی ایزوله و مجوز صریح لازم است.
+
+**پذیرش Clean Test DB:** هنگام اجرای همان Regression بدون `--keepdb`، اگر Django برای حذف دیتابیس تست قدیمی سؤال پرسید و **هدف دقیقاً `test_portal_test`** و اتصال `db` بود، وارد کردن `yes` مجاز است. این کار `portal_test` را حذف نمی‌کند. برای هر نام دیگر، محیط نامشخص، یا اجرای هم‌زمان Runner دیگر، `no` وارد کنید و بررسی کنید. از `dc down -v` و پاک کردن `postgres_data` استفاده نشود. پس از اجرای تست Clean، وضعیت و شمارش PASS/FAIL/SKIP و نتیجه سناریوهای UI جداگانه گزارش شوند. 
 
 ## مراحل کاربر و مواردی که باید دقیقاً مشاهده کند
 

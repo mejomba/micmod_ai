@@ -213,3 +213,7 @@ workflow.test_policy_calendar_link: ۱۲ test method نوشته‌شده؛ exact
 - تغییر محدود: فقط هنگام خالی بودن هر دو فیلد مرکزی، `WorkflowCalendar.validate_constraints()` بررسی ORM قید جفتی را کنار می‌گذارد؛ `clean()` همچنان هر حالت ناسازگار را رد می‌کند؛ UniqueConstraintهای دیگر، CHECK واقعی دیتابیس، triggerهای 0013 و 0016 و محافظت نسخه منتشرشده فعال می‌مانند. Migration، schema، requirement، engine، history و Forecast بدون تغییر.
 - یک تست جدید (مجموعاً ۱۲ تست اختصاصی): `full_clean()` و ذخیره تقویم Legacy، حفاظت UniqueConstraint، رد دو حالت ناسازگار، و صحت `full_clean()` پس از لینک نسخه Published. تست پورتال موجود بدون تغییر معیار `302` نگه داشته شد.
 - اجرای اصلاح در محیط دستیار امکان‌پذیر نبود؛ پذیرش باز. ابتدا `workflow.test_policy_calendar_link` و تست پورتال ناموفق را با `--keepdb` اجرا کنید، سپس Regression کامل یکسان با keepdb و clean؛ بدون Skip PostgreSQL و با حفظ test DB اختصاصی.
+
+
+### 2026-12-17 — وضعیت داده و Gate مرورگر A1.3a
+کاربر گزارش کرد هیچ Policy در `portal_test` موجود نیست. بنابراین UI-01 بدون ردیف و UI-02…UI-07 تا ساخت Draft **BLOCKED**؛ آزمون برچسب Draft/Published تنها با ID واقعی. راهنمای ساخت یک Draft مصنوعی، غیرفعال و idempotent در [چک‌لیست پذیرش](ACCEPTANCE_A1_3A_PORTAL.md) قرار گرفت. `test_portal_test` جدا و قابل حذف/بازسازی برای Clean Django test است، نه منبع fixture مرورگر. پس از ایجاد Draft باید سناریوها دوباره آزمایش و نتیجه واقعی مستقل ثبت شوند. 
