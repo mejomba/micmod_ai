@@ -97,6 +97,17 @@ class WorkflowCalendar(models.Model):
         from .policy_calendars import validate_calendar_header
         validate_calendar_header(self)
 
+    def validate_constraints(self, exclude=None):
+        # Django 4.2.0 (ticket #34754) incorrectly evaluates JSONField(None)
+        # as JSON null instead of SQL NULL for __isnull CheckConstraint checks.
+        # clean() validates the pair in Python, and the database CHECK and
+        # publication guards continue to enforce it on every write.
+        if self.central_calendar_version_id is None and self.central_calendar_snapshot is None:
+            exclude = set(exclude or ())
+            exclude.add('central_calendar_snapshot')
+        return super().validate_constraints(exclude=exclude)
+
+
 class WorkflowCalendarException(models.Model):
     calendar = models.ForeignKey('workflow.workflowcalendar', on_delete=models.PROTECT, related_name='exceptions')
     date = models.DateField()

@@ -213,6 +213,35 @@ class PolicyCalendarLinkTests(TestCase):
         self.assertEqual(Scheduler(registry).forecast(Document(), policy_code='standard',
                          target='demo.end', as_of=now).estimated_at, result.estimated_at)
 
+    def test_legacy_full_clean_accepts_unlinked_pair_without_weakening_validation(self):
+        # Regression for Django 4.2.0 JSONField/NULL CheckConstraint validation.
+        self.local.full_clean()
+        new = WorkflowCalendar(policy=self.policy, name='New legacy calendar',
+                               code='new_legacy', timezone='UTC',
+                               working_weekdays=[0, 1, 2, 3, 4])
+        new.full_clean()
+        new.save()
+        self.assertIsNone(new.central_calendar_version_id)
+        self.assertIsNone(new.central_calendar_snapshot)
+
+        duplicate = WorkflowCalendar(policy=self.policy, name='Duplicate',
+                                     code='new_legacy', timezone='UTC',
+                                     working_weekdays=[0, 1, 2, 3, 4])
+        with self.assertRaises(ValidationError):
+            duplicate.full_clean()
+
+        # Both malformed halves of the pair must still be rejected.
+        new.central_calendar_snapshot = {}
+        with self.assertRaises(ValidationError):
+            new.full_clean()
+        new.central_calendar_snapshot = None
+        new.central_calendar_version_id = self.version.pk
+        with self.assertRaises(ValidationError):
+            new.full_clean()
+
+        # Full validation of an attached published version is unchanged.
+        self.attach().full_clean()
+
     def test_legacy_snapshot_and_fingerprint_shape(self):
         self.assertIsNone(self.local.central_calendar_version_id)
         self.assertIsNone(self.local.central_calendar_snapshot)

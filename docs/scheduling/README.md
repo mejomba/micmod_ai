@@ -98,3 +98,11 @@ A1.1 در کامیت اجرایی 60e0b52d80bc4bfb0f0a734c32930a40e09df91a به 
 
 ## A1.3a — اتصال نسخه مرکزی (2026-12-16)
 ده قاعده و تقسیم‌بندی به تأیید صریح کاربر رسید. کد A1.3a و migration 0016 و تست‌های مرتبط در همین تغییر؛ [قرارداد و محدودیت‌ها](REVIEW_A1_3_ENGINE_INTEGRATION.md). مرحله جاری پذیرش A1.3a روی PostgreSQL ایزوله، نه آغاز A1.3b/c. Legacy و Forecast/queue بدون تغییر، هیچ عملیات DB/production/Merge انجام نشده. آخرین تست تأییدشده همچنان A1.2 به گزارش کاربر است.
+
+
+## A1.3a — رفع خطای بررسی JSONField خالی در Django 4.2.0 (2026-12-17)
+- نتیجه گزارش‌شده کاربر: smoke اختصاصی بدون خطا؛ Regression ۱۱۹ تست، ۱ شکست در `order.test_scheduling_portal.SchedulingPortalTests.test_calendar_weekdays_and_exception` (پاسخ ۲۰۰ به‌جای ۳۰۲). خطای فرم با بررسی مستقیم: `Constraint “wf_sched_calendar_link_pair” is violated.`
+- علت: باگ Django 4.2.0 در ارزیابی `JSONField(None)` به‌عنوان JSON `null` به‌جای SQL NULL در `CheckConstraint.validate()`؛ upstream Django ticket #34754، اصلاح‌شده در سری 4.2.x. این اشکال در `full_clean()` برای تقویم Legacy بدون لینک ظاهر می‌شود، نه در قید صحیح PostgreSQL.
+- تغییر محدود: فقط هنگام خالی بودن هر دو فیلد مرکزی، `WorkflowCalendar.validate_constraints()` بررسی ORM قید جفتی را کنار می‌گذارد؛ `clean()` همچنان هر حالت ناسازگار را رد می‌کند؛ UniqueConstraintهای دیگر، CHECK واقعی دیتابیس، triggerهای 0013 و 0016 و محافظت نسخه منتشرشده فعال می‌مانند. Migration، schema، requirement، engine، history و Forecast بدون تغییر.
+- یک تست جدید (مجموعاً ۱۲ تست اختصاصی): `full_clean()` و ذخیره تقویم Legacy، حفاظت UniqueConstraint، رد دو حالت ناسازگار، و صحت `full_clean()` پس از لینک نسخه Published. تست پورتال موجود بدون تغییر معیار `302` نگه داشته شد.
+- اجرای اصلاح در محیط دستیار امکان‌پذیر نبود؛ پذیرش باز. ابتدا `workflow.test_policy_calendar_link` و تست پورتال ناموفق را با `--keepdb` اجرا کنید، سپس Regression کامل یکسان با keepdb و clean؛ بدون Skip PostgreSQL و با حفظ test DB اختصاصی.
