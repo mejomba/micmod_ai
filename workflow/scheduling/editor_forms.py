@@ -1,6 +1,8 @@
 """Bounded draft editor forms. All identifiers are scoped to a policy version."""
-from datetime import date
+from datetime import date, timedelta
+from zoneinfo import ZoneInfo, available_timezones
 import math
+from django.utils import timezone
 from django import forms
 from django.core.exceptions import ValidationError
 from .configuration import normalize_condition
@@ -12,7 +14,7 @@ LABELS = {
     'name': ('عنوان', 'Name'), 'description': ('توضیحات', 'Description'),
     'code': ('شناسه تقویم', 'Calendar code'), 'timezone': ('منطقه زمانی', 'Timezone'),
     'working_weekdays': ('روزهای کاری هفته', 'Working weekdays'),
-    'date': ('تاریخ میلادی', 'Gregorian date'), 'is_working_day': ('روز کاری است', 'Working day'),
+    'date': ('تاریخ میلادی', 'Gregorian date'), 'is_working_day': ('روز کاری است (بدون تیک = تعطیل)', 'Working day (unchecked = holiday)'),
     'is_active': ('فعال', 'Active'), 'default_duration': ('مدت استاندارد (روز)', 'Standard duration (days)'),
     'calendar': ('تقویم', 'Calendar'), 'remaining_time_strategy': ('روش محاسبه باقی‌مانده', 'Remaining time'),
     'overdue_duration': ('مدت اضافه در تأخیر (روز)', 'Overdue extension (days)'),
@@ -33,6 +35,73 @@ MODES = [('MARK_INCOMPLETE','ناقص','Mark incomplete'), ('BLOCK_FORECAST','م
          ('USE_DEFAULT','مقدار پیش‌فرض','Use default'), ('USE_SCENARIOS','سناریوها','Use scenarios')]
 
 
+
+# Persistent field guidance, not a hover-only tooltip; used on both add/edit.
+HELP_TEXTS = {
+    'name': ('نام قابل‌فهم برای کاربران؛ مانند «تقویم ایران».', 'Human-readable name, e.g. Iran calendar.'),
+    'description': ('توضیح اختیاری برای شناخت کاربرد این تنظیم.', 'Optional description of this setting.'),
+    'code': ('شناسه یکتا در همین نسخه سیاست؛ فعلاً باید دستی وارد شود (مثلاً iran_workdays). مراحل و قوانین از این شناسه استفاده می‌کنند؛ تغییرش را با احتیاط انجام دهید.',
+             'Unique code within this policy version; currently entered manually (e.g. iran_workdays). Stages and rules reference this code.'),
+    'timezone': ('از فهرست استاندارد IANA انتخاب کنید؛ اختلاف UTC نمایش‌داده‌شده مربوط به امروز است و برای برخی مناطق در تابستان/زمستان تغییر می‌کند.',
+                 'Choose an IANA zone; the shown UTC offset is current and may change seasonally.'),
+    'working_weekdays': ('روزهای کاری عادی را انتخاب کنید. روزهای انتخاب‌نشده تعطیل هفتگی‌اند؛ استثناها می‌توانند این الگو را برای یک تاریخ تغییر دهند.',
+                         'Select normal working days. Unchecked weekdays are weekends; dated exceptions can override them.'),
+    'is_active': ('در صورت غیرفعال بودن، این تنظیم در محاسبات فعال به کار نمی‌رود.', 'Disabled entries are excluded from active scheduling.'),
+    'calendar': ('تقویم همین نسخه سیاست که روزهای کاری این مرحله یا استثنا را تعیین می‌کند.',
+                 'Calendar from this policy version, used to determine working days for the stage/exception.'),
+    'date': ('تاریخ ذخیره‌شده میلادی است؛ می‌توانید با دکمه انتخاب تاریخ شمسی همان روز را انتخاب کنید. هر دو نمایش یک تاریخ واحد هستند.',
+             'Stored as a Gregorian date; use the Jalali picker to choose the same day in the Persian calendar.'),
+    'is_working_day': ('تیک روشن: این تاریخ روز کاری است، حتی اگر در الگوی هفتگی تعطیل باشد. بدون تیک: این تاریخ تعطیل است، حتی اگر روز کاری هفتگی باشد.',
+                       'Checked = working day even on a weekend; unchecked = holiday even on a normal working day.'),
+    'default_duration': ('تعداد روز کاریِ پایه این مرحله، پیش از اثر قوانین شرطی؛ مثلاً ۳ روز.',
+                         'Base working-day duration before conditional rules, e.g. 3 days.'),
+    'stage': ('مرحله گردش کار که این زمان‌بندی برای آن تعریف می‌شود.', 'Workflow stage to configure.'),
+    'remaining_time_strategy': ('elapsed: زمان سپری‌شده از ورود واقعی به مرحله از مدت قابل محاسبه کم می‌شود؛ restart: از همین لحظه با مدت کامل محاسبه می‌شود.',
+                                'elapsed subtracts working time since actual stage entry; restart starts a full duration from now.'),
+    'overdue_duration': ('اگر مرحله جاری در حالت elapsed از موعد محاسبه‌شده عبور کند، این تعداد روز کاری به زمان باقی‌مانده افزوده می‌شود؛ صفر یعنی بدون افزایش.',
+                         'If the current elapsed stage is overdue, add this many working days to the remaining forecast; 0 means no extension.'),
+    'stage_timing': ('مرحله‌ای که قانون شرطی بر زمان آن اثر دارد.', 'Stage timing affected by this rule.'),
+    'condition_json': ('شرایطی که فعال شدن قانون را تعیین می‌کنند.', 'Conditions that activate the rule.'),
+    'priority': ('اولویت اجرای قانون؛ در تداخل قوانین از این مقدار استفاده می‌شود.', 'Rule precedence when multiple rules apply.'),
+    'operation': ('نوع اثری که قانون پس از برقرار شدن شرط روی محاسبه می‌گذارد.', 'Effect applied to the calculation when its condition matches.'),
+    'duration': ('مدت زمان برحسب روز برای عملیات انتخاب‌شده.', 'Number of days used by the selected operation.'),
+    'duration_field': ('فیلد عددی منبع که مقدارش در مدت زمان محاسبه می‌شود.', 'Numeric context field used in the duration.'),
+    'effect_calendar': ('تقویمی که قانون می‌تواند به‌جای تقویم پیش‌فرض به کار ببرد.', 'Calendar optionally applied by the rule.'),
+    'source': ('مرحله مبدأ در مسیر گردش کار.', 'Source stage of the workflow transition.'),
+    'target': ('مرحله مقصد در مسیر گردش کار.', 'Destination stage of the workflow transition.'),
+    'route_mode': ('مسیرهای جایگزین یا مسیرهای موازی موردنیاز را مشخص می‌کند.', 'Choose alternate or parallel required routes.'),
+    'effective_from': ('زمان شروع اعتبار نسخه منتشرشده.', 'Time when the published version becomes effective.'),
+    'document_id': ('شناسه سند مجاز برای پیش‌نمایش بدون ذخیره.', 'Authorized document ID for read-only preview.'),
+}
+
+COMMON_TIMEZONES = (
+    'Asia/Tehran', 'Asia/Shanghai', 'Asia/Dubai', 'Asia/Kolkata',
+    'Asia/Tokyo', 'Europe/Berlin', 'Europe/London', 'America/New_York', 'UTC',
+)
+
+
+def timezone_choices(current=None):
+    """IANA keys are stored unchanged; offsets are labels at the present instant."""
+    zones = available_timezones()
+    if current and current not in zones:
+        try:
+            ZoneInfo(current)
+        except (KeyError, ValueError):
+            pass
+        else:
+            zones.add(current)
+    ordered = [name for name in COMMON_TIMEZONES if name in zones]
+    ordered += sorted(zones.difference(ordered))
+    now = timezone.now()
+    choices = []
+    for name in ordered:
+        offset = now.astimezone(ZoneInfo(name)).utcoffset() or timedelta(0)
+        minutes = int(offset.total_seconds() / 60)
+        sign = '+' if minutes >= 0 else '-'
+        minutes = abs(minutes)
+        choices.append((name, f'{name} (UTC{sign}{minutes // 60:02d}:{minutes % 60:02d})'))
+    return choices
+
 def label_field(key, field, fa):
     return FIELD_NAMES.get(key, field.label) if fa else field.label
 
@@ -47,6 +116,10 @@ def style(form, fa):
     for name, field in form.fields.items():
         if name in LABELS:
             field.label = LABELS[name][0 if fa else 1]
+        if name in HELP_TEXTS and not field.help_text:
+            field.help_text = HELP_TEXTS[name][0 if fa else 1]
+        if field.help_text:
+            field.widget.attrs['aria-describedby'] = 'help_id_' + name
         widget = field.widget
         if isinstance(widget, (forms.CheckboxInput, forms.CheckboxSelectMultiple)):
             continue
@@ -56,6 +129,7 @@ def style(form, fa):
 
 
 class CalendarForm(forms.ModelForm):
+    timezone = forms.ChoiceField(choices=())
     working_weekdays = forms.TypedMultipleChoiceField(coerce=int, widget=forms.CheckboxSelectMultiple)
     class Meta:
         model = WorkflowCalendar
@@ -63,6 +137,7 @@ class CalendarForm(forms.ModelForm):
 
     def __init__(self, *args, fa=False, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['timezone'].choices = timezone_choices(self.instance.timezone if self.instance.pk else None)
         self.fields['working_weekdays'].choices = list(enumerate(
             ('دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه','یکشنبه') if fa else
             ('Mon','Tue','Wed','Thu','Fri','Sat','Sun')))
@@ -230,7 +305,8 @@ class UnknownForm(forms.Form):
             title = label_field(key,spec,fa)
             values = old.get('values', [old['value']] if 'value' in old else [])
             self.fields['mode_' + key] = forms.ChoiceField(label=title, choices=[(m,f if fa else e) for m,f,e in MODES],
-                initial=old.get('mode','MARK_INCOMPLETE'))
+                initial=old.get('mode','MARK_INCOMPLETE'),
+                help_text='برای مقادیر نامشخص یکی از روش‌ها را انتخاب کنید.' if fa else 'Choose how missing values are handled.')
             self.fields['value_' + key] = forms.CharField(label=title + (' — مقدار / مقادیر' if fa else ' — value(s)'),
                 required=False, max_length=1000, initial=', '.join(str(v).lower() if isinstance(v,bool) else str(v) for v in values),
                 help_text='سناریوها با کاما جدا شوند؛ true/false برای بولین' if fa else 'Comma-separated scenarios; true/false for boolean.')

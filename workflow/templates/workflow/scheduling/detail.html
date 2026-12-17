@@ -26,15 +26,31 @@
   </div>
   {% for section in sections %}
   <section class="card p-4"><div class="d-flex justify-content-between align-items-center mb-2"><h3 class="mb-0">{% if section.kind == 'calendar' %}{% if fa %}تقویم‌ها{% else %}Calendars{% endif %}{% elif section.kind == 'exception' %}{% if fa %}تعطیلات و استثناها{% else %}Calendar exceptions{% endif %}{% elif section.kind == 'stage' %}{% if fa %}مدت مراحل{% else %}Stage timings{% endif %}{% elif section.kind == 'rule' %}{% if fa %}قوانین شرطی{% else %}Timing rules{% endif %}{% else %}{% if fa %}مسیرها{% else %}Transitions{% endif %}{% endif %}</h3>{% if section.add %}<a class="btn btn-sm btn-light-primary" href="{% url 'scheduling:add' policy.pk section.kind %}">+ {% if fa %}افزودن{% else %}Add{% endif %}</a>{% endif %}</div>
-  <div class="table-responsive"><table class="table table-sm table-row-bordered align-middle"><tbody>{% for row in section.rows %}<tr>
+  <div class="table-responsive"><table class="table table-sm table-row-bordered align-middle">
+    <thead><tr>
+      {% if section.kind == 'calendar' %}
+        <th scope="col">{% if fa %}عنوان / شناسه تقویم{% else %}Name / Code{% endif %}</th><th scope="col">{% if fa %}منطقه زمانی{% else %}Timezone{% endif %}</th><th scope="col">{% if fa %}روزهای کاری{% else %}Working weekdays{% endif %}</th>
+      {% elif section.kind == 'exception' %}
+        <th scope="col">{% if fa %}تقویم{% else %}Calendar{% endif %}</th><th scope="col">{% if fa %}تاریخ مؤثر (میلادی){% else %}Effective date (Gregorian){% endif %}</th><th scope="col">{% if fa %}نوع روز{% else %}Day type{% endif %}</th><th scope="col">{% if fa %}توضیحات{% else %}Description{% endif %}</th>
+      {% elif section.kind == 'stage' %}
+        <th scope="col">{% if fa %}مرحله{% else %}Stage{% endif %}</th><th scope="col">{% if fa %}مدت استاندارد{% else %}Base duration{% endif %}</th><th scope="col">{% if fa %}تقویم{% else %}Calendar{% endif %}</th><th scope="col">{% if fa %}روش باقی‌مانده{% else %}Remaining strategy{% endif %}</th><th scope="col">{% if fa %}مدت اضافه در تأخیر{% else %}Overdue extension{% endif %}</th>
+      {% elif section.kind == 'rule' %}
+        <th scope="col">{% if fa %}قانون / مرحله{% else %}Rule / Stage{% endif %}</th><th scope="col">{% if fa %}شرط{% else %}Condition{% endif %}</th><th scope="col">{% if fa %}اثر قانون{% else %}Effect{% endif %}</th><th scope="col">{% if fa %}اولویت{% else %}Priority{% endif %}</th>
+      {% else %}
+        <th scope="col">{% if fa %}مسیر مبدأ / مقصد{% else %}Source / Target{% endif %}</th><th scope="col">{% if fa %}شرط{% else %}Condition{% endif %}</th><th scope="col">{% if fa %}اولویت{% else %}Priority{% endif %}</th>
+      {% endif %}
+      {% if section.kind != 'exception' %}<th scope="col">{% if fa %}فعال{% else %}Active{% endif %}</th>{% endif %}
+      <th scope="col">{% if fa %}عملیات{% else %}Actions{% endif %}</th>
+    </tr></thead>
+    <tbody>{% for row in section.rows %}<tr>
     {% if section.kind == 'calendar' %}<td>{{ row.name }} <small>{{ row.code }}</small></td><td>{{ row.timezone }}</td><td>{{ row.working_weekdays }}</td>
     {% elif section.kind == 'exception' %}<td>{{ row.calendar.name }}</td><td>{{ row.date|date:"Y-m-d" }}</td><td>{% if row.is_working_day %}{% if fa %}کاری{% else %}Working{% endif %}{% else %}{% if fa %}تعطیل{% else %}Holiday{% endif %}{% endif %}</td><td>{{ row.description }}</td>
-    {% elif section.kind == 'stage' %}<td>{{ row.display_stage }}</td><td>{{ row.default_duration }} {% if fa %}روز{% else %}days{% endif %}</td><td>{{ row.calendar.name }}</td><td>{{ row.remaining_time_strategy }}</td>
+    {% elif section.kind == 'stage' %}<td>{{ row.display_stage }}</td><td>{{ row.default_duration }} {% if fa %}روز{% else %}days{% endif %}</td><td>{{ row.calendar.name }}</td><td>{{ row.remaining_time_strategy }}</td><td>{{ row.overdue_duration }} {% if fa %}روز{% else %}days{% endif %}</td>
     {% elif section.kind == 'rule' %}<td>{{ row.name }}<div class="small text-muted">{{ row.display_stage }}</div></td><td>{{ row.display_condition }}</td><td>{{ row.display_effect }}</td><td>{{ row.priority }}</td>
     {% else %}<td>{{ row.display_source }} → {{ row.display_target }}</td><td>{{ row.display_condition }}</td><td>{{ row.priority }}</td>{% endif %}
     {% if section.kind != 'exception' %}<td>{% if row.is_active %}✓{% else %}—{% endif %}</td>{% endif %}
     <td><div class="d-flex gap-2">{% if section.edit %}<a class="btn btn-sm btn-light" href="{% url 'scheduling:edit' policy.pk section.kind row.pk %}">{% if fa %}ویرایش{% else %}Edit{% endif %}</a>{% endif %}{% if section.delete %}<form method="post" action="{% url 'scheduling:remove' policy.pk section.kind row.pk %}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{% if fa %}این تنظیم حذف شود؟{% else %}Delete this configuration?{% endif %}">{% csrf_token %}<button class="btn btn-sm btn-light-danger">{% if fa %}حذف{% else %}Delete{% endif %}</button></form>{% endif %}</div></td>
-  </tr>{% empty %}<tr><td class="text-muted">—</td></tr>{% endfor %}</tbody></table></div></section>
+  </tr>{% empty %}<tr><td class="text-muted text-center" colspan="{% if section.kind == 'stage' %}7{% elif section.kind == 'rule' %}6{% else %}5{% endif %}">{% if fa %}موردی ثبت نشده است.{% else %}No entries.{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>
   {% endfor %}
 </div>
 {% include 'order/scheduling/language_bridge.html' with fa=fa reload_language=False only %}

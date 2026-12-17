@@ -7,14 +7,40 @@
   <form method="post" id="scheduling-editor" novalidate>{% csrf_token %}
     {{ form.non_field_errors }}
     {% for hidden in form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
-    <div class="row g-3">{% for field in form.visible_fields %}<div class="col-12 col-md-6 col-xl-4"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}{{ field.errors }}</div>{% endfor %}</div>
+    <div class="row g-3">
+      {% for field in form.visible_fields %}
+      <div class="col-12 col-md-6 col-xl-4" {% if kind == 'exception' and field.name == 'date' %}data-scheduling-jalali="true" data-fa="{% if fa %}1{% else %}0{% endif %}"{% endif %}>
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if kind == 'exception' and field.name == 'date' %}
+        <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+          <button type="button" class="btn btn-sm btn-light-primary" data-jalali-toggle aria-controls="scheduling-jalali-panel" aria-expanded="false">{% if fa %}انتخاب از تقویم شمسی{% else %}Choose from Jalali calendar{% endif %}</button>
+          <span class="text-muted small" data-jalali-summary aria-live="polite"></span>
+        </div>
+        <div class="border rounded p-3 mt-2" id="scheduling-jalali-panel" data-jalali-panel hidden></div>
+        {% endif %}
+        {% if field.help_text %}<div class="form-text mt-2" id="help_id_{{ field.name }}"><span aria-hidden="true">ⓘ</span> {{ field.help_text }}</div>{% endif %}
+        {{ field.errors }}
+      </div>
+      {% endfor %}
+    </div>
     {% if condition_editor %}
       <div class="border rounded p-3 mt-4" id="condition-builder" data-fa="{% if fa %}1{% else %}0{% endif %}"><h3>{% if fa %}شرایط اعمال قانون{% else %}Conditions{% endif %}</h3><div id="condition-tree"></div><p id="condition-error" role="alert" class="text-danger"></p><noscript>{% if fa %}برای ساخت شرط، JavaScript را فعال کنید.{% else %}Enable JavaScript for the rule builder.{% endif %}</noscript></div>
       {{ field_metadata|json_script:"scheduling-field-metadata" }}
       <script src="{% static 'js/scheduling-rule-builder.js' %}" defer></script>
     {% endif %}
+    {% if kind == 'stage' %}
+    <section class="border rounded p-3 mt-4" aria-label="{% if fa %}مثال‌های محاسبه مرحله{% else %}Stage calculation examples{% endif %}">
+      <h3 class="fs-5">{% if fa %}راهنمای محاسبه با مثال{% else %}Calculation examples{% endif %}</h3>
+      <p class="mb-2">{% if fa %}<strong>مدت استاندارد:</strong> اگر ۵ روز باشد، مرحله برای ۵ روز کاری طبق تقویم انتخابی برنامه‌ریزی می‌شود؛ تعطیلات آن تقویم شمرده نمی‌شوند.{% else %}<strong>Base duration:</strong> 5 working days are scheduled according to the selected calendar; its holidays are excluded.{% endif %}</p>
+      <p class="mb-2">{% if fa %}<strong>elapsed:</strong> فرض کنید مدت مرحله ۵ روز کاری و ورود واقعی ۲ روز کاری قبل بوده است؛ در حالت معمول ۳ روز کاری باقی می‌ماند (در صورت نبود قانون اضافی).{% else %}<strong>elapsed:</strong> With a 5-working-day stage entered 2 working days ago, 3 working days remain, absent extra rules.{% endif %}</p>
+      <p class="mb-2">{% if fa %}<strong>restart:</strong> با همان مدت ۵ روز، زمان سپری‌شده قبلی کسر نمی‌شود و ۵ روز کاری از زمان محاسبه در نظر گرفته می‌شود.{% else %}<strong>restart:</strong> With the same 5-day duration, previously elapsed time is not deducted; 5 working days start from now.{% endif %}</p>
+      <p class="mb-0">{% if fa %}<strong>مدت اضافه در تأخیر:</strong> اگر elapsed باشد و زمان پایان محاسبه‌شده مرحله جاری از اکنون گذشته باشد، مثلاً مقدار ۲، دو روز کاری به پیش‌بینی باقی‌مانده افزوده می‌شود؛ این مقدار همیشه یا برای همه مراحل اعمال نمی‌شود.{% else %}<strong>Overdue extension:</strong> For an overdue current stage using elapsed, an extension of 2 adds 2 working days to the remaining forecast; this does not apply to every stage or every calculation.{% endif %}</p>
+    </section>
+    {% endif %}
     <div class="d-flex gap-2 mt-4"><button class="btn btn-primary" type="submit">{% if fa %}ذخیره پیش‌نویس{% else %}Save draft{% endif %}</button><a class="btn btn-light" href="{% url 'scheduling:detail' policy.pk %}">{% if fa %}بازگشت{% else %}Back{% endif %}</a></div>
   </form>
 </div>
+{% if kind == 'exception' %}<script src="{% static 'js/scheduling-jalali-picker.js' %}" defer></script>{% endif %}
 {% include 'order/scheduling/language_bridge.html' with fa=fa reload_language=False only %}
 {% endblock %}

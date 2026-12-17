@@ -62,7 +62,8 @@ def _permit(user, model, action):
 
 def _resources(policy, kind):
     model, _, lookup = RESOURCES[kind]
-    return model.objects.filter(**{lookup:policy}).order_by('pk')
+    qs = model.objects.filter(**{lookup:policy})
+    return qs.order_by('date', 'pk') if kind == 'exception' else qs.order_by('pk')
 
 
 def _error(exc):

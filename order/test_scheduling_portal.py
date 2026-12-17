@@ -13,7 +13,7 @@ from order.forecast_presentation import annotate_order_forecasts, filter_order_f
 from order.models import Order
 from order.scheduling_seed import seed_policy
 from workflow.models import WorkFlow
-from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh, WorkflowSchedulePolicy
+from workflow.scheduling.models import WorkflowCalendarException, WorkflowForecast, WorkflowForecastRefresh, WorkflowSchedulePolicy
 from workflow.scheduling.policies import clone_policy
 from workflow.scheduling.registry import registry
 from workflow.scheduling.editor_forms import RuleForm, CalendarForm, TransitionForm
@@ -101,6 +101,60 @@ class SchedulingPortalTests(TestCase):
                    date='2026-11-26',is_working_day='on',description='Working exception'))
         self.assertEqual(response.status_code,302)
         self.assertTrue(calendar.exceptions.get().is_working_day)
+
+    def test_calendar_timezone_select_and_help_are_server_validated(self):
+        response = self.client.get(self.url('add', self.draft.pk, 'calendar'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<select name="timezone"', html=False)
+        self.assertContains(response, 'Asia/Tehran (UTC')
+        self.assertContains(response, 'help_id_code')
+        self.assertContains(response, 'help_id_timezone')
+        bad = dict(name='Bad timezone', code='bad_zone', timezone='Mars/Olympus',
+                   working_weekdays=['0', '1'], is_active='on')
+        response = self.client.post(self.url('add', self.draft.pk, 'calendar'), bad)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(self.draft.calendars.filter(code='bad_zone').exists())
+        good = dict(bad, timezone='Asia/Tehran')
+        self.assertEqual(self.client.post(self.url('add', self.draft.pk, 'calendar'), good).status_code, 302)
+
+    def test_exception_jalali_selector_unchecked_means_holiday(self):
+        response = self.client.get(self.url('add', self.draft.pk, 'exception'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-scheduling-jalali="true"')
+        self.assertContains(response, 'scheduling-jalali-picker.js')
+        self.assertContains(response, 'بدون تیک = تعطیل')
+        calendar = self.draft.calendars.first()
+        response = self.client.post(self.url('add', self.draft.pk, 'exception'),
+                                    {'calendar': calendar.pk, 'date': '2027-07-14',
+                                     'description': 'QA holiday'})
+        self.assertEqual(response.status_code, 302)
+        entry = calendar.exceptions.get(date='2027-07-14')
+        self.assertFalse(entry.is_working_day)
+
+    def test_exception_rows_are_date_ordered_not_insert_order(self):
+        calendar = self.draft.calendars.first()
+        for day in ('2027-12-10', '2027-01-12', '2027-06-08'):
+            WorkflowCalendarException.objects.create(calendar=calendar, date=day, description=day)
+        response = self.client.get(self.url('detail', self.draft.pk))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertLess(html.index('2027-01-12'), html.index('2027-06-08'))
+        self.assertLess(html.index('2027-06-08'), html.index('2027-12-10'))
+
+    def test_policy_tables_have_headers_and_stage_examples(self):
+        index = self.client.get(self.url('index'))
+        self.assertContains(index, 'table-row-bordered align-middle text-center')
+        detail = self.client.get(self.url('detail', self.draft.pk))
+        self.assertContains(detail, 'مدت استاندارد')
+        self.assertContains(detail, 'مدت اضافه در تأخیر')
+        self.assertContains(detail, 'عنوان / شناسه تقویم')
+        self.assertContains(detail, 'تاریخ مؤثر (میلادی)')
+        self.assertGreaterEqual(detail.content.decode().count('<thead>'), 5)
+        stage = self.client.get(self.url('add', self.draft.pk, 'stage'))
+        self.assertContains(stage, 'راهنمای محاسبه با مثال')
+        self.assertContains(stage, 'elapsed')
+        self.assertContains(stage, 'restart')
+        self.assertContains(stage, 'help_id_overdue_duration')
 
     def test_preview_no_history_or_document_writes(self):
         response = self.client.post(self.url('preview',self.draft.pk),{'document_id':self.order.pk})
