@@ -1,6 +1,8 @@
 {% extends 'partials/base.html' %}
+{% load static %}
 {% block title %}{% if fa %}مدیریت زمان‌بندی گردش کار{% else %}Workflow scheduling{% endif %}{% endblock %}
 {% block content %}
+<link rel="stylesheet" href="{% static 'css/scheduling-policy-tables.css' %}">
 <div dir="{% if fa %}rtl{% else %}ltr{% endif %}" class="card p-5">
   <h2>{% if fa %}مدیریت زمان‌بندی گردش کار{% else %}Workflow scheduling{% endif %}</h2>
   <p class="text-muted">{% if fa %}نسخه منتشرشده قابل ویرایش نیست؛ برای تغییر قوانین یک نسخه پیش‌نویس بسازید.{% else %}Published versions are read-only. Clone a version to edit its rules.{% endif %}</p>
@@ -8,7 +10,7 @@
     <select name="workflow" class="form-select form-select-sm w-auto" aria-label="Workflow"><option value="">{% if fa %}همه گردش کارها{% else %}All workflows{% endif %}</option>{% for workflow in workflows %}<option value="{{ workflow }}" {% if selected == workflow %}selected{% endif %}>{% if workflow == 'order' %}{% if fa %}سفارش{% else %}Order{% endif %}{% elif workflow == 'packing' %}{% if fa %}پکینگ{% else %}Packing{% endif %}{% else %}{{ workflow }}{% endif %}</option>{% endfor %}</select>
     <button class="btn btn-sm btn-light-primary">{% if fa %}فیلتر{% else %}Filter{% endif %}</button>
   </form>
-  <div class="table-responsive"><table class="table table-row-bordered align-middle text-center"><thead><tr>
+  <div class="table-responsive"><table class="table table-row-bordered align-middle text-center scheduling-policy-table"><thead><tr>
     <th>{% if fa %}سیاست{% else %}Policy{% endif %}</th><th>{% if fa %}گردش کار{% else %}Workflow{% endif %}</th><th>{% if fa %}نسخه{% else %}Version{% endif %}</th><th>{% if fa %}وضعیت{% else %}Status{% endif %}</th><th>{% if fa %}اعتبار از{% else %}Effective from{% endif %}</th></tr></thead><tbody>
     {% for p in page %}<tr><td><a class="fw-bold" href="{% url 'scheduling:detail' p.pk %}">{{ p.name }}</a></td><td>{% if p.workflow_key == 'order' %}{% if fa %}سفارش{% else %}Order{% endif %}{% elif p.workflow_key == 'packing' %}{% if fa %}پکینگ{% else %}Packing{% endif %}{% else %}{{ p.workflow_key }}{% endif %}</td><td>{{ p.version }}</td><td>{% if p.status == 'draft' %}{% if fa %}پیش‌نویس{% else %}Draft{% endif %}{% elif p.status == 'published' %}{% if fa %}منتشرشده{% else %}Published{% endif %}{% elif p.status == 'retired' %}{% if fa %}بازنشسته{% else %}Retired{% endif %}{% else %}{{ p.status }}{% endif %}</td><td>{{ p.effective_from|date:"Y-m-d H:i"|default:"—" }}</td></tr>
     {% empty %}<tr><td colspan="5">{% if fa %}سیاستی ثبت نشده است.{% else %}No policies.{% endif %}</td></tr>{% endfor %}</tbody></table></div>

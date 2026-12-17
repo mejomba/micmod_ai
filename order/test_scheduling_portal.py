@@ -160,6 +160,28 @@ class SchedulingPortalTests(TestCase):
         self.assertContains(stage, 'restart')
         self.assertContains(stage, 'help_id_overdue_duration')
 
+    def test_scheduling_table_header_alignment_and_route_help(self):
+        self.client.cookies['portal_scheduling_language'] = 'fa'
+        index = self.client.get(self.url('index'))
+        self.assertEqual(index.status_code, 200)
+        self.assertContains(index, 'scheduling-policy-table')
+        self.assertContains(index, 'css/scheduling-policy-tables.css')
+        detail = self.client.get(self.url('detail', self.draft.pk))
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, 'scheduling-policy-table')
+        self.assertContains(detail, 'css/scheduling-policy-tables.css')
+        self.assertContains(detail, 'data-scheduling-route-help')
+        self.assertContains(detail, 'مسیرها')
+        self.assertContains(detail, 'مبدأ مرحله شروع')
+        self.assertContains(detail, 'alternatives')
+        self.assertContains(detail, 'parallel')
+        self.assertContains(detail, 'این تنظیم وضعیت واقعی سفارش را تغییر نمی‌دهد')
+
+        self.client.cookies['portal_scheduling_language'] = 'en'
+        detail_en = self.client.get(self.url('detail', self.draft.pk))
+        self.assertContains(detail_en, 'Transitions define allowed links')
+        self.assertContains(detail_en, 'This does not change the actual order workflow status.')
+
     def test_preview_no_history_or_document_writes(self):
         response = self.client.post(self.url('preview',self.draft.pk),{'document_id':self.order.pk})
         self.assertEqual(response.status_code,200)

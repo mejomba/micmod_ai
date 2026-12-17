@@ -1,6 +1,8 @@
 {% extends 'partials/base.html' %}
+{% load static %}
 {% block title %}{{ policy.name }} v{{ policy.version }}{% endblock %}
 {% block content %}
+<link rel="stylesheet" href="{% static 'css/scheduling-policy-tables.css' %}">
 <div dir="{% if fa %}rtl{% else %}ltr{% endif %}" class="d-flex flex-column gap-4">
   <div class="card p-4">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -26,7 +28,20 @@
   </div>
   {% for section in sections %}
   <section class="card p-4"><div class="d-flex justify-content-between align-items-center mb-2"><h3 class="mb-0">{% if section.kind == 'calendar' %}{% if fa %}تقویم‌ها{% else %}Calendars{% endif %}{% elif section.kind == 'exception' %}{% if fa %}تعطیلات و استثناها{% else %}Calendar exceptions{% endif %}{% elif section.kind == 'stage' %}{% if fa %}مدت مراحل{% else %}Stage timings{% endif %}{% elif section.kind == 'rule' %}{% if fa %}قوانین شرطی{% else %}Timing rules{% endif %}{% else %}{% if fa %}مسیرها{% else %}Transitions{% endif %}{% endif %}</h3>{% if section.add %}<a class="btn btn-sm btn-light-primary" href="{% url 'scheduling:add' policy.pk section.kind %}">+ {% if fa %}افزودن{% else %}Add{% endif %}</a>{% endif %}</div>
-  <div class="table-responsive"><table class="table table-sm table-row-bordered align-middle">
+  {% if section.kind == 'transition' %}
+  <div class="text-muted small mb-3" data-scheduling-route-help>
+    {% if fa %}
+      <p class="mb-1">«مسیرها» ارتباط مجاز بین مراحل را <strong>برای محاسبه پیش‌بینی زمان‌بندی</strong> مشخص می‌کنند. مبدأ مرحله شروع و مقصد مرحله بعد است؛ شرط تعیین می‌کند در چه وضعیتی این ارتباط معتبر باشد.</p>
+      <p class="mb-1">فقط مسیرهای فعال با شرط برقرار بررسی می‌شوند. اولویت ترتیب بررسی را تعیین می‌کند، نه انتخاب خودکار یک مسیر به‌جای همه مسیرهای معتبر. در حالت <code>alternatives</code> چند مسیر معتبر، پیش‌بینی یکتا نمی‌دهد؛ در حالت <code>parallel</code> دیرترین زمان پایان مسیرهای موردنیاز ملاک است.</p>
+      <p class="mb-0">مثال مفهومی: مسیر حمل هوایی فقط وقتی شرط «روش حمل = هوایی» برقرار باشد وارد محاسبه می‌شود. <strong>این تنظیم وضعیت واقعی سفارش را تغییر نمی‌دهد.</strong></p>
+    {% else %}
+      <p class="mb-1">Transitions define allowed links between stages <strong>for scheduling forecasts</strong>. Source is the starting stage, target is the next stage, and the condition specifies when the link is eligible.</p>
+      <p class="mb-1">Only active, matching transitions are considered. Priority controls traversal order; it does not automatically select one route over all others. In <code>alternatives</code> mode multiple valid routes have no single forecast date; in <code>parallel</code> mode the latest required route determines completion.</p>
+      <p class="mb-0">Conceptual example: an air-shipment transition is considered when shipment type is air. <strong>This does not change the actual order workflow status.</strong></p>
+    {% endif %}
+  </div>
+  {% endif %}
+  <div class="table-responsive"><table class="table table-sm table-row-bordered align-middle text-center scheduling-policy-table">
     <thead><tr>
       {% if section.kind == 'calendar' %}
         <th scope="col">{% if fa %}عنوان / شناسه تقویم{% else %}Name / Code{% endif %}</th><th scope="col">{% if fa %}منطقه زمانی{% else %}Timezone{% endif %}</th><th scope="col">{% if fa %}روزهای کاری{% else %}Working weekdays{% endif %}</th>

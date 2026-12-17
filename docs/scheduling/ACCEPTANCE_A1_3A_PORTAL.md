@@ -149,3 +149,13 @@ Base URL تست در Ubuntu: \`http://127.0.0.1:1000\`. باید Schema روی \
 **موارد عدم‌رگرسیون:** همه فیلدها و ویجت‌های قدیمی، فرم‌های قانون شرطی و مسیر، فیلتر/صفحه‌بندی/نسخه‌ها، محدودیت‌ها، عدم تغییر engine/calculation/fingerprint/queue، تاریخ ذخیره‌شده Gregorian و تاریخ‌های موجود بدون تبدیل خودکار. آزمون نمای فارسی/انگلیسی، دسکتاپ/موبایل، پیام خطا و keyboard/Tab نیز لازم است. JSِ تقویم شمسی فقط نمایشگر و converter سمت کلاینت است؛ API و DB فقط ISO Gregorian ذخیره می‌کنند. نبود پشتیبانی \`Intl Persian calendar\` باید input میلادی را قابل‌استفاده باقی بگذارد.
 
 **تست فنی مستقیم پس از pull:** \`dc exec web python manage.py test order.test_scheduling_portal workflow.test_policy_calendar_link --keepdb -v 2\`؛ سپس ۱۶ ماژول Regression ثبت‌شده در \`OPERATIONS.md\` روی keepdb و clean؛ \`manage.py check\` و \`makemigrations workflow --check --dry-run\`، بدون تخریب دیتابیس عملیاتی/volume. Browser واقعی برای تایید انتخابگر شمسی ضروری است.
+
+## سناریوهای مکمل پس از بازخورد 2026-12-17
+
+| شناسه | نشانی | مراحل آزمایش و معیار قبولی | وضعیت |
+|---|---|---|---|
+| UI-R10 | `http://127.0.0.1:1000/workflow/scheduling/` | صفحه را پس از دریافت کامیت تازه با Refresh اجباری باز کنید؛ در نسخه فارسی/انگلیسی و دسکتاپ/موبایل، نوشته‌های **سربرگ پنج ستون** و مقدارهای ردیف دقیقاً در مرکز هر ستون باشند. در DevTools computed style روی همه `th`ها `text-align: center` باشد؛ فیلتر و لینک سیاست حفظ شوند. | NOT RUN |
+| UI-R11 | `http://127.0.0.1:1000/workflow/scheduling/<draft_id>/` | همه پنج جدول «تقویم‌ها / تعطیلات و استثناها / مدت مراحل / قوانین شرطی / مسیرها» را بررسی کنید؛ `th` و `td` در مرکز ستون باشند و برچسب/عملیات/سربرگ با هر داده هم‌تراز بماند. نسخه فارسی/انگلیسی و نمایش موبایل بدون هم‌پوشانی. | NOT RUN |
+| UI-R12 | `http://127.0.0.1:1000/workflow/scheduling/<draft_id>/`، بخش «مسیرها» | متن راهنما باید قبل از جدول و به همان زبان UI نمایش داده شود: مبدأ/مقصد، شرط، اولویت، فقط مسیرهای فعال، `alternatives` (چند مسیر معتبر بدون تاریخ یکتا)، `parallel` (دیرترین زمان پایان)، مثال حمل هوایی، هشدار عدم تغییر وضعیت واقعی سفارش. هیچ مسیر یا Policy برای خواندن این راهنما لازم نیست؛ در جدول خالی هم دیده شود. | NOT RUN |
+
+تست کد مستقیم: `dc exec web python manage.py test order.test_scheduling_portal.SchedulingPortalTests.test_scheduling_table_header_alignment_and_route_help --keepdb -v 2`؛ سپس `order.test_scheduling_portal` و Regression کامل فاز. بررسی Chrome واقعی برای CSS ضروری است؛ صرف markup PASS ظاهری نیست.
