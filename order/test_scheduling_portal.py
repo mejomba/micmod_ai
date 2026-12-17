@@ -103,6 +103,7 @@ class SchedulingPortalTests(TestCase):
         self.assertTrue(calendar.exceptions.get().is_working_day)
 
     def test_calendar_timezone_select_and_help_are_server_validated(self):
+        self.client.cookies['portal_scheduling_language'] = 'fa'
         response = self.client.get(self.url('add', self.draft.pk, 'calendar'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, '<select name="timezone"', html=False)
@@ -118,6 +119,7 @@ class SchedulingPortalTests(TestCase):
         self.assertEqual(self.client.post(self.url('add', self.draft.pk, 'calendar'), good).status_code, 302)
 
     def test_exception_jalali_selector_unchecked_means_holiday(self):
+        self.client.cookies['portal_scheduling_language'] = 'fa'
         response = self.client.get(self.url('add', self.draft.pk, 'exception'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'data-scheduling-jalali="true"')
@@ -132,6 +134,7 @@ class SchedulingPortalTests(TestCase):
         self.assertFalse(entry.is_working_day)
 
     def test_exception_rows_are_date_ordered_not_insert_order(self):
+        self.client.cookies['portal_scheduling_language'] = 'fa'
         calendar = self.draft.calendars.first()
         for day in ('2027-12-10', '2027-01-12', '2027-06-08'):
             WorkflowCalendarException.objects.create(calendar=calendar, date=day, description=day)
@@ -142,6 +145,7 @@ class SchedulingPortalTests(TestCase):
         self.assertLess(html.index('2027-06-08'), html.index('2027-12-10'))
 
     def test_policy_tables_have_headers_and_stage_examples(self):
+        self.client.cookies['portal_scheduling_language'] = 'fa'
         index = self.client.get(self.url('index'))
         self.assertContains(index, 'table-row-bordered align-middle text-center')
         detail = self.client.get(self.url('detail', self.draft.pk))
