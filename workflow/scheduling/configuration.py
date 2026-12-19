@@ -215,6 +215,13 @@ class Scenario:
 
 
 @dataclass(frozen=True)
+class CoverageScenario(Scenario):
+    # Only use this subclass when coverage alone changes the status.
+    # Preserve the exact old dataclass shape for every Legacy scenario.
+    status_without_coverage: str = 'estimated'
+
+
+@dataclass(frozen=True)
 class ForecastResult:
     source_stage: str
     target_stage: str
@@ -222,6 +229,12 @@ class ForecastResult:
     status: str
     estimated_at: object
     scenarios: tuple
+
+    @property
+    def status_without_coverage(self):
+        if len(self.scenarios) == 1:
+            return getattr(self.scenarios[0], 'status_without_coverage', self.status)
+        return self.status
 
     @property
     def coverage_warnings(self):
@@ -343,10 +356,15 @@ def calculate(policy, binding, state, context, target, target_event, as_of):
             entered = state.entered_at if policy.timings[state.stage].strategy == 'elapsed' else None
             end, details = forecast_routes(routes, timings, policy.calendars, as_of, entered, target_event, policy.route_mode, overdue)
             uncertain = (assumptions or entered is None or
-                         any(s.overdue or getattr(s, 'coverage_warnings', ())
-                             for _, steps in details for s in steps))
+                         any(s.overdue for _, steps in details for s in steps))
+            coverage_uncertain = any(getattr(s, 'coverage_warnings', ())
+                                     for _, steps in details for s in steps)
             status = 'incomplete' if end is None else 'provisional' if uncertain else 'estimated'
-            scenarios.append(Scenario(values, assumptions, end, details, applied, status))
+            if status == 'estimated' and coverage_uncertain:
+                scenarios.append(CoverageScenario(values, assumptions, end, details, applied,
+                                                  'provisional', status))
+            else:
+                scenarios.append(Scenario(values, assumptions, end, details, applied, status))
     effective = scenarios[0].estimated_at if len(scenarios) == 1 else None
     status = scenarios[0].status if len(scenarios) == 1 else 'incomplete'
     if status == 'unreachable':

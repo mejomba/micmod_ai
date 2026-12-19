@@ -3,21 +3,30 @@
 The only mutation to an existing revision is clearing is_current. Results are
 day-based; the fingerprint excludes intraday jitter in calculated timestamps.
 """
+from copy import deepcopy
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 from django.utils import timezone
 
 from .history_values import arrival_dates, fingerprint, json_value
+from .coverage_values import SCHEMA, shipment_forecast, with_calendar_coverage
+from .policy_calendars import validate_materialized_calendar
 from .models import WorkflowForecast, WorkflowForecastStep, WorkflowForecastAnchor
 
 
 def policy_snapshot(policy):
     calendars = []
+    linked = {}
     for calendar in policy.calendars.prefetch_related('exceptions').order_by('code'):
         calendars.append(dict(code=calendar.code, timezone=calendar.timezone,
             weekdays=calendar.working_weekdays, active=calendar.is_active,
             exceptions=[dict(date=e.date, working=e.is_working_day, description=e.description)
                         for e in sorted(calendar.exceptions.all(), key=lambda e: e.date)]))
+        if calendar.central_calendar_version_id is not None:
+            # The exact validated materialization is immutable provenance.
+            # Do not dereference the central registry or its mutable label.
+            validate_materialized_calendar(calendar)
+            linked[calendar.code] = deepcopy(calendar.central_calendar_snapshot)
     stages = []
     for timing in policy.stage_timings.select_related('calendar').prefetch_related('rules').order_by('workflow_key', 'stage_key'):
         stages.append(dict(workflow=timing.workflow_key, stage=timing.stage_key,
@@ -30,15 +39,17 @@ def policy_snapshot(policy):
     transitions = list(policy.transitions.order_by('pk').values(
         'source_workflow', 'source_stage', 'target_workflow', 'target_stage',
         'condition_json', 'priority', 'is_active'))
-    return dict(id=policy.pk, workflow=policy.workflow_key, code=policy.code, version=policy.version,
-                unknown=policy.unknown_policies, route_mode=policy.route_mode,
-                calendars=calendars, stages=stages, transitions=transitions)
+    snapshot = dict(id=policy.pk, workflow=policy.workflow_key, code=policy.code, version=policy.version,
+                    unknown=policy.unknown_policies, route_mode=policy.route_mode,
+                    calendars=calendars, stages=stages, transitions=transitions)
+    if linked:
+        snapshot['central_calendars'] = {'schema': SCHEMA, 'versions': linked}
+    return snapshot
 
 
 def _details(result):
     for shipment in result['shipments']:
-        details = shipment.details
-        forecast = details.get('forecast') if isinstance(details, dict) else details
+        forecast = shipment_forecast(shipment)
         if forecast is None:
             continue
         for scenario_index, scenario in enumerate(forecast.scenarios):
@@ -47,10 +58,11 @@ def _details(result):
                     yield shipment, scenario_index, scenario, route_index, step
 
 
-def _write_details(revision, result, entered_at):
+def _write_details(revision, result, entered_at, versions):
     calendar_ids = dict(revision.policy.calendars.values_list('code', 'pk'))
     rows = []
-    for sequence, (shipment, scenario_index, scenario, route_index, step) in enumerate(_details(result), 1):
+    details = (item for item in _details(result) if not versions or item[0].actual is None)
+    for sequence, (shipment, scenario_index, scenario, route_index, step) in enumerate(details, 1):
         workflow, stage = step.stage.split('.', 1)
         standard = sum(c.duration for c in step.components)
         remaining = sum(c.duration for c in step.remaining)
@@ -58,6 +70,20 @@ def _write_details(revision, result, entered_at):
         codes = {c.calendar for c in step.components}
         direct_entry = entered_at if (step.stage == revision.source_stage and
             shipment.key == 'unallocated' and route_index >= 0) else None
+        components = {'standard': step.components, 'remaining': step.remaining}
+        calculation = {'shipment': shipment.key, 'scenario': scenario_index, 'route': route_index}
+        # Component indexes include the possible overdue extension. The map
+        # records configured provenance even for zero-duration components,
+        # not a claim that those components consumed calendar coverage.
+        component_versions = [
+            dict(versions[c.calendar], component_index=index, calendar=c.calendar)
+            for index, c in enumerate(step.remaining) if c.calendar in versions
+        ]
+        if component_versions:
+            components['central_calendar_versions'] = {'schema': SCHEMA, 'components': component_versions}
+        warnings = getattr(step, 'coverage_warnings', ())
+        if warnings:
+            calculation['calendar_coverage'] = {'schema': SCHEMA, 'warnings': warnings}
         rows.append(WorkflowForecastStep(
             forecast=revision, sequence=sequence, workflow_key=workflow, stage_key=stage,
             estimated_start_at=step.start, estimated_end_at=step.end,
@@ -65,10 +91,11 @@ def _write_details(revision, result, entered_at):
             standard_duration=standard, elapsed_duration=max(0, standard - standard_remaining),
             remaining_duration=remaining,
             calendar_id=calendar_ids.get(next(iter(codes))) if len(codes) == 1 else None,
-            duration_components=json_value([{'standard': step.components, 'remaining': step.remaining}]),
+            duration_components=json_value([components]),
             applied_rules=list(scenario.applied_rules.get(step.stage, ())),
-            assumptions=json_value(scenario.assumptions), status='overdue' if step.overdue else 'estimated',
-            calculation_details={'shipment': shipment.key, 'scenario': scenario_index, 'route': route_index},
+            assumptions=json_value(scenario.assumptions),
+            status='overdue' if step.overdue else 'provisional' if warnings else 'estimated',
+            calculation_details=json_value(calculation),
         ))
     WorkflowForecastStep.objects.bulk_create(rows, batch_size=500)
     anchors = []
@@ -100,6 +127,13 @@ def record_forecast(instance, *, policy, target, source, entered_at, result,
     previous = history.select_for_update().filter(is_current=True).first()
     if previous and previous.as_of > as_of:
         return previous, False
+    configuration = policy_snapshot(policy)
+    linked = configuration.get('central_calendars', {}).get('versions', {})
+    active = {calendar['code'] for calendar in configuration['calendars'] if calendar['active']}
+    versions = {code: {'version_id': snapshot['version_id'], 'version': snapshot['version']}
+                for code, snapshot in linked.items() if code in active}
+    result = with_calendar_coverage(result, versions)
+    calculation_version = '3' if linked else '2'
     dates = arrival_dates(result)
     status = dates['forecast_status']
     if status == 'actual' and previous:
@@ -116,16 +150,16 @@ def record_forecast(instance, *, policy, target, source, entered_at, result,
                        else 'calculated' if dates['calculated_estimated_at'] else 'none')
     assumptions = list(result.get('assumptions', []))
     for shipment in result['shipments']:
-        details = shipment.details
-        f = details.get('forecast') if isinstance(details, dict) else details
+        if versions and shipment.actual is not None:
+            continue
+        f = shipment_forecast(shipment)
         if f:
             for scenario in f.scenarios:
                 for assumption in scenario.assumptions:
                     assumptions.append({'shipment': shipment.key, **assumption})
     snapshot = {'document': context, 'entered_at': entered_at, 'result': result}
-    configuration = policy_snapshot(policy)
     signature = fingerprint(dict(source=source, dates=dates, context=snapshot,
-                                 assumptions=assumptions, policy=configuration, engine='2'),
+                                 assumptions=assumptions, policy=configuration, engine=calculation_version),
                             timezone.get_default_timezone())
     if previous and previous.fingerprint == signature:
         return previous, False
@@ -141,7 +175,7 @@ def record_forecast(instance, *, policy, target, source, entered_at, result,
         effective_estimated_at=effective, forecast_source=forecast_source,
         context_snapshot=json_value(snapshot), assumptions=json_value(assumptions),
         policy_snapshot=json_value(configuration), calculation_reason=reason[:100],
-        calculation_version='2', fingerprint=signature, **dates)
+        calculation_version=calculation_version, fingerprint=signature, **dates)
     # The conditional uniqueness check is performed by the database after
     # clearing the old current marker, all in this atomic transaction.
     revision.clean()
@@ -150,5 +184,5 @@ def record_forecast(instance, *, policy, target, source, entered_at, result,
     revision.save(force_insert=True)
     from .write_scope import scheduling_write_scope
     with scheduling_write_scope('detail_revision', revision.pk):
-        _write_details(revision, result, entered_at)
+        _write_details(revision, result, entered_at, versions)
     return revision, True

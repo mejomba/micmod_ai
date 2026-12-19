@@ -12,6 +12,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from workflow.scheduling.configuration import calculate
+from workflow.scheduling.coverage_values import calendar_versions, calculated_status, with_calendar_coverage
 from workflow.scheduling.engine import SchedulingError
 from workflow.scheduling.registry import Binding, StageState, registry
 from workflow.scheduling.scheduler import compile_policy
@@ -132,7 +133,7 @@ def _noncentral_receipt(row, as_of):
     ).exclude(transfer__transfer_type='normal', transfer__destination_stock_ref=central).exists()
 
 
-def _packing_shipments(row, forecast, as_of, *, terminal=False):
+def _packing_shipments(row, forecast, as_of, *, terminal=False, linked=False):
     planned = quantity(row.quantity)
     declared = _local_date(row.packing.estimated_arrive_to_wh_date)
     remaining = planned
@@ -143,17 +144,19 @@ def _packing_shipments(row, forecast, as_of, *, terminal=False):
         if amount:
             shipments.append(Shipment('receipt:%s' % line.pk, amount,
                 declared=declared, actual=line.transfer.sent_at, status='actual',
-                details={'packing_id': row.packing_id, 'forecast': forecast}))
+                details={'packing_id': row.packing_id, 'forecast': None if linked else forecast}))
             remaining -= amount
     if remaining:
         noncentral = _noncentral_receipt(row, as_of)
         calculated = forecast.estimated_at if forecast and not noncentral else None
         # A completed transfer to another warehouse is not a central receipt.
+        effective_declared = None if noncentral or terminal else declared
         shipments.append(Shipment('packing:%s' % row.pk, remaining, calculated,
-            None if noncentral or terminal else declared, status='incomplete' if noncentral or terminal else forecast.status if forecast else 'incomplete',
+            effective_declared, status='incomplete' if noncentral or terminal else
+            calculated_status(forecast, declared=effective_declared),
             details={'packing_id': row.packing_id, 'noncentral_receipt': noncentral,
                      'declared_overdue': bool(declared and declared.date() < timezone.localdate(as_of)),
-                     'forecast': forecast}))
+                     'forecast': None if linked and (noncentral or terminal) else forecast}))
     return shipments
 
 
@@ -172,6 +175,7 @@ def forecast_order_arrival(order, *, as_of=None, policy=None):
     if row is None:
         raise SchedulingError('No eligible order arrival policy')
     compiled = compile_policy(row, binding)
+    versions = calendar_versions(compiled)
     shipments, assumptions, packed, transit = [], [], Decimal(0), Decimal(0)
     forecasts = {}
     packing_rows = order.packing_item_order.filter(is_deleted=False, packing__is_deleted=False).select_related('packing').order_by('packing_id', 'pk')
@@ -180,7 +184,8 @@ def forecast_order_arrival(order, *, as_of=None, policy=None):
         if packing.pk not in forecasts:
             forecasts[packing.pk] = _packing_forecast(packing, compiled, binding, as_of)
         stage = packing_state(packing, as_of).stage
-        portions = _packing_shipments(item, forecasts[packing.pk], as_of, terminal=stage=='packing.done')
+        portions = _packing_shipments(item, forecasts[packing.pk], as_of, terminal=stage=='packing.done',
+                                      linked=bool(versions))
         shipments.extend(portions)
         packed += quantity(item.quantity)
         if stage in PACKING_KEYS[2:-1]:
@@ -217,7 +222,7 @@ def forecast_order_arrival(order, *, as_of=None, policy=None):
         result.update(complete_arrival=None, status='incomplete', allocation_discrepancy=True)
     elif assumptions and result['status'] not in ('incomplete', 'actual'):
         result['status'] = 'provisional'
-    return result
+    return with_calendar_coverage(result, versions)
 
 
 def forecast_packing_arrival(packing, *, as_of=None, policy=None):
@@ -232,12 +237,15 @@ def forecast_packing_arrival(packing, *, as_of=None, policy=None):
     if row is None:
         raise SchedulingError('No eligible packing arrival policy')
     compiled = compile_policy(row, binding)
+    versions = calendar_versions(compiled)
     forecast = _packing_forecast(packing, compiled, binding, as_of)
     shipments = []
     required = Decimal(0)
     for item in packing.packing_item_rel.filter(is_deleted=False).select_related('packing').order_by('pk'):
         required += quantity(item.quantity)
-        shipments.extend(_packing_shipments(item, forecast, as_of, terminal=state.stage=='packing.done'))
+        shipments.extend(_packing_shipments(item, forecast, as_of, terminal=state.stage=='packing.done',
+                                            linked=bool(versions)))
     result = summarize_shipments(required, shipments)
-    result.update(shipments=shipments, forecast=forecast, policy_id=row.pk)
-    return result
+    result.update(shipments=shipments, forecast=None if versions and result['status'] == 'actual' else forecast,
+                  policy_id=row.pk)
+    return with_calendar_coverage(result, versions)

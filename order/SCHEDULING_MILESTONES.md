@@ -140,3 +140,6 @@ business rule for future registration dates has been assumed.
 - Appearance/translation refinements deferred per user request. No new
   migration or seed. Unexpected per-target failure isolation remains a
   known phase 9 limitation, not addressed by this UI increment.
+
+### A1.3c — linked coverage
+Stage-entry, conditional packing readiness and shipping-entry route results propagate calculated coverage with actual-vs-declared-vs-calculated priority; a linked incomplete readiness route can retain candidate evidence without date. First receipt/shipping use selected saved shipment and all relevant calculated candidate warnings, restore linked forecast timestamps and steps without calculation; actual first event has no obsolete route/warning. Actual registration/receipt and earlier revisions unchanged; no operational upgrade. Legacy shape remains unchanged. [Details](../docs/scheduling/REVIEW_A1_3_ENGINE_INTEGRATION.md).

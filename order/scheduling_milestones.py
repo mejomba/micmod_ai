@@ -10,6 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from workflow.scheduling.configuration import calculate, context_for_target
+from workflow.scheduling.coverage_values import calendar_versions, with_calendar_coverage
 from workflow.scheduling.engine import SchedulingError
 from workflow.scheduling.history import record_forecast
 from workflow.scheduling.models import WorkflowForecast
@@ -172,6 +173,7 @@ def refresh_stage_milestones(order, *, reason='manual', latest_policy=False, dry
         result, context = forecast_stage_milestone(key, target, state=state,
             evidence=evidence, policy=compiled[policy.pk], binding=binding,
             context=order_context(order), as_of=as_of, excluded=excluded)
+        result = with_calendar_coverage(result, calendar_versions(compiled[policy.pk]))
         if dry_run:
             results[key] = result
             continue

@@ -284,3 +284,19 @@ dc exec web python manage.py test $LABELS --keepdb -v 2
 dc exec web python manage.py test $LABELS -v 2
 ```
 فقط `test_portal_test` اختصاصی با اتصال PostgreSQL ایزوله قابل recreation؛ عدم حذف `portal_test`، volume یا migration fake؛ fail/skip PG یا اختلاف نتیجه موجب توقف. schema جدید وجود ندارد و 0016 قبلی باید در DB مرورگر اعمال شده باشد. [پذیرش عملی](ACCEPTANCE_A1_3B_PORTAL.md). کاربر A1.3a را تأیید کرد؛ نتیجه Django/PG و browser A1.3b هنوز باز. قبل از A1.3c هیچ publish linked policy، refresh، backfill، seed، worker change، Sepidar، merge یا production write انجام نشود.
+
+## A1.3c — پذیرش history و propagation (2026-12-19)
+A1.3b تست فنی و پذیرش عملی با دو تأیید جداگانه کاربر عبور کرد. روی محیط Docker ایزوله user پس از pull:
+```bash
+dc exec web python -m unittest workflow.test_scheduling_coverage_values workflow.test_scheduling_coverage workflow.test_scheduling_engine workflow.test_scheduling_configuration workflow.test_scheduling_history_values order.test_scheduling_business_rules -v
+dc exec web python manage.py test workflow.test_scheduling_coverage_values order.test_scheduling_calendar_history --keepdb -v 2
+dc exec web python manage.py check
+dc exec web python manage.py makemigrations workflow --check --dry-run
+dc exec web python manage.py migrate --plan
+```
+```bash
+LABELS="workflow.test_scheduling_coverage_values workflow.test_scheduling_coverage workflow.test_policy_calendar_link workflow.test_calendar_registry workflow.test_calendar_days workflow.test_scheduling_models workflow.test_scheduling_policies workflow.test_configured_scheduler workflow.test_scheduling_engine workflow.test_scheduling_configuration workflow.test_scheduling_history_values workflow.test_scheduling_protection workflow.test_scheduling_guard_migration workflow.test_scheduling_concurrency order.test_forecast_history order.test_scheduling_business_rules order.test_operational_scheduling order.test_scheduling_portal order.test_scheduling_calendar_history order.test_scheduling_milestones order.test_allocation_milestones order.test_shipment_milestones order.test_milestone_history"
+dc exec web python manage.py test $LABELS --keepdb -v 2
+dc exec web python manage.py test $LABELS -v 2
+```
+فقط test_portal_test اختصاصی پس از تأیید اتصال PostgreSQL قابل recreation؛ بدون skip/disable migration، حذف volume یا DB عملیاتی. هیچ migration جدید؛ 0016 قبلی در portal_test لازم است. هیچ publish، seed، worker، queue/refresh واقعی، backfill، Sepidar یا merge مجاز نیست. [پذیرش عملی و محدودیت داده](ACCEPTANCE_A1_3C_PORTAL.md). Django/PostgreSQL/browser NOT RUN توسط دستیار؛ A1.4 بعد از تأیید.

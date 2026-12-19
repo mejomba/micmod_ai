@@ -41,3 +41,6 @@ Tests:
     python manage.py test order.test_scheduling_portal
     python manage.py test order.test_forecast_history order.test_operational_scheduling
     python -m unittest workflow.test_scheduling_engine workflow.test_scheduling_configuration workflow.test_scheduling_history_values order.test_scheduling_business_rules -v
+
+### A1.3c — existing preview/history diagnostics
+No new page or control. Existing Policy preview result and historical revision diagnostics display a bilingual count/message for partial/unknown calculated-route coverage only when saved/preview warnings exist; count is warning records, not dates, shipments, or orders. Actual/declared evidence remains separate. History reads only the selected snapshot; old/Legacy and actual-only rows show no new warning. Full calendar management and common order calendar view remain A1.4. [Manual acceptance](../docs/scheduling/ACCEPTANCE_A1_3C_PORTAL.md).

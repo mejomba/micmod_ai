@@ -12,6 +12,8 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from workflow.scheduling.configuration import context_for_target
+from workflow.scheduling.coverage_values import (calendar_versions, calculated_status,
+    restore_details, with_calendar_coverage)
 from workflow.scheduling.engine import SchedulingError
 from workflow.scheduling.history import record_forecast
 from workflow.scheduling.models import WorkflowForecast
@@ -34,12 +36,13 @@ def _date(value):
     return parse_datetime(value) if isinstance(value, str) else value
 
 
-def _shipment(value):
+def _shipment(value, *, preserve_details=False):
     if isinstance(value, Shipment):
         return value
     return Shipment(value['key'], quantity(value['quantity']),
         _date(value.get('calculated')), _date(value.get('declared')),
-        _date(value.get('actual')), value.get('status', 'incomplete'))
+        _date(value.get('actual')), value.get('status', 'incomplete'),
+        value.get('details') if preserve_details else None)
 
 
 def first_event_result(key, result):
@@ -48,17 +51,23 @@ def first_event_result(key, result):
     Without actual evidence, the earliest known candidate is provisional if
     other quantities are undated. It is not a complete-order prediction.
     """
-    portions = [_shipment(row) for row in result.get('shipments', [])]
+    coverage = result.get('calendar_coverage') or {}
+    versions = coverage.get('versions', {})
+    def finalize(event):
+        # Candidate warnings remain available even if a different portion was
+        # selected (or no date is available). Actual/cancelled never inherit them.
+        return with_calendar_coverage(event, versions, candidate_warnings=coverage.get('warnings', ()))
+    portions = [_shipment(row, preserve_details=bool(versions)) for row in result.get('shipments', [])]
     portions = [row for row in portions if row.quantity > 0]
     status = result.get('status', 'incomplete')
     if status == 'cancelled':
-        return dict(milestone_key=key, unit='event', status='cancelled',
-                    first_arrival=None, complete_arrival=None, shipments=[], assumptions=[])
+        return finalize(dict(milestone_key=key, unit='event', status='cancelled',
+                    first_arrival=None, complete_arrival=None, shipments=[], assumptions=[]))
     actual = [row for row in portions if row.actual is not None]
     candidates = actual or [row for row in portions if row.effective is not None]
     if not candidates:
-        return dict(milestone_key=key, unit='event', status='incomplete',
-                    first_arrival=None, complete_arrival=None, shipments=[], assumptions=[])
+        return finalize(dict(milestone_key=key, unit='event', status='incomplete',
+                    first_arrival=None, complete_arrival=None, shipments=[], assumptions=[]))
     selected = min(candidates, key=lambda row: (row.actual if actual else row.effective, row.key))
     notes = []
     provisional = not actual and (
@@ -70,12 +79,14 @@ def first_event_result(key, result):
     # Do not include the selected receipt's obsolete forecast steps after an
     # actual event; preserve the receipt/packing identifier and actual time.
     detail = selected.details if not actual else None
+    if versions:
+        detail = restore_details(detail)
     event = Shipment(selected.key, Decimal(1), calculated=None if actual else selected.calculated,
         declared=None if actual else selected.declared, actual=selected.actual,
         status=event_status, details=detail)
-    return dict(milestone_key=key, unit='event', status=event_status,
+    return finalize(dict(milestone_key=key, unit='event', status=event_status,
         first_arrival=event.effective, complete_arrival=event.effective, shipments=[event],
-        candidate_quantity=selected.quantity, earliest_candidate_uncertain=provisional, assumptions=notes)
+        candidate_quantity=selected.quantity, earliest_candidate_uncertain=provisional, assumptions=notes))
 
 
 def shipping_entry_evidence(events, packing):
@@ -122,7 +133,7 @@ def _packing_shipping(packing, compiled, binding, as_of):
     declared = _local_date(packing.estimated_shipping_start_date)
     return Shipment('packing:%s' % packing.pk, Decimal(1),
         calculated=route.estimated_at if route else None, declared=declared,
-        status=route.status if route else 'incomplete', details=route)
+        status=calculated_status(route, declared=declared), details=route)
 
 
 def shipping_result(instance, workflow_key, *, policy, as_of):
@@ -134,12 +145,13 @@ def shipping_result(instance, workflow_key, *, policy, as_of):
     """
     binding = registry.by_key(workflow_key)
     compiled = compile_policy(policy, binding)
+    versions = calendar_versions(compiled)
     state = order_state(instance, as_of) if workflow_key == 'order' else packing_state(instance, as_of)
     excluded = workflow_key == 'order' and (instance.is_wh or instance.is_bazar)
     required = quantity(instance.final_quantity) if workflow_key == 'order' else Decimal(1)
     if excluded or state.cancelled or not state.stage:
-        return dict(summarize_shipments(required, []), shipments=[], assumptions=[],
-                    status='cancelled' if excluded or state.cancelled else 'incomplete')
+        return with_calendar_coverage(dict(summarize_shipments(required, []), shipments=[], assumptions=[],
+                    status='cancelled' if excluded or state.cancelled else 'incomplete'), versions)
     notes, portions = [], []
     if workflow_key == 'packing':
         portions.append(_packing_shipping(instance, compiled, binding, as_of))
@@ -196,7 +208,7 @@ def shipping_result(instance, workflow_key, *, policy, as_of):
             result['allocation_dates_are_shipment_dates'] = True
         elif notes and result['status'] == 'estimated':
             result['status'] = 'provisional'
-    return result
+    return with_calendar_coverage(result, versions)
 
 
 @transaction.atomic

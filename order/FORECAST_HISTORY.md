@@ -63,3 +63,6 @@ a completed order is reopened, use a dry-run to investigate; a deliberate
 audited correction workflow is not implemented. Do not edit history via SQL.
 Explicit backfill also considers closed legacy orders with linked packing;
 the normal daily sweep remains focused on open/incomplete documents.
+
+### A1.3c — linked calendar historical provenance
+Linked policies record calculation_version 3; policy_snapshot.central_calendars schema 1 has exact frozen snapshots. Result.calendar_coverage schema 1 contains active exact versions and calculated-only warnings scoped to shipment/route/scenario/component; duration_components[0].central_calendar_versions maps components including overdue; calculation_details.calendar_coverage on warned steps. Actual/declared source priority and first estimate unchanged. Rehydrate saved linked first-event forecast details without recomputation, retaining original timezone-aware predicted instants for day-level fingerprint. Legacy version 2 JSON/fingerprint remains unchanged; do not infer missing provenance on old revisions. No writer change to previous revisions except existing is_current update. Existing policy pin remains ordinary refresh behavior; explicit map validation in preview is not persistent per-order pin. [Acceptance](../docs/scheduling/ACCEPTANCE_A1_3C_PORTAL.md).

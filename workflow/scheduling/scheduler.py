@@ -6,6 +6,7 @@ from .engine import Calendar, Component, CoverageProfile, Edge, LinkedCalendar, 
 from .registry import registry, StageState
 from .policies import select_policy, publish_policy
 from .policy_calendars import validate_materialized_calendar
+from .coverage_values import validate_calendar_version_map
 
 
 def stage_key(workflow, stage):
@@ -56,9 +57,11 @@ class Scheduler:
     def __init__(self, context_registry=registry):
         self.registry = context_registry
 
-    def _calculate(self, instance, policy, target, target_event, as_of):
+    def _calculate(self, instance, policy, target, target_event, as_of, expected_calendar_versions=None):
         binding = self.registry.for_instance(instance)
         compiled = compile_policy(policy, binding)
+        if expected_calendar_versions is not None:
+            validate_calendar_version_map(compiled, expected_calendar_versions)
         state = binding.adapter(instance)
         if not isinstance(state, StageState):
             raise SchedulingError('Adapter must return StageState')
@@ -72,10 +75,11 @@ class Scheduler:
             raise SchedulingError('No eligible published policy')
         return self._calculate(instance, policy, target, target_event, as_of)
 
-    def preview(self, instance, *, policy, target, target_event='exit', as_of=None):
+    def preview(self, instance, *, policy, target, target_event='exit', as_of=None,
+                expected_calendar_versions=None):
         # Authorization for document and policy access belongs to the calling view.
         return self._calculate(instance, policy, target, target_event,
-                               as_of if as_of is not None else timezone.now())
+                               as_of if as_of is not None else timezone.now(), expected_calendar_versions)
 
 
 scheduler = Scheduler()

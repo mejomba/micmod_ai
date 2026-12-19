@@ -123,6 +123,11 @@ def revision_diagnostics(row, previous, fa):
              'This milestone has insufficient date or event evidence.')
     if row.forecast_status == 'provisional':
         note('نتیجه مشروط است؛ فرضیات را بررسی کنید.', 'The result is conditional; review the assumptions.')
+    coverage = snapshot.get('calendar_coverage') or {}
+    if coverage.get('schema') == 1 and coverage.get('warnings'):
+        count = len(coverage['warnings'])
+        note('پوشش تقویم برای مسیرهای محاسباتی ناقص یا نامشخص است (%s هشدار). این هشدارها تاریخ واقعی یا اعلامی را نامعتبر نمی‌کنند.' % count,
+             'Calendar coverage for calculated routes is partial or unknown (%s warnings). Actual or declared dates are not invalidated.' % count)
     if snapshot.get('ready_now'):
         note('آمادگی مشاهده شده، تاریخ واقعی ثبت نیست.', 'Observed readiness is not an actual registration date.')
     if snapshot.get('evidence_reconciled') is False:

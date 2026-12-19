@@ -68,3 +68,6 @@ SHA همان کامیتی که سند در آن است را نمی‌توان پ
 
 ## Gate A1.3b (2026-12-19)
 A1.3a به تأیید کلی کاربر عبور کرد؛ raw logs و تک‌تک شواهد مرورگر مستقل نیست. A1.3b pure coverage اکنون پیاده‌سازی شده ولی پذیرش باز است. ابتدا pure و integration، سپس Regression keepdb/clean روی PG و check/schema plan؛ [چک‌لیست A1.3b](ACCEPTANCE_A1_3B_PORTAL.md) عدم‌رگرسیون UI موجود و contract بدون UI جدید. A1.3c فقط پس از گزارش نتایج و تأیید کاربر؛ عملیات linked policy همچنان ممنوع.
+
+## Gate A1.3c (2026-12-19)
+A1.3b tests و practical به دو تأیید جداگانه کاربر رسید. A1.3c پذیرش باز؛ 53 pure PASS توسط دستیار؛ Django/PG و مرورگر باز. [چک‌لیست مرحله](ACCEPTANCE_A1_3C_PORTAL.md)؛ همان labels keepdb/clean و check/schema plan. داده linked fixture تنها در test DB، عدم publish/refresh عملیاتی. A1.4 پس از user gate و طراحی مستقل؛ pin پایدار A5.

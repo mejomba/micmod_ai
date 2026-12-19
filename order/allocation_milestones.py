@@ -10,6 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from workflow.scheduling.configuration import calculate, context_for_target
+from workflow.scheduling.coverage_values import calendar_versions, with_calendar_coverage
 from workflow.scheduling.engine import SchedulingError
 from workflow.scheduling.history import record_forecast
 from workflow.scheduling.models import WorkflowForecast
@@ -35,13 +36,14 @@ ALLOCATION_TARGETS = {**REGISTRATION_TARGETS, **READINESS_TARGETS}
 ZERO = Decimal(0)
 
 
-def _result(key, *, actual=None, estimated=None, route=None, status=None, notes=(), **facts):
+def _result(key, *, actual=None, estimated=None, route=None, status=None, notes=(),
+            retain_route=False, **facts):
     status = status or ('actual' if actual else 'provisional' if estimated else 'incomplete')
     date = actual or estimated
     return dict(milestone_key=key, unit='event', status=status,
         first_arrival=date, complete_arrival=date, assumptions=list(notes),
         shipments=[Shipment('unallocated', Decimal(1), calculated=estimated,
-            actual=actual, status=status, details=route)] if date else [], **facts)
+            actual=actual, status=status, details=route)] if date or (retain_route and route) else [], **facts)
 
 
 def registration_result(key, allocation, evidence, *, cancelled=False):
@@ -117,7 +119,8 @@ def packing_readiness_result(key, *, allocation, state, compiled, binding, conte
         note = 'Existing GIO quantity is conditional on entry into the authorized selection stage.'
     if not estimated:
         note += ' No usable route date.'
-    return _result(key, estimated=estimated, route=route, notes=(note,), **facts)
+    return _result(key, estimated=estimated, route=route, notes=(note,),
+                   retain_route=bool(calendar_versions(compiled)), **facts)
 
 
 @transaction.atomic
@@ -169,6 +172,7 @@ def refresh_allocation_milestones(order, *, reason='manual', latest_policy=False
             result = packing_readiness_result(key, allocation=allocation, state=state,
                 compiled=compiled[policy.pk], binding=binding, context=order_context(order),
                 as_of=as_of, observed_at=observed, cancelled=cancelled)
+            result = with_calendar_coverage(result, calendar_versions(compiled[policy.pk]))
         if dry_run:
             results[key] = result
             continue
