@@ -267,3 +267,20 @@ dc exec web python manage.py test workflow.test_policy_calendar_link workflow.te
 - بازخورد کاربر بعد از بسته UI: در `/workflow/scheduling/<ID>/` مقادیر ردیف‌ها وسط‌چین‌اند اما سربرگ‌ها همچنان وسط‌چین نیستند؛ مسیر فهرست `/workflow/scheduling/` نیز باید سربرگ و مقادیر هم‌تراز داشته باشد. علت ظاهری: استفاده از `text-center` روی `table` برای غلبه بر قواعد قالب Metronic روی `th` کافی نیست؛ اصلاح با CSS `thead > tr > th { text-align: center !important; }` فقط روی کلاس محدود `scheduling-policy-table` در دو قالب.
 - توضیح «مسیرها» در خود صفحه جزئیات به فارسی و انگلیسی ثبت شد: مبدأ/مقصد، شرط، فعال بودن، اولویت مرتب‌سازی نه انتخاب قطعی، تفاوت `alternatives` و `parallel`، نمونه مفهومی حمل هوایی و عدم تغییر وضعیت واقعی سفارش. مطابق کد `configuration.validate_policy` مسیر فعال تعریف‌شده می‌تواند خروجی پیش‌فرض یک مبدأ را جایگزین کند؛ هشدار این رفتار در سند طراحی باقی است.
 - فقط قالب‌های index/detail، CSS جدید و یک متد تست markup دو زبان به همراه مستندات تغییر می‌کنند؛ no schema/migration/seed/worker/queue/forecast/permissions/operational write. تست Django/مرورگر بعد از کامیت توسط دستیار اجرا نشده و پذیرش کاربر همچنان باز است. معیار اصلی بصری: computed `text-align:center` روی همه `th`های پنج جدول جزئیات و جدول فهرست با Chrome واقعی، در هر دو زبان و عرض موبایل/دسکتاپ؛ ردیف‌ها و دکمه‌ها حفظ شوند.
+
+## A1.3b — پذیرش coverage (2026-12-19)
+فقط در Ubuntu/Docker ایزوله کاربر، پس از git pull --ff-only روی برنچ feature/workflow-scheduling-engine:
+```bash
+dc exec web python -m unittest workflow.test_scheduling_coverage workflow.test_scheduling_engine workflow.test_scheduling_configuration workflow.test_scheduling_history_values -v
+dc exec web python manage.py test workflow.test_scheduling_coverage workflow.test_policy_calendar_link --keepdb -v 2
+dc exec web python manage.py check
+dc exec web python manage.py makemigrations workflow --check --dry-run
+dc exec web python manage.py migrate --plan
+```
+Regression کامل با همان labels در دو اجرا (یک‌بار --keepdb، یک‌بار clean):
+```bash
+LABELS="workflow.test_scheduling_coverage workflow.test_policy_calendar_link workflow.test_calendar_registry workflow.test_calendar_days workflow.test_scheduling_models workflow.test_scheduling_policies workflow.test_configured_scheduler workflow.test_scheduling_engine workflow.test_scheduling_configuration workflow.test_scheduling_history_values workflow.test_scheduling_protection workflow.test_scheduling_guard_migration workflow.test_scheduling_concurrency order.test_forecast_history order.test_scheduling_business_rules order.test_operational_scheduling order.test_scheduling_portal"
+dc exec web python manage.py test $LABELS --keepdb -v 2
+dc exec web python manage.py test $LABELS -v 2
+```
+فقط `test_portal_test` اختصاصی با اتصال PostgreSQL ایزوله قابل recreation؛ عدم حذف `portal_test`، volume یا migration fake؛ fail/skip PG یا اختلاف نتیجه موجب توقف. schema جدید وجود ندارد و 0016 قبلی باید در DB مرورگر اعمال شده باشد. [پذیرش عملی](ACCEPTANCE_A1_3B_PORTAL.md). کاربر A1.3a را تأیید کرد؛ نتیجه Django/PG و browser A1.3b هنوز باز. قبل از A1.3c هیچ publish linked policy، refresh، backfill، seed، worker change، Sepidar، merge یا production write انجام نشود.

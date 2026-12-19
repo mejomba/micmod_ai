@@ -69,6 +69,132 @@ class Calendar:
         return self.add(value, 1)
 
 
+@dataclass(frozen=True)
+class CoverageRange:
+    start: date
+    end: date
+    completeness: str
+
+    def __post_init__(self):
+        if (type(self.start) is not date or type(self.end) is not date or
+                self.start > self.end or self.completeness not in ('complete', 'partial')):
+            raise SchedulingError('Invalid calendar coverage range')
+
+
+@dataclass(frozen=True)
+class CoverageProfile:
+    """Immutable coverage of one exact published version, independent of workdays.
+
+    The interval index comes from the already validated materialized snapshot.
+    Coverage does not change the weekly/exception calculation, and an override
+    does not establish full official coverage outside a complete batch.
+    """
+    version_id: int
+    version: int
+    holiday_mode: str
+    ranges: tuple = ()
+
+    def __post_init__(self):
+        if (type(self.version_id) is not int or self.version_id <= 0 or
+                type(self.version) is not int or self.version <= 0 or
+                self.holiday_mode not in ('official', 'none') or
+                (self.holiday_mode == 'none' and self.ranges)):
+            raise SchedulingError('Invalid central calendar coverage')
+        if not isinstance(self.ranges, tuple):
+            raise SchedulingError('Coverage ranges must be immutable')
+        previous = None
+        for item in self.ranges:
+            if not isinstance(item, CoverageRange) or (previous and item.start <= previous.end):
+                raise SchedulingError('Overlapping or unsorted calendar coverage')
+            previous = item
+
+    @classmethod
+    def from_snapshot(cls, snapshot):
+        try:
+            if type(snapshot['schema']) is not int or snapshot['schema'] != 1:
+                raise SchedulingError('Unsupported central calendar snapshot')
+            if not isinstance(snapshot['batches'], list):
+                raise SchedulingError('Invalid central calendar coverage batches')
+            ranges = tuple(CoverageRange(date.fromisoformat(row['start_date']),
+                                         date.fromisoformat(row['end_date']),
+                                         row['completeness'])
+                           for row in snapshot['batches'])
+            return cls(snapshot['version_id'], snapshot['version'], snapshot['holiday_mode'], ranges)
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise SchedulingError('Invalid central calendar coverage snapshot') from exc
+
+    def gaps(self, start, end):
+        """Summarize actually visited dates (start excluded, end included).
+
+        At most one envelope per missing status; affected_days counts only
+        dates of that status inside the envelope, not intervening complete
+        dates. Work is proportional to batch ranges, never to elapsed days.
+        """
+        if self.holiday_mode == 'none' or start >= end:
+            return ()
+        cursor, last = start.toordinal() + 1, end.toordinal()
+        totals = {}
+
+        def add(status, first, final):
+            if first > final:
+                return
+            old = totals.get(status)
+            totals[status] = (old[0] if old else first, final,
+                              (old[2] if old else 0) + final - first + 1)
+
+        for item in self.ranges:
+            first, final = item.start.toordinal(), item.end.toordinal()
+            if final < cursor:
+                continue
+            if first > last:
+                break
+            add('unknown', cursor, min(last, first - 1))
+            if item.completeness == 'partial':
+                add('partial', max(cursor, first), min(last, final))
+            cursor = min(last, final) + 1
+            if cursor > last:
+                break
+        add('unknown', cursor, last)
+        return tuple((status, date.fromordinal(first), date.fromordinal(final), count)
+                     for status, (first, final, count) in sorted(totals.items()))
+
+
+@dataclass(frozen=True, kw_only=True)
+class LinkedCalendar(Calendar):
+    """Only centrally linked calendars carry the new in-memory metadata."""
+    coverage: CoverageProfile
+
+    def __post_init__(self):
+        super().__post_init__()
+        if not isinstance(self.coverage, CoverageProfile):
+            raise SchedulingError('Linked calendar needs a coverage profile')
+
+
+@dataclass(frozen=True)
+class CoverageWarning:
+    stage: str
+    component_index: int
+    calendar: str
+    version_id: int
+    version: int
+    operation: str
+    coverage_status: str
+    range_start: date
+    range_end: date
+    affected_days: int
+    kind: str = 'incomplete_holiday_coverage'
+
+
+def _coverage_warnings(cal, component, stage, index, operation, start, end):
+    if not isinstance(cal, LinkedCalendar) or not component.duration:
+        return ()
+    profile = cal.coverage
+    return tuple(CoverageWarning(stage, index, component.calendar, profile.version_id,
+                                 profile.version, operation, status, first, last, count)
+                 for status, first, last, count in
+                 profile.gaps(cal.local(start).date(), cal.local(end).date()))
+
+
 OPERATORS = {'eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'not_in', 'is_null', 'is_not_null'}
 NUMERIC = (int, float, Decimal)
 
@@ -255,6 +381,13 @@ class Step:
     overdue: bool = False
 
 
+@dataclass(frozen=True)
+class CoverageStep(Step):
+    # Keep legacy Step dataclass fields exactly as before. In particular,
+    # history_values.json_value must not add an empty field to legacy hashes.
+    coverage_warnings: tuple = ()
+
+
 def forecast_route(route, timings, calendars, as_of, entered_at=None,
                    target_event='exit', overdue_days=None):
     """Forecast one explicit route. Completed stages must not be in route.
@@ -276,21 +409,37 @@ def forecast_route(route, timings, calendars, as_of, entered_at=None,
             raise SchedulingError('Missing stage timing')
         components = tuple(timings[stage])
         remaining = []
+        warnings = []
         anchor = entered_at if index == 0 and entered_at else cursor
-        for component in components:
+        for component_index, component in enumerate(components):
             cal = calendars[component.calendar]
             end = cal.add(anchor, component.duration)
-            spent = min(days(component.duration), cal.elapsed(anchor, cursor))
-            remaining.append(Component(days(component.duration) - spent, component.calendar))
+            duration = days(component.duration)
+            # Zero is independent of holiday coverage and need not scan elapsed days.
+            spent = min(duration, cal.elapsed(anchor, cursor)) if duration else 0
+            if index == 0 and entered_at is not None:
+                warnings.extend(_coverage_warnings(cal, component, stage, component_index,
+                                                   'nominal_add', anchor, end))
+                warnings.extend(_coverage_warnings(cal, component, stage, component_index,
+                                                   'elapsed', anchor, cursor))
+            # For a future/restarted stage the nominal pass and remaining
+            # pass visit the same dates; report the latter once.
+            remaining.append(Component(duration - spent, component.calendar))
             anchor = end
         overdue = bool(components and index == 0 and entered_at and anchor < as_of)
         if overdue and overdue_days and stage in overdue_days:
             extra = overdue_days[stage]
             remaining.append(extra)
         start = cursor
-        for component in remaining:
-            cursor = calendars[component.calendar].add(cursor, component.duration)
-        steps.append(Step(stage, start, cursor, components, tuple(remaining), overdue))
+        for component_index, component in enumerate(remaining):
+            cal = calendars[component.calendar]
+            previous = cursor
+            cursor = cal.add(cursor, component.duration)
+            operation = 'overdue_add' if component_index >= len(components) else 'remaining_add'
+            warnings.extend(_coverage_warnings(cal, component, stage, component_index,
+                                               operation, previous, cursor))
+        args = (stage, start, cursor, components, tuple(remaining), overdue)
+        steps.append(CoverageStep(*args, tuple(warnings)) if warnings else Step(*args))
     return cursor, tuple(steps)
 
 

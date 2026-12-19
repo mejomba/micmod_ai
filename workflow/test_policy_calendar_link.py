@@ -15,7 +15,8 @@ from django.test.utils import CaptureQueriesContext
 from .scheduling.calendars import (clone_calendar_version, publish_calendar_version,
                                    update_calendar_definition, update_calendar_version)
 from .scheduling.calendar_days import _digest, set_calendar_override
-from .scheduling.engine import Edge
+from .scheduling.configuration import calculate
+from .scheduling.engine import Calendar, Edge, LinkedCalendar
 from .scheduling.history import policy_snapshot
 from .scheduling.history_values import fingerprint
 from .scheduling.models import (WorkflowCalendar, WorkflowCalendarException, WorkflowSchedulePolicy,
@@ -212,6 +213,59 @@ class PolicyCalendarLinkTests(TestCase):
         publish_configured_policy(self.policy.pk, user=self.user, effective_from=now, context_registry=registry)
         self.assertEqual(Scheduler(registry).forecast(Document(), policy_code='standard',
                          target='demo.end', as_of=now).estimated_at, result.estimated_at)
+
+    def test_compiled_coverage_provisional_and_read_only_without_registry_or_daily_queries(self):
+        draft = clone_calendar_version(self.version.pk, user=self.user)
+        load(draft, self.user, payload=b'date,is_working_day,description\n2027-02-01,false,Partial holiday\n',
+             start_date='2027-02-01', end_date='2027-02-28', completeness='partial')
+        published = publish_calendar_version(draft.pk, user=self.user)
+        self.attach(published)
+        registry, now = registry_fixture()
+        binding = registry.by_key('demo')
+        before = WorkflowForecast.objects.count(), WorkflowForecastRefresh.objects.count()
+        with CaptureQueriesContext(connection) as queries:
+            compiled = compile_policy(self.policy, binding)
+        for query in queries:
+            for table in ('workflow_calendarversion', 'workflow_calendarholiday',
+                          'workflow_calendarimportbatch', 'workflow_calendaroverride'):
+                self.assertNotIn(table, query['sql'].lower())
+        self.assertIs(type(compiled.calendars['legacy']), Calendar)
+        self.assertIsInstance(compiled.calendars['local'], LinkedCalendar)
+        self.assertEqual(compiled.calendars['local'].coverage.version_id, published.pk)
+        full = calculate(compiled, binding, StageState('demo.start', now), {}, 'demo.end', 'exit', now)
+        self.assertEqual(full.status, 'estimated')
+        self.assertEqual(full.coverage_warnings, ())
+
+        # Local Feb 1 is a closure from the partial batch; Feb 2 is working.
+        as_of = datetime(2027, 1, 31, 9, tzinfo=utc.utc)
+        outside = datetime(2027, 3, 1, 9, tzinfo=utc.utc)
+        with CaptureQueriesContext(connection) as queries:
+            partial = calculate(compiled, binding, StageState('demo.start', as_of), {},
+                                'demo.end', 'exit', as_of)
+            unknown = calculate(compiled, binding, StageState('demo.start', outside), {},
+                                'demo.end', 'exit', outside)
+        self.assertEqual(len(queries), 0)
+        self.assertEqual(partial.estimated_at.date(), date(2027, 2, 3))
+        self.assertEqual(partial.status, 'provisional')
+        self.assertTrue(partial.coverage_warnings)
+        for warning in partial.coverage_warnings:
+            self.assertEqual((warning['calendar'], warning['version_id'], warning['coverage_status'],
+                              warning['range_start'], warning['range_end'], warning['affected_days']),
+                             ('local', published.pk, 'partial', date(2027, 2, 1), date(2027, 2, 2), 2))
+        self.assertEqual(unknown.status, 'provisional')
+        self.assertEqual({w['coverage_status'] for w in unknown.coverage_warnings}, {'unknown'})
+        self.assertEqual(before, (WorkflowForecast.objects.count(), WorkflowForecastRefresh.objects.count()))
+
+    def test_compiled_continuous_calendar_has_no_holiday_dependency(self):
+        continuous = create_version(self.user, code='continuous_coverage', mode='none',
+                                    weekdays=list(range(7)))
+        continuous = publish_calendar_version(continuous.pk, user=self.user)
+        self.attach(continuous)
+        registry, now = registry_fixture()
+        result = Scheduler(registry).preview(Document(), policy=self.policy, target='demo.end', as_of=now)
+        self.assertEqual(result.status, 'estimated')
+        self.assertEqual(result.estimated_at.date(), date(2027, 1, 2))
+        self.assertEqual(result.coverage_warnings, ())
 
     def test_legacy_full_clean_accepts_unlinked_pair_without_weakening_validation(self):
         # Regression for Django 4.2.0 JSONField/NULL CheckConstraint validation.

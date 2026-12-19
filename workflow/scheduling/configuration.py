@@ -1,5 +1,5 @@
 """Validate and execute a configured, generic policy without database access."""
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import date
 from itertools import combinations, product
 from functools import lru_cache
@@ -206,6 +206,13 @@ class Scenario:
     applied_rules: dict = field(default_factory=dict)
     status: str = 'incomplete'
 
+    @property
+    def coverage_warnings(self):
+        # Properties are deliberately outside the dataclass serialization.
+        return tuple(dict(asdict(warning), route_index=route_index)
+                     for route_index, (_, steps) in enumerate(self.routes)
+                     for step in steps for warning in getattr(step, 'coverage_warnings', ()))
+
 
 @dataclass(frozen=True)
 class ForecastResult:
@@ -215,6 +222,12 @@ class ForecastResult:
     status: str
     estimated_at: object
     scenarios: tuple
+
+    @property
+    def coverage_warnings(self):
+        return tuple(dict(warning, scenario_index=scenario_index)
+                     for scenario_index, scenario in enumerate(self.scenarios)
+                     for warning in scenario.coverage_warnings)
 
 
 def _expand(policy, binding, context, fields, assumptions=()):
@@ -329,7 +342,10 @@ def calculate(policy, binding, state, context, target, target_event, as_of):
                     overdue[stage] = Component(timing.overdue, timing.base.calendar)
             entered = state.entered_at if policy.timings[state.stage].strategy == 'elapsed' else None
             end, details = forecast_routes(routes, timings, policy.calendars, as_of, entered, target_event, policy.route_mode, overdue)
-            status = 'incomplete' if end is None else 'provisional' if assumptions or entered is None or any(s.overdue for _, steps in details for s in steps) else 'estimated'
+            uncertain = (assumptions or entered is None or
+                         any(s.overdue or getattr(s, 'coverage_warnings', ())
+                             for _, steps in details for s in steps))
+            status = 'incomplete' if end is None else 'provisional' if uncertain else 'estimated'
             scenarios.append(Scenario(values, assumptions, end, details, applied, status))
     effective = scenarios[0].estimated_at if len(scenarios) == 1 else None
     status = scenarios[0].status if len(scenarios) == 1 else 'incomplete'

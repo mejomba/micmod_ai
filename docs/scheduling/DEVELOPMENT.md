@@ -65,3 +65,6 @@ SHA همان کامیتی که سند در آن است را نمی‌توان پ
 
 ## Gate A1.3a (2026-12-16)
 معماری ده‌قاعده‌ای تصویب شده؛ فقط persistence/link/materialization/clone/validation/guard. پذیرش با suite جدید و regression یکسان روی keepdb و clean PostgreSQL؛ skip یا اختلاف نتیجه blocker. Migration 0016 بدون backfill، reversal فقط بدون linked row. A1.3b به نتیجه و تأیید مستقل نیاز دارد؛ A1.3c برای Forecast history و propagation، هیچ استفاده عملیاتی از linked Policy قبل از پذیرش کامل. [جزئیات](REVIEW_A1_3_ENGINE_INTEGRATION.md).
+
+## Gate A1.3b (2026-12-19)
+A1.3a به تأیید کلی کاربر عبور کرد؛ raw logs و تک‌تک شواهد مرورگر مستقل نیست. A1.3b pure coverage اکنون پیاده‌سازی شده ولی پذیرش باز است. ابتدا pure و integration، سپس Regression keepdb/clean روی PG و check/schema plan؛ [چک‌لیست A1.3b](ACCEPTANCE_A1_3B_PORTAL.md) عدم‌رگرسیون UI موجود و contract بدون UI جدید. A1.3c فقط پس از گزارش نتایج و تأیید کاربر؛ عملیات linked policy همچنان ممنوع.
