@@ -1001,7 +1001,7 @@ class OrderDataTableListView(AjaxDatatableView):
             row['customer_party_id'] = f'<span>{obj.qi.quotation.customer_party_id.title}</span>' if obj.qi else obj.customer_party_id.title
         except Exception as e:
             row['customer_party_id'] = ''
-        row['qi__quotation__id'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi else ""
+        row['qi__quotation__id'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi and obj.qi.quotation else ""
         row['item_trade__part_number'] = f'<span>{obj.item_trade.part_number}</span>' if obj.item_trade else ""
         o = obj.workflows.filter(current_state_name='تایید مهندس').first()
         row['co_conf'] = f'<span>{o.created_date.strftime("%Y-%b-%d %H:%m")}</span>' if o else ""
@@ -1016,11 +1016,11 @@ class OrderDataTableListView(AjaxDatatableView):
                 reverse('order:order.view.safe', args=(obj.id,)),
                 obj.order_number if obj.order_number else 'بدون عنوان'
             )
-        row['qi'] = f'<span>{obj.qi.quotation.customer_party_id.title}</span>' if obj.qi else ""
+        row['qi'] = f'<span>{obj.qi.quotation.customer_party_id.title}</span>' if obj.qi and obj.qi.quotation and obj.qi.quotation.customer_party_id else ""
         row['total_price'] = f'<span>{parse_number(obj.total_price):,}</span>'
         row['is_kasri'] = f'<span class="badge badge-success">بله</span>' if obj.is_kasri else f'<span class="badge badge-danger">خیر</span>'
         row['is_force_order'] = f'<span class="badge badge-success">بله</span>' if obj.is_force_order else f'<span class="badge badge-danger">خیر</span>'
-        row['qi__quotation'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi else ""
+        row['qi__quotation'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi and obj.qi.quotation else ""
         from .forecast_presentation import order_forecast_cells, is_farsi
         row.update(order_forecast_cells(obj, is_farsi(self.request)))
         row['comments'] = '<hr>'.join([f"{x.comment_content} <br> ({x.elapsed_time})" for x in obj.comments.filter(comment_title='R')])  # "R" is order error from trade user
@@ -1036,7 +1036,7 @@ class OrderDataTableListView(AjaxDatatableView):
         row['item__purchase_group'] = obj.final_purchase_group
         row['work_day'] = obj.trade_work_day
 
-        row['item_brand'] = obj.item.brand.title if obj.item.brand else ''
+        row['item_brand'] = obj.item.brand.title if obj.item and obj.item.brand else ''
         row['trade_item_brand'] = obj.item_trade.brand.title if obj.item_trade and obj.item_trade.brand else ''
         row['commitment_date_difference'] = obj.commitment_date_difference if obj.commitment_date_difference else '-'
 
@@ -1090,15 +1090,13 @@ class OrderDataTableListView(AjaxDatatableView):
         try:
             t = getattr(obj.workflows.filter(state='تایید مدیر فروش', wf_status=3).order_by('id').first(), 'created_date', None)
             row['trade_state_time'] = timezone.localtime(t).strftime('%m/%d/%Y \n%H:%M') if t else '-'
-            row['payment'] = '<hr>'.join([
-                                             f"<a target=_blank href='{reverse_lazy('''order:order.payment.update''', kwargs={'''pk''': x.payment.pk})}'>{x.total_amount} {x.payment.currency}</a>"
-                                             for x in obj.order_payment_items.select_related('payment').all()])
+            # Payment cells are already rendered by customize_row, including unattached rows.
             row['gio'] = '<hr>'.join([
                 f"<a target=_blank href='{reverse_lazy('''order:quick_gio''', kwargs={'''pk''': x.gio.pk})}'>{x.quantity} in {x.gio.pk}</a>"
                 for x in obj.gio_items.select_related('gio').all()])
 
             row['packing'] = '<hr>'.join([
-                f"<a target=_blank href='{reverse_lazy('''order:order.packing.update''', kwargs={'''pk''': x.packing.pk})}'>{x.quantity} in {x.packing.pk}</a>"
+                f"<a target=_blank href='{reverse_lazy('''order:packing.update''', kwargs={'''pk''': x.packing.pk})}'>{x.quantity} in {x.packing.pk}</a>"
                 for x in obj.packing_item_order.select_related('packing').all()])
         except Exception as e:
             pass
@@ -1147,7 +1145,7 @@ class OrderDataTableListView(AjaxDatatableView):
                 for x in obj.gio_items.select_related('gio').all()])
 
             row['packing'] = '<hr>'.join([
-                f"<a target=_blank href='{reverse_lazy('''order:order.packing.update''', kwargs={'''pk''': x.packing.pk})}'>{x.quantity} in {x.packing.pk}</a>"
+                f"<a target=_blank href='{reverse_lazy('''order:packing.update''', kwargs={'''pk''': x.packing.pk})}'>{x.quantity} in {x.packing.pk}</a>"
                 for x in obj.packing_item_order.select_related('packing').all()])
         except Exception as e:
             print(e)
@@ -1165,7 +1163,7 @@ class OrderDataTableListView(AjaxDatatableView):
         return format_html_join(
             '، ',
             '<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>',
-            ((reverse('order:order.packing.update', kwargs={'pk': packing.pk}),
+            ((reverse('order:packing.update', kwargs={'pk': packing.pk}),
               packing.packing_number or packing.pk) for packing in packings.values()),
         )
 
@@ -1413,7 +1411,7 @@ class BazarOrderForBuyFactorDataTableListView(AjaxDatatableView):
         row['order_method'] = f'<span>{obj.order_method}</span>'
         row['item__part_number'] = f'<span>{obj.item.part_number}</span>' if obj.item else ""
         row['qi__quotation__customer_party_id'] = f'<span>{obj.qi.quotation.customer_party_id.title}</span>' if obj.qi else ""
-        row['qi__quotation__id'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi else ""
+        row['qi__quotation__id'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi and obj.qi.quotation else ""
         row['estimated_arrive_date'] = obj.estimate_arrive_at
         row['buy_factor'] = '<span class="fw-bold p-3 cursor-pointer font-size-20 action" onclick="bazar_buy_factor(event);calculate_price()" >➕</span>'
 
@@ -1597,7 +1595,7 @@ class TradeOrderDataTableListView(AjaxDatatableView):
         row['order_method'] = f'<span>{obj.order_method}</span>'
         row['item__part_number'] = f'<span>{obj.item.part_number}</span>' if obj.item else ""
         row['qi__quotation__customer_party_id'] = f'<span>{obj.qi.quotation.customer_party_id.title}</span>' if obj.qi else ""
-        row['qi__quotation__id'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi else ""
+        row['qi__quotation__id'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi and obj.qi.quotation else ""
         row['estimated_arrive_date'] = obj.estimate_arrive_at
         row['buy_factor'] = '<span class="fw-bold p-3 cursor-pointer font-size-20 action" onclick="bazar_buy_factor(event);calculate_price()" >➕</span>'
 

@@ -44,3 +44,6 @@ Tests:
 
 ### A1.3c — existing preview/history diagnostics
 No new page or control. Existing Policy preview result and historical revision diagnostics display a bilingual count/message for partial/unknown calculated-route coverage only when saved/preview warnings exist; count is warning records, not dates, shipments, or orders. Actual/declared evidence remains separate. History reads only the selected snapshot; old/Legacy and actual-only rows show no new warning. Full calendar management and common order calendar view remain A1.4. [Manual acceptance](../docs/scheduling/ACCEPTANCE_A1_3C_PORTAL.md).
+
+### A1.3c order list regression fix
+See [order list fix and acceptance](ORDER_LIST_FIX.md). A1.4 remains gated; technical and browser verification pending.
