@@ -1139,7 +1139,8 @@ class OrderDataTableListView(AjaxDatatableView):
             'مرحله نهایی': 'finish',
         }
         try:
-            row['last_work_flow'] = order_wf_map.get(obj.last_work_flow.current_state_name)
+            state_name = getattr(obj.last_work_flow, 'current_state_name', None)
+            row['last_work_flow'] = order_wf_map.get(state_name) if state_name else '-'
             row['gio'] = '<hr>'.join([
                 f"<a target=_blank href='{reverse_lazy('''order:quick_gio''', kwargs={'''pk''': x.gio.pk})}'>{x.quantity} in {x.gio.pk}</a>"
                 for x in obj.gio_items.select_related('gio').all()])
