@@ -249,3 +249,5 @@ workflow.test_policy_calendar_link: ۱۲ test method نوشته‌شده؛ exact
 - Regression تمام ماژول‌های A1.3b به اضافه coverage_values، calendar_history و order.test_scheduling_milestones test_allocation_milestones test_shipment_milestones test_milestone_history؛ labels یکسان keepdb و clean در OPERATIONS. لاگ raw/count/skip و پذیرش عملی [A1.3c](ACCEPTANCE_A1_3C_PORTAL.md) باز. A1.4 تا Gate شروع نشود.
 
 - A1.3c browser T08 actual receipt PASS (user-reported 2026-12-20). T09/T10 pending. Order-list Quick Packing link correction requires 5 dedicated tests and role-based browser regression; see [order list regression](../../order/ORDER_LIST_FIX.md). No full phase acceptance.
+
+- 2026-12-20: T09 automated PASS (user-reported, 4 defined tests; raw count/skip not supplied), manual revision comparison BLOCKED (no history on QA orders). T10 PASS user-reported (count-only evidence, raw counts not supplied). Quick Packing link confirmed by user, role-specific and 5-test regression results pending. Final same-label keepdb/clean suite in OPERATIONS; explicit browser exception decision pending.

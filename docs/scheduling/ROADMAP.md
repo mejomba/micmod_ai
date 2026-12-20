@@ -323,3 +323,6 @@
 
 ### 2026-12-20 — A1.3c partial acceptance / order-list Quick Packing regression
 - T08 PASS به گزارش کاربر؛ T09/T10 باز. لینک‌های پکینگ فروش/بازرگانی/MAC به مسیر موجود Quick Packing منتقل شدند؛ بدون تغییر مجوز، مدل، migration یا عملیات. پنج تست اختصاصی نوشته شده، بررسی استاتیک مسیر و syntax موفق؛ Django/PG و پذیرش لینک‌ها باز. [راهنما و وضعیت](../../order/ORDER_LIST_FIX.md). A1.4 متوقف.
+
+### 2026-12-20 — تکمیل جزئی T09/T10
+- T09 automated PASS کاربر، تاریخچه سفارش‌های آزمایشی صفر (browser BLOCKED)؛ T10 مطابق انتظار و لینک Quick Packing اصلاح‌شده به گزارش کاربر. raw log/عددمقایسه/جزئیات نقش دریافت نشده. رگرسیون کامل keepdb/clean و استثنای مرورگر T09 نیازمند تأیید مستقل؛ A1.4 متوقف. [نتایج پذیرش](ACCEPTANCE_A1_3C_PORTAL.md).
