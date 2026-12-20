@@ -15,7 +15,7 @@
 | مرحله جاری | A1.3c — پیاده‌سازی، پذیرش PostgreSQL و پرتال باز |
 | مرحله بعد | آزمون و تأیید A1.3c؛ سپس A1.4 با Gate طراحی مستقل؛ عملیات صف و 14B/14C متوقف |
 | مقصد Merge نهایی | `mejomba_dev`، فقط پس از تأیید صریح نهایی |
-| وضعیت آزمون‌ها | A1.3b موفق به گزارش کاربر؛ A1.3c: ۵۳ تست pure مستقل PASS، Django/PostgreSQL/مرورگر هنوز NOT RUN |
+| وضعیت آزمون‌ها | A1.3b موفق به گزارش کاربر؛ A1.3c: ۵۳ تست pure مستقل PASS؛ T08 مرورگر PASS به گزارش کاربر؛ T09/T10 و Gate فنی/عملی باز |
 | وضعیت انتشار | هنوز نیازمند Regression، بررسی PostgreSQL و مرورگر، و تأیید نهایی |
 
 SHAهای جدول مبنا و آخرین نسخه تأییدشده هستند، نه الزام به اینکه HEAD همیشه همان باشد. P2: میانگین خودکار 1.265s، گرم 0.649s در برابر 10.419s قبل؛ نخستین نمونه 2.496s (Template 2.176s). کاربر تست‌ها را تأیید و بررسی کندی اولین فراخوانی را صریحاً به آینده موکول کرد؛ علت از دید کاربر معلوم است ولی جزئیات در این مرجع ثبت نشده‌اند. P3.2 ماتریس و P3.3 پذیرش، سپس 14B؛ عملکرد نقش‌ها/Packing/داده populated و مرورگر باز. جزئیات ROADMAP و OPERATIONS. Migration/Seed/backfill/Merge ندارد.
@@ -127,3 +127,5 @@ A1.1 در کامیت اجرایی 60e0b52d80bc4bfb0f0a734c32930a40e09df91a به 
 ## A1.3c — انتقال پوشش و ثبت provenance در تاریخچه (2026-12-19؛ وضعیت جاری)
 A1.3b: کاربر موفقیت تست‌ها و سپس صریحاً «تست های عملی صفحات پرتال تایید میکنم» را اعلام کرد. نتیجه raw، تعداد و log clean/keepdb و شواهد هر مرورگر مستقل دریافت نشده‌اند؛ این پذیرش به گزارش کاربر ثبت شد. مبنا `8da4c4265893fc6145941929597f2f2848b2b191`، حساب mejomba، backup `backup/pre-a1-3c-20261219-8da4c426` با SHA برابر تأیید شد.
 A1.3c: metadata versioned فقط برای linked policies، هشدار محاسبه با shipment/stage/component/route/scenario، حفظ actual و declared، first receipt از snapshot ذخیره‌شده با تبدیل timestamps به typed بدون محاسبه مجدد، نسخه تاریخچه 3 برای linked و 2/JSON/fingerprint قبلی برای Legacy. guard تطبیق map نسخه صریح در preview؛ per-order pin/override عملیاتی در A5 مانده. پیام در بخش‌های موجود Preview و diagnostics تاریخچه فقط هنگام وجود هشدار؛ UI مدیریت مرکزی A1.4. هیچ migration/seed/publish/queue/worker/backfill/merge/production write اجرا نشده. ۵۳ تست unittest pure (۸ جدید + ۴۵ قبلی) و py_compile ۱۱ فایل موفق؛ چهار تست Django جدید نوشته‌شده، اجرای واقعی PG/Django/مرورگر باز. [پذیرش A1.3c](ACCEPTANCE_A1_3C_PORTAL.md). بعد از Gate مستقل، A1.4؛ استفاده عملیاتی linked policy فقط پس از پذیرش کامل و مجوز مجزا.
+
+پذیرش جزئی T08 در 2026-12-20 و اصلاح لینک Quick Packing: [راهنمای رگرسیون لیست سفارش](../../order/ORDER_LIST_FIX.md). پذیرش کامل A1.3c هنوز باز است.
