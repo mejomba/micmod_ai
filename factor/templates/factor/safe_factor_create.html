@@ -694,11 +694,14 @@ function buildSourceCard(group, src, isNew){
   card.dataset.name = src.name;
   card.dataset.isNew = isNew ? "true" : "false";
 
-  const pre = src.preselection || {};
+  const pre = src.preselection || {
+    qty_free: src.preselected_qty_free || 0,
+    from_reserves: Object.fromEntries((src.other_reserves || []).map(r => [r.id, r.preselected_qty || 0]))
+  };
   const mainChecked = pre.qty_free > 0;
   const mainVal     = mainChecked ? pre.qty_free : "";
   const meta = isNew ? "هنگام ذخیره ساخته می‌شود" : GROUPS.find(g=>g.key===group).metaFn(src);
-  const freeMax = isNew ? "" : `max="${src.free_qty}"`;
+  const freeMax = isNew ? "" : `max="${src.max_free_qty ?? src.free_qty}"`;
 
   card.innerHTML = `
     <label class="sp-src-main">
@@ -724,13 +727,13 @@ function buildSourceCard(group, src, isNew){
         ${src.other_reserves.map(r => {
           const rv = fromRes[r.id];
           const rChecked = rv > 0;
-          return `<label class="sp-reserve" data-reserve-id="${r.id}" data-max="${r.qty}">
+          return `<label class="sp-reserve" data-reserve-id="${r.id}" data-max="${r.max_qty ?? r.qty}">
             <input type="checkbox" class="sp-check sp-check-reserve" ${rChecked?'checked':''}>
             <div class="sp-reserve-info">
               <span class="sp-reserve-name">${r.owner}</span>
               <span class="sp-reserve-meta">موجود: ${nf(r.qty)}</span>
             </div>
-            <input type="number" class="sp-qty sp-qty-reserve" min="0" max="${r.qty}" value="${rChecked?rv:''}" placeholder="تعداد" ${rChecked?'':'disabled'}>
+            <input type="number" class="sp-qty sp-qty-reserve" min="0" max="${r.max_qty ?? r.qty}" value="${rChecked?rv:''}" placeholder="تعداد" ${rChecked?'':'disabled'}>
           </label>`;
         }).join("")}
       </div>`;

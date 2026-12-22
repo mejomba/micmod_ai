@@ -3,7 +3,7 @@ import uuid
 import jdatetime
 from django.contrib.auth import get_user_model
 from django.db import models, IntegrityError
-from django.db.models import Q, Sum
+from django.db.models import Exists, OuterRef, Q, Sum
 from django.utils import timezone
 import os
 
@@ -395,41 +395,70 @@ class Item(BaseModel):
     def select2_html_after_selection(self):
         return mark_safe(f'<span class="bg-light-success">{self.sku}</span> - {self.part_number}')
 
+    @staticmethod
+    def stock_quantity_snapshot():
+        """Shared Sepidar stock snapshot for product lists and supply panels."""
+        snapshot = cache.get('all_stock_quantity')
+        if snapshot is not None:
+            return snapshot
+
+        snapshot = SepidarApiCall.get_stock_quantity_list()
+        if not isinstance(snapshot, dict) or any(
+            not isinstance(stocks, dict) for stocks in snapshot.values()
+        ):
+            raise ValidationError("دریافت موجودی انبار از سپیدار ناموفق بود")
+
+        # The API is keyed by SKU, not by the portal Item's primary key.
+        snapshot = {str(sku): stocks for sku, stocks in snapshot.items()}
+        item_ids = dict(Item.objects.filter(
+            sku__in=snapshot.keys()
+        ).values_list('sku', 'pk'))
+        fiscalyearref = settings.SEPIDAR_CONST_DATA['fiscalyearref']
+        summaries = []
+        for sku, stocks in snapshot.items():
+            item_id = item_ids.get(sku)
+            if item_id is None:
+                continue
+            for stock, quantity in stocks.items():
+                summaries.append(ItemStockSummary(
+                    item_id=item_id,
+                    stockref=int(stock.split('__', 1)[0]),
+                    quantity=quantity,
+                    fiscalyearref=fiscalyearref,
+                ))
+        ItemStockSummary.objects.bulk_create(
+            summaries,
+            update_conflicts=True,
+            update_fields=['quantity'],
+            unique_fields=['item', 'fiscalyearref', 'stockref'],
+            batch_size=500,
+        )
+        cache.set('all_stock_quantity', snapshot, 120)
+        return snapshot
+
     def qty_str(self):
-        all_stock_quantity = cache.get('all_stock_quantity')
+        all_stock_quantity = self.stock_quantity_snapshot()
         has_portal_reserve = False
-        if not all_stock_quantity:
-            print('not in cache...')
-            all_stock_quantity = SepidarApiCall.get_stock_quantity_list()
-            l = []
-            for item, stocks in all_stock_quantity.items():
-                for stock, quantity in stocks.items():
-                    stock_code = stock.split('__')[0]
-                    iss = ItemStockSummary(item_id=item, quantity=quantity, fiscalyearref=settings.SEPIDAR_CONST_DATA['fiscalyearref'], stockref=stock_code)
-                    l.append(iss)
-            ItemStockSummary.objects.bulk_create(
-                l,  # لیست اشیاء
-                update_conflicts=True,  # فعال کردن حالت upsert
-                update_fields=['quantity'],  # فیلدهایی که در صورت وجود به‌روز شوند
-                unique_fields=['item', 'fiscalyearref', 'stockref'],  # فیلد(های) منحصربفرد برای تشخیص رکورد موجود
-                batch_size=500
-            )
-
-            cache.set('all_stock_quantity', all_stock_quantity, 120)
-            print('set in cache...')
-
-        stocks = all_stock_quantity.get(str(self.sku))
+        from order.models import Order
+        stocks = dict(all_stock_quantity.get(str(self.sku), {}))
+        reserved_by_wh = self.reserved_quantities_in_portal([self.pk])
+        stock_codes = {int(key.split('__', 1)[0]) for key in stocks}
+        # Sepidar may omit zero-stock warehouses. A live portal reservation
+        # must still be shown as negative free stock rather than disappearing.
+        for (_, code), reserved in reserved_by_wh.items():
+            if reserved > 0 and code not in stock_codes:
+                name = Order.sepidar_wh_map.get(code, str(code))
+                stocks[f'{code}__{name}'] = 0
         if not stocks:
-            return 0, 0
+            return 0, 0, False
         sepidar_qty_str = ''
         free_qty_str = ''
         reserve_detail_btn = ''
         for code_name, sepidar_quantity in stocks.items():
-            if sepidar_quantity == 0:
+            code, name = code_name.split('__', 1)
+            portal_reserve = reserved_by_wh.get((self.pk, int(code)), 0)
+            if sepidar_quantity == 0 and not portal_reserve:
                 continue
-            code, name = code_name.split('__')
-
-            portal_reserve = self.reserved_count_in_portal(code)
             free = sepidar_quantity - portal_reserve
 
             sepidar_qty_str += f'{name.replace("انبار", "")}: {parse_number(sepidar_quantity):,} <br>'
@@ -455,21 +484,111 @@ class Item(BaseModel):
         res = Item.objects.filter(pk=text)
         return res
 
-    # @property
-    def reserved_count_in_portal(self, wh_code):
-        if wh_code == 2:
-            pass
-        from order.models import Order, OrderOrder
-        from factor.models import FactorItem
-        exclude_order_rel_ids = Order.objects.filter(item=self, is_wh=True, receipt_in_wh=True, sepidar_wh_code=wh_code, is_deleted=False, factor_items__factor__sepidar_id__isnull=True, cancel=False, is_kasri=False).values_list('id', flat=True)
-        order_receipt_in_wh = Order.objects.filter(item=self, is_wh=True, receipt_in_wh=True, sepidar_wh_code=wh_code, is_deleted=False, factor_items__factor__sepidar_id__isnull=True, cancel=False, is_kasri=False).aggregate(reserved_quantity=Sum("quantity")).get("reserved_quantity", 0) or 0
-        r = OrderOrder.objects.filter(sepidar_wh_code__isnull=False, sepidar_wh_code=wh_code, item=self, fi__factor__sepidar_id__isnull=True).exclude(order_rel_id__in=exclude_order_rel_ids).aggregate(reserved_quantity=Sum("quantity")).get("reserved_quantity", 0) or 0
+    @staticmethod
+    def active_warehouse_reservations():
+        """Live warehouse allocations not yet posted to Sepidar (new factors)."""
+        from factor.models import FactorItemSupplyLocation
 
-        r += order_receipt_in_wh
-        if not r or r < 0:
-            return 0
-        else:
-            return r
+        return FactorItemSupplyLocation.objects.filter(
+            is_deleted=False,
+            quantity__gt=0,
+            fi__isnull=False,
+            fi__is_deleted=False,
+            fi__factor__is_deleted=False,
+            fi__factor__cancel=False,
+            fi__factor__sepidar_id__isnull=True,
+            wh_reserve__isnull=False,
+            wh_reserve__is_deleted=False,
+            wh_reserve__cancel=False,
+        )
+
+    @staticmethod
+    def reserved_quantities_in_portal(item_ids, wh_codes=None):
+        """Return {(portal item PK, warehouse code): reserved quantity}.
+
+        The old Order/OrderOrder paths and new warehouse SupplyLocations are
+        aggregated once per batch. Count a received Order once, even if it is
+        joined to several FactorItems. Exclude its already-counted OrderOrders.
+        A mismatched new allocation still reserves its physical WhReserve item;
+        it is never offered for transfer (see supply service).
+        """
+        from factor.models import FactorItem
+        from order.models import Order, OrderOrder
+
+        item_ids = set(item_ids)
+        if not item_ids:
+            return {}
+        if wh_codes is not None:
+            wh_codes = {int(code) for code in wh_codes}
+            if not wh_codes:
+                return {}
+        legacy_warehouse_filter = (
+            {'sepidar_wh_code__in': wh_codes} if wh_codes is not None
+            else {'sepidar_wh_code__isnull': False}
+        )
+        new_warehouse_filter = (
+            {'wh_reserve__sepidar_wh_code__in': wh_codes}
+            if wh_codes is not None else {}
+        )
+
+        active_factor_items = FactorItem.objects.filter(
+            supply_locations_id=OuterRef('pk'),
+            is_deleted=False,
+            factor__is_deleted=False,
+            factor__cancel=False,
+            factor__sepidar_id__isnull=True,
+        )
+        received_orders = Order.objects.filter(
+            item_id__in=item_ids,
+            **legacy_warehouse_filter,
+            is_wh=True,
+            receipt_in_wh=True,
+            is_deleted=False,
+            cancel=False,
+            is_kasri=False,
+        ).filter(Exists(active_factor_items))
+        # Correlate the warehouse and item as well as the linked Order ID.
+        already_counted = received_orders.filter(
+            pk=OuterRef('order_rel_id'),
+            item_id=OuterRef('item_id'),
+            sepidar_wh_code=OuterRef('sepidar_wh_code'),
+        )
+        legacy_links = OrderOrder.objects.filter(
+            item_id__in=item_ids,
+            **legacy_warehouse_filter,
+            is_deleted=False,
+            fi__isnull=False,
+            fi__is_deleted=False,
+            fi__factor__is_deleted=False,
+            fi__factor__cancel=False,
+            fi__factor__sepidar_id__isnull=True,
+        ).filter(~Exists(already_counted))
+        warehouse_allocations = Item.active_warehouse_reservations().filter(
+            wh_reserve__item_id__in=item_ids,
+            **new_warehouse_filter,
+        )
+
+        totals = {}
+        for qs, item_field, warehouse_field in (
+            (received_orders, 'item_id', 'sepidar_wh_code'),
+            (legacy_links, 'item_id', 'sepidar_wh_code'),
+            (warehouse_allocations, 'wh_reserve__item_id',
+             'wh_reserve__sepidar_wh_code'),
+        ):
+            rows = qs.order_by().values(
+                item_field, warehouse_field
+            ).annotate(reserved_quantity=Sum('quantity'))
+            for row in rows:
+                key = (row[item_field], row[warehouse_field])
+                totals[key] = totals.get(key, 0) + (row['reserved_quantity'] or 0)
+
+        return {key: max(0, qty) for key, qty in totals.items()}
+
+    def reserved_count_in_portal(self, wh_code):
+        wh_code = int(wh_code)
+        return self.reserved_quantities_in_portal(
+            [self.pk], [wh_code]
+        ).get((self.pk, wh_code), 0)
 
     @property
     def order_inway(self):
