@@ -306,11 +306,15 @@ class Factor(SLSDoc):
         tax = sum([fi.tax for fi in fis])
         discount = sum([fi.discount_value for fi in fis])
 
-        additions = self.q.addition or 0
+        if self.q:
+            additions = self.q.addition or 0
+        else:
+            additions = 0
         total = sum_price + additions - discount + tax
 
-
-        if self.q.currency_ref.title_en == 'Rial':
+        if self.q and self.q.currency_ref.title_en == 'Rial':
+            return int(sum_price), int(additions), int(discount), int(tax), int(total)
+        elif self.currency_ref.title_en == 'Rial':
             return int(sum_price), int(additions), int(discount), int(tax), int(total)
         return sum_price, additions, discount, tax, total
 
