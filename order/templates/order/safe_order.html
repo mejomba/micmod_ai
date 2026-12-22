@@ -253,10 +253,7 @@
                         <span>برای مشاهده موجودی انبار ها کلیک کنید</span>
                     </div>
 
-                    <div class="d-flex gap-4">
-                        <span>تعداد در بسته</span>
-                        <span>{{ form.instance.final_item.batch_count|default_if_none:'-' }}</span>
-                    </div>
+                    {% include 'order/partial/order_packaging_counts.html' with packaging_item=form.instance.final_item only %}
 
                     </div>
                 </div>
