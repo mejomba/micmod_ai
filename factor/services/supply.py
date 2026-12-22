@@ -1,5 +1,6 @@
 # services/supply.py
 from collections import defaultdict
+from math import isfinite
 
 from django.conf import settings
 from django.core.exceptions import ValidationError, PermissionDenied
@@ -11,7 +12,7 @@ from factor.models import FactorItem, FactorItemSupplyLocation
 from order.models import Order, OrderBazar, WhReserve
 from sepidar.models import SepidarItemStock  # متصل با using='sepidar'
 from notifications.models import SupplyNotification
-from extra_data.models import ItemStockSummary
+from extra_data.models import Item, ItemStockSummary
 from tools import const
 from tools.utils import timer
 from workflow.models import WorkFlow
@@ -79,23 +80,25 @@ class SupplyLocationService:
         قبل از محاسبه‌ی free_qty در عملیات نوشتاری فراخوانی شود.
         """
         fy = self.fiscalyearref
-        row = (
+        sepidar_id = item.sepidar_id
+        quantity = (
             SepidarItemStock.objects.using('sepidar')
             .filter(
-                itemref=item.sepidar_id_0,    # یا هر فیلدی که id سپیداری Item را نگه می‌دارد
+                itemref_id=sepidar_id,
                 stockref=stockref,
                 fiscalyearref=fy,
             )
-            .first()
+            .aggregate(total=Sum('quantity'))['total']
+            if sepidar_id is not None else None
         )
-        if row is None:
+        if quantity is None:
             ItemStockSummary.objects.filter(
                 item=item, stockref=stockref, fiscalyearref=fy
             ).delete()
             return 0
         local, _ = ItemStockSummary.objects.update_or_create(
             item=item, stockref=stockref, fiscalyearref=fy,
-            defaults={'quantity': row.quantity},
+            defaults={'quantity': quantity},
         )
         return local.quantity
 
@@ -114,16 +117,7 @@ class SupplyLocationService:
         """
         sepidar_qty = (self._refresh_stock(item, stockref)
                        if fresh else self._get_local_stock(item, stockref))
-        active = (
-            WhReserve.objects.filter(
-                item=item,
-                sepidar_wh_code=stockref,
-                cancel=False,
-                wh_reserve_fis__fi__factor__sepidar_id__isnull=True,
-            )
-            .aggregate(total=Sum('quantity'))['total'] or 0
-        )
-        return float(sepidar_qty) - float(active)
+        return float(sepidar_qty) - float(item.reserved_count_in_portal(stockref))
 
     def order_free_qty(self, order_obj):
         """
@@ -235,28 +229,67 @@ class SupplyLocationService:
                                                        editor_user=factor_item.editor_user,
                                                        **kwargs)
 
-    # ─── C) برداشت از رزرو دیگران روی انبار ───────────────
-    def _take_from_warehouse_reserve(self, factor_item, source_sl, qty, user):
-        """
-        از یک SupplyLocation که روی WhReserve نشسته، qty واحد برمی‌دارد:
-          - quantity منبع و WhReserve منبع کم می‌شود (ممکن است به ۰ برسد)
-          - یک WhReserve جدید + SupplyLocation جدید با taken_from می‌سازد
-          - منشأ مطلع می‌شود
-        """
+    def _warehouse_matches(self, factor_item, sl):
+        """A reservation is tied to exactly one portal item."""
+        return (
+            sl.wh_reserve_id is not None
+            and sl.wh_reserve.item_id == factor_item.goods_code_id
+            and not sl.wh_reserve.cancel
+            and not sl.wh_reserve.is_deleted
+            and not sl.is_deleted
+        )
+
+    def _validate_transfer_source(self, factor_item, source_sl, qty, user,
+                                  group, source_id):
+        """Reject mismatched sources before any reservation is changed."""
+        if not isfinite(qty) or qty <= 0:
+            raise ValidationError("تعداد برداشت از رزرو باید مثبت باشد")
         if not self._can_take_from_others(user, source_sl):
             raise PermissionDenied("شما اجازه‌ی برداشت از رزرو دیگران را ندارید")
+        if source_sl.is_deleted or not source_sl.fi_id:
+            raise ValidationError("رزرو منبع دیگر معتبر نیست")
+
+        src_fi = source_sl.fi
+        src_factor = src_fi.factor
+        if (src_fi.is_deleted or src_factor.is_deleted or src_factor.cancel
+                or src_factor.sepidar_id is not None):
+            raise ValidationError("رزرو منبع دیگر فعال نیست")
+        if src_factor.pk == factor_item.factor_id:
+            raise ValidationError("نمی‌توان از رزرو ردیف دیگری در همین فاکتور برداشت کرد")
+        if src_fi.goods_code_id != factor_item.goods_code_id:
+            raise ValidationError("رزرو انتخاب‌شده متعلق به کالای دیگری است")
+
+        if group == 'warehouse':
+            if (not self._warehouse_matches(factor_item, source_sl)
+                    or source_sl.wh_reserve.sepidar_wh_code != source_id):
+                raise ValidationError("کالا یا انبار رزرو با محل تامین انتخاب‌شده تطابق ندارد")
+            available = min(source_sl.quantity, source_sl.wh_reserve.quantity)
+        elif group in ('foreign', 'market'):
+            order = self._sl_order_obj(source_sl)
+            actual_id = (source_sl.order_id if group == 'foreign'
+                         else source_sl.order_bazar_id)
+            if (source_sl.wh_reserve_id or actual_id != source_id or order is None
+                    or (group == 'market' and source_sl.order_id is not None)
+                    or order.cancel or order.is_deleted
+                    or order.item_id != factor_item.goods_code_id):
+                raise ValidationError("رزرو سفارش با محل تامین یا کالای انتخاب‌شده تطابق ندارد")
+            available = source_sl.quantity
+        else:
+            raise ValidationError("نوع محل تامین نامعتبر است")
+        if available < qty:
+            raise ValidationError(
+                f"رزرو منبع کافی نیست. موجود: {available}، درخواست: {qty}"
+            )
+
+    # ─── C) برداشت از رزرو دیگران روی انبار ───────────────
+    def _take_from_warehouse_reserve(self, factor_item, source_sl, qty, user):
+        """Transfer an existing warehouse allocation without consuming free stock."""
         if source_sl.wh_reserve_id is None:
             raise ValidationError("منبع انتخاب‌شده یک رزرو انبار نیست")
-
-        src_factor = source_sl.fi.factor
-        if src_factor.sepidar_id is not None:
-            raise ValidationError("منبع متعلق به فاکتوری است که به سپیدار ارسال شده")
-        if src_factor.id == factor_item.factor_id:
-            raise ValidationError("نمی‌توان از رزرو ردیف دیگری در همین فاکتور برداشت کرد")
-        if source_sl.quantity < qty:
-            raise ValidationError(
-                f"رزرو منبع کافی نیست. موجود: {source_sl.quantity}، درخواست: {qty}"
-            )
+        self._validate_transfer_source(
+            factor_item, source_sl, qty, user, 'warehouse',
+            source_sl.wh_reserve.sepidar_wh_code,
+        )
 
         # کاهش از منبع
         source_sl.wh_reserve.quantity -= qty
@@ -264,9 +297,19 @@ class SupplyLocationService:
         source_sl.quantity -= qty
         source_sl.save(update_fields=['quantity'])
 
-        # افزودن به رزرو قبلی در صورت وجود
-        if factor_item.factoritemsupplylocation_set.filter(wh_reserve__item=factor_item.goods_code).exists():
-            preview_wh_reserve = factor_item.factoritemsupplylocation_set.filter(wh_reserve__item=factor_item.goods_code).first()
+        # Merge only into this row's reserve for the SAME item and warehouse.
+        preview_wh_reserve = (
+            factor_item.factoritemsupplylocation_set
+            .filter(
+                wh_reserve__item_id=factor_item.goods_code_id,
+                wh_reserve__sepidar_wh_code=source_sl.wh_reserve.sepidar_wh_code,
+                wh_reserve__is_deleted=False,
+                wh_reserve__cancel=False,
+                taken_from__isnull=True,
+                is_deleted=False,
+            ).select_related('wh_reserve').order_by('-quantity', 'pk').first()
+        )
+        if preview_wh_reserve is not None:
             preview_wh_reserve.quantity += qty
             preview_wh_reserve.save(update_fields=['quantity'])
             preview_wh_reserve.wh_reserve.quantity += qty
@@ -297,20 +340,11 @@ class SupplyLocationService:
         از یک SupplyLocation که روی Order یا OrderBazar نشسته، qty واحد برمی‌دارد.
         یک SupplyLocation جدید روی همان سفارش با taken_from می‌سازد.
         """
-        if not self._can_take_from_others(user, source_sl):
-            raise PermissionDenied("شما اجازه‌ی برداشت از رزرو دیگران را ندارید")
-        if source_sl.order_id is None and source_sl.order_bazar_id is None:
-            raise ValidationError("منبع انتخاب‌شده یک رزرو سفارش نیست")
-
-        src_factor = source_sl.fi.factor
-        if src_factor.sepidar_id is not None:
-            raise ValidationError("منبع متعلق به فاکتوری است که به سپیدار ارسال شده")
-        if src_factor.id == factor_item.factor_id:
-            raise ValidationError("نمی‌توان از رزرو ردیف دیگری در همین فاکتور برداشت کرد")
-        if source_sl.quantity < qty:
-            raise ValidationError(
-                f"رزرو منبع کافی نیست. موجود: {source_sl.quantity}، درخواست: {qty}"
-            )
+        group = 'foreign' if source_sl.order_id else 'market'
+        source_id = source_sl.order_id or source_sl.order_bazar_id
+        self._validate_transfer_source(
+            factor_item, source_sl, qty, user, group, source_id
+        )
 
         # کاهش از منبع
         source_sl.quantity -= qty
@@ -417,7 +451,7 @@ class SupplyLocationService:
             wh = sl.wh_reserve
             sl.wh_reserve = None
             sl.is_deleted = True
-            sl.factor_item = None
+            sl.fi = None
             sl.save(update_fields=['wh_reserve', 'is_deleted', 'fi'])
             wh.delete()  # بازگشت موجودی به آزاد
             return
@@ -462,6 +496,8 @@ class SupplyLocationService:
 
     def _grow_sl(self, sl, delta, user):
         """افزایش تعداد یک SL — نیاز به ظرفیت از منشأ یا free pool دارد."""
+        if sl.wh_reserve_id and not self._warehouse_matches(sl.fi, sl):
+            raise ValidationError("رزرو موجود با کالای ردیف فاکتور تطابق ندارد")
         if sl.taken_from_id is None:
             # از free pool منبع
             if sl.wh_reserve_id:
@@ -486,12 +522,14 @@ class SupplyLocationService:
         else:
             # از منشأ taken_from
             src = sl.taken_from
-            if src.fi.factor.sepidar_id is not None:
-                raise ValidationError("منبع متعلق به فاکتور ارسال‌شده است")
-            if src.quantity < delta:
-                raise ValidationError(
-                    f"رزرو منبع برای افزایش کافی نیست. موجود: {src.quantity}، نیاز: {delta}"
-                )
+            if sl.wh_reserve_id:
+                group, source_id = 'warehouse', sl.wh_reserve.sepidar_wh_code
+            else:
+                group = 'foreign' if sl.order_id else 'market'
+                source_id = sl.order_id or sl.order_bazar_id
+            self._validate_transfer_source(
+                sl.fi, src, delta, user, group, source_id
+            )
             # کاهش از منبع
             src.quantity -= delta
             src.save(update_fields=['quantity'])
@@ -510,8 +548,23 @@ class SupplyLocationService:
         """کاهش تعداد یک SL — مازاد به منشأ بازمی‌گردد یا به free pool می‌رود."""
         if sl.taken_from_id is not None:
             src = sl.taken_from
-            src_factor = src.fi.factor
-            if src_factor.sepidar_id is None and self._has_shortage(src.fi):
+            src_fi = src.fi
+            valid_origin = (
+                not src.is_deleted and src_fi is not None and not src_fi.is_deleted
+                and not src_fi.factor.is_deleted and not src_fi.factor.cancel
+                and src_fi.factor.sepidar_id is None
+                and src_fi.goods_code_id == sl.fi.goods_code_id
+            )
+            if sl.wh_reserve_id:
+                valid_origin = (
+                    valid_origin and self._warehouse_matches(sl.fi, src)
+                    and src.wh_reserve.sepidar_wh_code == sl.wh_reserve.sepidar_wh_code
+                )
+            elif src.wh_reserve_id or (src.order_id, src.order_bazar_id) != (
+                sl.order_id, sl.order_bazar_id
+            ):
+                valid_origin = False
+            if valid_origin and self._has_shortage(src_fi):
                 src.quantity += delta
                 src.save(update_fields=['quantity'])
                 if src.wh_reserve_id:
@@ -528,7 +581,7 @@ class SupplyLocationService:
     # ─── سطح بالا: sync_factor_item ──────────────────────
 
     @transaction.atomic
-    def sync_factor_item(self, factor_item, new_selections, user):
+    def sync_factor_item(self, factor_item, new_selections, user, *, item_changed=False):
         """
         نقطه‌ی ورودی اصلی برای ذخیره از فرم.
         new_selections: لیست JSON پارس‌شده از فیلد supply_locations.
@@ -539,7 +592,16 @@ class SupplyLocationService:
 
         current = self._index_current(factor_item)
         new_index, new_orders = self._index_new(new_selections)
-        plan = self._diff(current, new_index)
+        obsolete = []
+        for key, sl in list(current.items()):
+            if sl.wh_reserve_id and not self._warehouse_matches(factor_item, sl):
+                if not item_changed:
+                    raise ValidationError(
+                        "رزرو انبار موجود با کالای ردیف تطابق ندارد؛ ابتدا رزرو ناسازگار را بررسی کنید"
+                    )
+                obsolete.append(('release', sl))
+                del current[key]
+        plan = obsolete + self._diff(current, new_index)
 
         self._apply_plan(factor_item, plan, new_orders, user)
 
@@ -549,6 +611,7 @@ class SupplyLocationService:
         FactorItem.objects.select_for_update(of=('self', )).filter(pk=factor_item.pk).first()
 
         wh_stockrefs = set()
+        warehouse_item_ids = {factor_item.goods_code_id}
         order_ids = set()
         bazar_ids = set()
         src_sl_ids = set()
@@ -557,6 +620,9 @@ class SupplyLocationService:
         for sl in factor_item.factoritemsupplylocation_set.select_related('wh_reserve').all():
             if sl.wh_reserve_id:
                 wh_stockrefs.add(sl.wh_reserve.sepidar_wh_code)
+                warehouse_item_ids.add(sl.wh_reserve.item_id)
+            if sl.taken_from_id:
+                src_sl_ids.add(sl.taken_from_id)
             if sl.order_id:
                 order_ids.add(sl.order_id)
             if sl.order_bazar_id:
@@ -580,8 +646,11 @@ class SupplyLocationService:
 
         # قفل‌ها (eval queryset برای trigger شدن SELECT FOR UPDATE)
         if wh_stockrefs:
+            # A product row exists even if the warehouse has no WhReserve yet.
+            list(Item.objects.select_for_update(of=('self',))
+                 .filter(pk__in=warehouse_item_ids).order_by('pk'))
             list(WhReserve.objects.select_for_update()
-                 .filter(item=factor_item.goods_code, sepidar_wh_code__in=wh_stockrefs)
+                 .filter(item_id__in=warehouse_item_ids, sepidar_wh_code__in=wh_stockrefs)
                  .order_by('pk'))
         if order_ids:
             list(Order.objects.select_for_update().filter(pk__in=order_ids).order_by('pk'))
@@ -597,7 +666,14 @@ class SupplyLocationService:
         warehouse_count = 0
         for e in new_selections:
             free = e.get('qty_free', 0) or 0
-            others = sum(r['qty'] for r in e.get('from_reserves', []) or [])
+            reserves = e.get('from_reserves', []) or []
+            if (not isinstance(free, (int, float)) or not isfinite(free) or free < 0
+                    or any(not isinstance(r.get('qty'), (int, float))
+                           or not isfinite(r['qty']) or r['qty'] <= 0 for r in reserves)):
+                raise ValidationError("تعداد محل تامین نامعتبر است")
+            if e['is_new'] and (e['group'] not in ('foreign', 'market') or reserves):
+                raise ValidationError("نوع محل تامین جدید نامعتبر است")
+            others = sum(r['qty'] for r in reserves)
             total += free + others
             if e['group'] == 'warehouse' and (free > 0 or others > 0):
                 warehouse_count += 1
@@ -616,6 +692,8 @@ class SupplyLocationService:
         for sl in factor_item.factoritemsupplylocation_set.select_related(
                 'wh_reserve', 'order', 'order_bazar', 'taken_from'
         ).all():
+            if sl.wh_reserve_id and sl.quantity <= 0:
+                continue
             if sl.wh_reserve_id:
                 group = 'warehouse'
                 source_id = sl.wh_reserve.sepidar_wh_code
@@ -628,6 +706,8 @@ class SupplyLocationService:
             else:
                 continue  # SL خراب
             key = (group, source_id, sl.taken_from_id)
+            if key in result and group == 'warehouse':
+                raise ValidationError("رزروهای تکراری این انبار باید بررسی شوند")
             result[key] = sl
         return result
 
@@ -702,11 +782,15 @@ class SupplyLocationService:
                 order = OrderBazar.objects.get(pk=source_id)
                 return self._reserve_from_order_free(factor_item, order, qty)
         else:
-            source_sl = FactorItemSupplyLocation.objects.get(pk=taken_from_id)
-            if source_sl.wh_reserve_id:
+            source_sl = FactorItemSupplyLocation.objects.filter(pk=taken_from_id).first()
+            if source_sl is None:
+                raise ValidationError("رزرو انتخاب‌شده یافت نشد")
+            self._validate_transfer_source(
+                factor_item, source_sl, qty, user, group, source_id
+            )
+            if group == 'warehouse':
                 return self._take_from_warehouse_reserve(factor_item, source_sl, qty, user)
-            else:
-                return self._take_from_order_reserve(factor_item, source_sl, qty, user)
+            return self._take_from_order_reserve(factor_item, source_sl, qty, user)
         raise ValidationError(f"ترکیب نامعتبر در plan: {key}")
 
     # ─── رسید سفارش به انبار ─────────────────────────────
@@ -733,11 +817,17 @@ class SupplyLocationService:
             FactorItemSupplyLocation.objects
             .select_for_update()
             .filter(**{fk_name: order_obj})
-            .filter(fi__factor__sepidar_id__isnull=True)
+            .filter(
+                fi__isnull=False, fi__is_deleted=False,
+                fi__factor__sepidar_id__isnull=True,
+                fi__factor__cancel=False, fi__factor__is_deleted=False,
+            )
             .order_by('pk')
         )
 
         for sl in sls:
+            if sl.fi.goods_code_id != order_obj.item_id:
+                raise ValidationError("کالای سفارش با ردیف فاکتور تطابق ندارد")
             new_wh = WhReserve.objects.create(
                 item=order_obj.item,
                 sepidar_wh_code=stockref,
@@ -810,8 +900,11 @@ class SupplyLocationService:
             FactorItemSupplyLocation.objects
             .select_for_update()
             .filter(order_bazar_id=order_bazar.pk, is_deleted=False)
-            .filter(fi__isnull=False)  # SL یتیم را رد کن
-            .filter(fi__factor__sepidar_id__isnull=True)  # فقط فاکتورهای ارسال‌نشده
+            .filter(
+                fi__isnull=False, fi__is_deleted=False,
+                fi__factor__sepidar_id__isnull=True,
+                fi__factor__cancel=False, fi__factor__is_deleted=False,
+            )  # فقط فاکتورهای فعال و ارسال‌نشده
             .order_by('pk')  # FIFO
         )
         if not sls:
@@ -820,19 +913,32 @@ class SupplyLocationService:
         budget = float(received_qty)
 
         for sl in sls:
-            fi_wh_sl = FactorItemSupplyLocation.objects.filter(fi=sl.fi, wh_reserve__sepidar_wh_code=2).first()
+            if sl.fi.goods_code_id != order_bazar.item_id:
+                raise ValidationError("کالای سفارش بازار با ردیف فاکتور تطابق ندارد")
+            receipt = min(sl.quantity, max(budget, 0.0))
+            fi_wh_sl = FactorItemSupplyLocation.objects.filter(
+                fi=sl.fi,
+                wh_reserve__item_id=order_bazar.item_id,
+                wh_reserve__sepidar_wh_code=wh_code,
+                wh_reserve__is_deleted=False,
+                wh_reserve__cancel=False,
+                taken_from__isnull=True,
+            ).select_related('wh_reserve').order_by('-quantity', 'pk').first()
             if fi_wh_sl:
+                previous_received = (
+                    fi_wh_sl.wh_receipt_quantity
+                    if fi_wh_sl.wh_receipt_quantity is not None else fi_wh_sl.quantity
+                )
                 fi_wh_sl.quantity += sl.quantity
                 fi_wh_sl.wh_reserve.quantity += sl.quantity
                 sl.is_deleted = True
                 order_bazar.is_over = True
                 sl.save(update_fields=['is_deleted'])
-                fi_wh_sl.save(update_fields=['quantity'])
+                fi_wh_sl.wh_reserve.save(update_fields=['quantity'])
+                fi_wh_sl.wh_receipt_quantity = previous_received + receipt
+                fi_wh_sl.save(update_fields=['quantity', 'wh_receipt_quantity'])
                 order_bazar.save(update_fields=['is_over'])
             else:
-                # سهم این SL از موجودی رسیده (ممکن است کمتر از quantity باشد = کمبود)
-                receipt = sl.quantity if sl.quantity <= budget else max(budget, 0.0)
-
                 wh = WhReserve.objects.create(
                     item=order_bazar.item,
                     sepidar_wh_code=wh_code,
@@ -851,35 +957,56 @@ class SupplyLocationService:
                     'original_source_type', 'original_source_id',
                 ])
 
-                budget = max(budget - receipt, 0.0)
+            budget = max(budget - receipt, 0.0)
 
 @timer
-def _wh_entry(sr, others_by_wh, own_wh_qty):
-    stockref = sr.stockref
-    others = others_by_wh.get(stockref, [])
-    others_total = sum(o.quantity for o in others)
+def _wh_entry(stockref, name, sepidar_qty, fi, others_by_wh,
+              own_wh_qty, reserved_by_wh):
+    key = (fi.goods_code_id, stockref)
+    free_qty = float(sepidar_qty) - float(reserved_by_wh.get(key, 0))
+    own_free_qty = own_wh_qty.get((stockref, None), 0)
+    other_reserves = []
+    displayed_ids = set()
+    for loc in others_by_wh.get(key, []):
+        if loc.fi_id == fi.pk or loc.fi.factor_id == fi.factor_id:
+            continue
+        transferable = min(loc.quantity, loc.wh_reserve.quantity)
+        if transferable <= 0:
+            continue
+        preselected = own_wh_qty.get((stockref, loc.pk), 0)
+        other_reserves.append({
+            'id': loc.pk,
+            'qty': transferable,
+            'max_qty': transferable + preselected,
+            'owner': str(loc.fi.factor.creator_user),
+            'factor': loc.fi.factor,
+            'preselected_qty': preselected,
+        })
+        displayed_ids.add(loc.pk)
 
-    WhReserve.objects.filter(item__sepidar_id_0=sr.pk)
+    # Keep historical taken_from allocations visible, even if their source
+    # is exhausted or no longer active. They can be kept/reduced, not grown.
+    for (warehouse, source_id), own_qty in own_wh_qty.items():
+        if warehouse != stockref or source_id is None or source_id in displayed_ids:
+            continue
+        other_reserves.append({
+            'id': source_id,
+            'qty': 0,
+            'max_qty': own_qty,
+            'owner': 'رزرو قبلی (غیرقابل افزایش)',
+            'factor': None,
+            'preselected_qty': own_qty,
+        })
 
     return {
         'id': stockref,
-        'name': sr.display_name,  # هر چه که نام انبار را می‌دهد
-        'sepidar_qty': sr.quantity,
-        'free_qty': float(sr.quantity) - float(others_total),
-        'other_reserves_total': others_total,
-        # SL با taken_from=None → از موجودی آزاد
-        'preselected_qty_free': own_wh_qty.get((stockref, None), 0),
-        'other_reserves': [
-            {
-                'id': o.id,
-                'qty': o.quantity,
-                'owner': str(o.fi.factor.creator_user),
-                # SL با taken_from=o.id → از رزرو این منشأ
-                'preselected_qty': own_wh_qty.get((stockref, o.id), 0),
-                'factor': o.fi.factor
-            }
-            for o in others
-        ],
+        'name': name,
+        'sepidar_qty': sepidar_qty,
+        'free_qty': free_qty,
+        'max_free_qty': max(0, free_qty) + own_free_qty,
+        'other_reserves_total': sum(row['qty'] for row in other_reserves),
+        'preselected_qty_free': own_free_qty,
+        'other_reserves': other_reserves,
     }
 
 
@@ -914,27 +1041,34 @@ def _order_entry(obj, others_by_id, own_qty_by_key, qty_field):
 
 @timer
 def attach_supply(factor_items):
-    """
-    به ازای هر FactorItem در لیست، .supply را پر می‌کند.
-    فرض: factor_items از قبل با factoritemsupplylocation_set
-    و select_related روی wh_reserve/order/bazar_order پری‌فچ شده‌اند.
+    """Attach supply options, sharing the product list's Sepidar snapshot.
 
-    تعداد کوئری اضافه: ۴ تا (مستقل از تعداد ردیف فاکتور)
+    Warehouse quantities are batched by portal item PK and warehouse code;
+    reservations on non-warehouse orders retain their existing behavior.
     """
     items = list(factor_items)
     if not items:
         return
 
-    sepidar_id_and_portal_item_id = {(fi.goods_code.sepidar_id, fi.goods_code.pk) for fi in items if fi.goods_code}
-    sepidar_ids = {i[0] for i in sepidar_id_and_portal_item_id}
-    portal_item_ids = {i[1] for i in sepidar_id_and_portal_item_id}
-    own_item_ids = [fi.id for fi in items]
+    portal_item_ids = {fi.goods_code_id for fi in items if fi.goods_code_id}
+    own_item_ids = [fi.pk for fi in items if fi.pk]
+    stock_snapshot = Item.stock_quantity_snapshot() if portal_item_ids else {}
 
-    sepidar_qs = (SepidarItemStock.objects.using('sepidar')
-                  .filter(stockref=2, itemref_id__in=sepidar_ids, quantity__gt=0, fiscalyearref=settings.SEPIDAR_CONST_DATA['fiscalyearref']))
-    wh_by_goods = defaultdict(list)
-    for r in sepidar_qs:
-        wh_by_goods[r.itemref_id].append(r)
+    # Keep the existing new-factor policy: central warehouse (2), plus
+    # warehouses of existing allocations so editing cannot release them silently.
+    own_locs_by_row = {
+        fi.pk: list(fi.factoritemsupplylocation_set.all())
+        for fi in items if fi.pk
+    }
+    warehouse_codes = {2}
+    for locs in own_locs_by_row.values():
+        warehouse_codes.update(
+            loc.wh_reserve.sepidar_wh_code for loc in locs
+            if loc.wh_reserve_id and not loc.is_deleted and loc.quantity > 0
+        )
+    reserved_by_wh = Item.reserved_quantities_in_portal(
+        portal_item_ids, warehouse_codes
+    )
 
     bo_qs = OrderBazar.objects.filter(
                 item_id__in=portal_item_ids,
@@ -995,6 +1129,7 @@ def attach_supply(factor_items):
         FactorItemSupplyLocation.objects
         .filter(
             fi__goods_code__in=portal_item_ids,
+            wh_reserve__isnull=True,
             quantity__gt=0,
             fi__factor__sepidar_id__isnull=True,
             # fi__factor__last_work_flow__current_state_name__in=const.FACTOR_OPEN_FOR_RESERVE_STATE
@@ -1013,24 +1148,35 @@ def attach_supply(factor_items):
     others_by_fo = defaultdict(list)
     for loc in others_qs:
         if loc.wh_reserve_id:
-            # رزرو روی انبار: کلید را warehouse_id بگیرید
-            others_by_wh[loc.wh_reserve.sepidar_wh_code].append(loc)
+            continue
         elif loc.order_bazar_id:
             others_by_bo[loc.order_bazar_id].append(loc)
         elif loc.order_id:
             others_by_fo[loc.order_id].append(loc)
 
+    warehouse_reserves = Item.active_warehouse_reservations().filter(
+        wh_reserve__item_id__in=portal_item_ids,
+        wh_reserve__sepidar_wh_code__in=warehouse_codes,
+        fi__goods_code_id=F('wh_reserve__item_id'),
+    ).select_related('fi__factor__creator_user', 'wh_reserve')
+    for loc in warehouse_reserves:
+        key = (loc.wh_reserve.item_id, loc.wh_reserve.sepidar_wh_code)
+        others_by_wh[key].append(loc)
+
     # ─── ۳) ساخت supply برای هر ردیف ───
     for fi in items:
         # انتخاب‌های خود این ردیف (از پری‌فچ، بدون کوئری اضافه)
-        own_locs = list(fi.factoritemsupplylocation_set.all() if fi.pk else [])
+        own_locs = own_locs_by_row.get(fi.pk, [])
         own_wh_qty = {}
         own_bo_qty = {}
         own_fo_qty = {}
         for loc in own_locs:
-            if loc.quantity <= 0:
+            if loc.is_deleted or loc.quantity <= 0:
                 continue  # SL خالی‌شده (ghost) را نادیده بگیر
             if loc.wh_reserve_id:
+                if (loc.wh_reserve.item_id != fi.goods_code_id
+                        or loc.wh_reserve.cancel or loc.wh_reserve.is_deleted):
+                    continue
                 key = (loc.wh_reserve.sepidar_wh_code, loc.taken_from_id)
                 own_wh_qty[key] = own_wh_qty.get(key, 0) + loc.quantity
             elif loc.order_bazar_id:
@@ -1040,11 +1186,30 @@ def attach_supply(factor_items):
                 key = (loc.order_id, loc.taken_from_id)
                 own_fo_qty[key] = own_fo_qty.get(key, 0) + loc.quantity
 
+        # Use the very same stock quantities (keyed by SKU) as Item.qty_str.
+        # Keep own reservations selectable even when Sepidar reports zero stock.
+        warehouses = []
+        if fi.goods_code_id:
+            stocks = stock_snapshot.get(str(fi.goods_code.sku), {})
+            stocks_by_code = {
+                int(code_name.split('__', 1)[0]):
+                    (code_name.split('__', 1)[1], qty)
+                for code_name, qty in stocks.items()
+            }
+            own_codes = {code for code, _ in own_wh_qty}
+            for stockref in sorted({2} | own_codes):
+                name, quantity = stocks_by_code.get(
+                    stockref, (Order.sepidar_wh_map.get(stockref, str(stockref)), 0)
+                )
+                if quantity <= 0 and stockref not in own_codes:
+                    continue
+                warehouses.append(_wh_entry(
+                    stockref, name, quantity, fi, others_by_wh,
+                    own_wh_qty, reserved_by_wh,
+                ))
+
         fi.supply = {
-            'warehouses': [
-                _wh_entry(sr, others_by_wh, own_wh_qty)
-                for sr in wh_by_goods.get(fi.goods_code.sepidar_id, [])
-            ],
+            'warehouses': warehouses,
             'market_orders': [
                 _order_entry(o, others_by_bo, own_bo_qty, 'quantity')
                 for o in bo_by_goods.get(fi.goods_code, [])
