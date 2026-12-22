@@ -102,7 +102,7 @@ def attach(row, g, p, fs, mode, today):
     o.packing_problem=discrepancy or vg!=ag or vp!=ap or lg!=ag
     if o.remaining_packing<=0 and not o.packing_problem:
         return None
-    o.packing_ready_quantity=min(max(0,min(q,ag)-ap),max(0,min(q,vg)-vp)) if stage_ok else 0
+    o.packing_ready_quantity=min(max(0,min(q,ag)-ap),max(0,min(q,vg)-vp)) if stage_ok and not row.get('is_over', False) else 0
     o.future_quantity=max(0,o.remaining_packing-o.packing_ready_quantity)
     first,full=valid(first),valid(full)
     o.first_at,o.full_at=first.get('effective_estimated_at'),full.get('effective_estimated_at')
@@ -160,7 +160,7 @@ def load(user,mode,today,filters):
     fs=forecasts(scope)
     fields=('pk','order_number','quantity','quantity_mac','quantity_trade','brand__title',
             'supplier_name','final_sku','final_part','final_item_id','transportation_method',
-            'last_work_flow_id',gio.STAGE_FIELD,'last_work_flow__to_user__username')
+            'last_work_flow_id',gio.STAGE_FIELD,'last_work_flow__to_user__username','is_over')
     result=[]
     totals=Counter()
     facet=filters.get('facet')

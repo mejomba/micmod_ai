@@ -150,7 +150,8 @@ class ConsolidationIntegrationTests(TestCase):
         self.assertEqual((total.overdue_orders,total.unknown_orders,total.later_orders),(1,1,1))
         self.assertEqual(total.excluded_qty,300)
         self.assertEqual(len(response.context['page']),1)
-        self.assertEqual(ready_orders(self.admin).count(),1)
+        # Operational eligibility is broader than physical-stage planning.
+        self.assertEqual(ready_orders(self.admin).count(),5)
         self.assertEqual(self.client.get(self.gio_url,{'days':2}).context['total'].added_qty,0)
 
     def test_packing_partial_full_date_and_existing_gio_manual_weight(self):

@@ -178,6 +178,7 @@
                 <p><span data-gio-text data-plan-fa="سفارش را جست‌وجو کنید و از ستون «انتخاب» به ردیف‌های GIO اضافه کنید. ستون مخفی عملیاتی وجود ندارد." data-plan-en="Search for an order and use Select to add it to GIO.">{% if gio_planning_fa %}سفارش را جست‌وجو کنید و از ستون «انتخاب» به ردیف‌های GIO اضافه کنید. ستون مخفی عملیاتی وجود ندارد.{% else %}Search for an order and use Select to add it to GIO.{% endif %}</span></p>
               </div>
               <div class="gio-panel-body">
+                <p class="text-muted fs-8"><span data-gio-text data-plan-fa="ثبت GIO از مرحله تایید بازرگانی مجاز است؛ این مجوز به معنای آمادگی کالا برای پکینگ نیست." data-plan-en="GIO registration is allowed from Trade approval; this does not mean the goods are ready for Packing.">{% if gio_planning_fa %}ثبت GIO از مرحله تایید بازرگانی مجاز است؛ این مجوز به معنای آمادگی کالا برای پکینگ نیست.{% else %}GIO registration is allowed from Trade approval; this does not mean the goods are ready for Packing.{% endif %}</span></p>
                 <div class="table-responsive">
                   <table id="quick-gio-list" class="table table-hover table-bordered align-middle text-center w-100"></table>
                 </div>
@@ -268,7 +269,9 @@
               </div>
             </section>
           </div>
-        {% if gio_can_plan %}{% include 'order/gio/planning.html' %}
+        {% if gio_can_plan %}
+        <p class="text-muted fs-8"><span data-gio-text data-plan-fa="جدول برنامه‌ریزی زیر فعلاً تاریخ مرحله پرداخت / PACKING / GIO را نشان می‌دهد؛ مجوز ثبت در جدول انتخاب بالا مستقل است." data-plan-en="The planning table below still shows the Payment / PACKING / GIO stage timing; registration eligibility is independent in the picker above.">{% if gio_planning_fa %}جدول برنامه‌ریزی زیر فعلاً تاریخ مرحله پرداخت / PACKING / GIO را نشان می‌دهد؛ مجوز ثبت در جدول انتخاب بالا مستقل است.{% else %}The planning table below still shows the Payment / PACKING / GIO stage timing; registration eligibility is independent in the picker above.{% endif %}</span></p>
+        {% include 'order/gio/planning.html' %}
         {% include 'order/consolidation/panel.html' with mode='gio' fa=gio_planning_fa only %}{% endif %}
         </section>
 

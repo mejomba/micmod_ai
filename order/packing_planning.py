@@ -14,6 +14,7 @@ from .gio_planning import (GIO_STAGE, STAGE_FIELD, _sum, allocation_queryset,
                            can_plan, scoped_orders)
 from .models import Order, GIOItem, PackingItem
 from .scheduling_milestones import GIO_ENTRY
+from .scheduling_rules import PACKING_ALLOCATION_STAGE
 
 VALID_FORECASTS = ('estimated', 'provisional', 'declared')
 SORTS = {'order': ('order_number', 'pk'), 'quantity': ('-remaining_packing', 'pk'),
@@ -36,7 +37,7 @@ def packing_capacity_queryset(qs):
                  ~Q(legacy_gio=F('active_gio')), then=Value(True)),
             default=Value(False), output_field=BooleanField()),
         packing_ready_quantity=Case(
-            When(Q(**{STAGE_FIELD:GIO_STAGE}) &
+            When(Q(**{STAGE_FIELD:PACKING_ALLOCATION_STAGE}) & Q(is_over=False) &
                  Q(active_packing__lte=F('active_gio')) &
                  Q(active_gio__lte=F('effective_quantity')) &
                  Q(active_packing__lte=F('effective_quantity')),
@@ -58,7 +59,10 @@ def validate_new_packing_allocation(order, user, requested):
         raise ValueError('Invalid Packing quantity.')
     if not isfinite(amount) or amount <= 0:
         raise ValueError('Invalid Packing quantity.')
-    row = packing_capacity_queryset(scoped_orders(user)).filter(pk=order.pk).first()
+    scope = scoped_orders(user) if user is not None else Order.objects.filter(
+        is_deleted=False, is_wh=False, is_bazar=False, cancel=False,
+        sales_admin_cancel=False, is_over=False)
+    row = packing_capacity_queryset(scope).filter(pk=order.pk).first()
     if row is None or row.packing_ready_quantity <= 0:
         raise ValueError('Order is not currently available for Packing.')
     if amount > row.packing_ready_quantity:

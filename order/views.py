@@ -64,7 +64,8 @@ from .packing_planning_views import packing_planning
 from .consolidation_views import consolidation
 from .packing_planning import packing_capacity_queryset, validate_new_packing_allocation
 from .gio_planning import scoped_orders
-from .gio_planning import can_plan, ready_orders, validate_new_allocation
+from .gio_planning import (can_plan, ready_orders, validate_new_allocation,
+                           validate_gio_item_change)
 from .forecast_presentation import is_farsi
 from .gio_sepidar import (
     GIOSepidarError, gio_is_locked, gio_document_display, group_states,
@@ -1750,23 +1751,53 @@ class packing_list_form(LoginRequiredMixin, BaseView):
     def get_success_url(self):
         return reverse_lazy('order:packingitem.update', kwargs={'pk': self.object.packing.pk})
 
+    @transaction.atomic
     def post(self, request, *args, **kwargs):
-        packing = None
+        packing_id = request.POST.get('packing') or request.GET.get('pk')
         if self.object:
-            packing = self.object.packing
-        else:
-            packing_id = request.POST.get('packing') or request.GET.get('pk')
-            if packing_id:
-                packing = Packing.objects.filter(pk=packing_id).first()
-
+            if packing_id and str(packing_id) != str(self.object.packing_id):
+                return JsonResponse({'res': 'fail', 'error': 'Packing document cannot be changed.'}, status=400)
+            packing_id = self.object.packing_id
+        try:
+            packing_id = int(packing_id)
+        except (TypeError, ValueError):
+            return JsonResponse({'res': 'fail', 'error': 'Packing is required.'}, status=400)
+        packing = Packing.objects.select_for_update().filter(pk=packing_id, is_deleted=False).first()
         if not user_has_packing_workflow_access(request, packing):
             raise PermissionDenied('Packing workflow access denied.')
+        if not self.object and packing.workflow_state_index() != 0:
+            raise PermissionDenied('Packing items can only be added in the first workflow state.')
+        if self.object:
+            current = PackingItem._base_manager.select_for_update().get(pk=self.object.pk)
+            if current.is_deleted or current.packing_id != packing.pk:
+                return JsonResponse({'res': 'fail', 'error': 'Packing row changed; reload.'}, status=409)
+            self.object = current
+        order_id = request.POST.get('order') or getattr(self.object, 'order_id', None)
+        if self.object and str(order_id) != str(self.object.order_id):
+            return JsonResponse({'res': 'fail', 'error': 'Packing order cannot be changed.'}, status=400)
+        try:
+            order_id = int(order_id)
+        except (TypeError, ValueError):
+            return JsonResponse({'res': 'fail', 'error': 'Order is required.'}, status=400)
+        order = Order.objects.select_for_update().filter(pk=order_id).first()
+        if not order:
+            return JsonResponse({'res': 'fail', 'error': 'Order is not available.'}, status=400)
+        try:
+            previous_qty = float(getattr(self.object, 'quantity', 0) or 0)
+            requested_qty = float(request.POST.get('quantity', previous_qty))
+            if not isfinite(requested_qty) or requested_qty <= 0:
+                raise ValueError('Invalid Packing quantity.')
+            if not self.object or requested_qty > previous_qty:
+                validate_new_packing_allocation(order, request.user, requested_qty - previous_qty)
+        except (TypeError, ValueError) as exc:
+            return JsonResponse({'res': 'fail', 'error': str(exc)}, status=400)
 
-        x = super().post(request, *args, **kwargs)
+        response = super().post(request, *args, **kwargs)
+        if getattr(self, 'form', None) is not None and self.form.errors:
+            return JsonResponse({'res': 'fail', 'error': self.form.errors.get_json_data()}, status=400)
         if is_ajax(request):
             return JsonResponse({'res': 'success'})
-        else:
-            return x
+        return response
 
     def form_valid(self, form):
         x = super().form_valid(form)
@@ -1902,6 +1933,9 @@ class GIOView(LoginRequiredMixin, BaseView):
         #     self.request.POST._mutable = True
         #     return super().post(request, *args, **kwargs)
 
+        permission = 'order.change_gio' if self.object else 'order.add_gio'
+        if not request.user.is_active or not request.user.has_perm(permission):
+            return JsonResponse({'res': {'error': 'GIO write access denied.'}}, status=403)
         return super().post(request, *args, **kwargs)
 
     def form_valid(self, form):
@@ -1932,62 +1966,52 @@ class GIOItemView(LoginRequiredMixin, BaseView):
 
     @transaction.atomic
     def post(self, request, *args, **kwargs):
-        order_id = self.request.POST.get('order')
-        part_number = self.request.POST.get('part_number')
-        gio_id = self.request.POST.get('gio')
-        current_gio = getattr(self.object, 'gio', None)
-        target_gio = GIO.objects.filter(pk=gio_id).first() if gio_id else current_gio
-        # Lock both parents in a stable order, including moves between GIOs.
-        locked_parents = [
-            GIO.objects.select_for_update().get(pk=parent_id)
-            for parent_id in sorted({
-                g.pk for g in (current_gio, target_gio) if g is not None
-            })
-        ]
-        if any(gio_is_locked(parent) for parent in locked_parents):
+        previous = self.object
+        order_id = request.POST.get('order') or getattr(previous, 'order_id', None)
+        gio_id = request.POST.get('gio') or getattr(previous, 'gio_id', None)
+        try:
+            order_id, gio_id = int(order_id), int(gio_id)
+        except (TypeError, ValueError):
+            return JsonResponse({'res': 'fail', 'error': 'Order and GIO are required.'}, status=400)
+        parent_ids = {gio_id}
+        if previous:
+            parent_ids.add(previous.gio_id)
+        parents = {obj.pk: obj for obj in GIO.objects.select_for_update().filter(
+            pk__in=parent_ids).order_by('pk')}
+        if len(parents) != len(parent_ids) or any(p.is_deleted for p in parents.values()):
+            return JsonResponse({'res': 'fail', 'error': 'GIO is not available.'}, status=400)
+        if any(gio_is_locked(parent) for parent in parents.values()):
             return JsonResponse({'res': {'error': 'GIO is locked after Sepidar sending.'}}, status=409)
-        quantity = float(self.request.POST.get('quantity', 0))
-        if order_id:
-            order = Order.objects.select_for_update().filter(pk=order_id).first()
-            if not order:
-                return JsonResponse({'res': 'fail'}, status=400)
-            if (not self.object or self.object.order_id != order.pk
-                    or self.object.gio_id != getattr(target_gio, 'pk', None)):
-                try:
-                    validate_new_allocation(order, request.user, quantity, target_gio)
-                except ValueError as exc:
-                    messages.error(request, str(exc))
-                    return JsonResponse({'res': 'fail'}, status=400)
-
-            order_quantity = order.final_quantity
-
-            if quantity > order_quantity:
-                messages.error(request, f'تعداد انتخابی در GIO نمیتواند بیشتر از تعداد ثبت شده در سفارش باشد. {quantity} > {order.final_quantity}')
-                return JsonResponse({'res': 'fail'})
-
-            if not self.object and GIOItem.objects.filter(order=order_id, gio_id=gio_id).exists():
-                messages.error(request, f'سفارش {order_id} قبلا در این GIO ثبت شده است')
-                return JsonResponse({'res': 'fail'})
-
-            gio_items = GIOItem.objects.filter(order_id=order_id).exclude(gio_id=gio_id)
-
-            if gio_items:
-                order_quantity_in_gio_items = gio_items.aggregate(sum_quantity=Sum('quantity'))['sum_quantity']
-                if quantity > (order.final_quantity - order_quantity_in_gio_items):
-                    messages.error(request, f'''تعداد {order_quantity_in_gio_items} عدد از سفارش {order_id} در GIO(ها)ی {"و ".join([mark_safe(f"<a href={reverse('order:gio.update', kwargs={'pk': x.gio.pk})}>{x.gio.pk}</a>") for x in gio_items])} ثبت شده است''')
-                    return JsonResponse({'res': 'fail'})
-
-            x = super().post(request, *args, **kwargs)
-            if is_ajax(request):
-                return JsonResponse({'res': 'success'})
-            else:
-                return x
-        else:
-            x = super().post(request, *args, **kwargs)
-            if is_ajax(request):
-                return JsonResponse({'res': 'success'})
-            else:
-                return x
+        item_perm = 'order.change_gioitem' if previous else 'order.add_gioitem'
+        if (not request.user.is_active or not request.user.has_perm(item_perm)
+                or not request.user.has_perm('order.change_gio')):
+            return JsonResponse({'res': 'fail', 'error': 'GIO write access denied.'}, status=403)
+        if previous:
+            current = GIOItem._base_manager.select_for_update().get(pk=previous.pk)
+            if current.is_deleted or current.gio_id != previous.gio_id or current.order_id != previous.order_id:
+                return JsonResponse({'res': 'fail', 'error': 'GIO row changed; reload.'}, status=409)
+            previous = current
+            self.object = current
+        order_ids = {order_id}
+        if previous and previous.order_id:
+            order_ids.add(previous.order_id)
+        locked = {o.pk: o for o in Order.objects.select_for_update().filter(
+            pk__in=order_ids).order_by('pk')}
+        if len(locked) != len(order_ids):
+            return JsonResponse({'res': 'fail', 'error': 'Order is not available.'}, status=400)
+        try:
+            validate_gio_item_change(locked[order_id], request.user,
+                request.POST.get('quantity', getattr(previous, 'quantity', None)),
+                parents[gio_id], previous)
+        except ValueError as exc:
+            messages.error(request, str(exc))
+            return JsonResponse({'res': 'fail', 'error': str(exc)}, status=400)
+        response = super().post(request, *args, **kwargs)
+        if getattr(self, 'form', None) is not None and self.form.errors:
+            return JsonResponse({'res': 'fail', 'error': self.form.errors.get_json_data()}, status=400)
+        if is_ajax(request):
+            return JsonResponse({'res': 'success'})
+        return response
 
     def form_valid(self, form):
         x = super().form_valid(form)
@@ -3720,11 +3744,20 @@ class QuickGIOView(LoginRequiredMixin, View):
         2: update gio and create new gio-items in update
         3: update single gio-item handel in GIOItemView
         """
-        data = json.loads(request.body) or {}
-        data = {k: v for k, v in data.items() if 'form-0-' not in k}  # remove form-0- from data
-        total_forms = data.get('form-TOTAL_FORMS', 1)  # first form is empty
-        gio_id = data.pop('gio_id', 0)
-        gio_for_update = GIO.objects.filter(pk=gio_id)
+        try:
+            data = json.loads(request.body) or {}
+            if not isinstance(data, dict):
+                raise ValueError('Invalid GIO request.')
+            data = {k: v for k, v in data.items() if 'form-0-' not in k}
+            total_forms = int(data.get('form-TOTAL_FORMS', 1))
+            gio_id = int(data.pop('gio_id', pk or 0) or 0)
+            if total_forms < 1 or (pk and gio_id != int(pk)):
+                raise ValueError('Invalid GIO form count or document ID.')
+        except (TypeError, ValueError):
+            return JsonResponse({'res': {'error': 'Invalid GIO request.'}}, status=400)
+        gio_for_update = GIO.objects.filter(pk=gio_id, is_deleted=False)
+        if gio_id and not gio_for_update.exists():
+            return JsonResponse({'res': {'error': 'GIO is not available.'}}, status=404)
 
         gio_data = {
             "gio_date": data.pop('gio_date', None),
@@ -3737,12 +3770,20 @@ class QuickGIOView(LoginRequiredMixin, View):
             with transaction.atomic():
                 if gio_for_update:
                     gio_obj = GIO.objects.select_for_update().get(pk=gio_id)
-                    if gio_is_locked(gio_obj):
+                    if gio_obj.is_deleted or gio_is_locked(gio_obj):
                         return JsonResponse({
                             'res': {'error': 'GIO is locked after Sepidar sending.'},
                         }, status=409)
+                    if not request.user.is_active or not request.user.has_perm('order.change_gio'):
+                        return JsonResponse({'res': {'error': 'GIO write access denied.'}}, status=403)
+                    if total_forms > 1 and not request.user.has_perm('order.add_gioitem'):
+                        return JsonResponse({'res': {'error': 'GIO item add access denied.'}}, status=403)
                     gio_for_update.update(**gio_data)
                 else:
+                    if not request.user.is_active or not request.user.has_perm('order.add_gio'):
+                        return JsonResponse({'res': {'error': 'GIO write access denied.'}}, status=403)
+                    if total_forms > 1 and not request.user.has_perm('order.add_gioitem'):
+                        return JsonResponse({'res': {'error': 'GIO item add access denied.'}}, status=403)
                     gio_obj = GIO(**gio_data)
                     gio_obj.extra_data.request = self.request
                     gio_obj.save()
@@ -4714,6 +4755,11 @@ class QuickPackingView(LoginRequiredMixin, View):
             ):
                 continue
 
+            if quantity_changed and row['quantity'] > float(packing_item.quantity or 0):
+                # An increase consumes new live capacity, too.
+                validate_new_packing_allocation(
+                    order, request.user, row['quantity'] - float(packing_item.quantity or 0),
+                )
             if first_stage or quantity_changed:
                 is_valid, validation_error = order.validate_for_packing(
                     row['quantity'],

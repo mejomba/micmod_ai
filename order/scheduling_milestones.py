@@ -85,7 +85,8 @@ def forecast_stage_milestone(key, target, *, state, evidence, policy, binding,
     return _event_result(key, forecast=result), scoped
 
 
-def allocation_quantities(required, gio_rows, packing_rows, *, at_gio_stage, excluded=False):
+def allocation_quantities(required, gio_rows, packing_rows, *, at_gio_stage, excluded=False,
+                          gio_registration_eligible=None):
     """Current active quantities; rows are (quantity, row_deleted, parent_deleted).
 
     Report raw active totals and a discrepancy separately. Selection capacities
@@ -106,12 +107,17 @@ def allocation_quantities(required, gio_rows, packing_rows, *, at_gio_stage, exc
     unpacked_gio = max(ZERO, min(required, gio) - packed)
     discrepancy = packed > gio or gio > required or packed > required
     selection_discrepancy = legacy_gio != gio or validator_packed != packed or validator_gio != gio
-    can_select = at_gio_stage and not excluded and not discrepancy
+    # Backward-compatible default for existing forecast callers. Operational
+    # GIO callers explicitly pass their independent registration-stage gate.
+    if gio_registration_eligible is None:
+        gio_registration_eligible = at_gio_stage
+    can_register_gio = gio_registration_eligible and not excluded and not discrepancy
+    can_select_packing = at_gio_stage and not excluded and not discrepancy
     return dict(required_quantity=required, gio_registered_quantity=gio,
                 packing_registered_quantity=packed, remaining_gio_quantity=remaining_gio,
                 unpacked_gio_quantity=unpacked_gio,
-                ready_gio_quantity=min(remaining_gio, max(ZERO, required-legacy_gio)) if can_select else ZERO,
-                ready_packing_quantity=min(unpacked_gio, max(ZERO, min(required, validator_gio)-validator_packed)) if can_select else ZERO,
+                ready_gio_quantity=min(remaining_gio, max(ZERO, required-legacy_gio)) if can_register_gio else ZERO,
+                ready_packing_quantity=min(unpacked_gio, max(ZERO, min(required, validator_gio)-validator_packed)) if can_select_packing else ZERO,
                 allocation_discrepancy=discrepancy, selection_discrepancy=selection_discrepancy)
 
 

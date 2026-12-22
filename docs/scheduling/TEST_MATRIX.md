@@ -251,3 +251,8 @@ workflow.test_policy_calendar_link: ۱۲ test method نوشته‌شده؛ exact
 - A1.3c browser T08 actual receipt PASS (user-reported 2026-12-20). T09/T10 pending. Order-list Quick Packing link correction requires 5 dedicated tests and role-based browser regression; see [order list regression](../../order/ORDER_LIST_FIX.md). No full phase acceptance.
 
 - 2026-12-20: T09 automated PASS (user-reported, 4 defined tests; raw count/skip not supplied), manual revision comparison BLOCKED (no history on QA orders). T10 PASS user-reported (count-only evidence, raw counts not supplied). Quick Packing link confirmed by user, role-specific and 5-test regression results pending. Final same-label keepdb/clean suite in OPERATIONS; explicit browser exception decision pending.
+
+
+## Portal completion Phase 1A cases
+
+See ACCEPTANCE_PORTAL_PHASE1A.md. Automated cases include all six trade stages, earlier/unknown/closed states, partial capacity, return preservation, legacy form, view-only POST rejection, separate quantity gates, physical forecast compatibility and PostgreSQL concurrent allocation by two documents. The concurrency case exercises the locked service/write protocol with separate database connections. The original regression remains required. T09 A1.3c browser-only exception does not waive the new Phase 1A checks.

@@ -13,6 +13,11 @@ ORDER_STAGES = (
     ('final_trade_approval', 'تایید نهایی بازرگانی', 1),
     ('payment_gio', 'پرداخت / PACKING / GIO', 2),
 )
+# Operational registration is allowed from trade approval onward, but Packing
+# retains its separate, later stage gate. These are real workflow labels.
+GIO_REGISTRATION_STAGES = tuple(label for _, label, _ in ORDER_STAGES)
+PACKING_ALLOCATION_STAGE = ORDER_STAGES[-1][1]
+
 PACKING_STAGES = (
     ('draft', 'پیش‌نویس', 1), ('handover', 'تحویل شرکت حمل', 2),
     ('shipping', 'حمل', 0), ('warehouse_bill', 'قبض انبار', 0),

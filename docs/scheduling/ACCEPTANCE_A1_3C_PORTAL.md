@@ -35,3 +35,8 @@ Gate: اعلام PASS/FAIL/BLOCKED/N/A با علت و تصمیم صریح، raw 
 - T10: کاربر نتیجه مطابق انتظار را اعلام کرد؛ کنترل قبل/بعد تعداد رکوردهای forecast/step/anchor/queue/policy طبق دستور انجام شد. اعداد خام دریافت نشده؛ این کنترل به‌تنهایی تغییر محتوای رکورد موجود را اثبات نمی‌کند.
 - Quick Packing link: کاربر اصلاح لینک را تأیید کرد؛ نتیجه مستقل هر نقش و خروجی ۵ تست اختصاصی دریافت نشده.
 - Gate پایانی: suite یکسان keepdb و clean شامل ۵ تست لینک، check/makemigrations/migrate --plan، raw counts/skip، و تصمیم صریح درباره استثنای مرورگری T09. A1.4 هنوز باز نشده است.
+
+
+## 2026-12-22 — Phase 0 decision
+
+Owner reported all instructed A1.3c tests successful and explicitly accepted Phase 0. T09 browser acceptance is waived by the owner for this increment; its automated test is accepted instead. Audit on portal_test: PostgreSQL 19.0, nine guard tables checked, 0 pending/retrying/delayed jobs, 0 current forecasts, missing effective order and packing policies. The command exited with Scheduling deployment checks failed. This is NOT a passed deployment audit and does not authorize activating scheduling. Phase 1A may proceed independently; no policy publication or forecast generation is authorized by this decision.

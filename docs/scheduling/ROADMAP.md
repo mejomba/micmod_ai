@@ -326,3 +326,8 @@
 
 ### 2026-12-20 — تکمیل جزئی T09/T10
 - T09 automated PASS کاربر، تاریخچه سفارش‌های آزمایشی صفر (browser BLOCKED)؛ T10 مطابق انتظار و لینک Quick Packing اصلاح‌شده به گزارش کاربر. raw log/عددمقایسه/جزئیات نقش دریافت نشده. رگرسیون کامل keepdb/clean و استثنای مرورگر T09 نیازمند تأیید مستقل؛ A1.4 متوقف. [نتایج پذیرش](ACCEPTANCE_A1_3C_PORTAL.md).
+
+
+## Portal completion incremental gate (2026-12-22)
+
+Phase 0 accepted; T09 browser exception explicitly granted. Phase 1A implements actual GIO entry from trade approval, not earlier, with capacity and independent Packing eligibility. Phase 1B/C (proposals, forecasting/future-date presentation and subsequent approved scope) remain separate acceptance increments. No live policy activation, integration execution, merge or production deployment authorized. See ACCEPTANCE_PORTAL_PHASE1A.md.

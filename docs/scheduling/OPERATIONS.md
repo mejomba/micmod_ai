@@ -302,3 +302,8 @@ dc exec web python manage.py test $LABELS -v 2
 فقط test_portal_test اختصاصی پس از تأیید اتصال PostgreSQL قابل recreation؛ بدون skip/disable migration، حذف volume یا DB عملیاتی. هیچ migration جدید؛ 0016 قبلی در portal_test لازم است. هیچ publish، seed، worker، queue/refresh واقعی، backfill، Sepidar یا merge مجاز نیست. [پذیرش عملی و محدودیت داده](ACCEPTANCE_A1_3C_PORTAL.md). Django/PostgreSQL/browser NOT RUN توسط دستیار؛ A1.4 بعد از تأیید.
 
 2026-12-20: T09 automated و T10 طبق گزارش کاربر PASS؛ linked browser history به علت Total: 0 BLOCKED، تصمیم استثنا باز. آخرین suite بالا شامل order.test_order_list_packing_links است؛ قبل از clean verify نام و engine دیتابیس تست اختصاصی، اجراها سریالی، ثبت raw counts و check/migration plan. هنوز full gate تأیید نشده.
+
+
+## Phase 1A operator gate
+
+2026-12-22: owner accepted Phase 0 and the T09 browser exception. portal_test audit still failed because order and packing have no effective policy. Zero forecasts and jobs are not a successful live deployment audit. Do not seed/publish a policy, enqueue, run workers, send to Sepidar/Shop or deploy as a consequence of this increment. Run Phase 1A acceptance only on the isolated test environment; see ACCEPTANCE_PORTAL_PHASE1A.md.

@@ -16,6 +16,8 @@ from .models import Order, GIO, GIOItem
 from .gio_planning import (planning_queryset, ready_orders, validate_new_allocation,
                            page_rows, GIO_STAGE)
 from .forms import GIOItemForm
+from .packing_planning import packing_capacity_queryset, validate_new_packing_allocation
+from .scheduling_rules import GIO_REGISTRATION_STAGES
 from .scheduling_seed import seed_policy
 from .forecast_service import recalculate
 from .scheduling_milestones import GIO_ENTRY
@@ -40,7 +42,7 @@ class GIOPlanningTests(TestCase):
         return order
 
     def test_future_never_selectable_even_with_direct_post(self):
-        future = self.order()
+        future = self.order('تایید مدیر فروش')
         self.assertFalse(ready_orders(self.admin).filter(pk=future.pk).exists())
         with self.assertRaises(ValueError):
             validate_new_allocation(future,self.admin,1)
@@ -51,6 +53,68 @@ class GIOPlanningTests(TestCase):
         self.assertEqual(response.status_code,400)
         self.assertEqual(GIO.objects.count(),before)
         self.assertFalse(GIOItem.objects.filter(order=future).exists())
+
+    def test_every_trade_stage_registers_gio_but_only_payment_stage_packs(self):
+        for stage in GIO_REGISTRATION_STAGES:
+            with self.subTest(stage=stage):
+                order = self.order(stage)
+                GIOItem.objects.create(order=order, gio=GIO.objects.create(gio_date=date.today()), quantity=40)
+                self.assertTrue(ready_orders(self.admin).filter(pk=order.pk).exists())
+                self.assertEqual(validate_new_allocation(order, self.admin, 60), 60)
+                row = packing_capacity_queryset(Order.objects.filter(pk=order.pk)).get()
+                self.assertEqual(row.packing_ready_quantity, 40 if stage == GIO_STAGE else 0)
+                if stage != GIO_STAGE:
+                    with self.assertRaises(ValueError):
+                        validate_new_packing_allocation(order, self.admin, 1)
+
+    def test_closed_unknown_and_sales_stages_do_not_register(self):
+        for stage, attrs in [('پیش نویس', {}), ('تایید مدیر فروش', {}),
+                             ('مرحله نهایی', {}), ('unknown', {}),
+                             ('تایید بازرگانی', {'is_over': True})]:
+            with self.subTest(stage=stage, attrs=attrs):
+                order = self.order(stage, **attrs)
+                self.assertFalse(ready_orders(self.admin).filter(pk=order.pk).exists())
+                with self.assertRaises(ValueError):
+                    validate_new_allocation(order, self.admin, 1)
+
+    def test_return_preserves_old_gio_and_blocks_new_or_increase(self):
+        order = self.order('تایید بازرگانی')
+        gio = GIO.objects.create(gio_date=date.today())
+        row = GIOItem.objects.create(order=order, gio=gio, quantity=40)
+        event = WorkFlow.objects.create(content_type=self.ct, object_id=order.pk,
+            state='تایید بازرگانی', current_state_name='تایید مدیر فروش', wf_status=2, to_user=self.admin)
+        Order.objects.filter(pk=order.pk).update(last_work_flow=event)
+        order.refresh_from_db()
+        self.assertFalse(ready_orders(self.admin).filter(pk=order.pk).exists())
+        from .gio_planning import validate_gio_item_change
+        self.assertEqual(validate_gio_item_change(order, self.admin, 40, gio, row), 40)
+        with self.assertRaises(ValueError):
+            validate_gio_item_change(order, self.admin, 41, gio, row)
+        with self.assertRaises(ValueError):
+            validate_new_allocation(order, self.admin, 1)
+        row.refresh_from_db()
+        self.assertEqual(row.quantity, 40)
+
+    def test_legacy_form_allows_early_trade_registration_and_rejects_over_capacity(self):
+        order = self.order('تایید بازرگانی')
+        gio = GIO.objects.create(gio_date=date.today())
+        form = GIOItemForm(data={'order': order.pk, 'gio': gio.pk, 'quantity': 40})
+        self.assertTrue(form.is_valid(), form.errors)
+        GIOItem.objects.create(order=order, gio=gio, quantity=40)
+        second = GIO.objects.create(gio_date=date.today())
+        form = GIOItemForm(data={'order': order.pk, 'gio': second.pk, 'quantity': 61})
+        self.assertFalse(form.is_valid())
+        self.assertIn('Quantity exceeds live GIO capacity.', form.non_field_errors())
+
+    def test_view_only_user_cannot_create_gio_by_post(self):
+        order = self.order('تایید بازرگانی')
+        self.client.force_login(self.viewer)
+        before = GIO.objects.count()
+        response = self.client.post(reverse('order:quick_gio'),
+            {'gio_date': date.today().isoformat(), 'form-TOTAL_FORMS': 2,
+             'form-1-order': order.pk, 'form-1-quantity': 1}, content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(GIO.objects.count(), before)
 
     def test_capacity_and_partial_allocations(self):
         ready = self.order(GIO_STAGE)
@@ -132,7 +196,7 @@ class GIOPlanningTests(TestCase):
         response = self.client.get(self.url,{'date_from':day.isoformat(),'date_to':day.isoformat()})
         self.assertEqual(response.status_code,200)
         self.assertEqual([r['order'].pk for r in response.context['rows']],[order.pk])
-        self.assertFalse(ready_orders(self.admin).filter(pk=order.pk).exists())
+        self.assertTrue(ready_orders(self.admin).filter(pk=order.pk).exists())
 
     def test_old_actual_entry_after_return_is_not_future_forecast(self):
         seed_policy('order', user=self.admin, publish=True)
@@ -149,7 +213,7 @@ class GIOPlanningTests(TestCase):
         self.assertIsNone(obj.planning_at)
 
     def test_valid_row_followed_by_future_row_rolls_back_entire_request(self):
-        ready, future = self.order(GIO_STAGE), self.order()
+        ready, future = self.order('تایید بازرگانی'), self.order('تایید مدیر فروش')
         payload = {'gio_date':date.today().isoformat(),'form-TOTAL_FORMS':3,
                    'form-1-order':ready.pk,'form-1-quantity':20,
                    'form-2-order':future.pk,'form-2-quantity':1}
@@ -164,7 +228,7 @@ class GIOPlanningTests(TestCase):
         self.assertEqual(GIOItem.objects.get(order=ready).quantity,20)
 
     def test_legacy_form_rejects_new_future_order(self):
-        order = self.order()
+        order = self.order('تایید مدیر فروش')
         gio = GIO.objects.create(gio_date=date.today())
         form = GIOItemForm(data={'order':order.pk,'gio':gio.pk,'quantity':1})
         self.assertFalse(form.is_valid())
@@ -187,8 +251,8 @@ class GIOPlanningTests(TestCase):
 
     def test_original_picker_datatable_post_renders_live_capacity(self):
         # Order.save() assigns the real order number on creation.
-        ready = self.order(GIO_STAGE)
-        future = self.order()
+        ready = self.order('تایید بازرگانی')
+        future = self.order('تایید مدیر فروش')
         gio = GIO.objects.create(gio_date=date.today())
         GIOItem.objects.create(order=ready, gio=gio, quantity=30)
         columns = ('order_number', 'item__part_number', 'quantity',

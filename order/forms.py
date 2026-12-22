@@ -1,3 +1,4 @@
+from math import isfinite
 from django import forms
 from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.core.exceptions import ValidationError
@@ -636,6 +637,35 @@ class PackingItemForm(CustomBaseModelForm):
         if request and request.user.base_group == 'trade':
             self.make_hidden(['wh_receipt_quantity'])
 
+    def clean(self):
+        cleaned = super().clean()
+        order = cleaned.get('order')
+        packing = cleaned.get('packing')
+        quantity = cleaned.get('quantity')
+        previous = self.instance
+        if order is None or packing is None or quantity is None:
+            raise ValidationError('Order, Packing and quantity are required.')
+        if not isfinite(quantity) or quantity <= 0:
+            raise ValidationError('Packing quantity must be positive.')
+        if cleaned.get('is_deleted') or packing.is_deleted or (previous.pk and previous.is_deleted):
+            raise ValidationError('Packing or row is not available.')
+        if previous.pk and (previous.order_id != order.pk or previous.packing_id != packing.pk):
+            raise ValidationError('An existing Packing row cannot be moved to another order or document.')
+        if not previous.pk and packing.workflow_state_index() != 0:
+            raise ValidationError('Packing items can only be added in the first workflow state.')
+        delta = quantity - (previous.quantity or 0) if previous.pk else quantity
+        if previous.pk and delta and previous.sepidar_transfer_lines.filter(
+                transfer__status__in=('success', 'sending', 'unknown')).exists():
+            raise ValidationError('A Sepidar transfer exists; quantity cannot be changed.')
+        if delta > 0 or not previous.pk:
+            from .packing_planning import validate_new_packing_allocation
+            request = (self.initial.get('constraint') or {}).get('request')
+            try:
+                validate_new_packing_allocation(order, request.user if request else None, delta)
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
+        return cleaned
+
 PackingItemFormSet = formset_factory(PackingItemForm, extra=1)
 
 
@@ -697,19 +727,18 @@ class GIOItemForm(CustomBaseModelForm):
         cleaned = super().clean()
         order = cleaned.get('order')
         gio = cleaned.get('gio')
-        if order is None or (self.instance.pk and self.instance.order_id == order.pk
-                             and self.instance.gio_id == getattr(gio, 'pk', None)):
-            return cleaned
-        # Legacy form/formset routes must not introduce a new future allocation.
-        # Editing an existing unchanged allocation is intentionally unaffected.
-        from .gio_planning import GIO_STAGE, scoped_orders
-        if (order.is_deleted or order.cancel or order.sales_admin_cancel
-                or order.is_wh or order.is_bazar or not order.last_work_flow_id
-                or order.last_work_flow.current_state_name != GIO_STAGE):
-            raise ValidationError('Order is not available for GIO.')
+        quantity = cleaned.get('quantity')
+        if order is None or gio is None or quantity is None:
+            raise ValidationError('Order, GIO and quantity are required.')
+        if cleaned.get('is_deleted') or (self.instance.pk and self.instance.is_deleted):
+            raise ValidationError('GIO row is not available.')
+        from .gio_planning import validate_gio_item_change
         request = (self.initial.get('constraint') or {}).get('request')
-        if request is not None and not scoped_orders(request.user).filter(pk=order.pk).exists():
-            raise ValidationError('Order is not available for GIO.')
+        try:
+            validate_gio_item_change(order, request.user if request else None,
+                                     quantity, gio, self.instance)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
         return cleaned
 
 

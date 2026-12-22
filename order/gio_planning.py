@@ -13,10 +13,11 @@ from workflow.models import WorkFlow
 from workflow.scheduling.models import WorkflowForecast
 from .models import Order, GIOItem, PackingItem
 from .scheduling_milestones import GIO_ENTRY, allocation_quantities, ORDER_HISTORY_STAGES
-from .scheduling_rules import ORDER_STAGES, TARGET, stage_state
+from .scheduling_rules import (GIO_REGISTRATION_STAGES, PACKING_ALLOCATION_STAGE,
+                               TARGET, stage_state)
 from .forecast_presentation import display_date, label, STATUSES, stage_label
 
-GIO_STAGE = ORDER_STAGES[-1][1]
+GIO_STAGE = PACKING_ALLOCATION_STAGE  # existing forecast-stage contract
 STAGE_FIELD = 'last_work_flow__current_state_name'
 SORTS = {'date': ('planning_at', 'pk'), 'order': ('order_number', 'pk'),
          'quantity': ('-remaining_gio', 'pk'), 'stage': (STAGE_FIELD, 'pk'),
@@ -72,6 +73,15 @@ def allocation_queryset(qs):
                  Q(active_packing__gt=F('effective_quantity')) |
                  ~Q(legacy_gio=F('active_gio')), then=Value(True)),
             default=Value(False), output_field=BooleanField()),
+        # Registration eligibility and the historical physical-stage readiness
+        # projection are independent. The latter is revised in Phase 1B/1C.
+        gio_registration_eligible=Case(
+            When(Q(**{STAGE_FIELD+'__in':GIO_REGISTRATION_STAGES}) & Q(is_over=False) &
+                 Q(remaining_gio__gt=0, selection_capacity__gt=0) &
+                 Q(active_packing__lte=F('active_gio')) &
+                 Q(active_gio__lte=F('effective_quantity')) &
+                 Q(active_packing__lte=F('effective_quantity')), then=Value(True)),
+            default=Value(False), output_field=BooleanField()),
         ready=Case(
             When(Q(**{STAGE_FIELD:GIO_STAGE}) &
                  Q(remaining_gio__gt=0, selection_capacity__gt=0) &
@@ -84,33 +94,96 @@ def allocation_queryset(qs):
 
 
 def ready_orders(user):
-    return allocation_queryset(scoped_orders(user)).filter(ready=True)
+    return allocation_queryset(scoped_orders(user)).filter(gio_registration_eligible=True)
+
+
+def _valid_quantity(requested, label='GIO'):
+    try:
+        amount = float(requested)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f'Invalid {label} quantity.')
+    if not isfinite(amount) or amount <= 0:
+        raise ValueError(f'Invalid {label} quantity.')
+    return amount
+
+
+def validate_gio_order(order, user=None):
+    """Current registration-stage and document-scope gate; never a forecast."""
+    if (order.is_deleted or order.cancel or order.sales_admin_cancel or
+            order.is_wh or order.is_bazar or order.is_over or
+            not order.last_work_flow_id or
+            order.last_work_flow.current_state_name not in GIO_REGISTRATION_STAGES):
+        raise ValueError('Order is not available for GIO.')
+    if user is not None and not scoped_orders(user).filter(pk=order.pk).exists():
+        raise ValueError('Order is not available for GIO.')
 
 
 def validate_new_allocation(order, user, requested, gio=None):
     """Live gate, independent of forecast. Caller must lock Order for writes."""
-    try:
-        amount = float(requested)
-    except (TypeError, ValueError, OverflowError):
-        raise ValueError('Invalid GIO quantity.')
-    if not isfinite(amount) or amount <= 0:
-        raise ValueError('Invalid GIO quantity.')
-    if not scoped_orders(user).filter(pk=order.pk).exists():
-        raise ValueError('Order is not available for GIO.')
-    if not order.last_work_flow_id or order.last_work_flow.current_state_name != GIO_STAGE:
-        raise ValueError('Order is not in the GIO stage.')
+    amount = _valid_quantity(requested)
+    validate_gio_order(order, user)
     gio_rows = GIOItem._base_manager.filter(order=order).values_list(
         'quantity', 'is_deleted', 'gio__is_deleted')
     packing_rows = PackingItem._base_manager.filter(order=order).values_list(
         'quantity', 'is_deleted', 'packing__is_deleted')
     allocation = allocation_quantities(order.final_quantity, gio_rows, packing_rows,
-                                      at_gio_stage=True)
+        at_gio_stage=order.last_work_flow.current_state_name == PACKING_ALLOCATION_STAGE,
+        gio_registration_eligible=True)
     if amount > allocation['ready_gio_quantity']:
         raise ValueError('Quantity exceeds live GIO capacity.')
     if gio is not None:
+        if gio.is_deleted:
+            raise ValueError('GIO is not available.')
         valid, error = order.validate_for_gio(amount, gio)
         if not valid:
             raise ValueError(error)
+    return amount
+
+
+def _validate_gio_release(order, amount):
+    """A reduction/move must not orphan quantities already in Packing."""
+    gio = GIOItem._base_manager.filter(order=order, is_deleted=False,
+        gio__is_deleted=False).aggregate(total=Sum('quantity'))['total'] or 0
+    packed = PackingItem._base_manager.filter(order=order, is_deleted=False,
+        packing__is_deleted=False).aggregate(total=Sum('quantity'))['total'] or 0
+    if float(gio) - amount < float(packed):
+        raise ValueError('GIO reduction would leave already packed quantity without GIO.')
+
+
+def validate_gio_item_change(order, user, requested, gio, previous=None):
+    """Standalone/legacy row change. Lock both affected orders in the caller.
+
+    An unchanged row is historical evidence, not a new allocation. A move or
+    increase must requalify. A reduction must preserve already packed units.
+    """
+    amount = _valid_quantity(requested)
+    if gio is None or gio.is_deleted:
+        raise ValueError('GIO is not available.')
+    same_order = bool(previous and previous.pk and not previous.is_deleted
+                      and previous.order_id == order.pk)
+    same_parent = bool(same_order and previous.gio_id == gio.pk)
+    old_amount = float(previous.quantity or 0) if same_order else 0
+    if user is not None and not scoped_orders(user).filter(pk=order.pk).exists():
+        raise ValueError('Order is not available for GIO.')
+    if same_parent and amount == old_amount:
+        return amount
+    if not same_parent or amount > old_amount:
+        validate_gio_order(order, user)
+    if previous and previous.pk and not previous.is_deleted and previous.order_id and not same_order:
+        source = previous.order
+        if user is not None and not scoped_orders(user).filter(pk=source.pk).exists():
+            raise ValueError('Previous order is not available for GIO.')
+        _validate_gio_release(source, float(previous.quantity or 0))
+    if same_order and amount < old_amount:
+        _validate_gio_release(order, old_amount - amount)
+    duplicates = GIOItem._base_manager.filter(gio=gio, order=order, is_deleted=False)
+    if previous and previous.pk:
+        duplicates = duplicates.exclude(pk=previous.pk)
+    if duplicates.exists():
+        raise ValueError('Duplicate order in GIO.')
+    delta = amount - old_amount
+    if delta > 0:
+        validate_new_allocation(order, user, delta, gio if not same_order else None)
     return amount
 
 

@@ -131,3 +131,8 @@ A1.3c: metadata versioned فقط برای linked policies، هشدار محاس�
 پذیرش جزئی T08 در 2026-12-20 و اصلاح لینک Quick Packing: [راهنمای رگرسیون لیست سفارش](../../order/ORDER_LIST_FIX.md). پذیرش کامل A1.3c هنوز باز است.
 
 آخرین گزارش کاربر 2026-12-20: T09 خودکار و T10 مطابق انتظار؛ تاریخچه سفارش‌های QA صفر؛ لینک Quick Packing تأیید. رگرسیون نهایی و تصمیم صریح استثنای تست تاریخچه مرورگر لازم است. [جزئیات](ACCEPTANCE_A1_3C_PORTAL.md).
+
+
+## Portal completion — Phase 1A (2026-12-22)
+
+Phase 0 is owner-accepted (T09 browser exception recorded). Phase 1A separates operational GIO registration at trade approval onward from physical Packing eligibility. See [Phase 1A acceptance](ACCEPTANCE_PORTAL_PHASE1A.md). Implementation requires PostgreSQL regression and owner acceptance before Phase 1B. Live scheduling deployment remains blocked by missing effective order/packing policies on portal_test. No policy, calendar, forecast, queue or schema mutation is part of this increment.

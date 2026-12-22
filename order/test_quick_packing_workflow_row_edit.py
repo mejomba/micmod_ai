@@ -53,12 +53,14 @@ class QuickPackingWorkflowRowEditTests(SimpleTestCase):
             patch.object(self.view, '_parse_existing_rows', return_value=[self.row]),
             patch('order.views.PackingItem.objects.select_for_update') as item_query,
             patch('order.views.Order.objects.select_for_update') as order_query,
+            patch('order.views.validate_new_packing_allocation') as increase_gate,
         ):
             item_query.return_value.filter.return_value.first.return_value = (
                 self.item if item_exists else None
             )
             order_query.return_value.get.return_value = self.order
             self.view._update_existing_rows(self.request, self.packing)
+            self.increase_gate = increase_gate
 
     def test_assigned_or_supervisor_access_can_edit_later_stage(self):
         self.edit()
@@ -204,6 +206,7 @@ class QuickPackingWorkflowRowEditTests(SimpleTestCase):
         self.order.validate_for_packing.assert_called_once_with(
             6, self.packing, packing_item_obj=self.item,
         )
+        self.increase_gate.assert_called_once_with(self.order, self.request.user, 1)
         self.assertEqual(self.item.net_weight_kg, 12)
         self.assertEqual(self.item.price, 20)
 

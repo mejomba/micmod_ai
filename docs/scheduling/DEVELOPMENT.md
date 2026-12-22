@@ -71,3 +71,8 @@ A1.3a به تأیید کلی کاربر عبور کرد؛ raw logs و تک‌ت�
 
 ## Gate A1.3c (2026-12-19)
 A1.3b tests و practical به دو تأیید جداگانه کاربر رسید. A1.3c پذیرش باز؛ 53 pure PASS توسط دستیار؛ Django/PG و مرورگر باز. [چک‌لیست مرحله](ACCEPTANCE_A1_3C_PORTAL.md)؛ همان labels keepdb/clean و check/schema plan. داده linked fixture تنها در test DB، عدم publish/refresh عملیاتی. A1.4 پس از user gate و طراحی مستقل؛ pin پایدار A5.
+
+
+## Portal completion Phase 1A
+
+Baseline: 99f984cbbccae203461f59c479312c59222aa973; backup ref: backup/pre-portal-completion-phase1-20261222-99f984cb (verified at baseline). Centralized current-state GIO registration and independent Packing gating; legacy and Quick GIO/Packing row write paths enforce capacity and locks. No schema change. Forecast projections retain existing physical-stage semantics pending subsequent phases. See ACCEPTANCE_PORTAL_PHASE1A.md for runnable tests and owner acceptance gate. Phase 1B is not started.

@@ -35,3 +35,8 @@ Run:
 
 Review actual PostgreSQL query plans, access grants, the existing legacy GIO
 formset routes, concurrent writers and both language layouts before final merge.
+
+
+## Phase 1A operational picker
+
+Actual registration opens at تایید بازرگانی through پرداخت / PACKING / GIO, with live scope, nonterminal status, capacity and duplicate checks. It does not imply physical Packing readiness. A returned order retains existing allocations; increasing or creating requires eligible state. Quick GIO uses add_gio/change_gio and add_gioitem as appropriate; legacy row edits also require change_gioitem and change_gio. Existing physical planning projections remain unchanged until subsequent phases. All write validation is server-side inside document/Order locks.

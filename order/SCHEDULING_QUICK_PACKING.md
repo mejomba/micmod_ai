@@ -9,3 +9,8 @@
 - Weight is kg, using the final item's same weight source as the existing picker; calculated weight is for unpacked quantity. Missing weight is not zero.
 - No migrations, seed, queue processing, backfill or external calls needed. Date input remains Gregorian; displayed dates follow portal language. Counts overlap. Tests: python manage.py test order.test_packing_planning -v 2.
 - Layout: planning is a full-width sibling after the existing flex split, within the details tab wrapper; Overview hides both. The DataTable integration test initializes the real endpoint before requesting rows, and forecast-delay fixtures preserve append-only history.
+
+
+## Phase 1A operational gate
+
+Early GIO registration does not make an order selectable for actual Packing. Actual selection/increased quantity still requires payment/PACKING/GIO state, active GIO capacity and access; legacy row writes enforce the same conditions. Existing allocations are not automatically removed by workflow return. Proposed draft rows without actual readiness are a subsequent phase, not part of Phase 1A.

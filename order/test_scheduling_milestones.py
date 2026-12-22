@@ -77,6 +77,16 @@ class MilestoneCalculationTests(SimpleTestCase):
         self.assertEqual(entry_evidence(events)[GIO_ENTRY], events[-1].created_date)
         self.assertEqual(entry_evidence(events)[TRADE_START], events[0].created_date)
 
+    def test_registration_eligibility_is_independent_of_packing_stage(self):
+        allocation = allocation_quantities(100, [(40, False, False)], [],
+            at_gio_stage=False, gio_registration_eligible=True)
+        self.assertEqual(allocation['ready_gio_quantity'], 60)
+        self.assertEqual(allocation['ready_packing_quantity'], 0)
+        allocation = allocation_quantities(100, [(40, False, False)], [],
+            at_gio_stage=True, gio_registration_eligible=True)
+        self.assertEqual(allocation['ready_gio_quantity'], 60)
+        self.assertEqual(allocation['ready_packing_quantity'], 40)
+
     def test_partial_quantities_and_no_double_count(self):
         result = allocation_quantities(1000, [(400, False, False), (200, False, False)],
             [(300, False, False), (100, False, False)], at_gio_stage=True)
