@@ -349,6 +349,7 @@ class Factor(SLSDoc):
 
     @property
     def is_all_supplied2(self):
+        out = False
         wh_supplied = Coalesce(
             Sum(
                 'factoritemsupplylocation__quantity',
@@ -361,13 +362,27 @@ class Factor(SLSDoc):
             output_field=FloatField(),
         )
 
-        x = not (
+        out = not (
             self.factoritem_set
             .annotate(shortage=F('quantity') - wh_supplied)
             .filter(shortage__gt=0.0001)
             .exists()
         )
-        return x
+
+        if out:
+            return out
+
+        try:
+            factoritems = (
+                self.factoritem_set
+                .select_related('supply_locations')
+                .all()
+            )
+            out = all(x.supply_locations.is_all_arrival for x in factoritems)
+        except Exception as e:
+            out = False
+
+        return out
 
 
 class FactorItem(BaseModel):
@@ -510,6 +525,25 @@ class FactorItem(BaseModel):
             return self.fee_after_discount * self.quantity
         except Exception as e:
             return 0
+
+    @property
+    def is_wh2(self):
+        out = False
+
+        if self.factor.is_safe:
+            for x in self.factoritemsupplylocation_set.all():
+                if not x.wh_reserve_id:
+                    out = False
+                    break
+                else:
+                    out = True
+        else:
+            try:
+                out = self.supply_locations.is_wh
+            except Exception as e:
+                out = False
+
+        return out
 
     @property
     def is_wh(self):

@@ -157,7 +157,7 @@ class FactorView(LoginRequiredMixin, BaseView):
                 FactorItem.objects.bulk_update(fis, ["sepidar_id"])
                 messages.success(self.request, f'فاکتور به سپیدار ارسال شد، کد: {self.object.sepidar_number}')
 
-                shop_buy_factor_pk = ShopApiCall.create_shop_buy_factor(self.object, request=self.request)
+                shop_buy_factor_pk = False #ShopApiCall.create_shop_buy_factor(self.object, request=self.request)
                 if shop_buy_factor_pk:
                     self.object.shop_buy_factor_id = shop_buy_factor_pk
                     self.object.extra_data.request = self.request
@@ -336,7 +336,7 @@ class FactorView(LoginRequiredMixin, BaseView):
         if 'send_factor_to_sepidar' in self.request.POST:
             self.send_factor_to_sepidar()
 
-        if 'create_shop_buy_factor' in self.request.POST and not self.object.shop_buy_factor_id and not obj_before_save.shop_buy_factor_id:
+        if False and 'create_shop_buy_factor' in self.request.POST and not self.object.shop_buy_factor_id and not obj_before_save.shop_buy_factor_id:
             shop_buy_factor_pk = ShopApiCall.create_shop_buy_factor(self.object, request=self.request)
             if shop_buy_factor_pk:
                 self.object.shop_buy_factor_id = shop_buy_factor_pk

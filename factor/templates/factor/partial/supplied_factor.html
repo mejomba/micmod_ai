@@ -280,10 +280,16 @@
           return;
         }
 
-        var chips = data.res.map(function (id) {
-          return '<a href="/factor/view/' + id + '" class="sf-chip" target="_blank">' +
-                   '↗ ' + id +
+        var chips = data.res.map(function (t) {
+            if (t[1]){
+                return '<a href="/factor/view/safe/' + t[0] + '" class="sf-chip" target="_blank">' +
+                   '↗ ' + t[0] +
                  '</a>';
+            } else {
+                return '<a href="/factor/view/' + t[0] + '" class="sf-chip" target="_blank">' +
+                   '↗ ' + t[0] +
+                 '</a>';
+            }
         }).join("");
 
         body.innerHTML = '<div class="sf-links">' + chips + '</div>';
