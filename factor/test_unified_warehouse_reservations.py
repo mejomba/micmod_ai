@@ -1,1 +1,253 @@
-IiIiUmVncmVzc2lvbiBjb3ZlcmFnZSBmb3Igd2FyZWhvdXNlIHJlc2VydmF0aW9ucyBhY3Jvc3MgZmFjdG9yIHZlcnNpb25zLgoKUnVuIGluIHRoZSBwb3J0YWwgdGVzdCBlbnZpcm9ubWVudDoKICAgIHB5dGhvbiBtYW5hZ2UucHkgdGVzdCBmYWN0b3IudGVzdF91bmlmaWVkX3dhcmVob3VzZV9yZXNlcnZhdGlvbnMKIiIiCmZyb20gdHlwZXMgaW1wb3J0IFNpbXBsZU5hbWVzcGFjZQpmcm9tIHVuaXR0ZXN0Lm1vY2sgaW1wb3J0IE1vY2ssIHBhdGNoCgpmcm9tIGRqYW5nby5jb3JlLmV4Y2VwdGlvbnMgaW1wb3J0IFZhbGlkYXRpb25FcnJvcgpmcm9tIGRqYW5nby50ZXN0IGltcG9ydCBTaW1wbGVUZXN0Q2FzZSwgVGVzdENhc2UKCmZyb20gZXh0cmFfZGF0YS5tb2RlbHMgaW1wb3J0IEl0ZW0sIEl0ZW1TdG9ja1N1bW1hcnksIFB1cmNoYXNlR3JvdXAKZnJvbSBmYWN0b3IubW9kZWxzIGltcG9ydCBGYWN0b3IsIEZhY3Rvckl0ZW0sIEZhY3Rvckl0ZW1TdXBwbHlMb2NhdGlvbgpmcm9tIGZhY3Rvci5zZXJ2aWNlcy5zdXBwbHkgaW1wb3J0IFN1cHBseUxvY2F0aW9uU2VydmljZSwgX3doX2VudHJ5LCBhdHRhY2hfc3VwcGx5CmZyb20gbWljbW9kX2Jhc2UuYmFzZSBpbXBvcnQgQ3VycmVuY3kKZnJvbSBtaWNtb2RfYmFzZS5tb2RlbHMgaW1wb3J0IE1vbnRoLCBTYWxlVHlwZQpmcm9tIG9yZGVyLm1vZGVscyBpbXBvcnQgT3JkZXIsIE9yZGVyT3JkZXIsIFdoUmVzZXJ2ZQoKCmNsYXNzIFdhcmVob3VzZVN1cHBseVVuaXRUZXN0cyhTaW1wbGVUZXN0Q2FzZSk6CiAgICBkZWYgc2V0VXAoc2VsZik6CiAgICAgICAgc2VsZi5zZXJ2aWNlID0gU3VwcGx5TG9jYXRpb25TZXJ2aWNlKCkKICAgICAgICBzZWxmLmZpID0gU2ltcGxlTmFtZXNwYWNlKHBrPTEwMCwgZmFjdG9yX2lkPTIwLCBnb29kc19jb2RlX2lkPTEpCgogICAgQHN0YXRpY21ldGhvZAogICAgZGVmIHNvdXJjZSgqLCBpdGVtX2lkPTEsIGZpX2l0ZW1faWQ9MSwgd2FyZWhvdXNlPTIsIHF0eT0zMCwKICAgICAgICAgICAgICAgd2hfcXR5PU5vbmUsIGZhY3Rvcl9pZD0yMSwgcGs9ODApOgogICAgICAgIGZhY3RvciA9IFNpbXBsZU5hbWVzcGFjZShwaz1mYWN0b3JfaWQsIGNyZWF0b3JfdXNlcj0nb3duZXInLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBpc19kZWxldGVkPUZhbHNlLCBjYW5jZWw9RmFsc2UsIHNlcGlkYXJfaWQ9Tm9uZSkKICAgICAgICBmaSA9IFNpbXBsZU5hbWVzcGFjZShnb29kc19jb2RlX2lkPWZpX2l0ZW1faWQsIGZhY3Rvcl9pZD1mYWN0b3JfaWQsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgZmFjdG9yPWZhY3RvciwgaXNfZGVsZXRlZD1GYWxzZSkKICAgICAgICB3aCA9IFNpbXBsZU5hbWVzcGFjZShpdGVtX2lkPWl0ZW1faWQsIHNlcGlkYXJfd2hfY29kZT13YXJlaG91c2UsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgcXVhbnRpdHk9cXR5IGlmIHdoX3F0eSBpcyBOb25lIGVsc2Ugd2hfcXR5LAogICAgICAgICAgICAgICAgICAgICAgICAgICAgIGNhbmNlbD1GYWxzZSwgaXNfZGVsZXRlZD1GYWxzZSwgc2F2ZT1Nb2NrKCkpCiAgICAgICAgcmV0dXJuIFNpbXBsZU5hbWVzcGFjZShwaz1waywgZmk9ZmksIGZpX2lkPTIwMCwgd2hfcmVzZXJ2ZV9pZD05MCwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIHdoX3Jlc2VydmU9d2gsIHF1YW50aXR5PXF0eSwgaXNfZGVsZXRlZD1GYWxzZSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIHNhdmU9TW9jaygpLCBvcmRlcl9pZD1Ob25lLCBvcmRlcl9iYXphcl9pZD1Ob25lKQoKICAgIGRlZiB0ZXN0X2ZyZWVfcXR5X2lzX2dsb2JhbF9idXRfbWF4X2luY2x1ZGVzX293bl9yZXNlcnZhdGlvbihzZWxmKToKICAgICAgICByb3cgPSBfd2hfZW50cnkoMiwgJ0NlbnRyYWwnLCAxMDAsIHNlbGYuZmksCiAgICAgICAgICAgICAgICAgICAgICAgIHsoMSwgMik6IFtzZWxmLnNvdXJjZSgpXSwgKDIsIDIpOiBbc2VsZi5zb3VyY2UoaXRlbV9pZD0yKV19LAogICAgICAgICAgICAgICAgICAgICAgICB7KDIsIE5vbmUpOiAyMH0sIHsoMSwgMik6IDYwfSkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJvd1snZnJlZV9xdHknXSwgNDApCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChyb3dbJ21heF9mcmVlX3F0eSddLCA2MCkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKFtyWydpZCddIGZvciByIGluIHJvd1snb3RoZXJfcmVzZXJ2ZXMnXV0sIFs4MF0pCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChyb3dbJ290aGVyX3Jlc2VydmVzX3RvdGFsJ10sIDMwKQoKICAgIGRlZiB0ZXN0X25lZ2F0aXZlX2ZyZWVfa2VlcHNfZXhpc3RpbmdfcXR5X2J1dF9jYW5ub3RfaW5jcmVhc2VfaXQoc2VsZik6CiAgICAgICAgcm93ID0gX3doX2VudHJ5KDIsICdDZW50cmFsJywgMTAsIHNlbGYuZmksIHt9LAogICAgICAgICAgICAgICAgICAgICAgICB7KDIsIE5vbmUpOiAyMH0sIHsoMSwgMik6IDMwfSkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJvd1snZnJlZV9xdHknXSwgLTIwKQogICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwocm93WydtYXhfZnJlZV9xdHknXSwgMjApCgogICAgZGVmIHRlc3RfZXhoYXVzdGVkX2hpc3RvcmljYWxfc291cmNlX2lzX3JldGFpbmVkX3dpdGhvdXRfbmV3X2NhcGFjaXR5KHNlbGYpOgogICAgICAgIHJvdyA9IF93aF9lbnRyeSgyLCAnQ2VudHJhbCcsIDAsIHNlbGYuZmksIHt9LAogICAgICAgICAgICAgICAgICAgICAgICB7KDIsIDgwKTogMS41fSwgeygxLCAyKTogMS41fSkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJvd1snb3RoZXJfcmVzZXJ2ZXNfdG90YWwnXSwgMCkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJvd1snb3RoZXJfcmVzZXJ2ZXMnXVswXVsncHJlc2VsZWN0ZWRfcXR5J10sIDEuNSkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJvd1snb3RoZXJfcmVzZXJ2ZXMnXVswXVsnbWF4X3F0eSddLCAxLjUpCgogICAgZGVmIHRlc3Rfc2FtZV9pbnZvaWNlX3Jlc2VydmVzX25vdF9vZmZlcmVkX2FuZF9mcmFjdGlvbmFsX2xpbWl0KHNlbGYpOgogICAgICAgIHNvdXJjZXMgPSBbc2VsZi5zb3VyY2UoZmFjdG9yX2lkPTIwKSwgc2VsZi5zb3VyY2UocGs9ODEsIHF0eT0zLjUsIHdoX3F0eT0yLjUpXQogICAgICAgIHJvdyA9IF93aF9lbnRyeSgyLCAnQ2VudHJhbCcsIDEwMCwgc2VsZi5maSwgeygxLCAyKTogc291cmNlc30sCiAgICAgICAgICAgICAgICAgICAgICAgIHsoMiwgODEpOiAxLjI1fSwgeygxLCAyKTogNjB9KQogICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwoW3JbJ2lkJ10gZm9yIHIgaW4gcm93WydvdGhlcl9yZXNlcnZlcyddXSwgWzgxXSkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJvd1snb3RoZXJfcmVzZXJ2ZXMnXVswXVsncXR5J10sIDIuNSkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJvd1snb3RoZXJfcmVzZXJ2ZXMnXVswXVsnbWF4X3F0eSddLCAzLjc1KQoKICAgIGRlZiB0ZXN0X3JlamVjdF9jcm9zc19pdGVtX3RyYW5zZmVyX2JlZm9yZV9tdXRhdGluZ19laXRoZXJfcmVzZXJ2ZShzZWxmKToKICAgICAgICBmb3Igc291cmNlIGluIChzZWxmLnNvdXJjZShpdGVtX2lkPTIpLCBzZWxmLnNvdXJjZShmaV9pdGVtX2lkPTIpKToKICAgICAgICAgICAgd2l0aCBzZWxmLnN1YlRlc3Qoc291cmNlPXNvdXJjZSksIHNlbGYuYXNzZXJ0UmFpc2VzKFZhbGlkYXRpb25FcnJvcik6CiAgICAgICAgICAgICAgICBzZWxmLnNlcnZpY2UuX3Rha2VfZnJvbV93YXJlaG91c2VfcmVzZXJ2ZShzZWxmLmZpLCBzb3VyY2UsIDEsIE5vbmUpCiAgICAgICAgICAgIHNvdXJjZS5zYXZlLmFzc2VydF9ub3RfY2FsbGVkKCkKICAgICAgICAgICAgc291cmNlLndoX3Jlc2VydmUuc2F2ZS5hc3NlcnRfbm90X2NhbGxlZCgpCgogICAgZGVmIHRlc3RfcmVqZWN0X2Nyb3NzX3dhcmVob3VzZV9hbmRfZm9yZ2VkX2dyb3VwX2JlZm9yZV9tdXRhdGlvbihzZWxmKToKICAgICAgICBzb3VyY2UgPSBzZWxmLnNvdXJjZSgpCiAgICAgICAgZm9yIGtleSBpbiAoKCd3YXJlaG91c2UnLCA1LCA4MCksICgnbWFya2V0JywgOSwgODApKToKICAgICAgICAgICAgd2l0aCBzZWxmLnN1YlRlc3Qoa2V5PWtleSksIHBhdGNoLm9iamVjdCgKICAgICAgICAgICAgICAgIEZhY3Rvckl0ZW1TdXBwbHlMb2NhdGlvbi5vYmplY3RzLCAnZmlsdGVyJwogICAgICAgICAgICApIGFzIGxvb2t1cDoKICAgICAgICAgICAgICAgIGxvb2t1cC5yZXR1cm5fdmFsdWUuZmlyc3QucmV0dXJuX3ZhbHVlID0gc291cmNlCiAgICAgICAgICAgICAgICB3aXRoIHNlbGYuYXNzZXJ0UmFpc2VzKFZhbGlkYXRpb25FcnJvcik6CiAgICAgICAgICAgICAgICAgICAgc2VsZi5zZXJ2aWNlLl9jcmVhdGVfZnJvbV9rZXkoc2VsZi5maSwga2V5LCAxLCBOb25lKQogICAgICAgICAgICAgICAgc291cmNlLnNhdmUuYXNzZXJ0X25vdF9jYWxsZWQoKQogICAgICAgICAgICAgICAgc291cmNlLndoX3Jlc2VydmUuc2F2ZS5hc3NlcnRfbm90X2NhbGxlZCgpCgogICAgZGVmIHRlc3RfdHJhbnNmZXJfcmVqZWN0c19zZW50X2NhbmNlbGxlZF9vcl9pbnN1ZmZpY2llbnRfc291cmNlKHNlbGYpOgogICAgICAgIHNlbnQgPSBzZWxmLnNvdXJjZSgpCiAgICAgICAgc2VudC5maS5mYWN0b3Iuc2VwaWRhcl9pZCA9IDQyCiAgICAgICAgY2FuY2VsbGVkID0gc2VsZi5zb3VyY2UoKQogICAgICAgIGNhbmNlbGxlZC53aF9yZXNlcnZlLmNhbmNlbCA9IFRydWUKICAgICAgICBmb3Igc291cmNlIGluIChzZW50LCBjYW5jZWxsZWQsIHNlbGYuc291cmNlKHdoX3F0eT0wLjUpKToKICAgICAgICAgICAgd2l0aCBzZWxmLnN1YlRlc3Qoc291cmNlPXNvdXJjZSksIHNlbGYuYXNzZXJ0UmFpc2VzKFZhbGlkYXRpb25FcnJvcik6CiAgICAgICAgICAgICAgICBzZWxmLnNlcnZpY2UuX3Rha2VfZnJvbV93YXJlaG91c2VfcmVzZXJ2ZShzZWxmLmZpLCBzb3VyY2UsIDEsIE5vbmUpCiAgICAgICAgICAgIHNvdXJjZS5zYXZlLmFzc2VydF9ub3RfY2FsbGVkKCkKCiAgICBkZWYgdGVzdF90cmFuc2Zlcl9tZXJnZV90YXJnZXRzX3NhbWVfaXRlbV9hbmRfd2FyZWhvdXNlKHNlbGYpOgogICAgICAgIHNvdXJjZSA9IHNlbGYuc291cmNlKHF0eT0zMCkKICAgICAgICBkZXN0X3doID0gU2ltcGxlTmFtZXNwYWNlKHF1YW50aXR5PTEwLCBzYXZlPU1vY2soKSkKICAgICAgICBkZXN0ID0gU2ltcGxlTmFtZXNwYWNlKHF1YW50aXR5PTEwLCB3aF9yZXNlcnZlPWRlc3Rfd2gsIHNhdmU9TW9jaygpKQogICAgICAgIHJlbGF0ZWQgPSBNb2NrKCkKICAgICAgICByZWxhdGVkLmZpbHRlci5yZXR1cm5fdmFsdWUuc2VsZWN0X3JlbGF0ZWQucmV0dXJuX3ZhbHVlLm9yZGVyX2J5LnJldHVybl92YWx1ZS5maXJzdC5yZXR1cm5fdmFsdWUgPSBkZXN0CiAgICAgICAgc2VsZi5maS5mYWN0b3JpdGVtc3VwcGx5bG9jYXRpb25fc2V0ID0gcmVsYXRlZAogICAgICAgIHdpdGggcGF0Y2gub2JqZWN0KHNlbGYuc2VydmljZSwgJ19ub3RpZnlfdGFrZW4nKToKICAgICAgICAgICAgc2VsZi5zZXJ2aWNlLl90YWtlX2Zyb21fd2FyZWhvdXNlX3Jlc2VydmUoc2VsZi5maSwgc291cmNlLCA1LCBOb25lKQogICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwoKHNvdXJjZS5xdWFudGl0eSwgc291cmNlLndoX3Jlc2VydmUucXVhbnRpdHkpLCAoMjUsIDI1KSkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKChkZXN0LnF1YW50aXR5LCBkZXN0X3doLnF1YW50aXR5KSwgKDE1LCAxNSkpCiAgICAgICAgZmlsdGVycyA9IHJlbGF0ZWQuZmlsdGVyLmNhbGxfYXJncy5rd2FyZ3MKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKGZpbHRlcnNbJ3doX3Jlc2VydmVfX2l0ZW1faWQnXSwgMSkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKGZpbHRlcnNbJ3doX3Jlc2VydmVfX3NlcGlkYXJfd2hfY29kZSddLCAyKQoKICAgIGRlZiB0ZXN0X3ZlcmlmeV9vbl93cml0ZV9zdWJ0cmFjdHNfdGhlX3NoYXJlZF9yZXNlcnZhdGlvbl90b3RhbChzZWxmKToKICAgICAgICBpdGVtID0gTW9jaygpCiAgICAgICAgaXRlbS5yZXNlcnZlZF9jb3VudF9pbl9wb3J0YWwucmV0dXJuX3ZhbHVlID0gNTAKICAgICAgICB3aXRoIHBhdGNoLm9iamVjdChzZWxmLnNlcnZpY2UsICdfcmVmcmVzaF9zdG9jaycsIHJldHVybl92YWx1ZT0xMDApIGFzIGZyZXNoOgogICAgICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHNlbGYuc2VydmljZS53YXJlaG91c2VfZnJlZV9xdHkoaXRlbSwgMiwgZnJlc2g9VHJ1ZSksIDUwKQogICAgICAgICAgICBmcmVzaC5hc3NlcnRfY2FsbGVkX29uY2Vfd2l0aChpdGVtLCAyKQogICAgICAgICAgICBpdGVtLnJlc2VydmVkX2NvdW50X2luX3BvcnRhbC5hc3NlcnRfY2FsbGVkX29uY2Vfd2l0aCgyKQoKICAgIGRlZiB0ZXN0X2ludmFsaWRfcXVhbnRpdGllc19mYWlsX2JlZm9yZV9wbGFuKHNlbGYpOgogICAgICAgIGZpID0gU2ltcGxlTmFtZXNwYWNlKHF1YW50aXR5PTEwKQogICAgICAgIGZvciBiYWQgaW4gKC0xLCBmbG9hdCgnbmFuJyksIGZsb2F0KCdpbmYnKSk6CiAgICAgICAgICAgIHdpdGggc2VsZi5zdWJUZXN0KGJhZD1iYWQpLCBzZWxmLmFzc2VydFJhaXNlcyhWYWxpZGF0aW9uRXJyb3IpOgogICAgICAgICAgICAgICAgc2VsZi5zZXJ2aWNlLl92YWxpZGF0ZShmaSwgW3sKICAgICAgICAgICAgICAgICAgICAnZ3JvdXAnOiAnd2FyZWhvdXNlJywgJ3NvdXJjZV9pZCc6ICcyJywKICAgICAgICAgICAgICAgICAgICAnaXNfbmV3JzogRmFsc2UsICdxdHlfZnJlZSc6IGJhZCwKICAgICAgICAgICAgICAgIH1dKQoKCmNsYXNzIFdhcmVob3VzZVJlc2VydmF0aW9uT1JNVGVzdHMoVGVzdENhc2UpOgogICAgIiIiVXNlIHBvcnRhbCBEQiBmaXh0dXJlcyBvbmx5OyBubyBjb250YWN0IHdpdGggb3BlcmF0aW9uYWwgU2VwaWRhci4iIiIKCiAgICBAc3RhdGljbWV0aG9kCiAgICBkZWYgaW5zZXJ0KG1vZGVsLCAqKmt3YXJncyk6CiAgICAgICAgb2JqID0gbW9kZWwoKiprd2FyZ3MpCiAgICAgICAgIyBCeXBhc3Mgd29ya2Zsb3dzLCBjdXN0b20gc2F2ZXMgYW5kIGNoYW5nZSBsb2dzIGluIGZpeHR1cmUgc2V0dXAuCiAgICAgICAgbW9kZWwub2JqZWN0cy5idWxrX2NyZWF0ZShbb2JqXSkKICAgICAgICByZXR1cm4gb2JqCgogICAgQGNsYXNzbWV0aG9kCiAgICBkZWYgc2V0VXBUZXN0RGF0YShjbHMpOgogICAgICAgIGNscy5ncm91cCA9IGNscy5pbnNlcnQoUHVyY2hhc2VHcm91cCwgdGl0bGU9J1dhcmVob3VzZSBSZWdyZXNzaW9uIEdyb3VwJykKICAgICAgICBjbHMuY3VycmVuY3kgPSBjbHMuaW5zZXJ0KEN1cnJlbmN5LCB0aXRsZT0nV2FyZWhvdXNlIFRlc3QnLCB0aXRsZV9lbj0nV0hUJykKICAgICAgICBtb250aCA9IGNscy5pbnNlcnQoTW9udGgsIHRpdGxlPSdUZXN0JywgbW9udGg9MCkKICAgICAgICBjbHMuc2FsZV90eXBlID0gY2xzLmluc2VydChTYWxlVHlwZSwgdGl0bGU9J1dhcmVob3VzZSB0ZXN0JywgbnVtYmVyPTkwMSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBtb250aD1tb250aCwgY3VycmVuY3k9Y2xzLmN1cnJlbmN5KQogICAgICAgIGNscy5pdGVtX2EgPSBjbHMuaW5zZXJ0KEl0ZW0sIHNrdT0nV0gtUkVHLUEnLCBwYXJ0X251bWJlcj0nV2FyZWhvdXNlIFJFRyBBJywKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBwdXJjaGFzZV9ncm91cD1jbHMuZ3JvdXAsIHNlcGlkYXJfaWRfMD05MDEwMSkKICAgICAgICBjbHMuaXRlbV9iID0gY2xzLmluc2VydChJdGVtLCBza3U9J1dILVJFRy1CJywgcGFydF9udW1iZXI9J1dhcmVob3VzZSBSRUcgQicsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgcHVyY2hhc2VfZ3JvdXA9Y2xzLmdyb3VwLCBzZXBpZGFyX2lkXzA9OTAxMDIpCgogICAgZGVmIGZhY3RvcihzZWxmLCAqKmt3YXJncyk6CiAgICAgICAgZmllbGRzID0geydpc19zYWZlJzogVHJ1ZSwgJ3NhbGVfdHlwZSc6IHNlbGYuc2FsZV90eXBlLAogICAgICAgICAgICAgICAgICAnY3VycmVuY3lfcmVmJzogc2VsZi5jdXJyZW5jeSwgKiprd2FyZ3N9CiAgICAgICAgcmV0dXJuIHNlbGYuaW5zZXJ0KEZhY3RvciwgKipmaWVsZHMpCgogICAgZGVmIGZpKHNlbGYsIGl0ZW0sIGZhY3Rvcj1Ob25lLCAqKmt3YXJncyk6CiAgICAgICAgaWYgZmFjdG9yIGlzIE5vbmU6CiAgICAgICAgICAgIGZhY3RvciA9IHNlbGYuZmFjdG9yKCkKICAgICAgICByZXR1cm4gc2VsZi5pbnNlcnQoRmFjdG9ySXRlbSwgZ29vZHNfY29kZT1pdGVtLCBmYWN0b3I9ZmFjdG9yLAogICAgICAgICAgICAgICAgICAgICAgICAgICBxdWFudGl0eT0xMDAsICoqa3dhcmdzKQoKICAgIGRlZiBhbGxvY2F0aW9uKHNlbGYsIGZpLCBxdHksICosIGl0ZW09Tm9uZSwgd2FyZWhvdXNlPTIsIHdoX2NhbmNlbD1GYWxzZSwgKiprd2FyZ3MpOgogICAgICAgIHJlc2VydmUgPSBzZWxmLmluc2VydChXaFJlc2VydmUsIGl0ZW09aXRlbSBvciBmaS5nb29kc19jb2RlLCBxdWFudGl0eT1xdHksCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIHNlcGlkYXJfd2hfY29kZT13YXJlaG91c2UsIGNhbmNlbD13aF9jYW5jZWwpCiAgICAgICAgcmV0dXJuIHNlbGYuaW5zZXJ0KEZhY3Rvckl0ZW1TdXBwbHlMb2NhdGlvbiwKICAgICAgICAgICAgICAgICAgICAgICAgICAgZmk9ZmksIHdoX3Jlc2VydmU9cmVzZXJ2ZSwgcXVhbnRpdHk9cXR5LCAqKmt3YXJncykKCiAgICBkZWYgbGVnYWN5X3Jlc2VydmVzKHNlbGYpOgogICAgICAgIGZhY3RvciA9IHNlbGYuZmFjdG9yKGlzX3NhZmU9RmFsc2UpCiAgICAgICAgb3JkZXIgPSBzZWxmLmluc2VydChPcmRlciwgaXRlbT1zZWxmLml0ZW1fYSwgcXVhbnRpdHk9MTUsIGlzX3doPVRydWUsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICByZWNlaXB0X2luX3doPVRydWUsIHNlcGlkYXJfd2hfY29kZT0yKQogICAgICAgIGZpcnN0ID0gc2VsZi5maShzZWxmLml0ZW1fYSwgZmFjdG9yLCBzdXBwbHlfbG9jYXRpb25zPW9yZGVyKQogICAgICAgIHNlY29uZCA9IHNlbGYuZmkoc2VsZi5pdGVtX2EsIGZhY3Rvciwgc3VwcGx5X2xvY2F0aW9ucz1vcmRlcikKICAgICAgICAjIENvdW50IHRoZSByZWNlaXZlZCBvcmRlciBvbmNlOyBkbyBub3QgYWxzbyBjb3VudCBpdHMgbGlua2VkIHJlc2VydmUuCiAgICAgICAgc2VsZi5pbnNlcnQoT3JkZXJPcmRlciwgZmk9Zmlyc3QsIGl0ZW09c2VsZi5pdGVtX2EsIG9yZGVyX3JlbD1vcmRlciwKICAgICAgICAgICAgICAgICAgICBzZXBpZGFyX3doX2NvZGU9MiwgcXVhbnRpdHk9MTUpCiAgICAgICAgc2VsZi5pbnNlcnQoT3JkZXJPcmRlciwgZmk9c2Vjb25kLCBpdGVtPXNlbGYuaXRlbV9hLCBzZXBpZGFyX3doX2NvZGU9MiwKICAgICAgICAgICAgICAgICAgICBxdWFudGl0eT01KQoKICAgIGRlZiB0ZXN0X29sZF9uZXdfYWN0aXZlX29ubHlfYW5kX2l0ZW1fd2FyZWhvdXNlX2lzb2xhdGlvbihzZWxmKToKICAgICAgICBzZWxmLmxlZ2FjeV9yZXNlcnZlcygpCiAgICAgICAgc2VsZi5hbGxvY2F0aW9uKHNlbGYuZmkoc2VsZi5pdGVtX2EpLCAzMCwgd2hfY29kZT1Ob25lKQogICAgICAgIHNlbGYuYWxsb2NhdGlvbihzZWxmLmZpKHNlbGYuaXRlbV9hKSwgNCwgd2FyZWhvdXNlPTUpCiAgICAgICAgc2VsZi5hbGxvY2F0aW9uKHNlbGYuZmkoc2VsZi5pdGVtX2IpLCAxMCkKICAgICAgICBzZWxmLmFsbG9jYXRpb24oc2VsZi5maShzZWxmLml0ZW1fYSwgc2VsZi5mYWN0b3Ioc2VwaWRhcl9pZD0xMjMpKSwgOTApCiAgICAgICAgc2VsZi5hbGxvY2F0aW9uKHNlbGYuZmkoc2VsZi5pdGVtX2EsIHNlbGYuZmFjdG9yKGNhbmNlbD1UcnVlKSksIDkwKQogICAgICAgIHNlbGYuYWxsb2NhdGlvbihzZWxmLmZpKHNlbGYuaXRlbV9hLCBzZWxmLmZhY3Rvcihpc19kZWxldGVkPVRydWUpKSwgOTApCiAgICAgICAgc2VsZi5hbGxvY2F0aW9uKHNlbGYuZmkoc2VsZi5pdGVtX2EpLCA5MCwgaXNfZGVsZXRlZD1UcnVlKQogICAgICAgIHNlbGYuYWxsb2NhdGlvbihzZWxmLmZpKHNlbGYuaXRlbV9hKSwgOTAsIHdoX2NhbmNlbD1UcnVlKQogICAgICAgIHNlbGYuYWxsb2NhdGlvbihzZWxmLmZpKHNlbGYuaXRlbV9hLCBpc19kZWxldGVkPVRydWUpLCA5MCkKICAgICAgICBzZWxmLmFsbG9jYXRpb24oc2VsZi5maShzZWxmLml0ZW1fYSksIDApCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChzZWxmLml0ZW1fYS5yZXNlcnZlZF9jb3VudF9pbl9wb3J0YWwoJzInKSwgNTApCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChJdGVtLnJlc2VydmVkX3F1YW50aXRpZXNfaW5fcG9ydGFsKAogICAgICAgICAgICBbc2VsZi5pdGVtX2EucGssIHNlbGYuaXRlbV9iLnBrXSwgWzIsIDVdCiAgICAgICAgKSwgeyhzZWxmLml0ZW1fYS5waywgMik6IDUwLCAoc2VsZi5pdGVtX2EucGssIDUpOiA0LAogICAgICAgICAgICAoc2VsZi5pdGVtX2IucGssIDIpOiAxMH0pCgogICAgZGVmIHRlc3RfYmF0Y2hfZGlzcGxheV9tYXRjaGVzX2xpc3RfYW5kX2RvZXNfbm90X29mZmVyX290aGVyX3Byb2R1Y3RzKHNlbGYpOgogICAgICAgIHNlbGYubGVnYWN5X3Jlc2VydmVzKCkKICAgICAgICBjdXJyZW50X2ZhY3RvciA9IHNlbGYuZmFjdG9yKCkKICAgICAgICByb3dfYSA9IHNlbGYuZmkoc2VsZi5pdGVtX2EsIGN1cnJlbnRfZmFjdG9yKQogICAgICAgIHJvd19iID0gc2VsZi5maShzZWxmLml0ZW1fYiwgY3VycmVudF9mYWN0b3IpCiAgICAgICAgb3duID0gc2VsZi5hbGxvY2F0aW9uKHJvd19hLCAyMCkKICAgICAgICBvdGhlcl9hID0gc2VsZi5hbGxvY2F0aW9uKHNlbGYuZmkoc2VsZi5pdGVtX2EpLCAxMCkKICAgICAgICBzZWxmLmFsbG9jYXRpb24oc2VsZi5maShzZWxmLml0ZW1fYiksIDQwKQogICAgICAgICMgQSBjb3JydXB0IGFsbG9jYXRpb24gaXMgc3RpbGwgY291bnRlZCBhZ2FpbnN0IHRoZSBwaHlzaWNhbCBpdGVtLAogICAgICAgICMgYnV0IGl0IGlzIG5ldmVyIHZpc2libGUgYXMgYSBib3Jyb3dhYmxlIHJlc2VydmF0aW9uLgogICAgICAgIHNlbGYuYWxsb2NhdGlvbihzZWxmLmZpKHNlbGYuaXRlbV9iKSwgMywgaXRlbT1zZWxmLml0ZW1fYSkKICAgICAgICBzdG9jayA9IHtzZWxmLml0ZW1fYS5za3U6IHsnMl9fQ2VudHJhbCc6IDEwMH0sCiAgICAgICAgICAgICAgICAgc2VsZi5pdGVtX2Iuc2t1OiB7JzJfX0NlbnRyYWwnOiAyMDB9fQogICAgICAgIHdpdGggcGF0Y2gub2JqZWN0KEl0ZW0sICdzdG9ja19xdWFudGl0eV9zbmFwc2hvdCcsIHJldHVybl92YWx1ZT1zdG9jayk6CiAgICAgICAgICAgIGF0dGFjaF9zdXBwbHkoW3Jvd19hLCByb3dfYl0pCiAgICAgICAgICAgIF8sIGZyZWVfdGV4dCwgXyA9IHNlbGYuaXRlbV9hLnF0eV9zdHIoKQogICAgICAgIHdoX2EgPSByb3dfYS5zdXBwbHlbJ3dhcmVob3VzZXMnXVswXQogICAgICAgIHdoX2IgPSByb3dfYi5zdXBwbHlbJ3dhcmVob3VzZXMnXVswXQogICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwod2hfYVsnZnJlZV9xdHknXSwgNDcpCiAgICAgICAgc2VsZi5hc3NlcnRJbignNDcnLCBmcmVlX3RleHQpCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbCh3aF9hWydtYXhfZnJlZV9xdHknXSwgNjcpCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbCh3aF9hWydwcmVzZWxlY3RlZF9xdHlfZnJlZSddLCBvd24ucXVhbnRpdHkpCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChbcm93WydpZCddIGZvciByb3cgaW4gd2hfYVsnb3RoZXJfcmVzZXJ2ZXMnXV0sIFtvdGhlcl9hLnBrXSkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHdoX2JbJ2ZyZWVfcXR5J10sIDE2MCkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHdoX2JbJ290aGVyX3Jlc2VydmVzX3RvdGFsJ10sIDQwKQoKICAgIGRlZiB0ZXN0X3NuYXBzaG90X3VzZXNfc2t1X25vdF9wb3J0YWxfcGtfYW5kX2NhY2hlKHNlbGYpOgogICAgICAgIGRhdGEgPSB7c2VsZi5pdGVtX2Euc2t1OiB7JzJfX0NlbnRyYWwnOiAxMDB9fQogICAgICAgIHdpdGggcGF0Y2goJ2V4dHJhX2RhdGEubW9kZWxzLmNhY2hlLmdldCcsIHJldHVybl92YWx1ZT1Ob25lKSwgcGF0Y2goCiAgICAgICAgICAgICdleHRyYV9kYXRhLm1vZGVscy5jYWNoZS5zZXQnCiAgICAgICAgKSBhcyBjYWNoZV9zZXQsIHBhdGNoKAogICAgICAgICAgICAnZXh0cmFfZGF0YS5tb2RlbHMuU2VwaWRhckFwaUNhbGwuZ2V0X3N0b2NrX3F1YW50aXR5X2xpc3QnLCByZXR1cm5fdmFsdWU9ZGF0YQogICAgICAgICk6CiAgICAgICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwoSXRlbS5zdG9ja19xdWFudGl0eV9zbmFwc2hvdCgpLCBkYXRhKQogICAgICAgICAgICBjYWNoZV9zZXQuYXNzZXJ0X2NhbGxlZF9vbmNlX3dpdGgoJ2FsbF9zdG9ja19xdWFudGl0eScsIGRhdGEsIDEyMCkKICAgICAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChJdGVtU3RvY2tTdW1tYXJ5Lm9iamVjdHMuZ2V0KGl0ZW09c2VsZi5pdGVtX2EsIHN0b2NrcmVmPTIpLnF1YW50aXR5LCAxMDApCiAgICAgICAgd2l0aCBwYXRjaCgnZXh0cmFfZGF0YS5tb2RlbHMuY2FjaGUuZ2V0JywgcmV0dXJuX3ZhbHVlPWRhdGEpLCBwYXRjaCgKICAgICAgICAgICAgJ2V4dHJhX2RhdGEubW9kZWxzLlNlcGlkYXJBcGlDYWxsLmdldF9zdG9ja19xdWFudGl0eV9saXN0JwogICAgICAgICkgYXMgcmVtb3RlOgogICAgICAgICAgICBzZWxmLmFzc2VydEVxdWFsKEl0ZW0uc3RvY2tfcXVhbnRpdHlfc25hcHNob3QoKSwgZGF0YSkKICAgICAgICAgICAgcmVtb3RlLmFzc2VydF9ub3RfY2FsbGVkKCkKCiAgICBkZWYgdGVzdF9rZWVwX293bl93YXJlaG91c2Vfd2hlbl9zdG9ja19taXNzaW5nX2Zyb21fc25hcHNob3Qoc2VsZik6CiAgICAgICAgcm93ID0gc2VsZi5maShzZWxmLml0ZW1fYSkKICAgICAgICBzZWxmLmFsbG9jYXRpb24ocm93LCAyMCkKICAgICAgICB3aXRoIHBhdGNoLm9iamVjdChJdGVtLCAnc3RvY2tfcXVhbnRpdHlfc25hcHNob3QnLCByZXR1cm5fdmFsdWU9e30pOgogICAgICAgICAgICBhdHRhY2hfc3VwcGx5KFtyb3ddKQogICAgICAgICAgICBfLCBmcmVlX3RleHQsIGhhc19yZXNlcnZlcyA9IHNlbGYuaXRlbV9hLnF0eV9zdHIoKQogICAgICAgIHNlbGYuYXNzZXJ0SW4oJy0yMCcsIGZyZWVfdGV4dCkKICAgICAgICBzZWxmLmFzc2VydFRydWUoaGFzX3Jlc2VydmVzKQogICAgICAgIHdoID0gcm93LnN1cHBseVsnd2FyZWhvdXNlcyddWzBdCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbCh3aFsnZnJlZV9xdHknXSwgLTIwKQogICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwod2hbJ21heF9mcmVlX3F0eSddLCAyMCkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHdoWydwcmVzZWxlY3RlZF9xdHlfZnJlZSddLCAyMCkK
+"""Regression coverage for warehouse reservations across factor versions.
+
+Run in the portal test environment:
+    python manage.py test factor.test_unified_warehouse_reservations
+"""
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from django.core.exceptions import ValidationError
+from django.test import SimpleTestCase, TestCase
+
+from extra_data.models import Item, ItemStockSummary, PurchaseGroup
+from factor.models import Factor, FactorItem, FactorItemSupplyLocation
+from factor.services.supply import SupplyLocationService, _wh_entry, attach_supply
+from micmod_base.base import Currency
+from micmod_base.models import Month, SaleType
+from order.models import Order, OrderOrder, WhReserve
+
+
+class WarehouseSupplyUnitTests(SimpleTestCase):
+    def setUp(self):
+        self.service = SupplyLocationService()
+        self.fi = SimpleNamespace(pk=100, factor_id=20, goods_code_id=1)
+
+    @staticmethod
+    def source(*, item_id=1, fi_item_id=1, warehouse=2, qty=30,
+               wh_qty=None, factor_id=21, pk=80):
+        factor = SimpleNamespace(pk=factor_id, creator_user='owner',
+                                 is_deleted=False, cancel=False, sepidar_id=None)
+        fi = SimpleNamespace(goods_code_id=fi_item_id, factor_id=factor_id,
+                             factor=factor, is_deleted=False)
+        wh = SimpleNamespace(item_id=item_id, sepidar_wh_code=warehouse,
+                             quantity=qty if wh_qty is None else wh_qty,
+                             cancel=False, is_deleted=False, save=Mock())
+        return SimpleNamespace(pk=pk, fi=fi, fi_id=200, wh_reserve_id=90,
+                               wh_reserve=wh, quantity=qty, is_deleted=False,
+                               save=Mock(), order_id=None, order_bazar_id=None)
+
+    def test_free_qty_is_global_but_max_includes_own_reservation(self):
+        row = _wh_entry(2, 'Central', 100, self.fi,
+                        {(1, 2): [self.source()], (2, 2): [self.source(item_id=2)]},
+                        {(2, None): 20}, {(1, 2): 60})
+        self.assertEqual(row['free_qty'], 40)
+        self.assertEqual(row['max_free_qty'], 60)
+        self.assertEqual([r['id'] for r in row['other_reserves']], [80])
+        self.assertEqual(row['other_reserves_total'], 30)
+
+    def test_negative_free_keeps_existing_qty_but_cannot_increase_it(self):
+        row = _wh_entry(2, 'Central', 10, self.fi, {},
+                        {(2, None): 20}, {(1, 2): 30})
+        self.assertEqual(row['free_qty'], -20)
+        self.assertEqual(row['max_free_qty'], 20)
+
+    def test_exhausted_historical_source_is_retained_without_new_capacity(self):
+        row = _wh_entry(2, 'Central', 0, self.fi, {},
+                        {(2, 80): 1.5}, {(1, 2): 1.5})
+        self.assertEqual(row['other_reserves_total'], 0)
+        self.assertEqual(row['other_reserves'][0]['preselected_qty'], 1.5)
+        self.assertEqual(row['other_reserves'][0]['max_qty'], 1.5)
+
+    def test_same_invoice_reserves_not_offered_and_fractional_limit(self):
+        sources = [self.source(factor_id=20), self.source(pk=81, qty=3.5, wh_qty=2.5)]
+        row = _wh_entry(2, 'Central', 100, self.fi, {(1, 2): sources},
+                        {(2, 81): 1.25}, {(1, 2): 60})
+        self.assertEqual([r['id'] for r in row['other_reserves']], [81])
+        self.assertEqual(row['other_reserves'][0]['qty'], 2.5)
+        self.assertEqual(row['other_reserves'][0]['max_qty'], 3.75)
+
+    def test_reject_cross_item_transfer_before_mutating_either_reserve(self):
+        for source in (self.source(item_id=2), self.source(fi_item_id=2)):
+            with self.subTest(source=source), self.assertRaises(ValidationError):
+                self.service._take_from_warehouse_reserve(self.fi, source, 1, None)
+            source.save.assert_not_called()
+            source.wh_reserve.save.assert_not_called()
+
+    def test_reject_cross_warehouse_and_forged_group_before_mutation(self):
+        source = self.source()
+        for key in (('warehouse', 5, 80), ('market', 9, 80)):
+            with self.subTest(key=key), patch.object(
+                FactorItemSupplyLocation.objects, 'filter'
+            ) as lookup:
+                lookup.return_value.first.return_value = source
+                with self.assertRaises(ValidationError):
+                    self.service._create_from_key(self.fi, key, 1, None)
+                source.save.assert_not_called()
+                source.wh_reserve.save.assert_not_called()
+
+    def test_transfer_rejects_sent_cancelled_or_insufficient_source(self):
+        sent = self.source()
+        sent.fi.factor.sepidar_id = 42
+        cancelled = self.source()
+        cancelled.wh_reserve.cancel = True
+        for source in (sent, cancelled, self.source(wh_qty=0.5)):
+            with self.subTest(source=source), self.assertRaises(ValidationError):
+                self.service._take_from_warehouse_reserve(self.fi, source, 1, None)
+            source.save.assert_not_called()
+
+    def test_transfer_merge_targets_same_item_and_warehouse(self):
+        source = self.source(qty=30)
+        dest_wh = SimpleNamespace(quantity=10, save=Mock())
+        dest = SimpleNamespace(quantity=10, wh_reserve=dest_wh, save=Mock())
+        related = Mock()
+        related.filter.return_value.select_related.return_value.order_by.return_value.first.return_value = dest
+        self.fi.factoritemsupplylocation_set = related
+        with patch.object(self.service, '_notify_taken'):
+            self.service._take_from_warehouse_reserve(self.fi, source, 5, None)
+        self.assertEqual((source.quantity, source.wh_reserve.quantity), (25, 25))
+        self.assertEqual((dest.quantity, dest_wh.quantity), (15, 15))
+        filters = related.filter.call_args.kwargs
+        self.assertEqual(filters['wh_reserve__item_id'], 1)
+        self.assertEqual(filters['wh_reserve__sepidar_wh_code'], 2)
+
+    def test_verify_on_write_subtracts_the_shared_reservation_total(self):
+        item = Mock()
+        item.reserved_count_in_portal.return_value = 50
+        with patch.object(self.service, '_refresh_stock', return_value=100) as fresh:
+            self.assertEqual(self.service.warehouse_free_qty(item, 2, fresh=True), 50)
+            fresh.assert_called_once_with(item, 2)
+            item.reserved_count_in_portal.assert_called_once_with(2)
+
+    def test_invalid_quantities_fail_before_plan(self):
+        fi = SimpleNamespace(quantity=10)
+        for bad in (-1, float('nan'), float('inf')):
+            with self.subTest(bad=bad), self.assertRaises(ValidationError):
+                self.service._validate(fi, [{
+                    'group': 'warehouse', 'source_id': '2',
+                    'is_new': False, 'qty_free': bad,
+                }])
+
+
+class WarehouseReservationORMTests(TestCase):
+    """Use portal DB fixtures only; no contact with operational Sepidar."""
+
+    @staticmethod
+    def insert(model, **kwargs):
+        obj = model(**kwargs)
+        # Bypass workflows, custom saves and change logs in fixture setup.
+        model.objects.bulk_create([obj])
+        return obj
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.group = cls.insert(PurchaseGroup, title='Warehouse Regression Group')
+        cls.currency = cls.insert(Currency, title='Warehouse Test', title_en='WHT')
+        month = cls.insert(Month, title='Test', month=0)
+        cls.sale_type = cls.insert(SaleType, title='Warehouse test', number=901,
+                                   month=month, currency=cls.currency)
+        cls.item_a = cls.insert(Item, sku='WH-REG-A', part_number='Warehouse REG A',
+                                purchase_group=cls.group, sepidar_id_0=90101)
+        cls.item_b = cls.insert(Item, sku='WH-REG-B', part_number='Warehouse REG B',
+                                purchase_group=cls.group, sepidar_id_0=90102)
+
+    def factor(self, **kwargs):
+        fields = {'is_safe': True, 'sale_type': self.sale_type,
+                  'currency_ref': self.currency, **kwargs}
+        return self.insert(Factor, **fields)
+
+    def fi(self, item, factor=None, **kwargs):
+        if factor is None:
+            factor = self.factor()
+        return self.insert(FactorItem, goods_code=item, factor=factor,
+                           quantity=100, **kwargs)
+
+    def allocation(self, fi, qty, *, item=None, warehouse=2, wh_cancel=False, **kwargs):
+        reserve = self.insert(WhReserve, item=item or fi.goods_code, quantity=qty,
+                              sepidar_wh_code=warehouse, cancel=wh_cancel)
+        return self.insert(FactorItemSupplyLocation,
+                           fi=fi, wh_reserve=reserve, quantity=qty, **kwargs)
+
+    def legacy_reserves(self):
+        factor = self.factor(is_safe=False)
+        order = self.insert(Order, item=self.item_a, quantity=15, is_wh=True,
+                            receipt_in_wh=True, sepidar_wh_code=2)
+        first = self.fi(self.item_a, factor, supply_locations=order)
+        second = self.fi(self.item_a, factor, supply_locations=order)
+        # Count the received order once; do not also count its linked reserve.
+        self.insert(OrderOrder, fi=first, item=self.item_a, order_rel=order,
+                    sepidar_wh_code=2, quantity=15)
+        self.insert(OrderOrder, fi=second, item=self.item_a, sepidar_wh_code=2,
+                    quantity=5)
+
+    def test_old_new_active_only_and_item_warehouse_isolation(self):
+        self.legacy_reserves()
+        self.allocation(self.fi(self.item_a), 30, wh_code=None)
+        self.allocation(self.fi(self.item_a), 4, warehouse=5)
+        self.allocation(self.fi(self.item_b), 10)
+        self.allocation(self.fi(self.item_a, self.factor(sepidar_id=123)), 90)
+        self.allocation(self.fi(self.item_a, self.factor(cancel=True)), 90)
+        self.allocation(self.fi(self.item_a, self.factor(is_deleted=True)), 90)
+        self.allocation(self.fi(self.item_a), 90, is_deleted=True)
+        self.allocation(self.fi(self.item_a), 90, wh_cancel=True)
+        self.allocation(self.fi(self.item_a, is_deleted=True), 90)
+        self.allocation(self.fi(self.item_a), 0)
+        self.assertEqual(self.item_a.reserved_count_in_portal('2'), 50)
+        self.assertEqual(Item.reserved_quantities_in_portal(
+            [self.item_a.pk, self.item_b.pk], [2, 5]
+        ), {(self.item_a.pk, 2): 50, (self.item_a.pk, 5): 4,
+            (self.item_b.pk, 2): 10})
+
+    def test_batch_display_matches_list_and_does_not_offer_other_products(self):
+        self.legacy_reserves()
+        current_factor = self.factor()
+        row_a = self.fi(self.item_a, current_factor)
+        row_b = self.fi(self.item_b, current_factor)
+        own = self.allocation(row_a, 20)
+        other_a = self.allocation(self.fi(self.item_a), 10)
+        self.allocation(self.fi(self.item_b), 40)
+        # A corrupt allocation is still counted against the physical item,
+        # but it is never visible as a borrowable reservation.
+        self.allocation(self.fi(self.item_b), 3, item=self.item_a)
+        stock = {self.item_a.sku: {'2__Central': 100},
+                 self.item_b.sku: {'2__Central': 200}}
+        with patch.object(Item, 'stock_quantity_snapshot', return_value=stock):
+            attach_supply([row_a, row_b])
+            _, free_text, _ = self.item_a.qty_str()
+        wh_a = row_a.supply['warehouses'][0]
+        wh_b = row_b.supply['warehouses'][0]
+        self.assertEqual(wh_a['free_qty'], 47)
+        self.assertIn('47', free_text)
+        self.assertEqual(wh_a['max_free_qty'], 67)
+        self.assertEqual(wh_a['preselected_qty_free'], own.quantity)
+        self.assertEqual([row['id'] for row in wh_a['other_reserves']], [other_a.pk])
+        self.assertEqual(wh_b['free_qty'], 160)
+        self.assertEqual(wh_b['other_reserves_total'], 40)
+
+    def test_snapshot_uses_sku_not_portal_pk_and_cache(self):
+        data = {self.item_a.sku: {'2__Central': 100}}
+        with patch('extra_data.models.cache.get', return_value=None), patch(
+            'extra_data.models.cache.set'
+        ) as cache_set, patch(
+            'extra_data.models.SepidarApiCall.get_stock_quantity_list', return_value=data
+        ):
+            self.assertEqual(Item.stock_quantity_snapshot(), data)
+            cache_set.assert_called_once_with('all_stock_quantity', data, 120)
+            self.assertEqual(ItemStockSummary.objects.get(item=self.item_a, stockref=2).quantity, 100)
+        with patch('extra_data.models.cache.get', return_value=data), patch(
+            'extra_data.models.SepidarApiCall.get_stock_quantity_list'
+        ) as remote:
+            self.assertEqual(Item.stock_quantity_snapshot(), data)
+            remote.assert_not_called()
+
+    def test_keep_own_warehouse_when_stock_missing_from_snapshot(self):
+        row = self.fi(self.item_a)
+        self.allocation(row, 20)
+        with patch.object(Item, 'stock_quantity_snapshot', return_value={}):
+            attach_supply([row])
+            _, free_text, has_reserves = self.item_a.qty_str()
+        self.assertIn('-20', free_text)
+        self.assertTrue(has_reserves)
+        wh = row.supply['warehouses'][0]
+        self.assertEqual(wh['free_qty'], -20)
+        self.assertEqual(wh['max_free_qty'], 20)
+        self.assertEqual(wh['preselected_qty_free'], 20)
