@@ -8,14 +8,14 @@
 |---|---|
 | مخزن | `mejomba/micmod_ai` |
 | برنچ توسعه | `feature/workflow-scheduling-engine` |
-| آخرین نسخه دارای گزارش موفقیت تست کاربر | `8da4c4265893fc6145941929597f2f2848b2b191` (A1.3b؛ تأیید کاربر) |
+| نسخهٔ محلی پذیرفته‌شدهٔ Phase 1A | تغییرات محلی پذیرفته‌شده روی HEAD `6e157818e2b782dc4dab0cb60a73b27e59ea0822` |
 | مبنای بررسی کارایی 14A | `4b04adbc2601b011b1aa83b43d0717cd180a4a4d` |
-| آخرین فاز تأییدشده طبق گزارش کاربر | A1.3b (تست فنی و پذیرش عملی جداگانه تأیید شدند؛ بدون لاگ خام/مشاهده مستقل) |
+| آخرین Gate تأییدشده طبق گزارش کاربر | Phase 1A تکمیل پرتال، با تأیید صریح مالک در 2026-12-23 |
 | تاریخ ثبت این مرجع | 2026-12-05 |
-| مرحله جاری | A1.3c — پیاده‌سازی، پذیرش PostgreSQL و پرتال باز |
-| مرحله بعد | آزمون و تأیید A1.3c؛ سپس A1.4 با Gate طراحی مستقل؛ عملیات صف و 14B/14C متوقف |
+| مرحله جاری | Phase 1B تکمیل پرتال — طرح مستقل PackingProposal و D1–D6 مصوب؛ PH1A-CHECKPOINT-01 مسدود به علت read-only بودن `.git` در نشست Codex |
+| مرحله بعد | ایجاد Commit مبنای محلی و ref پشتیبان منطبق توسط مالک؛ سپس پیاده‌سازی Phase 1B |
 | مقصد Merge نهایی | `mejomba_dev`، فقط پس از تأیید صریح نهایی |
-| وضعیت آزمون‌ها | A1.3b موفق به گزارش کاربر؛ A1.3c: ۵۳ تست pure مستقل PASS؛ T08 و T10 عملی، T09 خودکار PASS به گزارش کاربر؛ T09 مرورگر BLOCKED؛ Gate نهایی باز |
+| وضعیت آزمون‌ها | مجموعه‌های ۶ و ۱۰ ماژولی Phase 1A با keepdb و clean PostgreSQL، پذیرش T01–T09 و صفر و reset وزن طبق گزارش مالک PASS. پیش‌نمایش و وزن حل شدند. این نوبت اجرای تازه ندارد |
 | وضعیت انتشار | هنوز نیازمند Regression، بررسی PostgreSQL و مرورگر، و تأیید نهایی |
 
 SHAهای جدول مبنا و آخرین نسخه تأییدشده هستند، نه الزام به اینکه HEAD همیشه همان باشد. P2: میانگین خودکار 1.265s، گرم 0.649s در برابر 10.419s قبل؛ نخستین نمونه 2.496s (Template 2.176s). کاربر تست‌ها را تأیید و بررسی کندی اولین فراخوانی را صریحاً به آینده موکول کرد؛ علت از دید کاربر معلوم است ولی جزئیات در این مرجع ثبت نشده‌اند. P3.2 ماتریس و P3.3 پذیرش، سپس 14B؛ عملکرد نقش‌ها/Packing/داده populated و مرورگر باز. جزئیات ROADMAP و OPERATIONS. Migration/Seed/backfill/Merge ندارد.
@@ -33,6 +33,7 @@ SHAهای جدول مبنا و آخرین نسخه تأییدشده هستند،
 | [TEST_MATRIX.md](TEST_MATRIX.md) | انتظار قابل آزمون هر فاز، مسیر تست، دستور اجرا، رگرسیون و پذیرش مرورگر |
 | [OPERATIONS.md](OPERATIONS.md) | Migration، Seed، Queue، Worker/Beat، عیب‌یابی، انتشار و Rollback |
 | [ROADMAP.md](ROADMAP.md) | وضعیت فازها، کارهای باقی‌مانده، بدهی فنی و دفتر ثبت تغییرات |
+| [DESIGN_PORTAL_PHASE1B.md](DESIGN_PORTAL_PHASE1B.md) | ممیزی و طرح مصوب مدل مستقل پیشنهاد Packing، در انتظار checkpoint |
 
 ## مستندات جزئی موجود در ماژول‌ها
 
@@ -124,7 +125,7 @@ A1.1 در کامیت اجرایی 60e0b52d80bc4bfb0f0a734c32930a40e09df91a به 
 کاربر موفقیت تست‌های A1.3a را گزارش و پس از درخواست تأیید Migration و پذیرش عملی، صریحاً تأیید و درخواست پیاده‌سازی A1.3b کرد. این تأیید کلی کاربر است؛ لاگ خام و نتیجه مستقل تک‌تک موارد مرورگر دریافت نشده. مبنا `e9acba423416038dfb211422031dd79a1bcb10a9`، پشتیبان `backup/pre-a1-3b-20261219-e9acba42` با SHA برابر بررسی شد.
 موتور اکنون metadata نسخه دقیق را از snapshot محلی می‌خواند، پوشش روزهای بررسی‌شده را در level هر component/operation جمع می‌کند و پیش‌بینی دارای تاریخ با پوشش ناقص را provisional می‌کند. مسیرهای متعدد/سناریوهای incomplete و cancelled و Legacy مطابق قبل. ۱۵ تست pure جدید + ۲۴ تست قبلی روی Python 3.12.16 = ۳۹ PASS؛ ۱۰۰۰ cross-check قطعی envelope با شمارش روزانه؛ syntax check موفق. دو تست Django جدید نوشته شده ولی Django/PostgreSQL در محیط دستیار در دسترس نبود. [پذیرش A1.3b](ACCEPTANCE_A1_3B_PORTAL.md) **باز**؛ A1.3c بعد از Gate فنی و عملی. هیچ UI، Migration، seed، publish، history revision، queue/worker، Sepidar، ارتقای سفارش و merge انجام نشده. پیاده‌سازی propagation و snapshot history/pin interface در A1.3c و UI در A1.4 باقی است.
 
-## A1.3c — انتقال پوشش و ثبت provenance در تاریخچه (2026-12-19؛ وضعیت جاری)
+## A1.3c — انتقال پوشش و ثبت provenance در تاریخچه (2026-12-19؛ سابقه)
 A1.3b: کاربر موفقیت تست‌ها و سپس صریحاً «تست های عملی صفحات پرتال تایید میکنم» را اعلام کرد. نتیجه raw، تعداد و log clean/keepdb و شواهد هر مرورگر مستقل دریافت نشده‌اند؛ این پذیرش به گزارش کاربر ثبت شد. مبنا `8da4c4265893fc6145941929597f2f2848b2b191`، حساب mejomba، backup `backup/pre-a1-3c-20261219-8da4c426` با SHA برابر تأیید شد.
 A1.3c: metadata versioned فقط برای linked policies، هشدار محاسبه با shipment/stage/component/route/scenario، حفظ actual و declared، first receipt از snapshot ذخیره‌شده با تبدیل timestamps به typed بدون محاسبه مجدد، نسخه تاریخچه 3 برای linked و 2/JSON/fingerprint قبلی برای Legacy. guard تطبیق map نسخه صریح در preview؛ per-order pin/override عملیاتی در A5 مانده. پیام در بخش‌های موجود Preview و diagnostics تاریخچه فقط هنگام وجود هشدار؛ UI مدیریت مرکزی A1.4. هیچ migration/seed/publish/queue/worker/backfill/merge/production write اجرا نشده. ۵۳ تست unittest pure (۸ جدید + ۴۵ قبلی) و py_compile ۱۱ فایل موفق؛ چهار تست Django جدید نوشته‌شده، اجرای واقعی PG/Django/مرورگر باز. [پذیرش A1.3c](ACCEPTANCE_A1_3C_PORTAL.md). بعد از Gate مستقل، A1.4؛ استفاده عملیاتی linked policy فقط پس از پذیرش کامل و مجوز مجزا.
 
@@ -135,4 +136,16 @@ A1.3c: metadata versioned فقط برای linked policies، هشدار محاس�
 
 ## Portal completion — Phase 1A (2026-12-22)
 
-Phase 0 is owner-accepted (T09 browser exception recorded). Phase 1A separates operational GIO registration at trade approval onward from physical Packing eligibility. See [Phase 1A acceptance](ACCEPTANCE_PORTAL_PHASE1A.md). Implementation requires PostgreSQL regression and owner acceptance before Phase 1B. Live scheduling deployment remains blocked by missing effective order/packing policies on portal_test. No policy, calendar, forecast, queue or schema mutation is part of this increment.
+Phase 0 was owner-accepted with the recorded T09 browser exception. Phase 1A separates operational GIO registration at trade approval onward from physical Packing eligibility and was accepted by the owner on 2026-12-23. The earlier portal_test audit found missing effective order/packing policies. Live activation remains a separate gate. [Phase 1A acceptance](ACCEPTANCE_PORTAL_PHASE1A.md).
+
+PH1A-FIX-01 updated test fixtures and assertions for the scoped picker, dual capacity annotations, bilingual layout and permission short circuit. The pre-fix owner run at `6e157818` failed. Docker socket access was denied to the assistant during that correction. The owner subsequently ran the ten modules on the locally corrected source.
+
+PH1A-FIX-02 addressed three rendering errors from the next owner run. Quick GIO initializes the full-page layout, and the HTTP test starts each request with empty theme registries. Docker denied the assistant access during that preflight. [Historical evidence and browser checks](ACCEPTANCE_PORTAL_PHASE1A.md).
+
+PH1A-FIX-03 follows two subsequent manual failures. Preview identifies missing accounting prerequisites while retaining the original sales item for Sepidar. The weight form posts to the literal endpoint and the weight view now requests the existing object scope as a queryset. The owner previously reported successful PH1A-FIX-02 targeted, ten-module, clean DB and T01–T09 runs, with six check warnings, zero check errors and no pending migrations. The current [T10–T11 and technical gate](ACCEPTANCE_PORTAL_PHASE1A.md) records the outstanding owner evidence and commands.
+
+PH1A-FIX-04 supplied the required purchase group in both test fixtures. The owner confirmed that GIO 18 lacked order currency and reported both preview and manual weight resolved. The original sales item remains the accounting reference. PH1A-CLOSE-01 records the owner's keepdb and clean PASS for both suites, T01–T09, manual zero and automatic reset PASS, and explicit closure. Earlier Django check and migration results are historical. [Evidence, commands and portal checklist](ACCEPTANCE_PORTAL_PHASE1A.md).
+
+## Portal completion — Phase 1B design (2026-12-23)
+
+The owner approved entry into Phase 1B, the separate `PackingProposal` model and decisions D1–D6. The owner authorized one local Phase 1A checkpoint commit including the approved design and a matching local backup branch, with no push or branch switch. Codex reported a read-only `.git/index.lock` filesystem error before staging. Product implementation and migration remain blocked until the checkpoint SHA and backup ref are verified. No new tests or product execution were performed. [Repository audit, approved design and draft acceptance](DESIGN_PORTAL_PHASE1B.md).

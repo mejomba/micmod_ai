@@ -37,6 +37,7 @@ from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from _keenthemes import KTLayout
 from comments.forms import CommentsForm
 from core.permissions import HasShopPermission
 from core.views import BaseView, Base
@@ -3871,7 +3872,7 @@ class QuickGIOView(LoginRequiredMixin, View):
             'gio_sepidar_response': sepidar_response,
         }
         
-        return render(request, self.template_name, context)
+        return render(request, self.template_name, KTLayout.init(context))
 
     def get_object(self, pk):
         if pk:

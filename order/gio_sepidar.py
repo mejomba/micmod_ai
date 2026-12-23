@@ -75,12 +75,16 @@ def plan_gio_groups(gio):
     ).order_by('pk')
     for row in items:
         order = row.order
-        if not order or not order.currency or not order.item:
-            raise GIOSepidarError('Every GIO row needs an order, currency and item.')
+        if not order:
+            raise GIOSepidarError('A GIO row has no linked order.')
+        if not order.currency:
+            raise GIOSepidarError('A linked order has no currency for Sepidar.')
+        if not order.item:
+            raise GIOSepidarError('A linked order has no original sales item for Sepidar.')
         _quantity_text(row.quantity)
         itemref = getattr(order.item, 'sepidar_id_0', None)
         if not itemref:
-            raise GIOSepidarError('An order item has no Sepidar item code.')
+            raise GIOSepidarError('An original sales item has no Sepidar item code.')
         currency = str(order.currency.sepidar_id or '')
         if not currency:
             raise GIOSepidarError('An order currency has no Sepidar currency ID.')

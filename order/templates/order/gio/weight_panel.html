@@ -12,8 +12,19 @@
                 <button type="submit" name="action" value="automatic" formnovalidate class="btn btn-sm btn-light"><span data-gio-text data-plan-fa="بازگشت به خودکار" data-plan-en="Automatic">{% if gio_planning_fa %}بازگشت به خودکار{% else %}Automatic{% endif %}</span></button>
                 <small class="w-100 text-muted"><span data-gio-text data-plan-fa="محاسبه فقط بر اساس ردیف‌های ذخیره‌شده است." data-plan-en="Calculated from saved rows only.">{% if gio_planning_fa %}محاسبه فقط بر اساس ردیف‌های ذخیره‌شده است.{% else %}Calculated from saved rows only.{% endif %}</span></small>
                 <span role="status" aria-live="polite" class="w-100 fs-8" id="gio-weight-status"
-                      data-ok="{% if not gio_planning_fa %}Weight saved.{% else %}وزن ذخیره شد.{% endif %}"
-                      data-error="{% if not gio_planning_fa %}Unable to save weight. Check permission, lock status and input.{% else %}ثبت وزن ناموفق بود؛ مجوز، قفل سند و مقدار ورودی را بررسی کنید.{% endif %}"></span>
+                      data-ok-fa="وزن ذخیره شد." data-ok-en="Weight saved."
+                      data-error-fa="ذخیرهٔ وزن تأیید نشد. صفحه را تازه‌سازی کنید و وزن فعلی را بررسی کنید."
+                      data-error-en="The weight save could not be confirmed. Refresh and check the current weight."
+                      data-invalid-fa="وزن معتبر وارد کنید؛ مقدار باید نامنفی و حداکثر با شش رقم اعشار باشد."
+                      data-invalid-en="Enter a valid non-negative weight with at most six decimal places."
+                      data-forbidden-fa="مجوز تغییر وزن این سند را ندارید."
+                      data-forbidden-en="You do not have permission to change this weight."
+                      data-unavailable-fa="سند در دسترس شما نیست."
+                      data-unavailable-en="This GIO document is unavailable to you."
+                      data-locked-fa="سند قفل است و وزن قابل تغییر نیست."
+                      data-locked-en="This GIO is locked. Its weight cannot be changed."
+                      data-rejected-fa="درخواست پذیرفته نشد. صفحه را تازه‌سازی کنید و وضعیت ورود را بررسی کنید."
+                      data-rejected-en="The request was rejected. Refresh and check that you are signed in."></span>
             </form>
             {% elif gio_is_locked %}
             <small class="text-muted"><span data-gio-text data-plan-fa="وزن سند قفل‌شده فقط قابل مشاهده است." data-plan-en="Weight is read-only while GIO is locked.">{% if gio_planning_fa %}وزن سند قفل‌شده فقط قابل مشاهده است.{% else %}Weight is read-only while GIO is locked.{% endif %}</span></small>
@@ -30,6 +41,12 @@
     const status = document.getElementById('gio-weight-status');
     const panel = form.closest('section');
     const input = document.getElementById('gio-manual-weight');
+    const workspace = form.closest('[data-gio-language]');
+    const message = key => status.dataset[key + (workspace.dataset.gioLanguage === 'fa' ? 'Fa' : 'En')];
+    const errorMessages = new Map([
+        ['invalid_weight', 'invalid'], ['forbidden', 'forbidden'],
+        ['not_found', 'unavailable'], ['locked', 'locked'],
+    ]);
     form.addEventListener('submit', async function (event) {
         event.preventDefault();
         const action = event.submitter ? event.submitter.value : 'manual';
@@ -38,9 +55,15 @@
         const buttons = Array.from(form.querySelectorAll('button'));
         buttons.forEach(button => button.disabled = true);
         status.textContent = '';
+        let errorMessage = 'error';
         try {
-            const response = await fetch(form.action, {method: 'POST', body: data, credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}});
-            if (!response.ok) throw new Error('Weight request failed');
+            // The submit buttons named "action" shadow the form.action property.
+            const response = await fetch(form.getAttribute('action'), {method: 'POST', body: data, credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}});
+            if (!response.ok) {
+                const error = await response.json().catch(() => null);
+                errorMessage = errorMessages.get(error?.error) || (response.status === 403 ? 'rejected' : 'error');
+                throw new Error('Weight request failed');
+            }
             const weight = await response.json();
             const value = number => number == null ? '—' : number;
             panel.querySelector('[data-weight-calculated]').textContent = value(weight.calculated);
@@ -52,10 +75,10 @@
             panel.querySelector('[data-weight-missing]').textContent = weight.missing_count;
             input.value = weight.manual == null ? '' : weight.manual;
             status.className = 'w-100 fs-8 text-success';
-            status.textContent = status.dataset.ok;
-        } catch (error) {
+            status.textContent = message('ok');
+        } catch {
             status.className = 'w-100 fs-8 text-danger';
-            status.textContent = status.dataset.error;
+            status.textContent = message(errorMessage);
         } finally {
             buttons.forEach(button => button.disabled = false);
         }

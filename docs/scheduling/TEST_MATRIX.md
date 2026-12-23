@@ -256,3 +256,57 @@ workflow.test_policy_calendar_link: ۱۲ test method نوشته‌شده؛ exact
 ## Portal completion Phase 1A cases
 
 See ACCEPTANCE_PORTAL_PHASE1A.md. Automated cases include all six trade stages, earlier/unknown/closed states, partial capacity, return preservation, legacy form, view-only POST rejection, separate quantity gates, physical forecast compatibility and PostgreSQL concurrent allocation by two documents. The concurrency case exercises the locked service/write protocol with separate database connections. The original regression remains required. T09 A1.3c browser-only exception does not waive the new Phase 1A checks.
+
+### PH1A-FIX-01
+
+| Case | Expected regression coverage |
+| --- | --- |
+| Quick GIO queryset and DataTable POST | Authorized request passed into `ready_orders`, required FK joins compiled with the inferred `only()` optimization disabled. Two pages return the eligible in-scope orders and live capacities 70 and 100. Ineligible and out-of-scope orders are absent. |
+| Quantity formatting | Display uses group separators and the raw picker cap is `1234000.25`. If conservative capacity drops to `1233999.25`, both the available display and the raw attribute reflect the lower value. |
+| Layout and planning permission | Planning and Consolidation render after the operational grid as siblings. Persian and English explanatory text appears for a permitted planner. The role with order view only sees the picker explanation. The Packing layout regression still runs. |
+| Header and weight access | Planning checks `order.view_order` first and only then `workflow.view_workflowforecast`. The weight permission is checked separately. Partial-success header, one persisted success, document lock and effective weight are asserted. |
+
+Owner evidence at `6e157818` before PH1A-FIX-01 was 171 tests in 23.220s, two failures and two errors on PostgreSQL 19.0 with `--keepdb` and dedicated `test_portal_test`. The assistant's runs for that correction were **NOT RUN** because Docker access was denied. See PH1A-FIX-02 below for the subsequent owner result and current gate.
+
+### PH1A-FIX-02
+
+| Case | Expected regression coverage |
+| --- | --- |
+| Cold Quick GIO GET | Before each of the three direct HTTP GETs, the integration test clears theme registries using `KTTheme.init()`. Each response is 200 with the portal body marker and the expected Persian/English text, panel order and role filtering. The test restores shared theme state and retains the Packing assertion. |
+| Header and permissions | The existing header test covers partial success, persisted badge, permissions and weight after real layout initialization. Test cleanup restores the previous theme state. |
+| Technical and manual gates | Run the four original targets with the previously failing integration method listed first, then the ten Phase 1A modules with `--keepdb`. Final clean DB regression, schema checks and owner verification of P1A-T01–T09 follow. |
+
+Most recent owner evidence after PH1A-FIX-01 is 171 tests in 24.254s, zero failures and three `KeyError: 'body'` errors in subtests of the same layout integration method. The PH1A-FIX-02 Django tests, live DB preflight and browser checks are **NOT RUN** by the assistant because Docker socket access was denied. [Commands and portal acceptance](ACCEPTANCE_PORTAL_PHASE1A.md).
+
+### PH1A-FIX-03
+
+| Case | Expected regression coverage |
+| --- | --- |
+| P1A-T10 Quick GIO preview | Save synthetic trade-stage GIO through HTTP and open its preview from the returned URL. Original-only and distinct mapped trade/original cases retain the supplier/currency group and the original accounting reference in snapshot and payload. Trade-only, missing currency and unmapped original fail with a specific message. Preview creates no group, fetches no Sepidar rate and makes no external send. |
+| P1A-T11 scoped weight form | Render the real form with a scoped editor. Test the literal endpoint, CSRF-required POST, positive and zero override, refresh, automatic reset, calculated and incomplete weight, invalid input, 404 out of scope and 409 locked. The existing permission test checks 403 and existing math tests retain the numeric boundaries. The simulated JS check exercises URL selection, DOM updates and errors with no network. |
+
+Owner evidence after PH1A-FIX-02 is PASS for targeted, ten-module and clean runs and manual T01–T09. Django check reported six warnings and zero errors, makemigrations no changes and migrate --plan no operations. Owner then observed T10 and T11 failures. After PH1A-FIX-03, the six focused modules, ten-module regression, clean run, checks and manual cases are **NOT RUN** by the assistant because Docker access was denied. [Commands, fixture limits and portal checks](ACCEPTANCE_PORTAL_PHASE1A.md).
+
+### PH1A-FIX-04
+
+| Case | Expected regression coverage |
+| --- | --- |
+| Preview HTTP fixture | Three bulk-created items share a synthetic purchase group created in the method. All five preview cases run after fixture setup and continue to assert the original accounting reference for valid groups. |
+| Scoped weight HTTP fixture | The bulk-created item has its own synthetic purchase group. Existing CSRF, permission, scope, lock, calculated and incomplete weight, manual and zero override, refresh and reset checks run after fixture setup. |
+
+After PH1A-FIX-03 the owner reported 95 tests in 9.069s with two PostgreSQL `NotNullViolation` errors on `extra_data_item.purchase_group_id`. The owner also confirmed the missing currency in the operational preview case and later reported both operational issues resolved. The PH1A-FIX-04 two-method run, six focused modules, ten-module suite and clean verification are **NOT RUN** because Docker socket access was denied. [Commands and T10–T11 portal checks](ACCEPTANCE_PORTAL_PHASE1A.md).
+
+### PH1A-CLOSE-01 — Accepted 2026-12-23
+
+| Gate | Final owner evidence |
+| --- | --- |
+| PostgreSQL with `--keepdb` | Six focused and ten Phase 1A modules **PASS**. |
+| Clean PostgreSQL test DB | Both suites **PASS**. |
+| Portal | T01–T09 **PASS**. T10 preview and T11 manual weight resolved. Manual zero and automatic reset **PASS**. |
+| Earlier Django checks | Six warnings, zero errors, zero migration changes and no pending operations. No fresh checks in the closure increment. |
+
+The owner explicitly accepted Phase 1A and approved entry to Phase 1B. The historical failures and assistant **NOT RUN** entries above remain valid for their respective runs. Final successful run counts, durations and logs were not supplied. [Closure evidence](ACCEPTANCE_PORTAL_PHASE1A.md).
+
+### PH1B-DESIGN-01 — Planned
+
+Future regression covers proposal-only and mixed draft creation, draft-stage and scope guards, explicit confirmation against live capacity, race conditions with existing writers and draft exit, idempotency, and isolation from Excel, carton, allocation/history, warehouse and Sepidar. Existing Phase 1A suites remain part of the future technical gate. The owner approved the independent model and D1–D6 on 2026-12-23. All new database, HTTP and portal checks for Phase 1B remain **NOT RUN / PLANNED**. Implementation is blocked by the local checkpoint (`.git/index.lock` read-only in the Codex session); the owner-side commit and matching backup SHA must be verified first. No additional Phase 1A runtime tests were run in this documentation-only checkpoint preparation. [Approved design, test matrix and draft portal checklist](DESIGN_PORTAL_PHASE1B.md).

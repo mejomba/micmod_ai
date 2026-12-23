@@ -331,3 +331,47 @@
 ## Portal completion incremental gate (2026-12-22)
 
 Phase 0 accepted; T09 browser exception explicitly granted. Phase 1A implements actual GIO entry from trade approval, not earlier, with capacity and independent Packing eligibility. Phase 1B/C (proposals, forecasting/future-date presentation and subsequent approved scope) remain separate acceptance increments. No live policy activation, integration execution, merge or production deployment authorized. See ACCEPTANCE_PORTAL_PHASE1A.md.
+
+### 2026-12-22 — PH1A-FIX-01
+
+- Local branch `feature/workflow-scheduling-engine` at `6e157818e2b782dc4dab0cb60a73b27e59ea0822` and parent `99f984cbbccae203461f59c479312c59222aa973`. The owner independently verified that `backup/pre-portal-completion-phase1-20261222-99f984cb` points to the exact parent SHA on GitHub.
+- Owner ran the ten Phase 1A modules with `--keepdb` on PostgreSQL 19.0 using dedicated `test_portal_test`. Result was 171 tests in 23.220s, two failures and two errors. The preflight reported zero active test DB sessions and isolated integrations with automatic scheduling disabled.
+- Patch scope is tests and docs. `order/test_gio_redesign.py` updates the authorized queryset, numeric and permission assertions. `order/test_consolidation.py` verifies rendered sibling panels, translations and permission while retaining the Packing assertion. `order/test_gio_planning.py` retains and extends the real HTTP integration test to cover scoped pagination. All four failing methods are identical in the parent and HEAD. The Phase 1A template inserts the bilingual planning explanation and the eligibility queryset uses the new registration flag. Parent runtime results are unknown.
+- Architecture and operations contracts were reviewed and still apply. The test repair has no migration, seed, worker, backfill, external integration or operational data requirement.
+- Assistant source, syntax and patch checks are separate from runtime results. Docker socket access was denied. Targeted, ten-module, clean PostgreSQL and browser runs after the correction are **NOT RUN**. See the [technical gate and manual P1A-T01–T08 checklist](ACCEPTANCE_PORTAL_PHASE1A.md). Phase 1A remains open and Phase 1B has not started.
+
+### PH1A-FIX-02 — Direct Quick GIO rendering
+
+- The owner applied PH1A-FIX-01 locally at `6e157818e2b782dc4dab0cb60a73b27e59ea0822` and reported 171 tests in 24.254s, zero failures and three errors. Each error was `KeyError: 'body'` in a subtest of the same full-page HTTP integration method. The pre-phase backup remains the owner-verified `99f984cbbccae203461f59c479312c59222aa973`.
+- `order/views.py` initializes the Quick GIO full-page layout before rendering, following the scheduling editor and centre. This supplies the `body` scope required by the inherited sidebar. `order/test_consolidation.py` resets the theme registries before every direct GET and checks the rendered body marker. Both this test and the header test in `order/test_gio_redesign.py` restore prior shared theme state at cleanup. All existing locale, layout, authorization and header assertions remain.
+- The Phase 1A acceptance document, scheduling README and test matrix record the owner evidence, current gate and the direct-URL browser check. Architecture and operations contracts still apply. The change requires no migration, seed, worker, queue, forecast, backfill or external integration action.
+- Syntax and diff checks were performed. Docker socket access was denied before live DB verification. The four targeted methods, ten-module regression, clean database run, schema checks and browser acceptance are **NOT RUN** for this fix. Phase 1A remains open and Phase 1B has not started. [Commands and browser checks](ACCEPTANCE_PORTAL_PHASE1A.md).
+
+### PH1A-FIX-03 — Quick GIO preview diagnostics and weight save
+
+- Owner reports the PH1A-FIX-02 targeted tests, ten modules, clean database suite and manual T01–T09 passed. Django check had six warnings and zero errors, makemigrations found no changes and migrate --plan found no operations. Subsequent Sepidar preview and weight failures reopened the affected acceptance cases.
+- `order/gio_sepidar.py` distinguishes the missing linked order, currency, original sales item and mapping conditions. The sales item remains the accounting input, including snapshot and payload. The failed fixture and any requested change to the accounting contract require owner evidence and approval. Group histories and retry/locking safeguards retain the existing contract.
+- `order/gio_weight_views.py` asks the existing access manager for a queryset so scoped roles use the same object filter. `weight_panel.html` reads the literal form endpoint instead of the property shadowed by two named submit buttons. The Quick GIO template keeps the selected language available to the status handler. Feedback distinguishes invalid, forbidden, unavailable and locked cases. CSRF, transactions, locks and weight arithmetic are preserved.
+- HTTP regressions were added in `order/test_gio_sepidar.py` and `order/test_gio_weight_db.py`. The module guide `order/GIO_WEIGHT.md` and the scheduling acceptance document, README and matrix record the change. There is no migration, seed, worker, backfill, external request or operational data requirement.
+- The simulated-DOM/network JS check passed. Docker socket access was denied, so the six targeted modules, ten-module regression, clean run, live checks and real browser remain **NOT RUN** for this correction. The actual failed preview fixture and original browser response were not observed by the assistant. T10 and T11 remain open. [Commands and manual acceptance](ACCEPTANCE_PORTAL_PHASE1A.md).
+
+### PH1A-FIX-04 — Required purchase group in Quick GIO fixture data
+
+- On the existing feature branch with PH1A-FIX-03 applied, the owner reported 95 tests in 9.069s and `FAILED (errors=2)`. Both failures occurred during `Item.objects.bulk_create` because `extra_data_item.purchase_group_id` is required. Each affected test in `order/test_gio_weight_db.py` and `order/test_gio_sepidar.py` now creates a local synthetic purchase group and uses it for all fixture items, following `order/test_consolidation.py`.
+- The owner identified missing currency on the reported GIO. Both items and mappings existed, with no persisted groups or legacy registration. The owner later reported the preview and manual weight problems resolved. The original accounting item contract, five preview scenarios and weight/permission/CSRF checks remain intact. There is no product, migration, seed, worker or test-isolation change.
+- Syntax and diff checks passed. Docker access was denied. The two targeted methods, six focused modules, ten-module regression and clean DB verification are **NOT RUN** for this fix. The acceptance document, README and matrix now record the owner's evidence and the remaining technical gate. Phase 1A stays open and Phase 1B has not started. [Commands and portal checklist](ACCEPTANCE_PORTAL_PHASE1A.md).
+
+### 2026-12-23 — PH1A-CLOSE-01
+
+- The owner explicitly accepted Phase 1A and approved entry to Phase 1B. The six focused and ten Phase 1A modules passed with `--keepdb` and on a clean PostgreSQL test DB per owner. The owner reported T01–T09 PASS, Sepidar preview and manual weight resolved, and manual zero and automatic reset PASS. Final run counts, durations and raw evidence were not provided. Earlier Django results were six warnings, zero errors, no migration changes and no pending migrations. No fresh Django checks were executed at closure.
+- GIO 18 lacked linked order currency. The mappings existed and there were no persisted groups or legacy registration. The original sales item remains the accounting reference. Accepted baseline is the local Phase 1A worktree at `6e157818e2b782dc4dab0cb60a73b27e59ea0822` with pre-phase owner-verified backup `99f984cbbccae203461f59c479312c59222aa973`. [Closure and historical failures](ACCEPTANCE_PORTAL_PHASE1A.md).
+
+### 2026-12-23 — PH1B-DESIGN-01
+
+- Audited Quick and legacy Packing writers, allocation and scheduling history, workflow permissions, warehouse and Sepidar, and report consumers. A separate proposal table keeps the actual Packing row contract and its triggers intact. Confirmation and transition guards must cover the writers identified by the audit.
+- Design, test plan and draft portal cards are ready for owner review. Decisions D1–D6 and architecture approval are pending. Design-only increment with no product, migration, seed, worker, policy or integration execution. [Design and affected-file inventory](DESIGN_PORTAL_PHASE1B.md).
+
+### 2026-12-23 — PH1A-CHECKPOINT-01 / PH1B architecture approval
+
+- The owner explicitly approved the independent `PackingProposal` model and D1–D6, and authorized one local commit of the accepted Phase 1A worktree and approved Phase 1B design plus a matching local backup branch; no push or branch switch. [Approved design](DESIGN_PORTAL_PHASE1B.md).
+- Codex reported `Read-only file system` creating `.git/index.lock` during `git add --dry-run`. At the reported stop, HEAD remained `6e157818e2b782dc4dab0cb60a73b27e59ea0822`, the index had no staged changes and no commit or backup ref had been created. The assistant independently checked HEAD, branch, empty staged diff and `git diff --check` before documenting the approval. No new product, migration, database, integration or browser checks were performed. Phase 1B implementation is blocked until the owner creates and verifies the local checkpoint and matching backup.

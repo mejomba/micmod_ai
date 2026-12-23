@@ -33,10 +33,11 @@ class GIOPlanningTests(TestCase):
         self.url = reverse('order:quick_gio.planning')
         self.ct = ContentType.objects.get_for_model(Order)
 
-    def order(self, stage='تایید بازرگانی', **kwargs):
-        order = Order.objects.create(quantity=100, creator_user=self.admin, **kwargs)
+    def order(self, stage='تایید بازرگانی', *, owner=None, **kwargs):
+        owner = owner or self.admin
+        order = Order.objects.create(quantity=100, creator_user=owner, **kwargs)
         event = WorkFlow.objects.create(content_type=self.ct, object_id=order.pk,
-            state=stage, current_state_name=stage, wf_status=3, to_user=self.admin)
+            state=stage, current_state_name=stage, wf_status=3, to_user=owner)
         Order.objects.filter(pk=order.pk).update(last_work_flow=event)
         order.refresh_from_db()
         return order
@@ -251,13 +252,20 @@ class GIOPlanningTests(TestCase):
 
     def test_original_picker_datatable_post_renders_live_capacity(self):
         # Order.save() assigns the real order number on creation.
-        ready = self.order('تایید بازرگانی')
-        future = self.order('تایید مدیر فروش')
+        ready = self.order('تایید بازرگانی', owner=self.viewer)
+        payment = self.order(GIO_STAGE, owner=self.viewer)
+        future = self.order('تایید مدیر فروش', owner=self.viewer)
+        outside_scope = self.order('تایید بازرگانی')
         gio = GIO.objects.create(gio_date=date.today())
         GIOItem.objects.create(order=ready, gio=gio, quantity=30)
+        self.viewer.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label='order',
+            codename__in=('view_order', 'add_gio', 'add_gioitem'),
+        ))
+        self.client.force_login(self.viewer)
         columns = ('order_number', 'item__part_number', 'quantity',
                    'remaining_quantity', 'currency', 'buy_factor')
-        params = {'draw': '1', 'start': '0', 'length': '10',
+        params = {'length': '1',
                   'search[value]': '', 'search[regex]': 'false',
                   'order[0][column]': '0', 'order[0][dir]': 'desc'}
         for index, name in enumerate(columns):
@@ -268,18 +276,26 @@ class GIOPlanningTests(TestCase):
                            f'{prefix}[orderable]': enabled,
                            f'{prefix}[search][value]': '',
                            f'{prefix}[search][regex]': 'false'})
-        response = self.client.post(reverse('order:quick_gio.datatable'), params,
-                                    HTTP_X_REQUESTED_WITH='XMLHttpRequest')
-        self.assertEqual(response.status_code, 200)
-        payload = response.json()
-        self.assertEqual(payload['recordsFiltered'], 1)
-        self.assertEqual(len(payload['data']), 1)
-        row = payload['data'][0]
-        self.assertEqual(str(row['order_number']), ready.order_number)
-        self.assertIn(f'data-order-id="{ready.pk}"', row['buy_factor'])
-        self.assertRegex(row['buy_factor'], r'data-max-qty="70(?:\.0+)?"')
-        self.assertNotEqual(str(row['order_number']), future.order_number)
-        self.assertNotIn(f'data-order-id="{future.pk}"', row['buy_factor'])
+        expected = sorted((ready, payment), key=lambda order: order.order_number, reverse=True)
+        for offset, order in enumerate(expected):
+            with self.subTest(offset=offset):
+                response = self.client.post(
+                    reverse('order:quick_gio.datatable'),
+                    {**params, 'draw': str(offset + 1), 'start': str(offset)},
+                    HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                )
+                self.assertEqual(response.status_code, 200)
+                payload = response.json()
+                self.assertEqual(payload['recordsFiltered'], 2)
+                self.assertEqual(len(payload['data']), 1)
+                row = payload['data'][0]
+                self.assertEqual(str(row['order_number']), order.order_number)
+                self.assertIn(f'data-order-id="{order.pk}"', row['buy_factor'])
+                capacity = 70 if order.pk == ready.pk else 100
+                self.assertRegex(row['buy_factor'], rf'data-max-qty="{capacity}(?:\.0+)?"')
+                for excluded in (future, outside_scope):
+                    self.assertNotEqual(str(row['order_number']), excluded.order_number)
+                    self.assertNotIn(f'data-order-id="{excluded.pk}"', row['buy_factor'])
         self.assertFalse(GIOItem.objects.filter(order=future).exists())
 
     def test_summary_facets_match_live_and_future_rows(self):

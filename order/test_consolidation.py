@@ -1,17 +1,21 @@
 """Phase 11C regression tests for live versus conditional consolidation."""
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test import TestCase, SimpleTestCase, override_settings
+from django.test.html import Element, parse_html
 from django.test.utils import CaptureQueriesContext
 from django.template.loader import get_template
 from django.urls import reverse
 from django.utils import timezone
 
+from _keenthemes.libs.theme import KTTheme
 from extra_data.models import Brand, Item, ItemWeight, PurchaseGroup
 from workflow.models import WorkFlow
 from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
@@ -230,6 +234,76 @@ class ConsolidationIntegrationTests(TestCase):
 
     def test_panels_outside_operational_layouts(self):
         packing=get_template('order/packing/quick_packing_create.html').template.source
-        gio=get_template('order/gio/quick_gio_update.html').template.source
         self.assertRegex(packing,r"</aside>\s*</div>\s*{% if show_packing_planning %}.*?%}\s*{% include 'order/consolidation/panel.html'")
-        self.assertRegex(gio,r"</section>\s*</div>\s*{% if gio_can_plan %}.*?%}\s*{% include 'order/consolidation/panel.html'")
+
+        for attribute in ('htmlAttributes', 'htmlClasses', 'javascriptFiles', 'cssFiles',
+                          'vendorFiles', 'modeSwitchEnabled', 'modeDefault', 'direction'):
+            self.addCleanup(setattr, KTTheme, attribute, getattr(KTTheme, attribute))
+
+        def elements(node):
+            for child in node.children:
+                if isinstance(child, Element):
+                    yield child
+                    yield from elements(child)
+
+        def visible_text(node):
+            return ''.join(visible_text(child) if isinstance(child, Element) else child
+                           for child in node.children)
+
+        viewer = get_user_model().objects.create_user(username='consolidation_order_viewer')
+        viewer.user_permissions.add(Permission.objects.get(
+            content_type__app_label='order', codename='view_order',
+        ))
+        panel_ids = ['gio-planning', 'gio-consolidation']
+        explanations = (
+            (
+                'ثبت GIO از مرحله تایید بازرگانی مجاز است؛ این مجوز به معنای آمادگی کالا برای پکینگ نیست.',
+                'GIO registration is allowed from Trade approval; this does not mean the goods are ready for Packing.',
+            ),
+            (
+                'جدول برنامه‌ریزی زیر فعلاً تاریخ مرحله پرداخت / PACKING / GIO را نشان می‌دهد؛ '
+                'مجوز ثبت در جدول انتخاب بالا مستقل است.',
+                'The planning table below still shows the Payment / PACKING / GIO stage timing; '
+                'registration eligibility is independent in the picker above.',
+            ),
+        )
+        for user, lang, can_plan in (
+            (self.admin, 'fa', True), (self.admin, 'en', True), (viewer, 'en', False),
+        ):
+            with self.subTest(user=user.username, lang=lang):
+                self.client.force_login(user)
+                # Clear any layout left by another request, including the previous subtest.
+                KTTheme.init()
+                self.assertNotIn('body', KTTheme.htmlAttributes)
+                response = self.client.get(reverse('order:quick_gio'), {'lang': lang})
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, 'id="kt_app_body"', count=1)
+                self.assertIs(response.context['gio_can_plan'], can_plan)
+                workspace = re.search(
+                    r'<main\b[^>]*\bid="gio-workspace"[^>]*>.*?</main>',
+                    response.content.decode(response.charset), re.DOTALL,
+                )
+                self.assertIsNotNone(workspace)
+                workspace_elements = list(elements(parse_html(workspace[0])))
+                editor, = [node for node in workspace_elements
+                           if dict(node.attributes).get('id') == 'gio-stage-editor']
+                grid, = [node for node in editor.children if isinstance(node, Element)
+                         and 'gio-layout' in dict(node.attributes).get('class', '').split()]
+                panels = [node for node in workspace_elements
+                          if dict(node.attributes).get('id') in panel_ids]
+                self.assertEqual([dict(node.attributes)['id'] for node in panels],
+                                 panel_ids if can_plan else [])
+                for panel_id in panel_ids:
+                    self.assertContains(response, f'id="{panel_id}"', count=int(can_plan))
+                for panel in panels:
+                    self.assertTrue(any(child is panel for child in editor.children))
+                    self.assertGreater(editor.children.index(panel), editor.children.index(grid))
+
+                editor_elements = list(elements(editor))
+                for index, (fa_text, en_text) in enumerate(explanations):
+                    matches = [node for node in editor_elements
+                               if dict(node.attributes).get('data-plan-en') == en_text]
+                    self.assertEqual(len(matches), int(index == 0 or can_plan))
+                    for message in matches:
+                        self.assertEqual(dict(message.attributes).get('data-plan-fa'), fa_text)
+                        self.assertEqual(visible_text(message), fa_text if lang == 'fa' else en_text)

@@ -13,7 +13,7 @@ def can_change_gio_weight(user, gio):
     if gio is None or not user.is_authenticated or not user.is_active:
         return False
     return bool(user.has_perm('order.change_gio') and
-                GIO.objects.get_access_object(user).filter(pk=gio.pk).exists())
+                GIO.objects.get_access_object(user, lst=False).filter(pk=gio.pk).exists())
 
 
 def _number(value):
