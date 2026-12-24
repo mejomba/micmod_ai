@@ -1,6 +1,6 @@
-# PH1B — وضعیت ادامهٔ کار
+# PH1C — وضعیت ادامهٔ کار
 
-[نقطهٔ ادامهٔ جاری](#ph1b-closeout-01) · [شواهد مالک](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-closeout-01) · [ماتریس آزمون](TEST_MATRIX.md#ph1b-closeout-01) · [تحویل Phase 1C](#phase-1c-handover). بخش‌های قبلی سابقهٔ نسخه‌های پیشین هستند.
+[نقطهٔ ادامهٔ جاری](#ph1c-git-checkpoint-01) · [شواهد مالک](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-closeout-01) · [ماتریس آزمون](TEST_MATRIX.md#ph1c-release-closeout-01) · [پذیرش ۱C](ACCEPTANCE_PORTAL_PHASE1C.md). بخش‌های قبلی سابقهٔ نسخه‌های پیشین هستند.
 
 ## PH1B-UX-01
 
@@ -330,3 +330,85 @@ git diff --cached --name-status
 - حداقل مطالعه برای نشست تازه، `AGENTS.md`، [استاندارد پذیرش](../PORTAL_ACCEPTANCE_STANDARD.md)، همین checkpoint، [فهرست](README.md)، [توسعه](DEVELOPMENT.md)، [معماری](ARCHITECTURE.md)، [نقشه](ROADMAP.md)، [ماتریس](TEST_MATRIX.md)، [عملیات](OPERATIONS.md)، [پذیرش ۱A](ACCEPTANCE_PORTAL_PHASE1A.md)، [طرح ۱B](DESIGN_PORTAL_PHASE1B.md)، [پذیرش ۱B](ACCEPTANCE_PORTAL_PHASE1B.md) و [Quick Packing](../../order/SCHEDULING_QUICK_PACKING.md) است.
 - ثبت GIO از تأیید بازرگانی با آمادگی فیزیکی متفاوت است. D1–D6، عدم رزرو pending، scope سند و سفارش/MAC، تاریخچه و استقلال خروجی عملیاتی حفظ شوند. GET گزارش‌ها به دادهٔ موجود متکی است. فعال‌سازی policy، صف، worker و عملیات بیرونی مجوز جداگانه دارند.
 - پیش از پیاده‌سازی، سرپرست و مالک باید دامنهٔ دقیق، محل نمایش، معنای تاریخ، منبع و اعتبار آن، وضعیت نامعلوم و اثر بازگشت مرحله را روشن کنند. سپس مسیرها و آزمون‌های واقعی را بررسی و معیارهای پذیرش را ثبت کنید. مالک اجرای فنی روی DB ایزوله، رگرسیون و clean و پذیرش عملی صفحه‌به‌صفحه را انجام می‌دهد. Codex فقط با دستور صریح کد و آزمون می‌نویسد. این checkpoint مجوز شروع نیست.
+
+## PH1C-RELEASE-01
+
+**باز و در انتظار بازبینی سرپرست.** دستور مالک برای ستون آمادگی و فیلتر تاریخ شروع حمل جایگزین وضعیت «شروع نشده» در تحویل قبلی است. مبنای feature محلی و remote و backup محلی `backup/pre-portal-completion-phase1c-20261224-ff7181ca` برابر `ff7181cae3d8cefacaf2e11a667b6ce753bf996e` هستند. ۱۱ فایل محلی خارج از دامنه حفظ شدند. تغییرها unstaged هستند.
+
+قاعدهٔ دائمی مالک، `feature/workflow-scheduling-engine` → `mejomba_dev` → `main` است. فقط `mejomba_dev` مقصد مستقیم ارزیابی و ادغام پس از گیت و مجوز صریح مالک است. انتقال به `main` با مالک است مگر مجوز مستقل بدهد. استقرار بدون build تصمیم مستقل مالک است. [ارزیابی و گیت انتشار](OPERATIONS.md#ph1c-release-01)
+
+تصمیم سرپرست دربارهٔ منبع تاریخ دریافت شد. ستون پیش‌بینی unified و فیلتر اختیاری بر پایهٔ مقدار فعلی `estimated_shipping_start_date` در فرم ایجاد و ویرایش پیش‌نویس پیاده‌سازی شدند. `departure_date` ثبت واقعی خروج است. تاریخ برنامه‌ریزی به‌صورت ذخیره‌نشده هم در درخواست جدول به کار می‌رود. حالت پیش‌فرض خاموش است. پس از فعال‌سازی، «حداقل بخشی از مانده» پیش‌فرض است. برآورد ورود به مرحله حتی با وضعیت provisional معتبر است. تاریخ مشروط به ثبت بیشتر GIO فقط با انتخاب کاربر وارد فیلتر می‌شود. وضعیت آزمون‌ها و پذیرش عملی **NOT RUN — OWNER EXECUTION REQUIRED** است. [گیت مالک](ACCEPTANCE_PORTAL_PHASE1C.md) · [ماتریس](TEST_MATRIX.md#ph1c-release-01)
+
+## PH1C-RELEASE-01-FIX-01
+
+preflight مالک موفق بود. نخستین KeepDB با **BLOCKED — IMPORT-TIME SYNTAX ERROR — ZERO TESTS EXECUTED** متوقف شد. فقط syntax دو مقایسهٔ تازگی در `order/packing_picker_forecast.py` اصلاح شد. کامپایل ایستا بدون import و bytecode موفق بود. مبنا و backup قبلی همسان‌اند. اجرای ۴۰ تست در KeepDB و Clean **NOT RUN — OWNER EXECUTION REQUIRED** است. پس از بازبینی سرپرست، مالک [گیت فنی و پذیرش](ACCEPTANCE_PORTAL_PHASE1C.md#ph1c-release-01-fix-01) را دنبال کند.
+
+## PH1C-RELEASE-01-FIX-02
+
+مالک رفع خطای import و نتیجهٔ KeepDB را گزارش کرد. ۳۹/۴۰ PASS در 16.554 s، یک failure و صفر error. حالت GET در تست `order/test_packing_proposals.py` اصلاح شد. فقط بررسی ایستا انجام شد. گام بعد بازبینی سرپرست و اجرای مالک برای تک‌متد، KeepDB و Clean است. **NOT RUN — OWNER EXECUTION REQUIRED**. [دستورها و پذیرش](ACCEPTANCE_PORTAL_PHASE1C.md#ph1c-release-01-fix-02)
+
+## PH1C-RELEASE-CLOSEOUT-01
+
+**PH1C-RELEASE-01 — CLOSED / OWNER ACCEPTED / RELEASE FROZEN.** مالک ۸۱ اجرای موفق Django، Chrome دو زبان، LiveServer و C01–C05 را تأیید کرد. دو شکست قبلی سابقهٔ FIX-01 و FIX-02 هستند. [نتایج](ACCEPTANCE_PORTAL_PHASE1C.md#ph1c-release-closeout-01) · [برنامهٔ ادغام](INTEGRATION_PORTAL_PHASE1C.md)
+
+حساب `mejomba`، مخزن `mejomba/micmod_ai` و شاخهٔ `feature/workflow-scheduling-engine` تأیید شدند. پیش از commit، HEAD، upstream، remote و `backup/pre-portal-completion-phase1c-20261224-ff7181ca` برابر `ff7181cae3d8cefacaf2e11a667b6ce753bf996e` هستند. index خالی است. ۱۱ فایل خارج از دامنه حفظ شدند. این تحویل فقط مستندات و آماده‌سازی checkpoint است. هیچ UI تازه، migration، dependency، worker یا build اضافه نشد. گیت عملی این تحویل همان پذیرش مالک است. گیت‌های نسخهٔ ادغام‌شده مستقل‌اند.
+
+### فهرست پیشنهادی checkpoint
+
+۱۹ مسیر، شامل ۵ runtime و UI، ۳ آزمون و ۱۱ سند و قاعده. همهٔ hunkهای `order/views.py`، قالب Quick Packing، ترجمه، تست proposal و harness برای همین افزایش بررسی شدند. دو فایل جدید `order/packing_picker_forecast.py` و `docs/scheduling/ACCEPTANCE_PORTAL_PHASE1C.md` و راهنمای تازهٔ ادغام باید در فهرست باشند. هیچ فایل محلی محیط را به index اضافه نکنید.
+
+```bash
+runtime=(
+  order/packing_picker_forecast.py
+  order/views.py
+  order/templates/order/packing/quick_packing_create.html
+  assets/lang/en.json
+  assets/lang/fa.json
+)
+tests=(
+  order/test_packing_proposals.py
+  order/tests_js/packing_ux03_live.py
+  order/tests_js/packing_ux03_browser.mjs
+)
+docs=(
+  AGENTS.md
+  order/SCHEDULING_QUICK_PACKING.md
+  docs/scheduling/README.md
+  docs/scheduling/ACTIVE_TASK.md
+  docs/scheduling/DEVELOPMENT.md
+  docs/scheduling/ARCHITECTURE.md
+  docs/scheduling/ROADMAP.md
+  docs/scheduling/TEST_MATRIX.md
+  docs/scheduling/OPERATIONS.md
+  docs/scheduling/ACCEPTANCE_PORTAL_PHASE1C.md
+  docs/scheduling/INTEGRATION_PORTAL_PHASE1C.md
+)
+manifest=("${runtime[@]}" "${tests[@]}" "${docs[@]}")
+git status --short --branch
+git rev-parse HEAD @{upstream} refs/heads/backup/pre-portal-completion-phase1c-20261224-ff7181ca
+git diff --cached --name-only
+git add --dry-run -- "${manifest[@]}"
+```
+
+فقط پس از مجوز صریح مالک برای staging و commit و تطبیق مبنا، index خالی و فهرست بالا، فرمان‌های پیشنهادی زیر اجرا شوند. در صورت اختلاف متوقف شوید.
+
+```bash
+git add -- "${manifest[@]}"
+git diff --cached --check
+git diff --cached --name-status
+diff -u <(printf '%s\n' "${manifest[@]}" | LC_ALL=C sort) <(git diff --cached --name-only | LC_ALL=C sort)
+git diff --cached --stat
+git commit -m "Complete Quick Packing readiness forecasts and shipping-date filtering"
+git rev-parse HEAD
+git status --short --branch
+```
+
+**خارج از checkpoint** — زیرساخت QA محلی شامل `docker-compose.yml` و `dockerfile` با تغییرهای قبلی، `docker-compose.test.yml`، `dockerfile.test`، `dockerfile.test.dockerignore`، `portal-test-dc` و `portal-test-start.sh` است. کار قبلی جداگانه شامل `docke-compose.yml` و `portal_a13a_test.sh` است. فایل موقت `docker-compose.test.yml.bak` و پشتیبان حساس `portal__db_backup__2026_12_06__17_22_20.sql` فقط محلی‌اند. log خصوصی نیز خارج از بسته است.
+
+ادغام فقط با مجوز مستقل مالک به `mejomba_dev` انجام می‌شود. انتقال بعدی به `main` و انتشار production با مالک است. تأیید checkpoint مجوز push، ادغام، ایجاد محیط QA یا استقرار نیست.
+
+## PH1C-GIT-CHECKPOINT-01
+
+**PH1C-RELEASE-01 — CLOSED / OWNER ACCEPTED.** مالک بستن افزایش و یک commit محلی فقط با [۱۹ مسیر بازبینی‌شده](#فهرست-پیشنهادی-checkpoint) را تصویب کرد. پیام `Complete Quick Packing readiness forecasts and shipping-date filtering` است. مبنای پیش از commit و backup برابر `ff7181cae3d8cefacaf2e11a667b6ce753bf996e` هستند. SHA نسخهٔ بسته با `git rev-parse HEAD` پس از commit بررسی می‌شود. هیچ آزمون پذیرفته‌شده‌ای تکرار نشده است.
+
+دامنهٔ انتشار ثابت است. باقی Phase 1C طبق [نقشه](ROADMAP.md#ph1c-release-closeout-01) معوق است. **Integration into mejomba_dev — NOT PERFORMED. Production deployment — NOT PERFORMED.** مجوز push، تمرین، ادغام واقعی و استقرار مستقل است. انتقال به `main` با مالک است. پیش از تمرین، بازبینی دامنه، فضای دیسک و دو نسخهٔ qrcode در [راهنما](INTEGRATION_PORTAL_PHASE1C.md) لازم است.

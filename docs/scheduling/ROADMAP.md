@@ -461,3 +461,27 @@ Phase 0 accepted; T09 browser exception explicitly granted. Phase 1A implements 
 ### Phase 1C — شروع نشده
 
 طبق Portal completion incremental gate، موضوع بعدی پیش‌بینی و نمایش تاریخ‌های آینده است. اقرار به آمادگی واقعی از دادهٔ عملیاتی و مرحلهٔ جاری می‌آید. ثبت GIO در ۱A از آمادگی فیزیکی Packing جداست و پیشنهادهای ۱B رزرو ایجاد نمی‌کنند. دامنهٔ تکمیلی فقط با تصویب مالک تعیین می‌شود. در این نقشه برای ۱C صفحه، الگوریتم، منبع تاریخ، رفتار دادهٔ نامعلوم یا تغییر schema مصوب نشده است. [تحویل برای نشست بعد](ACTIVE_TASK.md#phase-1c-handover)
+
+### PH1C-RELEASE-01 — باز
+
+مالک از فاز ۱C فقط پیش‌بینی در انتخابگر unified و فیلتر شروع حمل را برای این تحویل انتخاب کرد. این تصمیم جایگزین وضعیت قبلی «شروع نشده» است. ستون برای برنامه‌ریزی به دادهٔ ذخیره‌شده و ظرفیت جاری متکی است. `order/packing_picker_forecast.py`، `order/views.py`، `order/templates/order/packing/quick_packing_create.html`، `assets/lang/{en,fa}.json` و `order/test_packing_proposals.py` تغییر کردند. مدل، migration، dependency، seed، worker، build و backfill جدیدی لازم نیست. سرپرست منبع فیلتر را `estimated_shipping_start_date` تعیین کرد. پیاده‌سازی فیلتر و پوشش مرورگر در `order/tests_js/packing_ux03_live.py` و `order/tests_js/packing_ux03_browser.mjs` تکمیل شد. فیلتر از تاریخ ذخیره‌نشده و هدف جزئی یا کامل استفاده می‌کند و پیش‌بینی مشروط به GIO انتخاب جداگانه دارد. توسعهٔ GIO، مرکز، داشبورد و پیش‌بینی مرحلهٔ فروش در این تحویل خارج از دامنه‌اند.
+
+پذیرش نهایی ۱B و انتشار checkpoint روی GitHub تأیید شده‌اند. بازبینی ۱C فقط ایستا است. **NOT RUN — OWNER EXECUTION REQUIRED**. [تحویل](ACTIVE_TASK.md#ph1c-release-01) · [گیت](ACCEPTANCE_PORTAL_PHASE1C.md) · [ارزیابی ادغام](OPERATIONS.md#ph1c-release-01)
+
+### PH1C-RELEASE-01-FIX-01
+
+مالک پس از preflight موفق، توقف import در KeepDB را گزارش کرد. **BLOCKED — IMPORT-TIME SYNTAX ERROR — ZERO TESTS EXECUTED**. در `readiness_rows` تکرار keyword در یک فراخوانی مانع import بود. دو شرط مستقل `as_of__gte` در filterهای متوالی با AND حفظ شدند. هر دو `OuterRef` به سفارش بیرونی و گردش‌کار جاری آن برمی‌گردند. مقایسه با NULL تاریخ را واجد شرایط نمی‌کند. گیت ۴۰ تستی در هر دو حالت **NOT RUN — OWNER EXECUTION REQUIRED**. [ماتریس](TEST_MATRIX.md#ph1c-release-01-fix-01)
+
+### PH1C-RELEASE-01-FIX-02
+
+مالک اجرای KeepDB بعد از اصلاح import را با ۳۹/۴۰ PASS در 16.554 s، یک failure و صفر error گزارش کرد. خطای fixture در `order/test_packing_proposals.py` با ارسال `mode=unified` همراه داده‌های GET رفع شد. کنترل دسترسی و اعتبارسنجی runtime همان قرارداد قبلی را دارند. کامپایل ایستا انجام شد. تک‌متد و دو اجرای کامل **NOT RUN — OWNER EXECUTION REQUIRED**. [ماتریس](TEST_MATRIX.md#ph1c-release-01-fix-02)
+
+### PH1C-RELEASE-CLOSEOUT-01
+
+مالک PH1C-RELEASE-01 را پذیرفت. دامنهٔ ثابت فقط ستون آمادگی و فیلتر تاریخ پیش‌بینی شروع حمل در انتخابگر unified است. تک‌متد ۱/۱، KeepDB ۴۰/۴۰ و Clean ۴۰/۴۰، Chrome دو زبان، LiveServer و C01–C05 طبق گزارش مالک PASS هستند. دو نقص اولیه در سابقه حفظ شدند. flatpickr معوق است. این مرحله مستندات checkpoint و برنامهٔ ادغام را تکمیل می‌کند. [شواهد](ACCEPTANCE_PORTAL_PHASE1C.md#ph1c-release-closeout-01) · [فهرست](ACTIVE_TASK.md#ph1c-release-closeout-01)
+
+**دامنهٔ معوق Phase 1C** — پیش‌بینی ورود به ثبت GIO از مراحل فروش، بازطراحی Quick GIO، توسعهٔ مرکز و داشبورد، تغییر نمایش فهرست و timeline سفارش و قابلیت‌های پیش‌بینی تکمیلی نیازمند تصمیم و مجوز جداگانه‌اند. این موارد شرط ادغام نسخهٔ پذیرفته‌شده نیستند. [ادغام در `mejomba_dev`](INTEGRATION_PORTAL_PHASE1C.md)
+
+### PH1C-GIT-CHECKPOINT-01
+
+مالک بسته شدن PH1C-RELEASE-01، تثبیت دامنه و یک commit محلی با [فهرست ۱۹ فایل](ACTIVE_TASK.md#ph1c-git-checkpoint-01) را تأیید کرد. شواهد مالک و وضعیت معوق قابلیت‌های دیگر ۱C طبق بخش پیشین است. ادغام به `mejomba_dev` و استقرار production انجام نشده‌اند. آزمون‌های نسخهٔ ادغام‌شده **NOT RUN — OWNER EXECUTION REQUIRED** هستند.

@@ -12,7 +12,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Sum, F, ExpressionWrapper, FloatField, Q, BooleanField, Value, Func, IntegerField, Count, \
     DurationField
@@ -23,7 +23,7 @@ from django.db.models import Sum, F, ExpressionWrapper, FloatField, Q, Value, Ca
     OuterRef, CharField
 from django.db.models.functions import Coalesce, NullIf
 from django.shortcuts import render, get_object_or_404, redirect
-from django.http import HttpResponse, Http404, JsonResponse, HttpResponseNotAllowed, HttpResponseForbidden
+from django.http import HttpResponse, Http404, JsonResponse, HttpResponseNotAllowed, HttpResponseForbidden, HttpResponseBadRequest
 from django.template.loader import render_to_string
 from django.urls import reverse_lazy, reverse
 from django.utils import timezone
@@ -64,6 +64,7 @@ from .gio_planning_views import gio_planning
 from .packing_planning_views import packing_planning
 from .consolidation_views import consolidation
 from .packing_planning import packing_capacity_queryset, validate_new_packing_allocation
+from .packing_picker_forecast import ReadinessFilter, readiness_cell, readiness_page, with_readiness_day
 from .packing_allocations import create_packing_item, lock_orders, validate_new_row
 from .packing_proposals import (
     ERRORS as PROPOSAL_ERRORS, ProposalError, actual_unavailable_reason, apply_proposal_command, can_edit_proposals,
@@ -5314,6 +5315,7 @@ class QuickPackingView(LoginRequiredMixin, View):
                 and 'currency_exchange_rates' in form.fields
             ),
             'can_add_items': can_add_items,
+            'picker_today': timezone.localdate() if can_add_items and can_plan(request.user) else None,
             'show_packing_planning': can_add_items and can_plan(request.user) and Packing.user_can_create_workflow(request.user),
             'packing_planning_fa': is_farsi(request),
             'can_edit_proposals': can_edit_proposals(request.user, packing_obj),
@@ -5362,6 +5364,8 @@ class QuickPackingView(LoginRequiredMixin, View):
 
 class QuickPackingDataTableListView(AjaxDatatableView):
     unified = False
+    show_forecast = False
+    readiness_filter = None
     packing_context = None
     proposal_picker = False
 
@@ -5380,6 +5384,25 @@ class QuickPackingDataTableListView(AjaxDatatableView):
             raise PermissionDenied('Packing order list access denied.')
         if self.unified:
             self.proposal_picker = can_edit_proposals(request.user, self.packing_context)
+        self.show_forecast = self.unified and can_plan(request.user)
+        params = request.POST if request.method == 'POST' else request.GET
+        if self.show_forecast:
+            self.picker_today = timezone.localdate()
+            try:
+                self.readiness_filter = ReadinessFilter.from_params(params, self.picker_today)
+            except ValidationError:
+                return HttpResponseBadRequest(
+                    'تاریخ یا فیلتر آمادگی معتبر نیست.' if is_farsi(request)
+                    else 'Invalid shipping date or readiness filter.'
+                )
+        else:
+            # A stale or forged DataTables schema must fail before the library
+            # tries to resolve a column that was withheld at initialization.
+            if any(field in params for field in ReadinessFilter.fields) or any(
+                key.startswith('columns[') and key.endswith(('[name]', '[data]'))
+                and value == 'packing_readiness' for key, value in params.items()
+            ):
+                raise PermissionDenied('Packing readiness access denied.')
 
         return super().dispatch(request, *args, **kwargs)
 
@@ -5421,6 +5444,11 @@ class QuickPackingDataTableListView(AjaxDatatableView):
             'className': 'py-1 total-order-quantity', 'orderable': True, 'searchable': False,
         })
         position = next(i for i, column in enumerate(columns) if column['name'] == 'add_to_packing')
+        if self.show_forecast:
+            columns.insert(position, {
+                'name': 'packing_readiness', 'title': '<span data-key="pk_readiness">Packing readiness</span>',
+                'className': 'py-1 packing-readiness', 'orderable': True, 'searchable': False,
+            })
         columns[position:position] = [
             {'name': 'packing_stage', 'title': '<span data-key="pk_order_stage">Stage</span>',
              'className': 'py-1 packing-stage', 'orderable': True, 'searchable': False},
@@ -5429,13 +5457,29 @@ class QuickPackingDataTableListView(AjaxDatatableView):
         ]
         return columns
 
-    def sort_queryset(self, params, qs):
-        qs = super().sort_queryset(params, qs)
-        if self.unified:
-            return qs.order_by(*(qs.query.order_by or ('-created_date',)), 'pk')
+    def filter_queryset(self, params, qs):
+        qs = super().filter_queryset(params, qs)
+        if self.readiness_filter:
+            qs = with_readiness_day(qs, self.picker_today, self.readiness_filter)
         return qs
 
+    def sort_queryset(self, params, qs):
+        if not self.unified:
+            return super().sort_queryset(params, qs)
+        ordering = [order.get_order_mode() for order in params['orders']]
+        if self.show_forecast and any(field.lstrip('-') == 'packing_readiness' for field in ordering):
+            if not self.readiness_filter:
+                qs = with_readiness_day(qs, self.picker_today)
+            ordering = [
+                F('packing_readiness').desc(nulls_last=True) if field == '-packing_readiness'
+                else F('packing_readiness').asc(nulls_last=True) if field == 'packing_readiness'
+                else field for field in ordering
+            ]
+        return qs.order_by(*(ordering or ['-created_date']), 'pk')
+
     def render_column(self, row, column):
+        if column == 'packing_readiness':
+            return readiness_cell(row, is_farsi(self.request))
         if column == 'final_price':
             # customize_row uses the price annotation and access check. The model
             # property would load three deferred prices for every listed Order.
@@ -5446,7 +5490,10 @@ class QuickPackingDataTableListView(AjaxDatatableView):
         if not self.unified:
             return super().get_response_dict(request, paginator, draw_idx, start_pos)
         start = max(start_pos, 0)
-        data = list(self.prepare_results(request, paginator.object_list[start:start + paginator.per_page]))
+        page = paginator.object_list[start:start + paginator.per_page]
+        if self.show_forecast:
+            page = readiness_page(page, self.picker_today)
+        data = list(self.prepare_results(request, page))
         pending = other_pending_proposals(
             request.user, (int(row['pk']) for row in data if row['proposal_eligible']), self.packing_context,
         )

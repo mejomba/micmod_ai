@@ -297,7 +297,7 @@
     "packing_create_subtitle": "Select GIO orders. Packing quantity is limited by GIO quantity and previous packings.",
     "packing_view_list": "View Packings",
     "packing_available_orders": "Orders Available for Packing",
-    "packing_available_orders_help": "Only orders with usable GIO quantity are shown.",
+    "packing_available_orders_help": "Actual capacity allows allocation. Other eligible orders can be proposed.",
     "packing_info": "Packing Information",
     "packing_info_help": "Shipment details and selected items",
     "packing_attachments": "Packing Documents",
@@ -688,5 +688,14 @@
   "pk_proposed_by": "Proposed by",
   "pk_confirmed_by": "Approved by",
   "pk_rejected_by": "Rejected by",
-  "pk_order_total": "Total order quantity"
+  "pk_order_total": "Total order quantity",
+  "pk_readiness": "Packing readiness",
+  "pk_ready_by": "Ready by estimated shipping start",
+  "pk_ready_target": "Readiness target",
+  "pk_ready_partial": "At least part",
+  "pk_ready_full": "Full remainder",
+  "pk_ready_gio": "Include dates requiring further GIO",
+  "pk_ready_missing": "Enter a valid estimated shipping start date.",
+  "pk_ready_past": "Choose today or later. Current capacity cannot establish past readiness.",
+  "pk_ready_sort": "Readiness sorting uses the selected target. Available now sorts as today."
 }

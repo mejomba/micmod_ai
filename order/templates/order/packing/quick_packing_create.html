@@ -344,6 +344,31 @@
         margin-bottom: 12px;
     }
 
+    .pk-readiness-filter {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: .5rem 1rem;
+        margin-bottom: .75rem;
+        font-size: .85rem;
+    }
+
+    .pk-readiness-filter label {
+        display: flex;
+        align-items: center;
+        gap: .4rem;
+        margin: 0;
+    }
+
+    .pk-readiness-filter select {
+        width: auto;
+        max-width: 100%;
+    }
+
+    .pk-readiness-filter .pk-cutoff-message {
+        flex-basis: 100%;
+    }
+
     #quick-packing-list {
         border-collapse: separate !important;
         border-spacing: 0 !important;
@@ -379,6 +404,16 @@
     #quick-packing-list .available-for-packing {
         color: #0f9d58;
         font-weight: 700;
+    }
+
+    #quick-packing-list .packing-readiness {
+        min-width: 12rem;
+        white-space: normal;
+        text-align: start;
+    }
+
+    #quick-packing-list .packing-readiness small + small {
+        margin-top: .25rem;
     }
 
     #quick-packing-list .quantity-in-gio {
@@ -2821,12 +2856,34 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                                 <span data-key="packing_available_orders">Orders Available for Packing</span>
                             </h2>
                             <div class="pk-card-help mt-1">
-                                <span data-key="packing_available_orders_help">Only orders with usable GIO quantity are shown.</span>
+                                <span data-key="packing_available_orders_help">Actual capacity allows allocation. Other eligible orders can be proposed.</span>
                             </div>
                         </div>
                     </div>
 
                     <div class="pk-card-body pk-source-table">
+                        {% if picker_today %}
+                        <div id="pk-readiness-filter" class="pk-readiness-filter" data-today="{{ picker_today|date:'Y-m-d' }}">
+                            <label>
+                                <input id="pk-ready-enable" type="checkbox" disabled aria-describedby="pk-cutoff-message">
+                                <span data-key="pk_ready_by">Ready by estimated shipping start</span>
+                            </label>
+                            <select id="pk-ready-mode" class="form-select form-select-sm" disabled
+                                    aria-label="Readiness target" data-aria-key="pk_ready_target">
+                                <option value="partial" data-key="pk_ready_partial">At least part</option>
+                                <option value="full" data-key="pk_ready_full">Full remainder</option>
+                            </select>
+                            <label>
+                                <input id="pk-ready-gio" type="checkbox" disabled>
+                                <span data-key="pk_ready_gio">Include dates requiring further GIO</span>
+                            </label>
+                            <small id="pk-cutoff-message" class="pk-cutoff-message text-muted" role="status">
+                                <span data-key="pk_ready_missing">Enter a valid estimated shipping start date.</span>
+                                <span data-key="pk_ready_past" hidden>Choose today or later. Current capacity cannot establish past readiness.</span>
+                                <span data-key="pk_ready_sort" hidden>Readiness sorting uses the selected target. Available now sorts as today.</span>
+                            </small>
+                        </div>
+                        {% endif %}
                         <div class="table-responsive">
                             <table id="quick-packing-list" class="table w-100"></table>
                         </div>
@@ -5803,6 +5860,16 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
             pk_confirmed_by: 'تأییدکننده',
             pk_rejected_by: 'ردکننده',
             pk_order_total: 'تعداد کل سفارش',
+            pk_readiness: 'آمادگی پکینگ',
+            pk_ready_by: 'آماده تا تاریخ پیش‌بینی شروع حمل',
+            pk_ready_target: 'مبنای آمادگی',
+            pk_ready_partial: 'حداقل بخشی از مانده',
+            pk_ready_full: 'کل مانده',
+            pk_ready_gio: 'شامل تاریخ‌های نیازمند ثبت بیشتر GIO',
+            pk_ready_missing: 'تاریخ معتبر پیش‌بینی شروع حمل را وارد کنید.',
+            pk_ready_past: 'امروز یا تاریخ بعدی را انتخاب کنید. ظرفیت فعلی آمادگی گذشته را نشان نمی‌دهد.',
+            pk_ready_sort: 'مرتب‌سازی آمادگی بر اساس گزینهٔ انتخابی است. ظرفیت قابل استفاده اکنون با تاریخ امروز مرتب می‌شود.',
+            packing_available_orders_help: 'تخصیص با ظرفیت واقعی انجام می‌شود. سایر سفارش‌های مجاز را می‌توانید پیشنهاد دهید.',
             packing_order_remaining: 'باقی‌مانده سفارش',
             pk_proposal_note: 'یادداشت',
             pk_remove_proposal: 'حذف پیشنهاد ثبت‌نشده',
@@ -5994,6 +6061,16 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
             pk_confirmed_by: 'Approved by',
             pk_rejected_by: 'Rejected by',
             pk_order_total: 'Total order quantity',
+            pk_readiness: 'Packing readiness',
+            pk_ready_by: 'Ready by estimated shipping start',
+            pk_ready_target: 'Readiness target',
+            pk_ready_partial: 'At least part',
+            pk_ready_full: 'Full remainder',
+            pk_ready_gio: 'Include dates requiring further GIO',
+            pk_ready_missing: 'Enter a valid estimated shipping start date.',
+            pk_ready_past: 'Choose today or later. Current capacity cannot establish past readiness.',
+            pk_ready_sort: 'Readiness sorting uses the selected target. Available now sorts as today.',
+            packing_available_orders_help: 'Actual capacity allows allocation. Other eligible orders can be proposed.',
             packing_order_remaining: 'Remaining in Order',
             pk_proposal_note: 'Note',
             pk_remove_proposal: 'Remove unsaved proposal',
@@ -6978,11 +7055,54 @@ ${canViewPrices ? `
         row.scrollIntoView({behavior: 'smooth', block: 'nearest'});
     };
 
+    function bindReadinessFilter(table) {
+        const filter = document.getElementById('pk-readiness-filter');
+        if (!filter) return;
+        const shipping = document.getElementById('id_estimated_shipping_start_date');
+        const enabled = document.getElementById('pk-ready-enable');
+        const mode = document.getElementById('pk-ready-mode');
+        const includeGio = document.getElementById('pk-ready-gio');
+        const messages = filter.querySelectorAll('#pk-cutoff-message [data-key]');
+        let parameters = {};
+
+        function update() {
+            // Both calendars update the same native Gregorian control.
+            const value = shipping?.value || '';
+            const valid = shipping?.validity.valid && /^(19\d\d|20\d\d|2100)-\d\d-\d\d$/.test(value);
+            const past = valid && value < filter.dataset.today;
+            enabled.disabled = !valid || past;
+            if (enabled.disabled) enabled.checked = false;
+            mode.disabled = includeGio.disabled = !enabled.checked;
+            if (!enabled.checked) {
+                mode.value = 'partial';
+                includeGio.checked = false;
+            }
+            const message = !valid ? 'pk_ready_missing' : past ? 'pk_ready_past'
+                : enabled.checked ? 'pk_ready_sort' : '';
+            messages.forEach(node => { node.hidden = node.dataset.key !== message; });
+            const next = enabled.checked ? {
+                packing_ready_by: value,
+                packing_ready_mode: mode.value,
+                packing_include_gio: includeGio.checked ? '1' : '0',
+            } : {};
+            if (JSON.stringify(next) === JSON.stringify(parameters)) return;
+            parameters = next;
+            if ($.fn.dataTable.isDataTable(table)) table.DataTable().draw();
+        }
+
+        table.on('preXhr.dt', (_, settings, data) => Object.assign(data, parameters));
+        shipping?.addEventListener('change', update);
+        shipping?.addEventListener('input', update);
+        [enabled, mode, includeGio].forEach(control => control.addEventListener('change', update));
+        update();
+    }
+
     $(document).ready(async function () {
         await loadPackingTranslations();
         restorePackingSuccess();
 
         if (canAddItems && document.getElementById('quick-packing-list')) {
+        bindReadinessFilter($('#quick-packing-list'));
         AjaxDatatableViewUtils.initialize_table(
             $('#quick-packing-list'),
             listUrl,

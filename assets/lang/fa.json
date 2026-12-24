@@ -900,7 +900,7 @@
     "packing_create_subtitle": "سفارش‌هایی که GIO شده‌اند را انتخاب کنید. حداکثر تعداد قابل Packing بر اساس GIO ثبت‌شده و Packingهای قبلی محاسبه می‌شود.",
     "packing_view_list": "مشاهده Packingها",
     "packing_available_orders": "سفارش‌های قابل Packing",
-    "packing_available_orders_help": "فقط سفارش‌هایی نمایش داده می‌شوند که موجودی GIO قابل استفاده دارند.",
+    "packing_available_orders_help": "تخصیص با ظرفیت واقعی انجام می‌شود. سایر سفارش‌های مجاز را می‌توانید پیشنهاد دهید.",
     "packing_info": "اطلاعات Packing",
     "packing_info_help": "مشخصات کلی محموله و اقلام انتخاب‌شده",
     "packing_attachments": "اسناد و فایل‌های Packing",
@@ -1293,5 +1293,14 @@
   "pk_proposed_by": "پیشنهاددهنده",
   "pk_confirmed_by": "تأییدکننده",
   "pk_rejected_by": "ردکننده",
-  "pk_order_total": "تعداد کل سفارش"
+  "pk_order_total": "تعداد کل سفارش",
+  "pk_readiness": "آمادگی پکینگ",
+  "pk_ready_by": "آماده تا تاریخ پیش‌بینی شروع حمل",
+  "pk_ready_target": "مبنای آمادگی",
+  "pk_ready_partial": "حداقل بخشی از مانده",
+  "pk_ready_full": "کل مانده",
+  "pk_ready_gio": "شامل تاریخ‌های نیازمند ثبت بیشتر GIO",
+  "pk_ready_missing": "تاریخ معتبر پیش‌بینی شروع حمل را وارد کنید.",
+  "pk_ready_past": "امروز یا تاریخ بعدی را انتخاب کنید. ظرفیت فعلی آمادگی گذشته را نشان نمی‌دهد.",
+  "pk_ready_sort": "مرتب‌سازی آمادگی بر اساس گزینهٔ انتخابی است. ظرفیت قابل استفاده اکنون با تاریخ امروز مرتب می‌شود."
 }

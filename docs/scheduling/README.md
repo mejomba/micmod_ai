@@ -12,10 +12,10 @@
 | مبنای بررسی کارایی 14A | `4b04adbc2601b011b1aa83b43d0717cd180a4a4d` |
 | آخرین پذیرش طبق گزارش مالک | U01–U10 در PH1B-UX-02-FIX-01، U11–U16 در PH1B-UX-03، U17–U20 در PH1B-UX-04-FIX-01 و U21–U22 در PH1B-UX-05، همگی PASS |
 | تاریخ ثبت این مرجع | 2026-12-05 |
-| مرحله جاری | Phase 1B — CLOSED / OWNER ACCEPTED. همهٔ گیت‌های فنی و عملی PASS. [پذیرش نهایی](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-closeout-01) |
-| مرحله بعد | مالک یک commit محلی را در PH1B-GIT-CHECKPOINT-01 تصویب کرد. [checkpoint و تحویل](ACTIVE_TASK.md#ph1b-closeout-01). Phase 1C شروع نشده است. |
+| مرحله جاری | [PH1C-GIT-CHECKPOINT-01](ACTIVE_TASK.md#ph1c-git-checkpoint-01) — PH1C-RELEASE-01 با وضعیت CLOSED / OWNER ACCEPTED و دامنهٔ ثابت. [نتایج مالک](ACCEPTANCE_PORTAL_PHASE1C.md#ph1c-release-closeout-01) |
+| مرحله بعد | پس از checkpoint محلی، بازبینی سرپرست و مجوز جداگانهٔ مالک برای دامنه و [تمرین ایزوله](INTEGRATION_PORTAL_PHASE1C.md). مبنای قبل از commit و remote برابر `ff7181cae3d8cefacaf2e11a667b6ce753bf996e` است. |
 | مقصد Merge نهایی | `mejomba_dev`، فقط پس از تأیید صریح نهایی |
-| وضعیت آزمون‌ها | Phase 1A پذیرفته شده است. مالک هر ۱۵ اجرای گروهی Django در Phase 1B، شامل ۷ keepdb و ۸ clean، UX-05 73/73 در 20.470 s، Node 5/5، Chrome دو زبان و LiveServer مستقل با `OK` را PASS گزارش کرد. [ماتریس](TEST_MATRIX.md#ph1b-closeout-01) |
+| وضعیت آزمون‌ها | ۱A و ۱B پذیرفته شده‌اند. مالک برای PH1C-RELEASE-01 تک‌متد ۱/۱، KeepDB و Clean هرکدام ۴۰/۴۰، Chrome دو زبان، LiveServer و C01–C05 را PASS گزارش کرد. [ماتریس](TEST_MATRIX.md#ph1c-release-closeout-01) |
 | وضعیت انتشار | انتشار production انجام نشده است. سازگاری بدون build فقط در سطح مخزن تأیید شده است. زیرساخت production بررسی نشده است. [طرح انتشار](OPERATIONS.md#ph1b-closeout-01) |
 
 SHAهای جدول مبنا و آخرین نسخه تأییدشده هستند، نه الزام به اینکه HEAD همیشه همان باشد. P2: میانگین خودکار 1.265s، گرم 0.649s در برابر 10.419s قبل؛ نخستین نمونه 2.496s (Template 2.176s). کاربر تست‌ها را تأیید و بررسی کندی اولین فراخوانی را صریحاً به آینده موکول کرد؛ علت از دید کاربر معلوم است ولی جزئیات در این مرجع ثبت نشده‌اند. P3.2 ماتریس و P3.3 پذیرش، سپس 14B؛ عملکرد نقش‌ها/Packing/داده populated و مرورگر باز. جزئیات ROADMAP و OPERATIONS. Migration/Seed/backfill/Merge ندارد.

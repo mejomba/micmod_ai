@@ -48,9 +48,12 @@ Read its [development rules](docs/scheduling/DEVELOPMENT.md),
 - Current working branch: `feature/workflow-scheduling-engine`. Verify
   the intended GitHub account (`mejomba` for this repository workflow),
   current HEAD and a matching pre-phase backup before writing.
-- Keep existing phase gates: implement and test incrementally. Merge into
-  `mejomba_dev` only after explicit final user approval and release checks;
-  do not write to `main` as part of this feature.
+- Standing integration route: `feature/workflow-scheduling-engine` → `mejomba_dev` → `main`.
+  Assess the latest `mejomba_dev` as the sole direct target. Keep the technical
+  and owner acceptance gates. Integration into `mejomba_dev` requires explicit
+  owner authorization. The owner controls the subsequent merge into `main`
+  and production deployment separately. Any direct change to `main` requires
+  separate explicit owner authorization. Preserve no-build deployment.
 - Update the scheduling index/status, relevant detailed module docs, matrix
   and roadmap/log for each scheduling change. Keep the operational runbook
   and architecture consistent with changed contracts.

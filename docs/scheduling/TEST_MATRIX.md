@@ -499,3 +499,36 @@ U11–U16 در UX-03 طبق گزارش مالک PASS هستند. گزارش اع
 | adjacent | N/A | PASS |
 
 پس از اصلاح Enter در harness، Chrome انگلیسی LTR با عرض ۱۴۴۰ و فارسی RTL با عرض ۳۷۵ PASS شدند. flatpickr طبق تصمیم مالک معوق است. مالک نتیجهٔ مستقل LiveServer را با خروجی `OK` تأیید کرد. این PASS جایگزین وضعیت پیشین است. شمارش، زمان و کد خروج جداگانه برای این اجرا گزارش نشده‌اند. همهٔ گیت‌های Phase 1B موفق‌اند و اجرای دیگری لازم نیست. این بازبینی فقط مستندات و بررسی ایستا را شامل می‌شود. هیچ گیت موفقی دوباره اجرا نشده است.
+
+## PH1C-RELEASE-01
+
+**NOT RUN — OWNER EXECUTION REQUIRED**. مبنا `ff7181ca` با تغییرهای محلی. آزمون‌های مالک روی PostgreSQL ایزوله با migration فعال و scheduling خودکار غیرفعال اجرا شوند. [فرمان‌ها و پذیرش](ACCEPTANCE_PORTAL_PHASE1C.md)
+
+| سناریو | پوشش و انتظار |
+|---|---|
+| ستون و منبع | شش متد `test_picker_readiness_*` در `order.test_packing_proposals.PackingProposalTests`، entry/exit، تاریخ دو زبان، ظرفیت جزئی و کامل، پیشنهاد هم‌پوشان بدون رزرو، queue، بازگشت، تغییر تخصیص، مغایرت، نبود تاریخ و عدم نوشتن |
+| DataTable | مرتب‌سازی دو جهت و null آخر، جست‌وجو، صفحه‌بندی، رشد حداکثر دو query از ۲ به ۲۵، scope MAC، مجوز Forecast و حالت legacy |
+| Regression | قرارداد unified و Add، قیمت، برند، تاریخ، زبان، ثبت مختلط و rollback، تأیید، export و شواهد عملیاتی |
+| فیلتر شروع حمل | چهار متد `test_picker_filter_*` در همان کلاس. تاریخ فرم ذخیره‌نشده، استقلال خروج واقعی، مرز برابر، حالت جزئی و کامل، انتخاب GIO، فقدان یا خطای تاریخ، گذشته، مجوز، فیلتر سراسری، جست‌وجو، عدم نوشتن و شمارش و ترتیب صفحه‌ها. |
+| مرورگر | `order/tests_js/packing_ux03_live.py` و `packing_ux03_browser.mjs` با دادهٔ مصنوعی و media موقت. تغییر تاریخ، فعال‌سازی، خاموش کردن، گذشته، خالی، حفظ ردیف انتخابی، پیشنهاد، تصمیم، یادداشت و ورودی در هر دو زبان و ثبت مختلط. |
+| ادغام | پس از مجوز، نصب و ارتقا و تست‌های مشترک شاخه‌ها در QA مستقل. [جزئیات](OPERATIONS.md#ph1c-release-01) |
+
+### PH1C-RELEASE-01-FIX-01
+
+گزارش مالک، preflight موفق و توقف نخستین KeepDB پیش از اجرای تست‌ها با **BLOCKED — IMPORT-TIME SYNTAX ERROR — ZERO TESTS EXECUTED** است. بررسی ایستا با `compile()` در حافظه برای چهار فایل Python تحویل موفق بود. در ۱۳۹ فراخوانی فایل پیش‌بینی keyword صریح تکراری دیده نشد. هر دو اجرای ۴۰ تستی KeepDB و Clean **NOT RUN — OWNER EXECUTION REQUIRED** هستند. [فرمان‌ها](ACCEPTANCE_PORTAL_PHASE1C.md#ph1c-release-01-fix-01)
+
+### PH1C-RELEASE-01-FIX-02
+
+مالک در KeepDB پس از FIX-01، ۴۰ آزمون در 16.554 s، ۳۹ PASS، یک failure و صفر error گزارش کرد. خط ۴۲۹ در `test_picker_filter_invalid_dates_and_direct_requests` با `packing_ready_mode=other` به علت حذف `mode=unified` پاسخ ۴۰۳ گرفت. مورد `packing_include_gio=yes` پس از توقف assertion اجرا نشد. انتظار پس از اصلاح، ۴۰۰ برای هر دو GET مجاز و ۴۰۳ برای درخواست محدود غیرمجاز است. تک‌متد و هر دو گروه ۴۰ تستی **NOT RUN — OWNER EXECUTION REQUIRED**. [گیت](ACCEPTANCE_PORTAL_PHASE1C.md#ph1c-release-01-fix-02)
+
+### PH1C-RELEASE-CLOSEOUT-01
+
+| گیت نسخهٔ ثابت | نتیجهٔ گزارش‌شدهٔ مالک |
+|---|---|
+| متد اصلاح‌شده | ۱/۱ PASS |
+| KeepDB و Clean | ۴۰/۴۰ PASS در هر حالت، جمعاً با تک‌متد ۸۱ اجرای موفق Django |
+| Chrome و LiveServer | انگلیسی ۱۴۴۰ و فارسی ۳۷۵ PASS، خروجی LiveServer برابر `OK` |
+| C01–C05 | همگی PASS. پاسخ‌گویی مشاهدهٔ مالک است. |
+| ادغام با `mejomba_dev` | **NOT RUN — OWNER EXECUTION REQUIRED** |
+
+اختلال import و نتیجهٔ ۳۹/۴۰ سابقهٔ اجرای اولیه‌اند. نتیجهٔ نهایی جایگزین وضعیت انتظار پیشین است. خطای مشترک flatpickr معوق است. زمان و شاخص‌های کارایی نهایی گزارش نشده‌اند. [شواهد](ACCEPTANCE_PORTAL_PHASE1C.md#ph1c-release-closeout-01) · [گیت ادغام](INTEGRATION_PORTAL_PHASE1C.md)

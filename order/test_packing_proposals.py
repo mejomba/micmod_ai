@@ -1,5 +1,5 @@
 """Portal contracts for draft proposals. All data and ERP references are synthetic."""
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from io import BytesIO
 import json
@@ -17,21 +17,26 @@ from django.test import Client, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import strip_tags
 from openpyxl import load_workbook
 
 from _keenthemes.libs.theme import KTTheme
 from extra_data.models import Brand, Item, ItemWeight, PurchaseGroup
 from micmod_base.base import Currency
 from workflow.models import WorkFlow
+from workflow.scheduling.history_values import json_value
 from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
 
 from .allocation_history import registration_evidence
+from .allocation_milestones import READINESS_TARGETS, refresh_allocation_milestones
+from .forecast_presentation import display_date
 from .models import GIO, GIOItem, Order, OrderAllocationEvent, Packing, PackingItem, PackingProposal
 from .packing_proposal_views import other_pending_proposals, selected_proposal_rows
 from .packing_proposals import DRAFT, PROPOSAL_STAGES, mutate_proposal
 from .packing_sepidar import plan_packing_transfers
 from .scheduling_milestones import order_allocation_snapshot
 from .scheduling_rules import PACKING_ALLOCATION_STAGE
+from .scheduling_seed import seed_policy
 
 
 def set_stage(obj, actor, stage, *, status=3):
@@ -156,8 +161,11 @@ class PackingProposalTests(ProposalFixtures, TestCase):
         self.assertEqual(list(PackingItem.objects.values_list('order_id', 'quantity')), [(ready.pk, 40)])
         self.assertEqual(list(PackingProposal.objects.values_list('order_id', 'quantity')), [(early.pk, Decimal(60))])
 
-    def unified_grid(self, draft, *, start=0, size=10, search='', column_filter=None, method='get', sort='available_for_packing'):
-        url = reverse('order:quick_packing.datatable') + f'?mode=unified&packing={draft.pk}'
+    def unified_grid(self, draft, *, start=0, size=10, search='', column_filter=None, method='get',
+                     sort='available_for_packing', direction='desc', lang='en', extra=None):
+        url = reverse('order:quick_packing.datatable') + f'?mode=unified&lang={lang}'
+        if draft:
+            url += f'&packing={draft.pk}'
         initialized = self.client.get(url + '&action=initialize')
         self.assertEqual(initialized.status_code, 200, initialized.content)
         columns = initialized.json()['columns']
@@ -169,7 +177,7 @@ class PackingProposalTests(ProposalFixtures, TestCase):
         params = {
             'draw': '1', 'start': start, 'length': size,
             'search[value]': search, 'search[regex]': 'false',
-            'order[0][column]': names.index(sort), 'order[0][dir]': 'desc',
+            'order[0][column]': names.index(sort), 'order[0][dir]': direction,
         }
         for index, column in enumerate(columns):
             prefix = f'columns[{index}]'
@@ -182,6 +190,7 @@ class PackingProposalTests(ProposalFixtures, TestCase):
                 if column_filter and column_filter[0] == column['name'] else '',
                 f'{prefix}[search][regex]': 'false',
             })
+        params.update(extra or {})
         if method == 'post':
             response = self.client.post(url, params, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
         else:
@@ -196,6 +205,270 @@ class PackingProposalTests(ProposalFixtures, TestCase):
             'proposal_commands': json.dumps(commands),
             **other,
         })
+
+    def test_picker_readiness_targets_and_bilingual_dates(self):
+        seed_policy('order', user=self.actor, publish=True)
+        order = self.order(PROPOSAL_STAGES[-2], production_lead_time=3)
+        self.add_gio(order, 40)
+        self.pending(self.draft(), order, '60')
+        self.pending(self.draft(), order, '70')
+        revisions, _ = refresh_allocation_milestones(order)
+        first = revisions['first_packing_readiness']
+        full = revisions['full_packing_readiness']
+        self.assertLess(first.effective_estimated_at, full.effective_estimated_at)
+        for revision, event in ((first, 'entry'), (full, 'exit')):
+            details = revision.context_snapshot['result']['shipments'][0]['details']
+            self.assertEqual((revision.target_event, details['target_stage'], details['target_event']),
+                             ('entry', 'order.payment_gio', event))
+        for lang in ('en', 'fa'):
+            row = self.unified_grid(None, lang=lang, method='post')['data'][0]
+            cell = row['packing_readiness']
+            self.assertIn(display_date(first.effective_estimated_at, lang == 'fa'), strip_tags(cell))
+            self.assertIn(display_date(full.effective_estimated_at, lang == 'fa'), strip_tags(cell))
+            self.assertIn('Provisional · stage entry', cell)
+            self.assertIn('Conditional · GIO required (stage exit)', cell)
+            self.assertEqual((row['available_for_packing'], row['remaining_quantity_in_order']), (0, 100))
+            self.assertIn('data-kind="proposal"', row['add_to_packing'])
+            self.assertEqual(row['other_pending']['total'], '130.0000')
+
+    def test_picker_readiness_live_partial_full_and_unknown(self):
+        seed_policy('order', user=self.actor, publish=True)
+        partial, full, unknown = self.order(), self.order(), self.order(PROPOSAL_STAGES[0])
+        self.add_gio(partial, 40)
+        self.add_gio(full, 100)
+        PackingItem.objects.create(packing=self.draft(), order=partial, quantity=10)
+        revisions, _ = refresh_allocation_milestones(partial)
+        rows = {row['pk']: row for row in self.unified_grid(None)['data']}
+        first = rows[str(partial.pk)]
+        self.assertEqual(first['available_for_packing'], 30)
+        self.assertIn('Available now', first['packing_readiness'])
+        self.assertIn(display_date(revisions['full_packing_readiness'].effective_estimated_at, False),
+                      first['packing_readiness'])
+        self.assertIn('data-kind="actual"', first['add_to_packing'])
+        self.assertIn('data-explicit-proposal', first['add_to_packing'])
+        self.assertIn('Available now', rows[str(full.pk)]['packing_readiness'])
+        self.assertNotIn('Unknown', rows[str(full.pk)]['packing_readiness'])
+        self.assertIn('Unknown', rows[str(unknown.pk)]['packing_readiness'])
+
+    def test_picker_readiness_rejects_stale_evidence_without_writes(self):
+        seed_policy('order', user=self.actor, publish=True)
+        orders = [self.order(PROPOSAL_STAGES[-2], production_lead_time=3) for _ in range(4)]
+        for order in orders:
+            refresh_allocation_milestones(order)
+        self.add_gio(orders[0], 10)
+        set_stage(orders[1], self.actor, PROPOSAL_STAGES[0], status=2)
+        set_stage(orders[1], self.actor, PROPOSAL_STAGES[-2])
+        WorkflowForecastRefresh.objects.create(workflow_key='order', object_id=orders[2].pk)
+        PackingItem.objects.create(packing=self.draft(), order=orders[3], quantity=1)
+        models = (OrderAllocationEvent, WorkflowForecast, WorkflowForecastRefresh, PackingProposal, PackingItem)
+        before = [model.objects.count() for model in models]
+        with patch('order.forecast_service.recalculate', side_effect=AssertionError), \
+                patch('order.scheduling_queue.enqueue', side_effect=AssertionError):
+            rows = {row['pk']: row['packing_readiness'] for row in self.unified_grid(None)['data']}
+        self.assertEqual([model.objects.count() for model in models], before)
+        for order in orders[:2]:
+            self.assertIn('Unknown', rows[str(order.pk)])
+        self.assertIn('Refresh pending', rows[str(orders[2].pk)])
+        self.assertIn('Allocation discrepancy', rows[str(orders[3].pk)])
+
+    def test_picker_readiness_rejects_malformed_and_conflicting_revisions(self):
+        policy, _ = seed_policy('order', user=self.actor, publish=True)
+        ct = ContentType.objects.get_for_model(Order)
+        for problem in ('reversed', 'invalid quantity', 'wrong route', 'overdue'):
+            order = self.order(PROPOSAL_STAGES[-2], production_lead_time=3)
+            results, _ = refresh_allocation_milestones(order, dry_run=True)
+            now = timezone.now()
+            for key, (target, event) in READINESS_TARGETS.items():
+                snapshot = json_value(results[key])
+                when = now + timedelta(days=5 if key.startswith('first') else 8)
+                if problem == 'reversed' and key.startswith('first'):
+                    when += timedelta(days=5)
+                if problem == 'invalid quantity':
+                    snapshot['required_quantity'] = 'bad'
+                if problem == 'wrong route':
+                    snapshot['shipments'][0]['details']['target_event'] = 'entry'
+                if problem == 'overdue':
+                    when = now - timedelta(days=1)
+                WorkflowForecast.objects.create(
+                    content_type=ct, object_id=order.pk, policy=policy, policy_version=policy.version,
+                    source_stage=target, target_stage=target, target_event=event, as_of=now,
+                    forecast_status='provisional', forecast_source='calculated',
+                    effective_estimated_at=when, calculated_estimated_at=when,
+                    context_snapshot={'result': snapshot},
+                )
+        rows = self.unified_grid(None, sort='packing_readiness')['data']
+        self.assertEqual(len(rows), 4)
+        for row in rows:
+            self.assertIn('Unknown', row['packing_readiness'])
+            self.assertNotIn('Conditional', row['packing_readiness'])
+            self.assertNotIn('Provisional', row['packing_readiness'])
+
+    def test_picker_readiness_sort_search_paging_and_query_growth(self):
+        seed_policy('order', user=self.actor, publish=True)
+        unknown = self.order(PROPOSAL_STAGES[0])
+        later = self.order(PROPOSAL_STAGES[-2], production_lead_time=10)
+        earlier = self.order(PROPOSAL_STAGES[-2], production_lead_time=2)
+        live = self.order()
+        self.add_gio(live, 100)
+        for order in (later, earlier):
+            refresh_allocation_milestones(order)
+        self.unified_grid(None)
+        for direction, expected in (('asc', [live, earlier, later, unknown]),
+                                    ('desc', [later, earlier, live, unknown])):
+            options = dict(sort='packing_readiness', direction=direction, method='post')
+            with CaptureQueriesContext(connection) as small:
+                page = self.unified_grid(None, size=2, **options)
+            with CaptureQueriesContext(connection) as large:
+                all_rows = self.unified_grid(None, size=25, **options)
+            self.assertLessEqual(len(large), len(small) + 2)
+            self.assertEqual([row['pk'] for row in all_rows['data']], [str(o.pk) for o in expected])
+            self.assertEqual(page['data'], all_rows['data'][:2])
+            self.assertEqual(self.unified_grid(None, start=2, size=2, **options)['data'], all_rows['data'][2:])
+            match = self.unified_grid(None, search=earlier.order_number, **options)
+            self.assertEqual((match['recordsTotal'], match['recordsFiltered']), (4, 1))
+
+    def test_picker_readiness_permission_and_mac_scope(self):
+        from django.contrib.auth.models import Permission
+        editor = self.actor_with_groups('picker-mac', 'packing_user_p', 'mac', 'order_direct_access')
+        draft = self.draft(editor)
+        visible = self.order(actor=editor, buy_operator='mac')
+        self.order(actor=editor, buy_operator='trade')
+        self.add_gio(visible, 20)
+        self.client.force_login(editor)
+        row = self.unified_grid(draft)['data'][0]
+        self.assertNotIn('packing_readiness', row)
+        self.assertIn('data-kind="actual"', row['add_to_packing'])
+        KTTheme.init()
+        page = self.client.get(reverse('order:quick_packing', args=[draft.pk]))
+        self.assertNotContains(page, 'id="pk-ready-enable"')
+        url = reverse('order:quick_packing.datatable') + f'?mode=unified&packing={draft.pk}'
+        forged = self.client.post(url, {'columns[0][name]': 'packing_readiness', 'order[0][column]': '0'})
+        self.assertEqual(forged.status_code, 403)
+        self.assertEqual(self.client.post(url, {'packing_ready_by': timezone.localdate().isoformat()}).status_code, 403)
+        for app, code in (('order', 'view_order'), ('workflow', 'view_workflowforecast')):
+            editor.user_permissions.add(Permission.objects.get(content_type__app_label=app, codename=code))
+        grid = self.unified_grid(draft, sort='packing_readiness', extra={'packing_ready_by': timezone.localdate().isoformat()})
+        self.assertEqual((grid['recordsTotal'], grid['recordsFiltered']), (1, 1))
+        self.assertEqual(grid['data'][0]['pk'], str(visible.pk))
+        self.assertIn('Available now', grid['data'][0]['packing_readiness'])
+        legacy = self.client.get(reverse('order:quick_packing.datatable'), {'action': 'initialize'})
+        self.assertNotIn('packing_readiness', [col['name'] for col in legacy.json()['columns']])
+
+    def test_picker_filter_cutoff_modes_and_gio_opt_in(self):
+        seed_policy('order', user=self.actor, publish=True)
+        live, partial = self.order(), self.order()
+        self.add_gio(live, 100)
+        self.add_gio(partial, 40)
+        early = self.order(PROPOSAL_STAGES[-2], production_lead_time=3)
+        covered = self.order(PROPOSAL_STAGES[-2], production_lead_time=3)
+        unregistered = self.order(PROPOSAL_STAGES[-2], production_lead_time=3)
+        self.add_gio(early, 40)
+        self.add_gio(covered, 100)
+        revisions = [refresh_allocation_milestones(order)[0] for order in (partial, early, covered, unregistered)]
+        entry = timezone.localdate(revisions[1]['first_packing_readiness'].effective_estimated_at)
+        exit_day = timezone.localdate(revisions[1]['full_packing_readiness'].effective_estimated_at)
+        self.assertGreater(exit_day, entry)
+        self.assertEqual(revisions[1]['first_packing_readiness'].forecast_status, 'provisional')
+        self.assertEqual(timezone.localdate(revisions[2]['full_packing_readiness'].effective_estimated_at), entry)
+
+        def ids(cutoff, mode='partial', include='0'):
+            grid = self.unified_grid(None, method='post', sort='packing_readiness', direction='asc', extra={
+                'packing_ready_by': cutoff.isoformat(), 'packing_ready_mode': mode, 'packing_include_gio': include,
+            })
+            self.assertEqual(grid['recordsTotal'], 5)
+            self.assertEqual(grid['recordsFiltered'], len(grid['data']))
+            return [int(row['pk']) for row in grid['data']]
+
+        self.assertEqual(ids(entry - timedelta(days=1)), [live.pk, partial.pk])
+        self.assertEqual(ids(entry), [live.pk, partial.pk, early.pk, covered.pk])
+        self.assertEqual(ids(entry, 'full'), [live.pk, covered.pk])
+        self.assertEqual(ids(exit_day, 'full'), [live.pk, covered.pk])
+        self.assertEqual(ids(exit_day, 'partial', '1'), [live.pk, partial.pk, early.pk, covered.pk, unregistered.pk])
+        self.assertEqual(ids(exit_day, 'full', '1'), [live.pk, partial.pk, covered.pk, early.pk, unregistered.pk])
+
+    def test_picker_filter_unsaved_draft_and_departure_independence(self):
+        seed_policy('order', user=self.actor, publish=True)
+        order = self.order(PROPOSAL_STAGES[-2], production_lead_time=5)
+        self.add_gio(order, 100)
+        revisions, _ = refresh_allocation_milestones(order)
+        cutoff = timezone.localdate(revisions['full_packing_readiness'].effective_estimated_at)
+        draft = self.draft()
+        draft.estimated_shipping_start_date = cutoff - timedelta(days=1)
+        draft.departure_date = cutoff + timedelta(days=5)
+        draft.save(update_fields=['estimated_shipping_start_date', 'departure_date'])
+        for document in (None, draft):
+            for lang in ('en', 'fa'):
+                KTTheme.init()
+                page = self.client.get(reverse('order:quick_packing', args=[draft.pk] if document else []),
+                                       {'lang': lang})
+                self.assertContains(page, 'id="id_estimated_shipping_start_date"', count=1)
+                self.assertContains(page, 'id="pk-ready-enable"')
+                self.assertContains(page, "getElementById('id_estimated_shipping_start_date')")
+                self.assertNotContains(page, "getElementById('id_departure_date')")
+                params = {'packing_ready_by': cutoff.isoformat(), 'packing_ready_mode': 'full'}
+                grid = self.unified_grid(document, method='post', lang=lang, extra=params)
+                self.assertEqual(grid['recordsFiltered'], 1)
+                self.assertIn(display_date(cutoff, lang == 'fa'), strip_tags(grid['data'][0]['packing_readiness']))
+                self.assertIn('data-kind="proposal"', grid['data'][0]['add_to_packing'])
+                params['packing_ready_by'] = (cutoff - timedelta(days=1)).isoformat()
+                self.assertEqual(self.unified_grid(document, extra=params)['recordsFiltered'], 0)
+        draft.refresh_from_db()
+        self.assertEqual(draft.estimated_shipping_start_date, cutoff - timedelta(days=1))
+        self.assertEqual(draft.departure_date, cutoff + timedelta(days=5))
+        self.assertFalse(draft.proposals.exists())
+        self.assertFalse(draft.packing_item_rel.exists())
+
+    def test_picker_filter_invalid_dates_and_direct_requests(self):
+        endpoint = reverse('order:quick_packing.datatable')
+        url = endpoint + '?mode=unified'
+        today = timezone.localdate()
+        for invalid in ('', '2026-02-30', '1405-01-01', '2101-01-01', '2026/12/24',
+                        (today - timedelta(days=1)).isoformat()):
+            response = self.client.post(url, {'packing_ready_by': invalid})
+            self.assertEqual(response.status_code, 400)
+        for field, value in (('packing_ready_mode', 'other'), ('packing_include_gio', 'yes')):
+            # Django's GET data replaces the URL query string. Keep mode in the same mapping.
+            with self.subTest(field=field, value=value):
+                response = self.client.get(endpoint, {
+                    'mode': 'unified', 'packing_ready_by': today.isoformat(), field: value,
+                })
+                self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.client.post(url, {'packing_ready_mode': 'full'}).status_code, 400)
+        self.assertEqual(self.client.post(endpoint, {'packing_ready_by': today.isoformat()}).status_code, 403)
+
+    def test_picker_filter_global_paging_search_and_stale_exclusion(self):
+        seed_policy('order', user=self.actor, publish=True)
+        unknown = self.order(PROPOSAL_STAGES[0])
+        Order.objects.filter(pk=unknown.pk).update(order_number='QA-UNKNOWN')
+        unknown.refresh_from_db()
+        stale = self.order(PROPOSAL_STAGES[-2], production_lead_time=2)
+        refresh_allocation_milestones(stale)
+        set_stage(stale, self.actor, PROPOSAL_STAGES[0], status=2)
+        disputed = self.order(PROPOSAL_STAGES[0])
+        PackingItem.objects.create(packing=self.draft(), order=disputed, quantity=1)
+        live = [self.order() for _ in range(12)]
+        for order in live:
+            self.add_gio(order, 50)
+        self.pending(self.draft(), live[0], '20')
+        params = {'packing_ready_by': (timezone.localdate() + timedelta(days=30)).isoformat(),
+                  'packing_include_gio': '1'}
+        options = dict(method='post', extra=params, sort='packing_readiness', direction='desc')
+        with patch('order.forecast_service.recalculate', side_effect=AssertionError), \
+                patch('order.scheduling_queue.enqueue', side_effect=AssertionError):
+            self.unified_grid(None, size=1, **options)
+            with CaptureQueriesContext(connection) as small:
+                first = self.unified_grid(None, size=5, **options)
+            with CaptureQueriesContext(connection) as large:
+                last = self.unified_grid(None, start=5, size=10, **options)
+            self.assertLessEqual(len(large), len(small) + 2)
+        self.assertEqual((first['recordsTotal'], first['recordsFiltered']), (15, 12))
+        self.assertEqual([int(row['pk']) for row in first['data'] + last['data']], [order.pk for order in live])
+        self.assertEqual(first['data'][0]['other_pending']['total'], '20.0000')
+        self.assertIn('data-kind="actual"', first['data'][0]['add_to_packing'])
+        self.assertIn('data-explicit-proposal', first['data'][0]['add_to_packing'])
+        self.assertEqual(self.unified_grid(None, search=live[-1].order_number, **options)['recordsFiltered'], 1)
+        self.assertEqual(self.unified_grid(None, search=unknown.order_number, **options)['recordsFiltered'], 0)
+        self.assertEqual(self.unified_grid(None, size=25)['recordsFiltered'], 15)
 
     def test_unified_grid_search_scope_quantities_and_pagination(self):
         mac = self.actor_with_groups('packing-grid-mac', 'packing_user_p', 'mac', 'order_direct_access')

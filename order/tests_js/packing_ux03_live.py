@@ -2,6 +2,7 @@
 
 import json
 import os
+from datetime import timedelta
 from decimal import Decimal
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -20,12 +21,15 @@ from django.http import HttpResponse
 from django.test import override_settings
 from django.test.runner import DiscoverRunner
 from django.urls import path, reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from _keenthemes.urls import urlpatterns as portal_routes
 from extra_data.models import Item, PurchaseGroup
 from files.models import File
+from order.allocation_milestones import refresh_allocation_milestones
 from order.models import Packing, PackingComment, PackingItem, PackingProposal
+from order.scheduling_seed import seed_policy
 from order.test_packing_proposals import PROPOSAL_STAGES, ProposalFixtures
 
 
@@ -58,6 +62,7 @@ class PackingBrowserTests(ProposalFixtures, StaticLiveServerTestCase):
         self.addCleanup(host_settings.disable)
         self.actor = self.actor_with_groups('packing-ux03-chrome', 'packing_user_p', admin=True)
         self.client.force_login(self.actor)
+        seed_policy('order', user=self.actor, publish=True)
         groups = PurchaseGroup.objects.create(title='QA UX03')
         fixtures = []
         for lang in ('en', 'fa'):
@@ -78,6 +83,9 @@ class PackingBrowserTests(ProposalFixtures, StaticLiveServerTestCase):
             actual_order = self.order(quantity=7000, item=sku)
             self.add_gio(actual_order, 5000)
             PackingItem.objects.create(packing=self.draft(), order=actual_order, quantity=1250.25)
+            revisions, _ = refresh_allocation_milestones(actual_order)
+            cutoff = timezone.localdate(revisions['full_packing_readiness'].effective_estimated_at)
+            self.assertGreater(cutoff, timezone.localdate())
             first, second = self.draft(), self.draft()
             Packing.objects.filter(pk=first.pk).update(packing_number='QA-125')
             self.pending(first, ready, '1234.5001')
@@ -89,6 +97,8 @@ class PackingBrowserTests(ProposalFixtures, StaticLiveServerTestCase):
                 rejected=rejected.pk, item=existing.pk, order=actual_order.pk, sku=sku.sku,
                 number=ready.order_number, pending_sku=standard.sku, part=standard.part_number,
                 fallback=str(second.pk), long_part=long_part.part_number,
+                create_path=reverse('order:quick_packing'), today=timezone.localdate().isoformat(),
+                past=(timezone.localdate() - timedelta(days=1)).isoformat(), cutoff=cutoff.isoformat(),
             ))
 
         print('UX03_READY=' + json.dumps(dict(
@@ -104,6 +114,7 @@ class PackingBrowserTests(ProposalFixtures, StaticLiveServerTestCase):
             unchanged = PackingProposal.objects.get(pk=fixture['unchanged'])
             rejected = PackingProposal.objects.get(pk=fixture['rejected'])
             actual = PackingItem.objects.get(packing_id=fixture['packing'], order_id=fixture['order'])
+            self.assertIsNone(actual.packing.estimated_shipping_start_date)
             self.assertEqual((pending.quantity, pending.note, pending.revision, pending.status),
                              (Decimal('1234.5'), 'Direct edit ' + lang, 2, 'confirmed'))
             self.assertEqual((unchanged.revision, unchanged.quantity), (1, Decimal('1234.5000')))

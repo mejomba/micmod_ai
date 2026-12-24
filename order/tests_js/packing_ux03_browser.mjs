@@ -257,10 +257,75 @@ async function checkProposalActions(selector, fa) {
     });
 }
 
+async function checkReadinessFilter(data, verifySelection) {
+    const table = 'jQuery("#quick-packing-list").DataTable()';
+    const shipping = '#id_estimated_shipping_start_date';
+    const enable = '#pk-ready-enable';
+    const mode = '#pk-ready-mode';
+    const include = '#pk-ready-gio';
+    const target = '#row-' + data.order;
+    const change = (selector, value) => `(() => {
+        const field = ${select(selector)};
+        field.value = ${quote(value)};
+        field.dispatchEvent(new Event('change', {bubbles: true}));
+    })()`;
+    await waitFor('Picker did not initialize', `jQuery.fn.dataTable.isDataTable('#quick-packing-list')
+        && !!${table}.ajax.json() && !!${select(target + ' .packing-readiness')}`);
+    const original = await evaluate(`${table}.ajax.json().recordsFiltered`);
+    const initialDraw = await evaluate(`${table}.ajax.json().draw`);
+    const initial = await evaluate(`({
+        disabled: ${select(enable)}.disabled, checked: ${select(enable)}.checked,
+        missing: !${select('[data-key="pk_ready_missing"]')}.hidden,
+        inputs: document.querySelectorAll(${quote(shipping)}).length
+    })`);
+    assert.deepEqual(initial, {disabled: true, checked: false, missing: true, inputs: 1});
+    await evaluate(change(shipping, data.today));
+    assert.equal(await evaluate(`${select(enable)}.disabled`), false);
+    assert.equal(await evaluate(`${table}.ajax.json().draw`), initialDraw);
+
+    async function redraw(action, present, active = true) {
+        const draw = await evaluate(`${table}.ajax.json().draw`);
+        await evaluate(action);
+        await waitFor('Picker failed to redraw with the changed readiness filter', `
+            ${table}.ajax.json().draw > ${draw} && !!${select(target)} === ${present}`);
+        const params = await evaluate(`${table}.ajax.params()`);
+        assert.equal(params.packing_ready_by, active ? await evaluate(`${select(shipping)}.value`) : undefined);
+        if (active) {
+            assert.equal(params.packing_ready_mode, await evaluate(`${select(mode)}.value`));
+            assert.equal(params.packing_include_gio, await evaluate(`${select(include)}.checked ? "1" : "0"`));
+        } else {
+            assert.equal(await evaluate(`${table}.ajax.json().recordsFiltered`), original);
+            assert.equal(params.packing_ready_mode, undefined);
+            assert.equal(params.packing_include_gio, undefined);
+        }
+        if (verifySelection) await verifySelection();
+    }
+
+    await redraw(`${select(enable)}.click()`, true);
+    assert.equal(await evaluate(`${select(mode)}.value`), 'partial');
+    await redraw(change(mode, 'full'), false);
+    await redraw(`${select(include)}.click()`, false);
+    await redraw(change(shipping, data.cutoff), true);
+    await redraw(`${select(include)}.click()`, false);
+    await redraw(`${select(enable)}.click()`, true, false);
+    assert.equal(await evaluate(`${select(shipping)}.value`), data.cutoff);
+    await redraw(`${select(enable)}.click()`, true);
+    assert.equal(await evaluate(`${select(mode)}.value`), 'partial');
+    await redraw(change(shipping, data.past), true, false);
+    assert.equal(await evaluate(`${select(enable)}.disabled && !${select('[data-key="pk_ready_past"]')}.hidden`), true);
+    await evaluate(change(shipping, ''));
+    assert.equal(await evaluate(`${select(enable)}.disabled && !${select('[data-key="pk_ready_missing"]')}.hidden`), true);
+}
+
 async function scenario(data) {
     const fa = data.lang === 'fa';
     const width = fa ? 375 : 1440;
     await send('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile: false});
+    await send('Page.navigate', {url: fixture.origin + data.create_path + '?lang=' + data.lang});
+    await waitFor('New draft filter missing', `location.pathname === ${quote(data.create_path)}
+        && !!${select('#pk-ready-enable')}`);
+    await checkReadinessFilter(data);
+    assert.equal(posts.filter(post => post.url === fixture.origin + data.create_path).length, 0);
     await send('Page.navigate', {url: fixture.origin + data.path + '?lang=' + data.lang});
     const editor = row(data.pending) + ' .pk-numeric-editor';
     const canonical = row(data.pending) + ' [data-proposal-quantity]';
@@ -335,18 +400,20 @@ async function scenario(data) {
 
     await click('#quick-packing-list_wrapper input[type="search"]');
     await input(data.sku);
+    await waitFor('Picker search did not settle', `jQuery('#quick-packing-list').DataTable().ajax.json().recordsFiltered === 1`);
     const add = `#row-${data.order} button[data-kind="actual"]`;
     await waitFor('actual Add button missing', `!!${select(add)}`);
     const propose = `#row-${data.order} button[data-kind="proposal"]`;
     const staged = `#pk-proposal-rows [data-order-id="${data.order}"]`;
+    const actual = `#formset-container [data-order-id="${data.order}"]`;
     await click(propose);
     await checkProposalDisplay(staged, ['7,000', '5,749.75', '3,749.75']);
     await checkOtherPending(staged, '125.25', [['QA-125', '125.25']]);
     assert.equal(await evaluate(`${select(staged + ' [data-proposal-sku]')}.textContent`), data.sku);
     await click(staged + ' [data-action="remove"]');
     assert.equal(await evaluate(`!!${select(staged)}`), false);
+    await click(propose);
     await click(add);
-    const actual = `#formset-container [data-order-id="${data.order}"]`;
     const actualEditor = actual + ' .pk-quantity-box .pk-numeric-editor';
     await waitFor('Actual quantity editor missing', `!!${select(actualEditor)}`);
     await evaluate(`${select(actualEditor)}.focus()`);
@@ -354,6 +421,23 @@ async function scenario(data) {
     await selectAll();
     await paste('2,000.25');
     assert.equal(await evaluate(`${select(actual + ' .packing-quantity')}.value`), '2000.25');
+    await click(row(data.pending) + ' [data-action="confirm"]');
+    const note = row(data.pending) + ' [data-proposal-note]';
+    const state = () => evaluate(`({
+        decision: ${select(row(data.pending))}.dataset.decision,
+        note: ${select(note)}.value,
+        quantity: ${select(canonical)}.value,
+        staged: ${select(staged + ' [data-proposal-quantity]')}.value,
+        actual: ${select(actual + ' .packing-quantity')}.value,
+        search: ${select('#quick-packing-list_wrapper input[type="search"]')}.value,
+        description: ${select('#id_description')}.value
+    })`);
+    await evaluate(`${select('#id_description')}.value = 'QA unsaved description'`);
+    const savedState = await state();
+    assert.equal(savedState.decision, 'confirm');
+    await checkReadinessFilter(data, async () => assert.deepEqual(await state(), savedState));
+    await click(row(data.pending) + ' [data-action="undo"]');
+    await click(staged + ' [data-action="remove"]');
 
     const item = `[data-comment-url$="/comments/item/${data.item}/"]`;
     const proposal = `[data-comment-url$="/comments/proposal/${data.pending}/"]`;
@@ -411,7 +495,7 @@ async function scenario(data) {
     assert.equal(await evaluate(`${select(modal + ' [data-comment-form]')}.hidden`), true);
     assert.equal(await evaluate(`${select(modal + ' [data-comment-history] article')}.querySelectorAll('a').length`), 2);
     await closeComment();
-    console.log(`PASS Chrome ${data.lang} ${width}px: proposal balances and actions, live editing, independent comments, attachments, mixed Save`);
+    console.log(`PASS Chrome ${data.lang} ${width}px: readiness filters, proposal balances and actions, live editing, independent comments, attachments, mixed Save`);
 }
 
 try {
