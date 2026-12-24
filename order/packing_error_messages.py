@@ -8,6 +8,10 @@ import re
 
 
 EXACT_ERROR_CODES = {
+    'Invalid Packing quantity.': 'packing_err_invalid_packing_quantity',
+    'Order is not available.': 'packing_err_order_unavailable',
+    'Order is not currently available for Packing.': 'packing_err_order_unavailable',
+    'Quantity exceeds live Packing capacity.': 'packing_err_packing_capacity',
     'سایز باید شامل سه عدد مثبت با جداکننده *، x یا × باشد (مثلاً 40*30*20).': 'packing_err_invalid_size',
     'حجم محاسبه‌شده خارج از محدوده مجاز است.': 'packing_err_invalid_size',
     'انبار مقصد انتخاب‌شده معتبر نیست.': 'packing_err_destination_invalid',

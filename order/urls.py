@@ -10,6 +10,8 @@ from .views import PaymentView, PaymentListView, PaymentDataTableListView, Payme
 from .views import CustomerRequestOrderViewSet
 from .select2 import order_select2_search
 from .packing_sepidar_views import packing_sepidar_preview, packing_sepidar_send
+from .packing_comments import packing_comment_view
+from .packing_proposal_views import packing_proposal_action, packing_proposal_search
 from .packing_transport_schedule import PackingTransportScheduleView
 from .gio_weight_views import update_gio_weight
 from .scheduling_center_views import scheduling_center
@@ -60,6 +62,10 @@ urlpatterns = [
     path('quick_packing/<int:pk>/', QuickPackingView.as_view(), name='quick_packing'),
     path('quick_packing_datatable/', QuickPackingDataTableListView.as_view(), name='quick_packing.datatable'),
     path('quick_packing/planning/', views.packing_planning, name='quick_packing.planning'),
+    path('quick_packing/proposals/orders/', packing_proposal_search, name='packing_proposal_search'),
+    path('quick_packing/<int:pk>/comments/<str:kind>/<int:target_id>/', packing_comment_view, name='packing_comments'),
+    path('quick_packing/<int:pk>/proposals/orders/', packing_proposal_search, name='packing_proposal_search'),
+    path('quick_packing/<int:pk>/proposals/', packing_proposal_action, name='packing_proposal_action'),
 
     path('quick_packing/<int:pk>/sepidar/preview/', packing_sepidar_preview, name='packing_sepidar_preview'),
     path('quick_packing/<int:pk>/sepidar/send/', packing_sepidar_send, name='packing_sepidar_send'),

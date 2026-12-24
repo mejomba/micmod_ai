@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.test import SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase
 
 from order.models import Packing
 from order.views import QuickPackingDataTableListView
@@ -43,7 +43,9 @@ class QuickPackingPriceVisibilityTests(SimpleTestCase):
     def test_viewers_cannot_query_order_datatable_directly(self):
         with patch.object(Packing, 'user_can_create_workflow', return_value=False):
             with self.assertRaises(PermissionDenied):
-                self.view.dispatch(SimpleNamespace(user=Mock()))
+                request = RequestFactory().get("/order/quick_packing_datatable/")
+                request.user = Mock()
+                self.view.dispatch(request)
 
     def test_template_gates_all_monetary_values(self):
         text = (

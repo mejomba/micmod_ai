@@ -1,0 +1,112 @@
+{% load l10n %}
+<div class="pk-item-shell pk-proposal-row" data-packing-row="proposal"
+     data-status="{{ proposal.status|default:'pending' }}"
+     {% if proposal %}
+     data-save-row="proposal-{{ proposal.pk|unlocalize }}"
+     data-proposal="{{ proposal.pk|unlocalize }}" data-revision="{{ proposal.revision|unlocalize }}"
+     data-order-id="{{ order.id }}"
+     {% endif %}>
+    <div class="pk-row-main">
+        <div class="pk-row-top">
+            <div class="pk-proposal-identity">
+                <span class="pk-row-title"><bdi data-proposal-order title="{{ order.number }}">{{ order.number }}</bdi></span>
+                <span class="pk-row-part">SKU: <b data-proposal-sku title="{{ order.sku }}">{{ order.sku|default:"—" }}</b></span>
+                <bdi class="pk-row-part" data-proposal-part title="{{ order.part }}">{{ order.part|default:"—" }}</bdi>
+            </div>
+            <div class="d-flex flex-wrap gap-1">
+                <span class="badge badge-light-warning" data-key="pk_proposed">پیشنهادی</span>
+                {% if new_proposal %}
+                    <span class="badge badge-light-secondary" data-key="pk_unsaved">ذخیره‌نشده</span>
+                {% elif proposal.status == 'pending' %}
+                    <span class="badge badge-light-secondary" data-key="pk_pending">در انتظار</span>
+                {% elif proposal.status == 'confirmed' %}
+                    <span class="badge badge-light-success" data-key="pk_confirmed_history">تأییدشده · ردیف واقعی حذف شده</span>
+                {% else %}
+                    <span class="badge badge-light-secondary" data-key="pk_rejected">ردشده</span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="pk-proposal-quantities">
+            <span>
+                <span data-key="pk_order_stage">مرحلهٔ فعلی</span>
+                <strong data-proposal-stage data-pk-fa="{{ order.stage_fa }}" data-pk-en="{{ order.stage_en }}">{% if packing_planning_fa %}{{ order.stage_fa }}{% else %}{{ order.stage_en }}{% endif %}</strong>
+            </span>
+            <span>
+                <span data-key="pk_order_total">تعداد کل سفارش</span>
+                <strong data-proposal-total data-pk-number>{{ order.total_quantity }}</strong>
+            </span>
+            <span>
+                <span data-key="packing_order_remaining">باقی‌مانده سفارش</span>
+                <strong data-proposal-remaining data-pk-number>{{ order.remaining_quantity_in_order }}</strong>
+            </span>
+            <span>
+                <span data-key="pk_actual_capacity">ظرفیت واقعی فعلی</span>
+                <strong data-proposal-capacity data-pk-number>{{ order.capacity }}</strong>
+            </span>
+            {% if new_proposal or proposal.status == 'pending' %}
+                <details class="pk-other-proposals">
+                    <summary>
+                        <span data-key="pk_other_pending">پیشنهادهای در انتظار در پکینگ‌های دیگرِ قابل مشاهده</span>
+                        <strong data-proposal-other-total data-pk-number>{{ order.other_pending.total|default:"0" }}</strong>
+                    </summary>
+                    <ul data-proposal-other-list>
+                        {% for entry in order.other_pending.packings %}
+                            <li><bdi>{{ entry.number }}</bdi> <strong data-pk-number>{{ entry.quantity }}</strong></li>
+                        {% empty %}
+                            <li data-key="pk_other_pending_empty">پیشنهاد دیگری در دسترس نیست.</li>
+                        {% endfor %}
+                    </ul>
+                </details>
+            {% endif %}
+        </div>
+        <div class="small text-muted">
+            <span data-proposal-eligibility {% if order.eligible or new_proposal %}data-key="pk_proposal_eligible"{% else %}data-key="pk_proposal_ineligible"{% endif %}>
+                {% if order.eligible or new_proposal %}مجاز برای پیشنهاد{% else %}در حال حاضر غیرمجاز برای پیشنهاد{% endif %}
+            </span>
+            <span data-proposal-reason data-pk-fa="{{ order.reason_fa }}" data-pk-en="{{ order.reason_en }}">
+                {% if packing_planning_fa %}{{ order.reason_fa }}{% else %}{{ order.reason_en }}{% endif %}
+            </span>
+        </div>
+        {% if new_proposal or can_edit_proposals and proposal.status == 'pending' %}
+            <div class="pk-proposal-fields">
+                <label>
+                    <span class="pk-mini-label" data-key="pk_proposed_quantity">مقدار پیشنهادی</span>
+                    <input type="number" min="0.0001" max="999999999.9999" step="0.0001" data-proposal-quantity class="form-control form-control-sm" inputmode="decimal"
+                           value="{{ proposal.quantity|unlocalize }}" required>
+                </label>
+                <label>
+                    <span class="pk-mini-label" data-key="pk_proposal_note">یادداشت</span>
+                    <input data-proposal-note class="form-control form-control-sm" maxlength="255"
+                           value="{{ proposal.note }}">
+                </label>
+            </div>
+        {% else %}
+            <div><span class="pk-mini-label" data-key="pk_proposed_quantity">مقدار پیشنهادی</span> <b data-pk-number>{{ proposal.quantity|unlocalize }}</b></div>
+            <div><span class="pk-mini-label" data-key="pk_proposal_note">یادداشت</span> {{ proposal.note|default:"—" }}</div>
+        {% endif %}
+        <div class="pk-proposal-actions mt-2">
+            {% if new_proposal %}
+                <button type="button" class="btn btn-sm btn-light-danger" data-action="remove" data-key="pk_remove_proposal">حذف پیشنهاد ثبت‌نشده</button>
+            {% elif can_edit_proposals and proposal.status == 'pending' %}
+                <div class="pk-proposal-decisions">
+                    <button type="button" class="btn btn-sm btn-light-success" data-action="confirm" data-key="pk_confirm_proposal">تأیید تخصیص</button>
+                    <button type="button" class="btn btn-sm btn-light-danger" data-action="cancel" data-key="pk_reject_proposal">رد پیشنهاد</button>
+                </div>
+                <button type="button" class="btn btn-sm btn-light" data-action="undo" data-key="undo" hidden>لغو تصمیم</button>
+                <span class="small" data-proposal-decision aria-live="polite"></span>
+            {% endif %}
+            <div class="pk-comment-tools">
+                {% if new_proposal %}
+                    <small class="text-muted" data-key="pk_comment_save_first">برای ثبت کامنت ابتدا ذخیره کنید.</small>
+                {% else %}
+                    {% include 'order/packing/comment_button.html' with kind='proposal' target_id=proposal.pk count=proposal.quick_comment_count label=order.number title_key='pk_comment_proposal' %}
+                    {% if proposal.quick_archived_item_comment_count != None %}
+                        {% include 'order/packing/comment_button.html' with kind='item' target_id=proposal.confirmed_item_id count=proposal.quick_archived_item_comment_count label=order.number title_key='pk_comment_removed_item' %}
+                    {% endif %}
+                {% endif %}
+            </div>
+        </div>
+        {% include 'order/packing/proposal_audit.html' %}
+        <div class="small text-danger mt-1" data-row-error role="alert" hidden></div>
+    </div>
+</div>

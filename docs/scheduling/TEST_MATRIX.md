@@ -307,6 +307,195 @@ After PH1A-FIX-03 the owner reported 95 tests in 9.069s with two PostgreSQL `Not
 
 The owner explicitly accepted Phase 1A and approved entry to Phase 1B. The historical failures and assistant **NOT RUN** entries above remain valid for their respective runs. Final successful run counts, durations and logs were not supplied. [Closure evidence](ACCEPTANCE_PORTAL_PHASE1A.md).
 
-### PH1B-DESIGN-01 — Planned
+### PH1B-DESIGN-01 — Historical design gate
 
-Future regression covers proposal-only and mixed draft creation, draft-stage and scope guards, explicit confirmation against live capacity, race conditions with existing writers and draft exit, idempotency, and isolation from Excel, carton, allocation/history, warehouse and Sepidar. Existing Phase 1A suites remain part of the future technical gate. The owner approved the independent model and D1–D6 on 2026-12-23. All new database, HTTP and portal checks for Phase 1B remain **NOT RUN / PLANNED**. Implementation is blocked by the local checkpoint (`.git/index.lock` read-only in the Codex session); the owner-side commit and matching backup SHA must be verified first. No additional Phase 1A runtime tests were run in this documentation-only checkpoint preparation. [Approved design, test matrix and draft portal checklist](DESIGN_PORTAL_PHASE1B.md).
+Future regression covers proposal-only and mixed draft creation, draft-stage and scope guards, explicit confirmation against live capacity, race conditions with existing writers and draft exit, idempotency, and isolation from Excel, carton, allocation/history, warehouse and Sepidar. Existing Phase 1A suites remain part of the future technical gate. The owner approved the independent model and D1–D6 on 2026-12-23. All new database, HTTP and portal checks for Phase 1B remain **NOT RUN / PLANNED**. The historical read-only checkpoint stop was resolved by the owner checkpoint recorded below. No additional Phase 1A runtime tests were run in this documentation-only checkpoint preparation. [Approved design, test matrix and draft portal checklist](DESIGN_PORTAL_PHASE1B.md).
+
+### PH1B-IMPLEMENT-01 — Local code, PostgreSQL and browser gates open
+
+| Case | Expected coverage | Codex status at implementation |
+|---|---|---|
+| Model and install | `order.test_packing_proposal_migration` runs the real additive transition and empty rollback on PostgreSQL, preserving operational rows and event values. `order.test_packing_proposals` covers the numeric domain, pending uniqueness and terminal audit/ID constraints. A full clean test database applies the entire graph and the existing trigger. | NOT RUN |
+| Workflow and HTTP | Scope and MAC, stage allowlist, CSRF, cold GET, zero-GIO save, atomic mixed create, edit/cancel revisions, same-document duplicates, unknown/locked draft, Quick and legacy forward blocking, return, generic and admin guards. | NOT RUN |
+| Writer races | `order.test_packing_proposal_concurrency` uses real concurrent PostgreSQL requests for confirm/retry/cancel/transition, competing drafts and actual Quick/legacy allocations, GIO reduction and GIO delete. Expected one allocation per available balance and no partial history. | NOT RUN |
+| Actual isolation | Dedicated tests compare balances, history, receipts, totals, workbook cells, transfer plan and preview before and after proposal save. Confirmation records one actual INSERT. | NOT RUN |
+| Regression | Phase 1A's six and ten module labels, plus Packing permissions, stage, Excel, Overview, carton, transport schedule, Sepidar, history and milestone modules. Run sequentially with keepdb and again with a clean PostgreSQL DB. | NOT RUN in Phase 1B |
+| Static and pure | Python source parsing, migration graph review, JS parse, diff checks, and pure GIO weight math/business rules. | 14 pure tests PASS, zero failure/error/skip. Static verification recorded separately. |
+| Manual | B01–B04 at the existing QA portal. Compare Arabic-script RTL and English LTR, saved state and real operational rows. | NOT RUN |
+
+See [acceptance commands and observations](ACCEPTANCE_PORTAL_PHASE1B.md).
+
+### PH1B-FIX-01 — Fixture SKU and rendered permissions
+
+The owner reported **22 PostgreSQL tests in 49.987s, FAILED (failures=1, errors=1)** on the Phase 1B local worktree over `aeb74313b7a00c759c6aeeef9a54f8af4ac3a6c7`. Test database reuse mode and skip count were not reported.
+
+| Case | Correction and expected result |
+|---|---|
+| Actual isolation error | `QA-SALES`, `QA-TRADE` and `QA-PROP` fit the existing 10-character SKU field. The three items, purchase group, part numbers, Sepidar references and all isolation comparisons remain in the test. |
+| CSRF and role assertion failure | Check the add element's HTML ID, the edit/cancel/confirm controls and `can_edit_proposals` in the relevant view contexts. The changer keeps the minimal template. The test still checks missing CSRF, accepted editor POST, rejected role POST/search and invalid or locked parent states. |
+| Manual fixtures | Verify the distinct short `P1B-*` SKUs in the existing Quick Packing search. Re-running setup should return the same fixture IDs and preserve descriptive order titles and part numbers. |
+
+در زمان PH1B-FIX-01، دسترسی Docker برای اجرای Codex رد شد. مالک سپس اجرای موفق را گزارش کرد و شمارش و حالت DB را ارائه نکرد. نتیجهٔ اجرای مستقل PH1B-UX-01 در بخش بعد و سند پذیرش است. [فرمان‌ها و موارد عملی جاری](ACCEPTANCE_PORTAL_PHASE1B.md)
+
+### PH1B-UX-01 — یک جدول، یک Selected Items و یک Save
+
+مالک موفقیت پس از PH1B-FIX-01 را بدون تعداد یا حالت DB گزارش کرد و ظاهر جداگانه را رد کرد. نتیجهٔ فنی این increment و پذیرش مالک مستقل است.
+
+| پوشش | انتظار |
+|---|---|
+| DataTable | readiness واقعی و صرفاً پیشنهاد، هم‌پوشانی بدون تکرار، scope/MAC و سند، SKU و پارت مؤثر، فیلتر و مرتب‌سازی، شمارش و صفحهٔ بعد، رشد ثابت query و GET خواندنی |
+| ساخت و ویرایش | فرم واقعی و `proposal_commands` در یک POST، ساخت فقط پیشنهادی، تغییر و تأیید همان مقدار، چند تصمیم، rollback هدر و همهٔ ردیف‌ها، ظرفیت عوض‌شده بدون تبدیل به پیشنهاد |
+| نسخه و رقابت | replay تأیید مقدار تغییرکرده روی دو اتصال، stale، رقابت GIO و Quick/legacy، محدودیت حذف و گذار، مهاجرت قبلی forward/rollback |
+| مجوز و نمایش | CSRF، نقش محدود، locked و scope، ردیف‌های مشترک واقعی/باز/بسته، نشان تأیید بدون تکرار، سابقهٔ حذف، هیچ ورودی فرم واقعی روی پیشنهاد |
+| گزارش و عملیات | جمع واقعی، کارتن، وزن، حجم، قیمت، Excel، Overview، رسید، سپیدار preview، trigger، milestone و گزارش حمل با regression موجود |
+| مرورگر U01–U06 | NOT RUN، در انتظار مشاهدهٔ صریح مالک |
+
+در ۲۰۲۶-۱۲-۲۳، PostgreSQL 19.0 و `test_portal_test` مبنای اجرای مستقل بودند. پنج بستهٔ اصلی در `--keepdb` و حالت clean هرکدام ۵۶۹ اجرا داشتند. ۶۱ تست تکمیلی به گیت clean اضافه شدند. شمارش، زمان و DB هر بسته در سند پذیرش است. همهٔ اجراهای نهایی صفر شکست، خطا و skip داشتند. Quick Packing به‌تنهایی به DB نیاز نداشت. fixture رگرسیون ارز، برند و قیمت درخواست Django دارد و assertionهای قبلی حفظ شده‌اند.
+
+[فرمان‌ها، وضعیت اجرا و راهنمای پرتال](ACCEPTANCE_PORTAL_PHASE1B.md)
+
+### PH1B-UX-02 — پالایش UI
+
+| پوشش | معیار | وضعیت |
+|---|---|---|
+| سوابق رد | آکاردیون پیش‌فرض بسته فقط برای cancelled، count و مجموع تاریخی درست، تأیید فعال مستقل و سابقه حذف‌شده محفوظ | HTTP assertions افزوده، DB NOT RUN؛ U07 NOT RUN |
+| عامل و زمان | ثبت/تصمیم از فیلدهای موجود، نام واقعی یا username، بدون افشای سفارش خارج از scope، تقویم مشترک | HTTP assertions افزوده، DB NOT RUN؛ U08 NOT RUN |
+| تعداد/metadata | total مؤثر مستقل از مانده و ظرفیت؛ نبود هفت ستون مخفی unified، وجود metadata مجاز، query رشد ثابت، ستون‌های حالت قبلی سازگار | HTTP tests افزوده، DB NOT RUN؛ U09 NOT RUN |
+| عدد | حذف صفر اضافه و grouping بدون تغییر value/defaultValue و precision؛ min/max/step، خطای ۵ اعشار، rollback همچنان معتبر | Node: ۲ PASS؛ Django NOT RUN؛ U10 NOT RUN |
+| Regression | suiteهای UX-01 شامل permission، رقابت، migration و خروجی واقعی در keepdb و clean؛ preflight ایزوله | NOT RUN، Docker permission denied |
+
+شواهد UX-01 تاریخی هستند. ۱۴ تست مستقل Python موفق، syntax Python و JS (inline با جایگزینی تگ قالب)، JSON/کلیدهای ترجمه و diff check موفق. [فرمان‌ها و پذیرش عملی](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-02).
+
+### PH1B-UX-02-FIX-01
+
+در گیت FIX-01، هر دو درخواست GET و POST انتخابگر، pk، دکمهٔ نوع صحیح، نوع میدان‌ها، brand/weight/currency و پنهان‌بودن قیمت برای نقش فاقد مجوز، نبود ستون metadata و مرتب‌سازی تعداد کل باید تأیید شوند. اجرای متمرکز ۴۴ PASS پس از بازتولید ۲ error داشت. Smoke مرورگر واقعی و تست DB آن PASS بودند. گیت کامل ۵۷۱ اجرای keepdb و ۶۳۲ اجرای clean، صفر شکست/خطا/skip بود. مالک در تحویل UX-03 نتیجهٔ دستی U01–U10 را برای همین نسخه PASS گزارش کرد. [فرمان‌ها و پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-02-fix-01)
+
+### PH1B-UX-03 — برنامهٔ آزمون و وضعیت واقعی
+
+| سناریو | انتظار برنامه‌ریزی‌شده | وضعیت |
+|---|---|---|
+| U11 | ویرایش مستقیم در scope مجاز، no-op بدون افزایش revision، تأیید مقدار ویرایش‌شده، Undo، تعارض نسخه و rollback | NOT RUN |
+| U12 | قالب زنده و مکان نشانگر، paste، اعشار و ارقام فارسی/عربی/لاتین، رد ورودی نامعتبر و payload بدون جداکننده | NOT RUN |
+| U13 | کامنت سادهٔ مستقل روی سند ذخیره‌شده | BLOCKED |
+| U14 | کامنت ساده با هویت دقیق ردیف واقعی ذخیره‌شده | BLOCKED |
+| U15 | دسترسی مستقل به تاریخچهٔ پیشنهاد بعد از رد، تأیید و حذف ردیف واقعی | BLOCKED |
+| U16 | دسترسی نقش و MAC، هویت دقیق، CSRF، رشد تعداد query و استقلال از Save و عملیات | BLOCKED |
+
+هیچ تست UX-03 اجرا نشده است. BLOCKED در U13–U16 به ناسازگاری معماری ذخیرهٔ شناسه اشاره دارد. آزمون‌های متمرکز، رگرسیون کامنت، گیت موجود keepdb/clean و Chrome در فارسی و انگلیسی برای پیاده‌سازی بعدی برنامه‌ریزی می‌شوند. [معماری و مسدودکننده](DESIGN_PORTAL_PHASE1B.md#ph1b-ux-03)
+
+#### ادامهٔ مصوب UX-03
+
+| گروه | آزمون و انتظار |
+|---|---|
+| U11 | `order.test_packing_comments.PackingDirectEditTests` و suite پیشنهاد، بدون edit اضافی و rollback کامل؛ Chrome با Undo و تأیید مقدار |
+| U12 | `packing_numeric_display.test.js` و `packing_ux03_browser.mjs`، DOM واقعی و payload خام پس از Save |
+| U13–U16 | `order.test_packing_comments`، CSRF، سطح خواننده، MAC، جدا بودن IDها، ثبت مستقل، ۶۴ بیت، شمارش گروهی و نمایش تاریخچه |
+| Migration | `order.test_packing_comment_migration`، rollback خالی و forward، بررسی عدم تغییر shared Comments و بازیابی leaf کامل |
+| Gate | همهٔ بسته‌های قبلی و UX-03 در `test_portal_test` با keepdb و clean، به‌علاوهٔ رگرسیون مکمل؛ Chrome فارسی RTL و انگلیسی LTR؛ شواهد در پذیرش |
+
+وضعیت دستی U11–U16 برای مالک NOT RUN است. وضعیت BLOCKED قبلی فقط به بررسی تاریخی پیش از تصویب ذخیرهٔ ایزوله مربوط بود.
+
+نتیجهٔ ثبت‌شدهٔ UX-03 روی PostgreSQL 19.0 و `test_portal_test`: ۲۶ PASS متمرکز، پنج PASS Node، گیت ۵۸۰ keepdb و ۶۴۱ clean با صفر failure/error/skip، و Chrome واقعی در انگلیسی LTR و فارسی RTL. rollback خالی 0150، کلید ۶۴ بیتی هر سه هدف و عدم تغییر schema و دادهٔ shared Comments در تست‌های متمرکز پوشش دارند. [شواهد، شمارش و پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-03-manual-acceptance--u11u16)
+
+## PH1B-UX-04
+
+U11–U16 در UX-03 طبق گزارش مالک PASS هستند. گزارش اعمال 0150 در QA از مالک است. جدول زیر برنامه و وضعیت پذیرش دستی است. نتیجهٔ فنی گزارش‌شدهٔ مالک و وضعیت اصلاح در بخش FIX-01 آمده‌اند.
+
+| سناریو | پوشش و انتظار | وضعیت |
+|---|---|---|
+| U17 | `order.test_packing_proposals.PackingProposalTests` با `test_proposal_total_is_effective_order_quantity_not_remaining_capacity`، `test_overlapping_proposals_refresh_only_after_actual_allocation` و `test_proposal_remaining_quantity_queries_are_batched`؛ سه مقدار مستقل، تغییر بعد از تأیید واقعی و تعداد query ثابت برای ۱ و ۱۱ پیشنهاد. سناریوهای ساخت بدون GIO و جست‌وجو نیز مانده را بررسی می‌کنند. | NOT RUN |
+| U18 | `order.test_packing_comments.PackingCommentsTests.test_comment_actions_identify_targets_and_group_proposal_decisions` و `order.test_quick_packing_i18n.QuickPackingTranslationTests.test_proposal_remaining_label_is_available_in_all_packing_locales`؛ تم، شکل، عنوان، شمارش و ترجمه. `packing_ux03_browser.mjs` و `packing_ux03_live.py` پوشش staged و persisted، چیدمان دو جهت، تأیید، Undo و تاریخچه را تکمیل می‌کنند. | NOT RUN |
+| رگرسیون | `test_csrf_payload_validation_and_generic_routes` و `test_legacy_read_compatibility_and_unrelated_comment_delete` قرارداد JSON و کامنت قدیمی را پوشش می‌دهند. رد عمومی multipart حذف و آزمون‌های ارسال معتبر و نامعتبر جایگزین شدند. [فرمان و ترتیب](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-04) | NOT RUN |
+| U19 | `order.test_packing_attachments.PackingAttachmentTests` با `test_multiple_files_on_each_target_are_independent_and_batched` و `test_supported_formats_and_exact_limits`، سه هدف، نام تکراری، اندازه، URL، حجم مرزی و سه query ثابت. Chrome هر دو زبان، انتخاب تجمعی، حذف، ارسال دوم، حفظ متن، خطای قابل بازیابی، نمایش و تاریخچه. `test_attachment_labels_and_errors_have_bilingual_fallbacks` برای ترجمه. | NOT RUN |
+| U20 | همان ماژول با `test_rejects_bad_names_types_contents_and_limits_before_writing`، `test_upload_scope_csrf_and_forged_fields`، `test_exact_comment_content_type_and_generic_file_protection`، `test_proposal_history_survives_confirmation_rejection_and_soft_deletion`، `test_object_id_boundary_rolls_back_attachments_but_allows_text`، `test_partial_storage_and_database_failures_clean_only_new_files` و `test_cleanup_failure_is_reported_and_physical_delete_waits_for_commit`. فایل مصنوعی در media موقت. دسترسی مستقیم URL رسانه طبق تصمیم مالک است. | NOT RUN |
+
+## PH1B-UX-04-FIX-01
+
+اجرای پیشین مالک ۱۲۷ تست با ۱۲۴ PASS و سه failure در ۱۵٫۳۴۹ ثانیه داشت. نتیجهٔ مورد انتظار زیر برای اصلاح است و **NOT RUN — OWNER EXECUTION REQUIRED** است. هیچ متد جدیدی به شمارش افزوده نشده است.
+
+| متد در `order.test_packing_attachments.PackingAttachmentTests` | کنترل و انتظار |
+|---|---|
+| `test_exact_comment_content_type_and_generic_file_protection` | resolve مسیر واقعی، POST و DELETE با ۴۰۴ JSON، حذف core با ۴۰۳، رد ویرایش عمومی و برابری رکورد و بایت؛ حذف فایل عادی با POST موفق |
+| `test_rejects_bad_names_types_contents_and_limits_before_writing` | U+202E و سایر کنترل‌ها، نام مبهم و فایل دوم نامعتبر با ۴۰۰. هر مورد در savepoint و media جدا، برابری کامل با وضعیت اولیه و نبود اثر باقی‌مانده |
+| `test_upload_scope_csrf_and_forged_fields` و `test_multiple_files_on_each_target_are_independent_and_batched` | CSRF نامعتبر ۴۰۳، CSRF معتبر و نام نامعتبر ۴۰۰، نام فارسی دارای نیم‌فاصله معتبر و حفظ اصلی، بدون تغییر تعداد query تاریخچه |
+
+مالک اجرای مجدد ۱۲۷ تست Django و پنج Node را در UX-04-FIX-01 تأیید کرد. گزارش پیشین NOT RUN تاریخی است. [نتایج مالک](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-05)
+
+## PH1B-UX-05
+
+مالک UX-04-FIX-01 را با ۱۲۷/۱۲۷ Django در ۱۸٫۵۵۰ ثانیه و ۵/۵ Node و U17–U20 همگی PASS گزارش کرد. در UX-05 مالک U21 و U22 را PASS گزارش کرد. U01–U22 در checkpointهای خود PASS هستند. گروه نخست keepdb روی `test_portal_test` با Django **73/73 PASS** در **20.470 s** و Node **5/5 PASS** در **10.580488 ms** به گزارش مالک پایان یافت. failure، error و skip صفر بودند.
+
+| سناریو | پوشش | وضعیت |
+|---|---|---|
+| U21 | `order.test_packing_proposals.PackingProposalTests.test_other_pending_exact_order_picker_and_saved_breakdown`؛ سفارش مشترک SKU، شماره و fallback، مقادیر دقیق، انتخابگر، جست‌وجو، Save، حذف و عدم رزرو | PASS در گروه نخست، گزارش مالک |
+| U21 | `test_other_pending_refresh_after_confirmation_and_rejection`؛ تغییر مجموع پس از تأیید و رد، ظرفیت مستقل، صفر و عدم شمارش ردیف واقعی | PASS در گروه نخست، گزارش مالک |
+| U21 | `test_other_pending_respects_document_and_mac_scope`؛ آخرین مسئول، مدیر گروه، خواننده و مالی، عدم افشای سفارش یا سند غیرمجاز | PASS در گروه نخست، گزارش مالک |
+| U21 | `test_other_pending_queries_are_bounded_for_editors` و `test_proposal_remaining_quantity_queries_are_batched`؛ رشد کنترل‌شدهٔ query در صفحهٔ انتخابگر و بازخوانی گروهی | PASS در گروه نخست، گزارش مالک |
+| U22 | `order.test_quick_packing_i18n` و harness `packing_ux03_browser.mjs` با `packing_ux03_live.py`؛ شناسه و tooltip، پارت بلند، جزئیات با Enter، اعداد، انتخاب تازه و ذخیره‌شده، Undo، کامنت و تاریخچهٔ فایل در دو جهت | Django PASS، گزارش مالک. Chrome دو زبان PASS. LiveServer مستقل PASS با `OK` طبق گزارش مالک |
+| گیت نهایی | [شواهد مالک](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-closeout-01) | [وضعیت جاری](#ph1b-closeout-01) |
+
+| مرحله | وضعیت و انتظار |
+|---|---|
+| check، schema و static | preflight ایزولهٔ PostgreSQL 19.0 و بررسی‌های پیشین migration و schema طبق گزارش مالک PASS. نتیجهٔ تازه برای static گزارش نشده است. |
+| keepdb | هر هفت گروه طبق گزارش مالک PASS. `ux05`، `generic_files`، `writers`، `gio`، `planning`، `operations` و `quick`. Node نیز PASS. |
+| clean | هر هشت گروه طبق گزارش مالک PASS. `generic_files`، `ux05`، `writers`، `gio`، `planning`، `operations`، `quick` و `adjacent`. گروه مکمل `adjacent` فقط در clean اجرا شد. |
+| Chrome و LiveServer | شکست نخست Chrome تاریخی است. هر دو زبان پس از FIX-02 و اجرای مستقل LiveServer طبق گزارش مالک PASS. خروجی نهایی سرور `OK` است. |
+| جمع‌بندی | Phase 1B — CLOSED / OWNER ACCEPTED. مالک همهٔ گیت‌ها و یک commit محلی را تأیید کرد. Phase 1C شروع نشده است. |
+
+### پوشش فایل عمومی پیش از PH1B-FINAL-QA-01
+
+در گروه `ux05` هر دو حالت DB، `order.test_packing_attachments.PackingAttachmentTests.test_exact_comment_content_type_and_generic_file_protection` تفکیک ContentType با شناسه و مسیر مشترک، رد POST و DELETE پیوست محافظت‌شده با ۴۰۴، رد حذف core با ۴۰۳، رد ویرایش و تغییر هدف، پنهان‌بودن در Select2 و حفظ رکورد و بایت را بررسی می‌کند. کنترل مثبت، حذف فایل عادی `PackingItem` با POST و پاسخ ۲۰۰ و حذف رکورد است. `order.test_quick_packing_document_permissions` ارسال فیلد فایل توسط خواننده را رد می‌کند. `order.test_packing_comments` حذف کامنت قدیمی را پوشش می‌دهد.
+
+در بررسی ایستای مخزن، `files/tests.py` و `comments/tests.py` خالی‌اند. آزمون مستقیم موفقیت upload، ویرایش، حذف با DELETE یا نمایش فایل عادی در API، Select2 و خروجی عمومی برای ماژول‌های دیگر یافت نشد. پوشش حذف با POST جای این موارد را نمی‌گیرد. سرپرست پیش از بستن گیت دربارهٔ کفایت پوشش و نیاز به بررسی تکمیلی تصمیم بگیرد. در این تحویل آزمونی اضافه نشده است.
+
+## PH1B-FINAL-QA-01
+
+[آزمون جدید](../../files/test_generic_file_regression.py) در گروه `generic_files` شامل ۱۰ مورد با `TestCase`، رسانهٔ موقت و شناسهٔ عددی یکسان برای `PaymentDocument` و `PackingComment` است. انتظار ۱۰/۱۰ در هر دو حالت، بدون failure، error یا skip. [فرمان مستقل و ترتیب گیت](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-final-qa-01-fix-01).
+
+| مسیر یا قرارداد | انتظار آزمون |
+|---|---|
+| POST به `/payment/pay/document/create/` و `/payment/pay/document/update/<pk>/` | فرم `PaymentDocumentsForm` با `file_1` فایل گروه ۱ را به سند متصل می‌کند. ویرایش توضیح و افزودن فایل تازه، پیوست‌های قبلی را حفظ می‌کند. بازگشت به سفارش پرداخت. کاربر ناشناس به ورود هدایت می‌شود و کاربر بدون مجوز سند ۴۰۳ می‌گیرد. `BaseView` یکی از مجوزهای view، add، change یا delete سند را می‌پذیرد. |
+| `guard_generic_allocation_form` | بررسی مستقیم اجازهٔ تغییر عادی و رد تغییر مقصد فایل عادی به کامنت محافظت‌شده. حفاظت از تغییر مقصد معکوس، ایجاد مستقیم، ویرایش و حذف پیوست در `order.test_packing_attachments` باقی است. |
+| `/files/file/delete/single/<pk>/` | کاربر واردشده بدون مجوز اختصاصی فایل، حذف با POST و JSON ۲۰۰ یا DELETE و redirect به `/` دارد. برای هر دو، ورود و CSRF کنترل می‌شوند. رکورد هدف حذف و رکورد و بایت سایر فایل‌ها حفظ می‌شوند. |
+| `AjaxCall` و GET به `/micmod_base/customer-requests/<pk>/` | آزمون مستقیم view مشترک با `APIRequestFactory` فقط فایل‌های عادی را برمی‌گرداند. API واقعی درخواست مشتری، شناسه و URL پیوست همان پرداخت را از `GenericPaymentSerializer` با تفکیک ContentType می‌دهد. |
+| GET به `/core/select2/files/file/object_id/` و `/core/excel/download/` | جست‌وجوی `q` بر اساس PK فایل، شناسه و متن عادی را نشان می‌دهد. خروجی XLSX فقط سطرهای عادی و مقادیر دقیق `id content_type_id object_id path` را دارد. پیوست محافظت‌شده در هر دو پنهان است. |
+
+**محدودیت‌های مشاهده‌شده در کد** — مسیر `/api/ajax/call/files/file/` به `AjaxInquiryResult` با فیلدهای استعلام متصل است. API عمومی مستقل برای فهرست فایل وجود ندارد. فرم‌های `/core/ajax/files/file/up_create` و `/core/files/file/up_create` در `BaseModelAuto` فقط `request.POST` را می‌گیرند و به `instance.extra_data` متکی‌اند. `File` این ویژگی را ندارد. مسیر `/core/delete/` نیز برای حذف نرم به همین ویژگی متکی است. موفقیت ویرایش مستقیم رکورد، جایگزینی بایت و حذف نرم File قرارداد پشتیبانی‌شدهٔ این آزمون‌ها نیست. مسیرهای واقعی سند پرداخت و حذف تکی مبنای پوشش مثبت‌اند. این یافته‌های ایستا برای بررسی سرپرست ثبت شده‌اند. پوشش اختصاصی سایر فرم‌های مصرف‌کننده مانند PCBA و کامنت قدیمی خارج از این مجموعه است.
+
+## PH1B-FINAL-QA-01-FIX-01
+
+مالک در اجرای اولیهٔ `files.test_generic_file_regression` با `--keepdb` روی `test_portal_test`، ۱۰ آزمون در 0.694 s با ۸ PASS، یک failure و یک error گزارش کرد. هشت متد موفق دست‌نخورده‌اند. دو اصلاح زیر فقط در فایل آزمون انجام شدند.
+
+| متد | علت و اصلاح |
+|---|---|
+| `test_customer_request_api_exposes_only_its_payment_attachment` | در خط ۱۸۹، `payment.models.GenericPaymentItem.DoesNotExist: GenericPaymentItem matching query does not exist.` رخ داد. مدل با `BigAutoField` از `BaseModeWF → BaseModel → AbsBaseModel → NoUserBaseModel` ارث می‌برد. شناسهٔ صریح پیش از درج، مسیر ثبت تغییر را فعال کرد. `compare` در `core/models.py:729` قبل از درج رکورد قبلی را خواست. مانند `save_payment`، اکنون `objects.create` بدون PK اجرا می‌شود. در صورت تفاوت شناسه‌ها، کامنت و پیوست دوم با PK تولیدشدهٔ پرداخت ساخته می‌شوند. آزمون برابری `object_id`، دو ContentType دقیق، تنها شناسه و URL مجاز و حفظ بایت‌ها را کنترل می‌کند. |
+| `test_shared_ajax_view_filters_files_by_content_type_even_with_matching_object_ids` | در خط ۱۷۷ انتظار URL مطلق با پاسخ نسبی `/media/uploads/file/…` مغایر بود. `AjaxCall.get` سریالایزر `GeneralSerializer` را بدون context درخواست می‌سازد. اکنون `assertCountEqual` زوج‌های دقیق `(file.pk, file.path.url)` را با کل پاسخ مقایسه می‌کند. پاسخ خالی برای PK محافظت‌شده و حفظ رکوردها و بایت‌ها همچنان بررسی می‌شوند. |
+
+**NOT RUN — OWNER EXECUTION REQUIRED** برای دو متد اصلاح‌شده، سپس کل ۱۰ آزمون در keepdb و گروه کامل در clean. انتظار ۲/۲ و ۱۰/۱۰ با صفر failure، error و skip است. بررسی ایستا در این دو مورد نقص تازه‌ای در runtime نشان نداد. [فرمان‌ها](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-final-qa-01-fix-01)
+
+## PH1B-FINAL-QA-01-FIX-02
+
+مالک PASS گروه `generic_files` پس از FIX-01 در هر دو حالت و PASS همهٔ گروه‌های Django را گزارش کرد. وضعیت NOT RUN پیشین تاریخی است. شمارش و مدت تازه برای گروه‌ها گزارش نشده‌اند. U01–U22 و نتیجهٔ متمرکز UX-05 معتبرند.
+
+در Chrome، بررسی بسته بودن و مجموع `1,435` پیش از خطای `Error: pending breakdown did not open` گذشت. [fixture](../../order/tests_js/packing_ux03_live.py) دو پیشنهاد pending برای همان سفارش با مقادیر `1234.5001` و `200.4999` دارد. [قالب](../../order/templates/order/packing/proposal_row.html) برای پیشنهاد pending یا تازه از `details/summary` بومی استفاده می‌کند. کنترل scope سند و سفارش در [خواندن گروهی](../../order/packing_proposal_views.py) برقرار است. JS فقط دادهٔ ردیف تازه را پر می‌کند.
+
+[harness](../../order/tests_js/packing_ux03_browser.mjs) برای Enter فقط `rawKeyDown` و `keyUp` می‌فرستاد. در Blink این مسیر `keypress` ایجاد نمی‌کند و فعال‌سازی summary با Enter به همان رویداد نیاز دارد. اکنون تمرکز روی summary بررسی و برای Enter از `keyDown` با `text` و `unmodifiedText` برابر `\r` و سپس `keyUp` استفاده می‌شود. سایر کلیدها، زمان انتظار و assertionهای باز و بسته شدن، شمارهٔ `QA-125`، شناسهٔ جایگزین و مقادیر دقیق حفظ شده‌اند. [رویداد صفحه‌کلید](https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/input/keyboard_event_manager.cc) · [فعال‌سازی](https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/html/html_element.cc)
+
+**برنامهٔ پیش از گزارش مالک.** فقط [اجرای مجدد مرورگر و LiveServer](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-final-qa-01-fix-02) باقی است. انتظار باز و بسته شدن با Enter برای ردیف ذخیره‌شده و تازه، PASS انگلیسی LTR در ۱۴۴۰ و فارسی RTL در ۳۷۵ و یک PASS LiveServer است. flatpickr معوق است.
+
+## PH1B-CLOSEOUT-01
+
+[پذیرش نهایی و گزارش Chrome](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-closeout-01) جایگزین وضعیت انتظار FIX-02 است. مالک U01–U22، 73/73 Django در 20.470 s برای UX-05 و 5/5 Node را PASS گزارش کرد. نتیجهٔ ۱۵ اجرای گروهی Django به گزارش مالک در جدول زیر است. تعداد آزمون، مدت و skip تازه برای سایر گروه‌ها اعلام نشده‌اند.
+
+| گروه | KeepDB | Clean |
+|---|---|---|
+| generic_files | PASS | PASS |
+| ux05 | PASS | PASS |
+| writers | PASS | PASS |
+| gio | PASS | PASS |
+| planning | PASS | PASS |
+| operations | PASS | PASS |
+| quick | PASS | PASS |
+| adjacent | N/A | PASS |
+
+پس از اصلاح Enter در harness، Chrome انگلیسی LTR با عرض ۱۴۴۰ و فارسی RTL با عرض ۳۷۵ PASS شدند. flatpickr طبق تصمیم مالک معوق است. مالک نتیجهٔ مستقل LiveServer را با خروجی `OK` تأیید کرد. این PASS جایگزین وضعیت پیشین است. شمارش، زمان و کد خروج جداگانه برای این اجرا گزارش نشده‌اند. همهٔ گیت‌های Phase 1B موفق‌اند و اجرای دیگری لازم نیست. این بازبینی فقط مستندات و بررسی ایستا را شامل می‌شود. هیچ گیت موفقی دوباره اجرا نشده است.

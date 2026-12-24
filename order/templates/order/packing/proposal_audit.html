@@ -1,0 +1,15 @@
+{% if proposal %}
+    <details class="pk-proposal-audit small text-muted">
+        <summary><span data-key="pk_proposal_audit">جزئیات ثبت و تصمیم</span></summary>
+        <div><span data-key="pk_proposed_by">پیشنهاددهنده</span>: <strong>{{ proposal.created_by }}</strong>
+            <time datetime="{{ proposal.created_at|date:'c' }}" data-workflow-datetime="{{ proposal.created_at|date:'c' }}" dir="ltr">{{ proposal.created_at|date:"Y/m/d H:i" }}</time>
+        </div>
+        {% if proposal.closed_by %}
+            <div>
+                {% if proposal.status == 'confirmed' %}<span data-key="pk_confirmed_by">تأییدکننده</span>{% else %}<span data-key="pk_rejected_by">ردکننده</span>{% endif %}:
+                <strong>{{ proposal.closed_by }}</strong>
+                <time datetime="{{ proposal.closed_at|date:'c' }}" data-workflow-datetime="{{ proposal.closed_at|date:'c' }}" dir="ltr">{{ proposal.closed_at|date:"Y/m/d H:i" }}</time>
+            </div>
+        {% endif %}
+    </details>
+{% endif %}

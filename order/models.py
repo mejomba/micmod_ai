@@ -1,4 +1,5 @@
 import jdatetime
+from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
@@ -1177,10 +1178,14 @@ class Packing(BaseModeWF):
             content_type=ContentType.objects.get_for_model(self.__class__),
         ).order_by('id').last()
 
-        if not flow:
+        return self._workflow_state_index_for_flow(states, flow)
+
+    @classmethod
+    def _workflow_state_index_for_flow(cls, states, flow):
+        if not states or not flow:
             return 0
 
-        destination = self.normalize_workflow_state_name(flow.current_state_name)
+        destination = cls.normalize_workflow_state_name(flow.current_state_name)
         if destination in states:
             return states.index(destination)
 
@@ -1193,7 +1198,7 @@ class Packing(BaseModeWF):
         if not flow.current_state_name and flow.state == 'ترخیص گمرک' and flow.wf_status == 2:
             return states.index('اظهار')
 
-        source = self.normalize_workflow_state_name(flow.state)
+        source = cls.normalize_workflow_state_name(flow.state)
         if source not in states:
             return 0
         base_index = states.index(source)
@@ -1325,30 +1330,39 @@ class Packing(BaseModeWF):
             return False
 
         state_index = self.workflow_state_index()
+
+        def latest_flow():
+            return WorkFlow.objects.filter(
+                object_id=self.pk,
+                content_type=ContentType.objects.get_for_model(self.__class__),
+            ).order_by('id').last()
+
+        return self._stage_access(
+            user, groups, state_index, latest_flow,
+            lambda group: FlowAdminGroup.is_admin_of_group(user, group, model=self.__class__),
+            lambda group: user.groups.filter(name=group).exists(),
+        )
+
+    @staticmethod
+    def _stage_access(user, groups, state_index, latest_flow, is_admin, is_member):
         current_group = groups[min(state_index, len(groups) - 1)]
         if isinstance(current_group, list):
             current_group = current_group[0] if current_group else None
         if not current_group:
             return False
-
-        if FlowAdminGroup.is_admin_of_group(user, current_group, model=self.__class__):
+        if is_admin(current_group):
             return True
-
-        last_flow = WorkFlow.objects.filter(
-            object_id=self.pk,
-            content_type=ContentType.objects.get_for_model(self.__class__),
-        ).order_by('id').last()
-
+        last_flow = latest_flow()
         if last_flow:
             # Being assigned to a workflow record is not sufficient without
             # belonging to that stage's group. Group supervisors were handled
             # by FlowAdminGroup above.
             return (
                 last_flow.to_user_id == user.id
-                and user.groups.filter(name=current_group).exists()
+                and is_member(current_group)
             )
 
-        return state_index == 0 and user.groups.filter(name=current_group).exists()
+        return state_index == 0 and is_member(current_group)
 
     VIEW_ONLY_GROUP = 'packing_viewer'
     FINANCE_VIEW_ONLY_GROUP = 'packing_finance_viewer'
@@ -1377,18 +1391,20 @@ class Packing(BaseModeWF):
             ).exists())
         )
 
-    def user_has_finance_view_only_access(self, user):
+    @classmethod
+    def user_has_finance_view_only_access(cls, user):
         """Financial visibility supplements any workflow permissions."""
         return bool(
             user and getattr(user, 'is_authenticated', False)
-            and user.groups.filter(name=self.FINANCE_VIEW_ONLY_GROUP).exists()
+            and user.groups.filter(name=cls.FINANCE_VIEW_ONLY_GROUP).exists()
         )
 
-    def user_has_view_only_access(self, user):
+    @classmethod
+    def user_has_view_only_access(cls, user):
         """Document-wide read permission, without revoking editing rights."""
         return bool(
             user and getattr(user, 'is_authenticated', False)
-            and user.groups.filter(name=self.VIEW_ONLY_GROUP).exists()
+            and user.groups.filter(name=cls.VIEW_ONLY_GROUP).exists()
         )
 
     def user_can_view_workflow(self, user):
@@ -1399,8 +1415,47 @@ class Packing(BaseModeWF):
             or self.user_has_finance_view_only_access(user)
         )
 
+    @classmethod
+    def visible_workflow_ids(cls, user, packing_ids):
+        """Apply the document view rule to a batch of active Packing candidates."""
+        from functools import lru_cache
+        from workflow.models import FlowAdminGroup
+
+        if not packing_ids or not user.is_authenticated or not user.is_active:
+            return set()
+        if user.is_superuser or cls.user_has_view_only_access(user) or cls.user_has_finance_view_only_access(user):
+            return packing_ids
+        config = cls.get_flow_config(settings.BASE_DIR / '_keenthemes/view_config.json', 'PackingView')
+        groups = config.get('flow_users_groups') or []
+        if not groups:
+            return set()
+        states = config.get('flow_state_list') or []
+        latest = WorkFlow.objects.filter(
+            object_id__in=packing_ids, content_type=ContentType.objects.get_for_model(cls),
+        ).order_by('object_id', '-pk').distinct('object_id')
+        flows = {flow.object_id: flow for flow in latest}
+        memberships = set(user.groups.values_list('name', flat=True))
+
+        @lru_cache(maxsize=None)
+        def is_admin(group):
+            return FlowAdminGroup.is_admin_of_group(user, group, model=cls)
+
+        visible = set()
+        for pk in packing_ids:
+            flow = flows.get(pk)
+            index = cls._workflow_state_index_for_flow(states, flow)
+            if cls._stage_access(user, groups, index, lambda: flow, is_admin, memberships.__contains__):
+                visible.add(pk)
+        return visible
+
     def __str__(self):
         return f'{self.bl_number} -- {self.created_date}'
+
+    @property
+    def proposals(self):
+        # Proposal reads belong to the scoped portal views. Do not expose a
+        # reverse query path to generic, field-driven exports.
+        return PackingProposal.objects.filter(packing=self)
 
     @property
     def computed_estimated_shipping_start_date(self):
@@ -1418,6 +1473,94 @@ class Packing(BaseModeWF):
     def computed_weight_kg(self):
         # Todo: check this
         return self.packing_item_rel.all().aggregate(Sum('net_weight_kg'))['net_weight_kg__sum']
+
+
+class PackingProposal(models.Model):
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        CONFIRMED = 'confirmed', 'Confirmed'
+        CANCELLED = 'cancelled', 'Cancelled'
+
+    packing = models.ForeignKey(Packing, on_delete=models.PROTECT, related_name='+')
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name='+')
+    quantity = models.DecimalField(max_digits=13, decimal_places=4, validators=[
+        MinValueValidator(Decimal('0.0001')),
+    ])
+    note = models.CharField(max_length=255, blank=True)
+    status = models.CharField(max_length=9, choices=Status.choices, default=Status.PENDING)
+    revision = models.PositiveBigIntegerField(default=1)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+', null=True, blank=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    # Keep the original result even if the operational row is removed.
+    confirmed_item_id = models.PositiveBigIntegerField(null=True, blank=True, unique=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['packing', 'status'], name='ord_packing_proposal_state')]
+        constraints = [
+            models.UniqueConstraint(fields=['packing', 'order'], condition=models.Q(status='pending'),
+                                    name='ord_packing_proposal_pending'),
+            models.CheckConstraint(
+                check=models.Q(quantity__gt=0, quantity__lte=Decimal('999999999.9999'), revision__gte=1),
+                name='ord_packing_proposal_quantity',
+            ),
+            models.CheckConstraint(
+                check=(
+                    models.Q(status='pending', closed_by__isnull=True, closed_at__isnull=True,
+                             confirmed_item_id__isnull=True)
+                    | (
+                        models.Q(closed_by__isnull=False, closed_at__isnull=False, revision__gte=2)
+                        & (
+                            models.Q(status='cancelled', confirmed_item_id__isnull=True)
+                            | models.Q(status='confirmed', confirmed_item_id__isnull=False,
+                                       confirmed_item_id__gt=0)
+                        )
+                    )
+                ),
+                name='ord_packing_proposal_result',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        # PostgreSQL numeric columns coerce scale on insert. Validate first.
+        self.quantity = self._meta.get_field('quantity').clean(self.quantity, self)
+        super().save(*args, **kwargs)
+
+
+class PackingComment(models.Model):
+    """Simple Packing comments with the same target identity as the portal."""
+    MAX_LENGTH = 1000
+
+    packing = models.ForeignKey('Packing', on_delete=models.CASCADE, null=True, related_name='+')
+    item = models.ForeignKey('PackingItem', on_delete=models.CASCADE, null=True, related_name='+')
+    proposal = models.ForeignKey('PackingProposal', on_delete=models.SET_NULL, null=True, related_name='+')
+    # Preserve the original target identity even after a physical proposal removal.
+    proposal_reference = models.PositiveBigIntegerField(null=True)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    author_name = models.CharField(max_length=255)
+    text = models.TextField(max_length=MAX_LENGTH)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                check=(
+                    models.Q(packing__isnull=False, item__isnull=True,
+                             proposal__isnull=True, proposal_reference__isnull=True)
+                    | models.Q(packing__isnull=True, item__isnull=False,
+                               proposal__isnull=True, proposal_reference__isnull=True)
+                    | (models.Q(packing__isnull=True, item__isnull=True,
+                                proposal_reference__isnull=False, proposal_reference__gt=0)
+                       & (models.Q(proposal__isnull=True) | models.Q(proposal_reference=models.F('proposal'))))
+                ),
+                name='ord_packing_comment_exact_target',
+            ),
+        ]
 
 
 class PackingItem(BaseModeWF):

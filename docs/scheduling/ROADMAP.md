@@ -375,3 +375,89 @@ Phase 0 accepted; T09 browser exception explicitly granted. Phase 1A implements 
 
 - The owner explicitly approved the independent `PackingProposal` model and D1–D6, and authorized one local commit of the accepted Phase 1A worktree and approved Phase 1B design plus a matching local backup branch; no push or branch switch. [Approved design](DESIGN_PORTAL_PHASE1B.md).
 - Codex reported `Read-only file system` creating `.git/index.lock` during `git add --dry-run`. At the reported stop, HEAD remained `6e157818e2b782dc4dab0cb60a73b27e59ea0822`, the index had no staged changes and no commit or backup ref had been created. The assistant independently checked HEAD, branch, empty staged diff and `git diff --check` before documenting the approval. No new product, migration, database, integration or browser checks were performed. Phase 1B implementation is blocked until the owner creates and verifies the local checkpoint and matching backup.
+
+### 2026-12-23 — PH1B-IMPLEMENT-01
+
+- The owner completed PH1A-CHECKPOINT-01. Read-only Git verification found HEAD and `backup/pre-portal-completion-phase1b-20261223-aeb74313` at `aeb74313b7a00c759c6aeeef9a54f8af4ac3a6c7`, on `feature/workflow-scheduling-engine`, with exactly 17 intended checkpoint files. This supersedes the earlier checkpoint stop.
+- Local changes implement the independent proposal table, draft-only CRUD and confirmation, separate search and Quick Packing panel, stable closed results, shared parent/Order locks, and Quick/legacy/admin/generic guards. `0149_packing_proposal` is additive. Seed, worker, policy and historical backfill are unnecessary. Existing actual-row consumers and the `0147` triggers keep their contracts.
+- Source review, syntax checks and the 14 independent pure GIO-weight/business-rule tests ran locally. Docker socket access was denied during `dc ps`. Django and PostgreSQL tests, schema checks and browser B01–B04 are **NOT RUN** by Codex. Phase 1A stays accepted on owner evidence. PostgreSQL and separate owner portal results remain prerequisites for Phase 1B acceptance and further work. [Commands, observed status and manual cases](ACCEPTANCE_PORTAL_PHASE1B.md).
+
+### PH1B-FIX-01 — Test fixtures and QA dataset
+
+- On the Phase 1B worktree over `aeb74313b7a00c759c6aeeef9a54f8af4ac3a6c7`, the owner reported PostgreSQL `Ran 22 tests in 49.987s. FAILED (failures=1, errors=1).` The isolation fixture used SKUs exceeding the existing 10-character field, and a CSS selector matched the role test's substring assertion.
+- The isolation test uses the requested shorter SKUs. The role test checks the actual add element, the row action controls, the permission context and the minimal changer view. Existing assertions and application permissions are preserved. The manual fixture uses distinct short SKUs with descriptive order titles and part numbers and retains collision checks. This increment changes tests and docs. No schema, migration, worker or integration changes.
+- در این اجرای تاریخی، Docker به Codex اجازهٔ اجرای مجدد نداد. مالک در ادامه اجرای موفق را گزارش کرد. B01–B04 با راهنمای UX-01 جایگزین شدند. [فرمان‌ها و پذیرش جاری](ACCEPTANCE_PORTAL_PHASE1B.md)
+
+### PH1B-UX-01 — تجربهٔ یکپارچهٔ Quick Packing
+
+- مالک موفقیت آزمون‌ها پس از PH1B-FIX-01 را گزارش کرد. شمارش دقیق و clean/reuse در گزارش نبود. ظاهر جست‌وجو و پنل جداگانه رد شد و طراحی UI آن جای خود را به جدول، ردیف‌ها و Save مشترک داد.
+- مدل مستقل و D1–D6 مصوب مبنا هستند. قرارداد دسته‌ای زیر قفل والد، پیشنهاد و سفارش اجرا می‌شود. JSON پیشنهاد با ورودی فرم واقعی مخلوط نمی‌شود. migration و عملیات محیط تازه لازم نیست.
+- گیت فنی روی PostgreSQL 19.0 با ۵۶۹ اجرای keepdb و ۶۳۰ اجرای گیت clean شامل ۶۱ تکمیلی گذشت. پذیرش U01–U06 مرورگر گزارش نشده و فاز ۱B باز است. [آزمون و پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md) · [نقطهٔ ادامه](ACTIVE_TASK.md)
+
+### 2026-12-23 — PH1B-UX-02
+
+- مشاهدهٔ صریح مالک: پیشنهاد تأییدشده به‌عنوان ردیف اصلی صحیح و مورد تأیید است؛ نمایش ردها در انتها نیازمند آکاردیون و پنج اصلاح نمایشی در گزارش مالک است. این تأیید محدود به همان رفتار است، نه PASS همهٔ U01–U06 یا فاز ۱B.
+- تغییرها: views و read service برای metadata/scoped audit؛ partialهای proposal و audit، قالب Quick و JS برای آکاردیون، total و numeric display؛ شش فرهنگ، تست‌های HTTP/translation و Node. Save و مدل‌ها دست‌نخورده، migration/seed/worker/ERP ندارد.
+- HEAD و backup مطابق checkpoint؛ Git بدون commit/push/reset. Node ۲ PASS و pure Python ۱۴ PASS؛ syntax/JSON/diff PASS؛ Docker socket denied و Django/clean DB/asset زنده و مرورگر NOT RUN. گام بعد preflight و اجرای گیت فنی، سپس پذیرش مالک U01–U10. فاز ۱B باز؛ ۱C آغاز نشده. [سند پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-02).
+
+### PH1B-UX-02-FIX-01
+
+گزارش مالک از شکست Add با ۱۹ اجرای خودکار و ۲ error ثبت شد. بازبینی مستقل هر دو خطا را بازتولید کرد. علت، وابستگی pk JSON به ستون حذف‌شده بود. قرارداد صریح به JSON اضافه شد. ۴۴ هدفمند، ۵۷۱ اجرای keepdb، ۶۳۲ اجرای clean و smoke واقعی Chrome گذشتند. هنگام تحویل اولیه پذیرش مالک باز بود. در تحویل UX-03 مالک برای U01–U10 نسخهٔ FIX-01 صریحاً PASS گزارش کرد. [فرمان‌ها و پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-02-fix-01)
+
+### PH1B-UX-03 — پذیرش نسخهٔ قبلی و توقف پیش از پیاده‌سازی
+
+- روی شاخهٔ مصوب، HEAD و backup هر دو `aeb74313b7a00c759c6aeeef9a54f8af4ac3a6c7` و index خالی بودند. مالک U01–U10 نسخهٔ FIX-01 را پذیرفت. [ثبت جداگانهٔ پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-02-fix-01)
+- درخواست جدید شامل ویرایش مستقیم پیشنهاد pending، قالب‌بندی زندهٔ عدد و کامنت مستقل برای سند، ردیف واقعی و پیشنهاد است. بررسی کد و migration نشان داد دامنهٔ `Comments.object_id` برای شناسه‌های ۶۴ بیتی کافی نیست. تصمیم مالک دربارهٔ معماری ذخیره‌سازی باز است. [طرح و مسدودکننده](DESIGN_PORTAL_PHASE1B.md#ph1b-ux-03)
+- مالک خطای `dueDate.flatpickr` را تا زمان اثبات اثر عملکردی به تعویق انداخت. این ثبت مستنداتی است. کد، migration، seed، worker، داده و ادغام تغییری ندارند. آزمون فنی و مرورگر UX-03 اجرا نشده‌اند. Phase 1B باز است و Phase 1C آغاز نشده است.
+
+#### ادامهٔ مصوب PH1B-UX-03
+
+- با تأیید مالک، یک مدل و migration اختصاصی order برای سه هدف ۶۴ بیتی اضافه شد. کامنت‌های قدیمی دقیق و ساده در همان محل قدیمی باقی می‌مانند و مودال scoped آن‌ها را می‌خواند. در QA ایزوله برای سه نوع، هیچ رکورد قدیمی یافت نشد.
+- تغییرهای UI شامل ویرایش مستقیم پیشنهاد، نوار عددی در حال تایپ با payload native و مودال Bootstrap با شمارش مستقل است. تست‌های JavaScript، Django/HTTP، migration و Chrome مصنوعی افزوده شدند. نتیجه‌های واقعی در سند پذیرش جدا از کار مالک ثبت می‌شوند. فاز ۱B باز و Phase 1C شروع‌نشده است.
+
+گیت فنی UX-03 تکمیل شد. ۵۸۰ اجرای keepdb و ۶۴۱ اجرای clean، پنج تست Node و سناریوهای Chrome انگلیسی/فارسی گذشتند. استقرار انجام نشده است. QA پایدار migration 0150 را در plan دارد و پذیرش مالک U11–U16 باز است. [چک‌لیست و شواهد مستقل](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-03-manual-acceptance--u11u16)
+
+### 2026-12-24 — PH1B-UX-04
+
+- مبنا `aeb74313b7a00c759c6aeeef9a54f8af4ac3a6c7` و backup همسان، worktree محلی. U11–U16 و اعمال 0150 طبق گزارش مالک برای UX-03 ثبت شد. U01–U10 در نسخهٔ FIX-01 پذیرفته شده‌اند.
+- `order/packing_proposal_views.py` و `order/static/order/js/packing_proposals.js` ماندهٔ معتبر جدول را به ردیف تازه و ذخیره‌شده می‌رسانند. `order/templates/order/packing/` در `proposal_row.html`، `comment_button.html` و `quick_packing_create.html` چیدمان و تم قابل تشخیص را در دو جهت پیاده می‌کند. فایل‌های `assets/lang/{gr,it,ru,sp}.json` کلید موجود فارسی و انگلیسی را تکمیل می‌کنند. قواعد D1–D6، scope و Save برقرارند.
+- `order/test_packing_proposals.py`، `order/test_packing_comments.py`، `order/test_quick_packing_i18n.py` و دو harness `order/tests_js/packing_ux03_{live.py,browser.mjs}` برای مانده، مجوز و نمایش اصلاح شدند. بررسی ایستا انجام شد. گیت فنی و مرورگر **NOT RUN — OWNER EXECUTION REQUIRED**. [ماتریس](TEST_MATRIX.md#ph1b-ux-04) · [پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-04)
+- پیوست به دلیل ناسازگاری شناسه و دسترسی فایل عمومی نیازمند تصمیم جداگانه است. در این تغییر هیچ migration، seed، worker، backfill یا API خارجی وجود ندارد. خطر باقی‌مانده، چیدمان واقعی در عرض محدود و تازگی static است. U17–U18 باز، U19–U20 مسدود، flatpickr معوق. فاز ۱B باز و فاز ۱C شروع نشده است.
+
+#### ادامهٔ PH1B-UX-04 — پیوست کامنت
+
+تصمیم نهایی مالک جایگزین توقف تاریخی بالا شد. BinaryField رد و محدودیت ۳۲ بیت و URL مستقیم media پذیرفته شد. `order/packing_attachments.py` و `order/packing_comments.py` برای فایل‌های `files.File` با مالکیت دقیق کامنت، کنترل ورودی، تاریخچهٔ گروهی، تراکنش و پاک‌سازی اضافه/اصلاح شدند. `order/signals.py` حذف فیزیکی را پوشش می‌دهد. `files/permissions.py`، `files/views.py`، `core/views.py`، `core/allocation_access.py` و `api/views.py` از نوع اختصاصی در مسیرهای عمومی محافظت می‌کنند. `order/templates/order/packing/comment_modal.html`، `quick_packing_create.html`، `order/static/order/js/packing_comments.js` و `assets/lang/{en,fa}.json` برای انتخاب، نمایش و پیام‌های دو زبان اصلاح شدند.
+
+آزمون جدید `order/test_packing_attachments.py`، تغییر `order/test_packing_comments.py` و `order/test_quick_packing_i18n.py` و harness مرورگر و LiveServer با media موقت نوشته شدند. سقف‌ها ۵ فایل، ۵ MiB تک‌فایل و ۱۰ MiB مجموع‌اند. جزئیات قالب‌ها و محدودیت‌ها در [طرح](DESIGN_PORTAL_PHASE1B.md#ph1b-ux-04) آمده است. بدون تغییر schema، migration، dependency، Docker، seed، worker یا API خارجی. انتشار فقط بدون build و پس از بررسی production. بررسی ایستا انجام شد. گیت فنی و U17–U20 **NOT RUN — OWNER EXECUTION REQUIRED**. [دستور و پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-04) · [عملیات](OPERATIONS.md#ph1b-ux-04) · [ماتریس](TEST_MATRIX.md#ph1b-ux-04)
+
+### PH1B-UX-04-FIX-01
+
+در مبنای `aeb74313b7a00c759c6aeeef9a54f8af4ac3a6c7` و backup همسان، مالک نتیجهٔ شکست ۳ مورد از ۱۲۷ اجرای keepdb در ۱۵٫۳۴۹ ثانیه را گزارش کرد. ۱۲۴ PASS، Node اجرا نشده. اصلاح `files/views.py` برای ۴۰۴ واقعی حذف محافظت‌شده و `order/packing_attachments.py` و `order/packing_comments.py` برای اعتبارسنجی نام پیش از حذف کنترل Unicode انجام شد. `order/test_packing_attachments.py` آزمون‌های مسیر عمومی، مالکیت، CSRF، نام و جداسازی موارد نامعتبر را تقویت کرد. خطر باقیمانده، سازگاری ابزار داخلی Django و فضای موقت هم‌زمان است.
+
+بدون migration، seed، worker، build یا تغییر API بیرونی. [ماتریس](TEST_MATRIX.md#ph1b-ux-04-fix-01) و [فرمان‌های مالک](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-04-fix-01) به‌روز شدند. فقط بررسی ایستا. **NOT RUN — OWNER EXECUTION REQUIRED**. گیت و U17–U20 بازند. پس از گزارش و دستور بعدی ادامه یابد.
+
+### PH1B-UX-05
+
+مالک UX-04-FIX-01 را با ۱۲۷/۱۲۷ Django در ۱۸٫۵۵۰ ثانیه و پنج Node، شش هشدار و بدون migration معوق تأیید کرد. tracebackهای مصنوعی storage و DB مطابق انتظار بودند. U17–U20 PASS گزارش شدند. وضعیت NOT RUN پیشین تاریخی است.
+
+- مبنا و backup همسان با `aeb74313b7a00c759c6aeeef9a54f8af4ac3a6c7`. `order/models.py` خواندن گروهی دسترسی و اشتراک rule مرحله را فراهم می‌کند. `order/packing_proposal_views.py` و `order/views.py` مجموع Decimal و فهرست محدود به scope را برای انتخابگر و بازخوانی گروهی فراهم می‌کنند.
+- `proposal_row.html`، `quick_packing_create.html`، `packing_proposals.js` و شش locale در `assets/lang` برای شناسهٔ فشرده، نمایش جزئیات و ترجمه به‌روز شدند. محدودیت‌های مصوب پیوست و استقلال عملیاتی برقرارند.
+- چهار آزمون `order/test_packing_proposals.py` و تغییر تست query و `order/test_quick_packing_i18n.py` و دو harness مرورگر و LiveServer ثبت شدند. فقط بررسی ایستا. **NOT RUN — OWNER EXECUTION REQUIRED**. خطر باقیمانده، تطبیق عملی مجوز و چیدمان با دادهٔ واقعی و mount production است. بدون migration، seed، worker، build یا عملیات بیرونی. [ماتریس](TEST_MATRIX.md#ph1b-ux-05) · [گیت نهایی و پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-05)
+
+### تحویل گیت نهایی Phase 1B — سابقهٔ پیش از تکمیل گروه‌ها
+
+وضعیت NOT RUN بالا مربوط به زمان پیاده‌سازی است. مالک U21 و U22 را PASS گزارش کرد. U01–U22 در نسخه‌های مربوط پذیرفته شده‌اند. اولین گروه keepdb روی `test_portal_test` با Django 73/73 PASS در 20.470 s و Node 5/5 PASS در 10.580488 ms طبق گزارش مالک تکمیل شد. failure، error و skip صفر بودند. در تحویل حاضر فقط مستندات تغییر کردند. [وضعیت ادامه](ACTIVE_TASK.md#ph1b-final-verification) · [گیت باقی‌مانده](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-05) · [شکاف پوشش فایل عمومی](TEST_MATRIX.md#ph1b-ux-05). فاز ۱B تا بررسی شواهد، تکمیل مستندات و مجوز صریح مالک برای commit و checkpoint باز است.
+
+### PH1B-CLOSEOUT-01
+
+- پس از تحویل UX-05، `files/test_generic_file_regression.py` مسیرهای عادی فایل در پرداخت، Select2، API، Excel و حذف را با تداخل شناسه پوشش داد. FIX-01 ساخت fixture پرداخت و انتظار URL نسبی را اصلاح کرد. FIX-02 در `order/tests_js/packing_ux03_browser.mjs` ارسال Enter برای summary را اصلاح کرد. شکست‌های اولیه در [ماتریس](TEST_MATRIX.md#ph1b-final-qa-01) محفوظ‌اند.
+- مالک U01–U22، Django 73/73 در 20.470 s، Node 5/5، هفت گروه keepdb و هشت گروه clean و Chrome انگلیسی ۱۴۴۰ و فارسی ۳۷۵ را PASS گزارش کرد. مالک پایان مستقل LiveServer را با خروجی `OK` تأیید کرد. این PASS جایگزین وضعیت انتظار قبلی است. همهٔ گیت‌های فنی و دستی تکمیل شدند. flatpickr طبق تصمیم مالک معوق است. [شواهد](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-closeout-01)
+- این تحویل فقط مستندات، بازبینی ایستا، [فهرست Git](ACTIVE_TASK.md#ph1b-closeout-01) و [طرح انتشار بدون build](OPERATIONS.md#ph1b-closeout-01) است. ثبت پذیرش Phase 1B تکمیل شد. مجوز یک commit محلی در PH1B-GIT-CHECKPOINT-01 ثبت شد. هیچ اجرای دیگری برای پذیرش لازم نیست. زیرساخت production هنوز تأیید نشده است.
+
+### PH1B-GIT-CHECKPOINT-01
+
+**Phase 1B — CLOSED / OWNER ACCEPTED.** مالک بستن رسمی و یک commit محلی با [فهرست ۶۱ فایل](ACTIVE_TASK.md#ph1b-closeout-01) را تأیید کرد. همهٔ گیت‌های فنی و پذیرش عملی PASS هستند. بررسی این تحویل ایستا است و آزمونی تکرار نشده است. انتشار production انجام نشده است. سازگاری بدون build فقط در سطح مخزن تأیید شده و زیرساخت production بررسی نشده است. مجوز به push، merge، تغییر شاخه، انتشار یا شروع ۱C تسری ندارد.
+
+### Phase 1C — شروع نشده
+
+طبق Portal completion incremental gate، موضوع بعدی پیش‌بینی و نمایش تاریخ‌های آینده است. اقرار به آمادگی واقعی از دادهٔ عملیاتی و مرحلهٔ جاری می‌آید. ثبت GIO در ۱A از آمادگی فیزیکی Packing جداست و پیشنهادهای ۱B رزرو ایجاد نمی‌کنند. دامنهٔ تکمیلی فقط با تصویب مالک تعیین می‌شود. در این نقشه برای ۱C صفحه، الگوریتم، منبع تاریخ، رفتار دادهٔ نامعلوم یا تغییر schema مصوب نشده است. [تحویل برای نشست بعد](ACTIVE_TASK.md#phase-1c-handover)

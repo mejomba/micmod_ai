@@ -13,11 +13,11 @@ The owner accepted Phase 0 and granted the A1.3c T09 browser exception. The earl
 | Portal T01–T09 | **PASS**. |
 | T10 Sepidar preview | Resolved. GIO 18's linked order lacked currency. Its original and trade items and both Sepidar mappings existed, with no persisted group or legacy registration. The original sales item remains the accounting reference. |
 | T11 manual weight | Resolved. Manual zero and automatic reset **PASS**. |
-| Final approval | Phase 1A accepted. Entry into Phase 1B and the independent PackingProposal design with D1–D6 approved. [Approved design; implementation awaiting local checkpoint](DESIGN_PORTAL_PHASE1B.md). |
+| Final approval | Phase 1A accepted. Entry into Phase 1B and the independent PackingProposal design with D1–D6 approved. [Approved design and verified checkpoint](DESIGN_PORTAL_PHASE1B.md). |
 
 These are owner-reported results for the accepted local Phase 1A worktree on branch `feature/workflow-scheduling-engine`, HEAD `6e157818e2b782dc4dab0cb60a73b27e59ea0822` and owner-verified pre-phase backup `99f984cbbccae203461f59c479312c59222aa973`. Test counts, durations and raw output for the final successful runs were not supplied. Codex did not run fresh Django, database or browser checks for closure. Prior Django checks separately reported six warnings, zero errors, no migration changes and no pending migrations. These earlier checks have not been rerun in PH1A-CLOSE-01. The historical failures and earlier Codex **NOT RUN** entries remain as execution history.
 
-**PH1A-CHECKPOINT-01:** The owner authorized one local commit of the accepted worktree and approved Phase 1B design and a matching local backup branch, without push or active-branch switch. Codex reported a read-only `.git/index.lock` filesystem error before staging. The new commit and backup remain pending; Phase 1B implementation must wait for verification of both. No new product or runtime verification was performed in this documentation-only preparation. Phase 1A owner acceptance remains unchanged.
+**PH1A-CHECKPOINT-01:** The owner authorized one local commit of the accepted worktree and approved Phase 1B design and a matching local backup branch, without push or active-branch switch. Codex reported a read-only `.git/index.lock` filesystem error before staging. That stop was superseded when the owner created `aeb74313b7a00c759c6aeeef9a54f8af4ac3a6c7` and `backup/pre-portal-completion-phase1b-20261223-aeb74313`. Codex independently verified their equality. See [Phase 1B](ACCEPTANCE_PORTAL_PHASE1B.md). No new product or runtime verification was performed in this documentation-only preparation. Phase 1A owner acceptance remains unchanged.
 
 ## Scope
 

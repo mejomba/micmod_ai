@@ -8,15 +8,15 @@
 |---|---|
 | مخزن | `mejomba/micmod_ai` |
 | برنچ توسعه | `feature/workflow-scheduling-engine` |
-| نسخهٔ محلی پذیرفته‌شدهٔ Phase 1A | تغییرات محلی پذیرفته‌شده روی HEAD `6e157818e2b782dc4dab0cb60a73b27e59ea0822` |
+| نسخهٔ محلی پذیرفته‌شدهٔ Phase 1A | checkpoint مالک `aeb74313b7a00c759c6aeeef9a54f8af4ac3a6c7` |
 | مبنای بررسی کارایی 14A | `4b04adbc2601b011b1aa83b43d0717cd180a4a4d` |
-| آخرین Gate تأییدشده طبق گزارش کاربر | Phase 1A تکمیل پرتال، با تأیید صریح مالک در 2026-12-23 |
+| آخرین پذیرش طبق گزارش مالک | U01–U10 در PH1B-UX-02-FIX-01، U11–U16 در PH1B-UX-03، U17–U20 در PH1B-UX-04-FIX-01 و U21–U22 در PH1B-UX-05، همگی PASS |
 | تاریخ ثبت این مرجع | 2026-12-05 |
-| مرحله جاری | Phase 1B تکمیل پرتال — طرح مستقل PackingProposal و D1–D6 مصوب؛ PH1A-CHECKPOINT-01 مسدود به علت read-only بودن `.git` در نشست Codex |
-| مرحله بعد | ایجاد Commit مبنای محلی و ref پشتیبان منطبق توسط مالک؛ سپس پیاده‌سازی Phase 1B |
+| مرحله جاری | Phase 1B — CLOSED / OWNER ACCEPTED. همهٔ گیت‌های فنی و عملی PASS. [پذیرش نهایی](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-closeout-01) |
+| مرحله بعد | مالک یک commit محلی را در PH1B-GIT-CHECKPOINT-01 تصویب کرد. [checkpoint و تحویل](ACTIVE_TASK.md#ph1b-closeout-01). Phase 1C شروع نشده است. |
 | مقصد Merge نهایی | `mejomba_dev`، فقط پس از تأیید صریح نهایی |
-| وضعیت آزمون‌ها | مجموعه‌های ۶ و ۱۰ ماژولی Phase 1A با keepdb و clean PostgreSQL، پذیرش T01–T09 و صفر و reset وزن طبق گزارش مالک PASS. پیش‌نمایش و وزن حل شدند. این نوبت اجرای تازه ندارد |
-| وضعیت انتشار | هنوز نیازمند Regression، بررسی PostgreSQL و مرورگر، و تأیید نهایی |
+| وضعیت آزمون‌ها | Phase 1A پذیرفته شده است. مالک هر ۱۵ اجرای گروهی Django در Phase 1B، شامل ۷ keepdb و ۸ clean، UX-05 73/73 در 20.470 s، Node 5/5، Chrome دو زبان و LiveServer مستقل با `OK` را PASS گزارش کرد. [ماتریس](TEST_MATRIX.md#ph1b-closeout-01) |
+| وضعیت انتشار | انتشار production انجام نشده است. سازگاری بدون build فقط در سطح مخزن تأیید شده است. زیرساخت production بررسی نشده است. [طرح انتشار](OPERATIONS.md#ph1b-closeout-01) |
 
 SHAهای جدول مبنا و آخرین نسخه تأییدشده هستند، نه الزام به اینکه HEAD همیشه همان باشد. P2: میانگین خودکار 1.265s، گرم 0.649s در برابر 10.419s قبل؛ نخستین نمونه 2.496s (Template 2.176s). کاربر تست‌ها را تأیید و بررسی کندی اولین فراخوانی را صریحاً به آینده موکول کرد؛ علت از دید کاربر معلوم است ولی جزئیات در این مرجع ثبت نشده‌اند. P3.2 ماتریس و P3.3 پذیرش، سپس 14B؛ عملکرد نقش‌ها/Packing/داده populated و مرورگر باز. جزئیات ROADMAP و OPERATIONS. Migration/Seed/backfill/Merge ندارد.
 
@@ -33,7 +33,9 @@ SHAهای جدول مبنا و آخرین نسخه تأییدشده هستند،
 | [TEST_MATRIX.md](TEST_MATRIX.md) | انتظار قابل آزمون هر فاز، مسیر تست، دستور اجرا، رگرسیون و پذیرش مرورگر |
 | [OPERATIONS.md](OPERATIONS.md) | Migration، Seed، Queue، Worker/Beat، عیب‌یابی، انتشار و Rollback |
 | [ROADMAP.md](ROADMAP.md) | وضعیت فازها، کارهای باقی‌مانده، بدهی فنی و دفتر ثبت تغییرات |
-| [DESIGN_PORTAL_PHASE1B.md](DESIGN_PORTAL_PHASE1B.md) | ممیزی و طرح مصوب مدل مستقل پیشنهاد Packing، در انتظار checkpoint |
+| [DESIGN_PORTAL_PHASE1B.md](DESIGN_PORTAL_PHASE1B.md) | ممیزی و طرح مصوب مدل مستقل پیشنهاد Packing |
+| [ACCEPTANCE_PORTAL_PHASE1B.md](ACCEPTANCE_PORTAL_PHASE1B.md) | مبنا، شواهد فنی، پذیرش U01–U22 و شواهد نهایی و PASS مستقل LiveServer |
+| [ACTIVE_TASK.md](ACTIVE_TASK.md) | نقطهٔ ادامهٔ کار و محدودیت‌های اجرای مالک |
 
 ## مستندات جزئی موجود در ماژول‌ها
 
@@ -146,6 +148,33 @@ PH1A-FIX-03 follows two subsequent manual failures. Preview identifies missing a
 
 PH1A-FIX-04 supplied the required purchase group in both test fixtures. The owner confirmed that GIO 18 lacked order currency and reported both preview and manual weight resolved. The original sales item remains the accounting reference. PH1A-CLOSE-01 records the owner's keepdb and clean PASS for both suites, T01–T09, manual zero and automatic reset PASS, and explicit closure. Earlier Django check and migration results are historical. [Evidence, commands and portal checklist](ACCEPTANCE_PORTAL_PHASE1A.md).
 
-## Portal completion — Phase 1B design (2026-12-23)
+## Portal completion — Phase 1B
 
-The owner approved entry into Phase 1B, the separate `PackingProposal` model and decisions D1–D6. The owner authorized one local Phase 1A checkpoint commit including the approved design and a matching local backup branch, with no push or branch switch. Codex reported a read-only `.git/index.lock` filesystem error before staging. Product implementation and migration remain blocked until the checkpoint SHA and backup ref are verified. No new tests or product execution were performed. [Repository audit, approved design and draft acceptance](DESIGN_PORTAL_PHASE1B.md).
+[PH1B-CLOSEOUT-01](ACTIVE_TASK.md#ph1b-closeout-01) مرجع جاری است. موارد زیر سابقهٔ مراحل پیاده‌سازی‌اند.
+
+مبنای محلی `aeb74313b7a00c759c6aeeef9a54f8af4ac3a6c7` و شاخهٔ پشتیبان `backup/pre-portal-completion-phase1b-20261223-aeb74313` مستقلاً تطبیق داده شدند. فاز ۱B روی این مبنا مدل مستقل، مسیر تأیید و محافظ گردش‌کار/ظرفیت دارد. گیت فنی PostgreSQL برای UX-01 گذشت. وضعیت پذیرش جاری در بخش‌های بعد ثبت شده است. [طرح و D1–D6](DESIGN_PORTAL_PHASE1B.md) | [فرمان‌ها و پذیرش فاز ۱B](ACCEPTANCE_PORTAL_PHASE1B.md).
+
+PH1B-FIX-01 شناسه‌های SKU داده‌های مصنوعی را کوتاه و آزمون کنترل‌های UI قبلی را اصلاح کرد. مالک پس از گزارش اجرای موفق، تجربهٔ دو رابط جدا را رد کرد. PH1B-UX-01 آن را با یک DataTable، یک Selected Items و یک Save جایگزین می‌کند. گیت PostgreSQL clean و مشاهدهٔ مرورگر U01–U06 جداگانه ثبت می‌شوند. [پذیرش و فرمان‌ها](ACCEPTANCE_PORTAL_PHASE1B.md) · [نقطهٔ ادامهٔ کار](ACTIVE_TASK.md)
+
+## PH1B-UX-02 — پالایش نمایش Quick Packing
+مالک نمایش پیشنهاد تأییدشده به عنوان ردیف واقعی را تأیید کرد و درخواست آکاردیون ردشده‌ها، نام و زمان ثبت/تصمیم، تعداد کل سفارش، حذف ستون‌های مخفی و نمایش خوانای اعداد را داد. این تغییر UI/read-only metadata است؛ D1–D6، داده و Save بدون تغییرند. گیت و [سناریوهای U07–U10](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-02) مستقل از PASS تاریخی UX-01 بودند. نتیجهٔ نهایی در بخش FIX-01 ثبت شده است.
+
+### PH1B-UX-02-FIX-01
+
+Add اکنون pk را مستقل از ستون‌های جدول از JSON می‌گیرد. گیت و شواهد قبلی در تاریخچه جدا هستند. [نتایج و پذیرش جاری](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-02-fix-01) · [checkpoint](ACTIVE_TASK.md)
+
+### PH1B-UX-03 — توقف بررسی معماری
+
+مالک صریحاً U01–U10 نسخهٔ PH1B-UX-02-FIX-01 را پذیرفت. ویرایش مستقیم، قالب‌بندی زنده و کامنت‌های Packing در UX-03 هنوز پیاده‌سازی نشده‌اند. شناسهٔ ۶۴ بیتی هر سه مدل هدف در کل دامنهٔ فیلد ۳۲ بیتی کامنت قابل ذخیره نیست. [وضعیت ادامهٔ کار](ACTIVE_TASK.md#ph1b-ux-03) · [بررسی معماری](DESIGN_PORTAL_PHASE1B.md#ph1b-ux-03)
+
+### PH1B-UX-03 — ادامه با ذخیرهٔ ایزوله
+
+مالک مدل اختصاصی Packing را تصویب کرد و مانع تاریخی بالا رفع شد. ویرایش مستقیم پیشنهاد، نمایش زندهٔ عدد و مودال کامنت مستقل روی worktree اجرا شده‌اند. Phase 1B باز و Phase 1C شروع‌نشده است. [آزمون و چک‌لیست U11–U16](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-03-manual-acceptance--u11u16) · [checkpoint](ACTIVE_TASK.md#ph1b-ux-03)
+
+### PH1B-UX-04
+
+پذیرش مالک برای UX-03 ثبت شد. ماندهٔ سفارش، تفکیک دیداری کامنت‌ها و پیوست در worktree آمادهٔ آزمون مالک‌اند. مالک محدودیت شناسهٔ `files.File` و دسترسی مستقیم media را پذیرفت. [طرح مصوب](DESIGN_PORTAL_PHASE1B.md#ph1b-ux-04) · [گیت و پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-04) · [checkpoint](ACTIVE_TASK.md#ph1b-ux-04)
+
+### PH1B-UX-05
+
+U01–U22 طبق گزارش مالک برای checkpointهای مربوط PASS هستند. مانده و مجموع pending سایر اسناد مجاز مستقل‌اند. وضعیت گروه نخست به سابقهٔ UX-05 تعلق دارد. [گیت نهایی](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-closeout-01) · [طرح](DESIGN_PORTAL_PHASE1B.md#ph1b-closeout-01) · [راهنمای Quick Packing](../../order/SCHEDULING_QUICK_PACKING.md#ph1b-closeout-01)

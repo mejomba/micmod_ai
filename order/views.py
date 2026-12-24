@@ -28,7 +28,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse_lazy, reverse
 from django.utils import timezone
 from django.utils.safestring import mark_safe
-from django.utils.html import escape
+from django.utils.html import escape, format_html
 from django.views import View
 from django.views.generic import ListView
 from rest_framework import viewsets
@@ -64,10 +64,20 @@ from .gio_planning_views import gio_planning
 from .packing_planning_views import packing_planning
 from .consolidation_views import consolidation
 from .packing_planning import packing_capacity_queryset, validate_new_packing_allocation
+from .packing_allocations import create_packing_item, lock_orders, validate_new_row
+from .packing_proposals import (
+    ERRORS as PROPOSAL_ERRORS, ProposalError, actual_unavailable_reason, apply_proposal_command, can_edit_proposals,
+    guard_actual_row_add, guard_packing_exit,
+    lock_proposal_commands, parse_proposal_commands, positive_id, proposal_eligibility_filter,
+    proposal_error_payload, require_proposal_editor,
+)
+from .packing_comments import attach_packing_comment_counts
+from .packing_proposal_views import other_pending_proposals, selected_proposal_rows
 from .gio_planning import scoped_orders
 from .gio_planning import (can_plan, ready_orders, validate_new_allocation,
                            validate_gio_item_change)
-from .forecast_presentation import is_farsi
+from .scheduling_rules import PACKING_ALLOCATION_STAGE
+from .forecast_presentation import is_farsi, stage_label
 from .gio_sepidar import (
     GIOSepidarError, gio_is_locked, gio_document_display, group_states,
     plan_gio_groups, send_gio_groups, user_can_send_gio, gio_preview_groups,
@@ -182,7 +192,12 @@ class SafeOrderView(LoginRequiredMixin, BaseView):
     def get_success_url(self):
         return reverse_lazy('order:order.view.safe', kwargs={'pk': self.object.pk})
 
+    @transaction.atomic
     def post(self, request, *args, **kwargs):
+        if self.object:
+            # Confirmation reads the committed Order stage and quantity under
+            # this same lock, including when a draft saves an existing event.
+            self.object = get_object_or_404(Order.objects.select_for_update(), pk=self.object.pk)
         try:
             self.auto_complete()
             if not self.object or not self.object.pk:
@@ -488,7 +503,10 @@ class OrderView(LoginRequiredMixin, BaseView):
     def get_success_url(self):
         return reverse_lazy('order:order.view', kwargs={'pk': self.object.pk})
 
+    @transaction.atomic
     def post(self, request, *args, **kwargs):
+        if self.object:
+            self.object = get_object_or_404(Order.objects.select_for_update(), pk=self.object.pk)
         return super().post(request, *args, **kwargs)
 
     def form_valid(self, form):
@@ -1707,7 +1725,18 @@ class PackingView(LoginRequiredMixin, BaseView):
             raise PermissionDenied('Packing workflow access denied.')
         return super().dispatch(request, *args, **kwargs)
 
+    @transaction.atomic
     def post(self, request, *args, **kwargs):
+        if self.object:
+            self.object = get_object_or_404(Packing.objects.select_for_update(), pk=self.object.pk)
+            if not self.object.user_has_workflow_access(request.user):
+                raise PermissionDenied('Packing workflow access denied.')
+            forward = {'next', 'submit', 'submit/copy', 'submit/copy_q'}.intersection(request.POST)
+            if forward or 'back' in request.POST:
+                try:
+                    guard_packing_exit(self.object, forward=bool(forward))
+                except ProposalError as exc:
+                    return HttpResponse(str(exc), status=exc.status)
         return super().post(request, *args, **kwargs)
 
     def form_valid(self, form):
@@ -1788,6 +1817,8 @@ class packing_list_form(LoginRequiredMixin, BaseView):
             requested_qty = float(request.POST.get('quantity', previous_qty))
             if not isfinite(requested_qty) or requested_qty <= 0:
                 raise ValueError('Invalid Packing quantity.')
+            if not self.object:
+                guard_actual_row_add(packing, order.pk)
             if not self.object or requested_qty > previous_qty:
                 validate_new_packing_allocation(order, request.user, requested_qty - previous_qty)
         except (TypeError, ValueError) as exc:
@@ -1918,12 +1949,12 @@ class GIOView(LoginRequiredMixin, BaseView):
     @transaction.atomic
     def post(self, request, *args, **kwargs):
         if self.object:
-            locked_gio = GIO.objects.select_for_update().get(pk=self.object.pk)
+            locked_gio = get_object_or_404(GIO.objects.select_for_update(), pk=self.object.pk)
             if gio_is_locked(locked_gio):
                 return JsonResponse({'res': {'error': 'GIO is locked after Sepidar sending.'}}, status=409)
             # The legacy ModelForm saves all columns, including excluded fields.
             # Preserve an override saved concurrently before obtaining this lock.
-            self.object.manual_weight_kg = locked_gio.manual_weight_kg
+            self.object = locked_gio
         # if is_ajax(self.request):
         #     res = json.loads(self.request.body)
         #     # kwargs['quantity'] = res['quantity']
@@ -1996,8 +2027,7 @@ class GIOItemView(LoginRequiredMixin, BaseView):
         order_ids = {order_id}
         if previous and previous.order_id:
             order_ids.add(previous.order_id)
-        locked = {o.pk: o for o in Order.objects.select_for_update().filter(
-            pk__in=order_ids).order_by('pk')}
+        locked = lock_orders(order_ids)
         if len(locked) != len(order_ids):
             return JsonResponse({'res': 'fail', 'error': 'Order is not available.'}, status=400)
         try:
@@ -4041,7 +4071,7 @@ class QuickPackingView(LoginRequiredMixin, View):
             'formset_constraint': self.flow_config.get('flow_formset_constraint'),
         }
 
-    def _build_form(self, packing_obj=None, data=None, files=None):
+    def _build_form(self, packing_obj=None, data=None, files=None, *, preserve_omitted=False):
         constraint = self._workflow_constraint(packing_obj)
         form_state = constraint.get('form_state') or 0
         form_constraints = constraint.get('form_constraint') or []
@@ -4148,6 +4178,9 @@ class QuickPackingView(LoginRequiredMixin, View):
                 name for name in allowed_fields
                 if name not in Packing.POST_DRAFT_FIELDS or name in data
             ]
+
+        if preserve_omitted:
+            allowed_fields = [name for name in allowed_fields if name in data or name in files]
 
         return self.form_class(
             data=data,
@@ -4708,9 +4741,7 @@ class QuickPackingView(LoginRequiredMixin, View):
 
             order = Order.objects.select_for_update().get(pk=packing_item.order_id)
 
-            quantity_changed = abs(
-                float(packing_item.quantity or 0) - row['quantity']
-            ) > 0.000001
+            quantity_changed = float(packing_item.quantity or 0) != row['quantity']
             new_size = row.get('size', packing_item.size)
             size_changed = str(new_size or '').strip() != str(packing_item.size or '').strip()
             if not size_changed:
@@ -4816,10 +4847,15 @@ class QuickPackingView(LoginRequiredMixin, View):
             input_prefix='file',
         )
 
+    def _lock_row_orders(self, packing, order_ids=()):
+        saved = packing.packing_item_rel.filter(is_deleted=False, order_id__isnull=False)
+        return lock_orders(set(order_ids) | set(saved.values_list('order_id', flat=True)))
+
     def post(self, request, pk=None, *args, **kwargs):
         self.request = request
         packing_obj = self.get_object(pk) if pk else None
 
+        error_row = None
         try:
             if packing_obj:
                 workflow_action = request.POST.get('workflow_action')
@@ -4844,8 +4880,17 @@ class QuickPackingView(LoginRequiredMixin, View):
                     raise PermissionDenied('Packing workflow access denied.')
 
                 if workflow_action:
+                    if (parse_proposal_commands(request.POST.get('proposal_commands'))
+                            or parse_proposal_commands(request.POST.get('initial_proposals'), initial=True)
+                            or self._parse_rows(request)):
+                        raise ProposalError('unsaved')
                     with transaction.atomic():
                         packing_obj = Packing.objects.select_for_update().get(pk=packing_obj.pk)
+                        if not packing_obj.user_has_workflow_access(request.user):
+                            raise PermissionDenied('Packing workflow access denied.')
+                        if workflow_action in ('next', 'back'):
+                            guard_packing_exit(packing_obj, forward=workflow_action == 'next')
+                        self._lock_row_orders(packing_obj)
 
                         form = self._build_form(
                             packing_obj=packing_obj,
@@ -4870,6 +4915,8 @@ class QuickPackingView(LoginRequiredMixin, View):
                         self._update_existing_rows(
                             request, packing_obj, pre_parsed_rows=existing_rows,
                         )
+                        if workflow_action == 'next':
+                            guard_packing_exit(packing_obj, forward=True)
                         self._save_uploaded_files(request, packing_obj, form=form)
                         self._submit_workflow_action(packing_obj, workflow_action)
 
@@ -4880,6 +4927,15 @@ class QuickPackingView(LoginRequiredMixin, View):
             else:
                 self._assert_create_access()
 
+            legacy_proposals = request.POST.get('initial_proposals')
+            command_payload = request.POST.get('proposal_commands')
+            if legacy_proposals and command_payload:
+                raise ProposalError('invalid')
+            commands = parse_proposal_commands(command_payload or legacy_proposals, initial=bool(legacy_proposals))
+            if (packing_obj and legacy_proposals and commands) or (
+                not packing_obj and any(command.action != 'add' for command in commands)
+            ):
+                raise ProposalError('invalid')
             rows = self._parse_rows(request)
             state_index = packing_obj.workflow_state_index() if packing_obj else 0
 
@@ -4888,7 +4944,7 @@ class QuickPackingView(LoginRequiredMixin, View):
                     'Packing items can only be added in the first workflow state.'
                 )
 
-            if not packing_obj and not rows:
+            if not packing_obj and not (rows or commands):
                 return JsonResponse(
                     {'res': {'ERROR': 'Select at least one order for Packing.'}, 'error_code': 'packing_err_no_order'},
                     status=400,
@@ -4900,11 +4956,14 @@ class QuickPackingView(LoginRequiredMixin, View):
                     # instance that will be saved. Replacing form.instance after
                     # is_valid() discards ModelForm's cleaned values.
                     packing_obj = Packing.objects.select_for_update().get(pk=packing_obj.pk)
+                    if not packing_obj.user_has_workflow_access(request.user):
+                        raise PermissionDenied('Packing workflow access denied.')
 
                 form = self._build_form(
                     packing_obj=packing_obj,
                     data=request.POST,
                     files=request.FILES,
+                    preserve_omitted=bool(pk and commands),
                 )
                 if not form.is_valid():
                     return JsonResponse(
@@ -4912,10 +4971,26 @@ class QuickPackingView(LoginRequiredMixin, View):
                         status=400,
                     )
 
-                # One save with request attribution produces one accurate audit
-                # snapshot (rather than an unattributed save and a second log).
+                order_ids = {row['order_id'] for row in rows}
+                if len(order_ids) != len(rows):
+                    raise ValueError('An order cannot be added twice in one request.')
+
                 form.instance.extra_data.request = request
-                packing_obj = form.save() or form.instance
+                if not pk:
+                    packing_obj = form.save() or form.instance
+                if pk and commands:
+                    try:
+                        require_proposal_editor(request.user, packing_obj)
+                    except ProposalError as exc:
+                        exc.row = commands[0].row
+                        raise
+                proposals = lock_proposal_commands(packing_obj, commands)
+                order_ids.update(proposal.order_id for proposal in proposals.values())
+                order_ids.update(command.target for command in commands if command.action == 'add')
+                locked_orders = self._lock_row_orders(packing_obj, order_ids)
+
+                if pk and (not commands or form.has_changed()):
+                    packing_obj = form.save() or form.instance
                 self._save_warehouse_destination(request, packing_obj)
 
                 existing_rows = self._prepare_carton_sizes(
@@ -4931,35 +5006,15 @@ class QuickPackingView(LoginRequiredMixin, View):
                             'Packing items can only be added in the first workflow state.'
                         )
 
-                    seen_order_ids = set()
                     for row in rows:
-                        if row['order_id'] in seen_order_ids:
-                            raise ValueError('An order cannot be added twice in one request.')
-                        seen_order_ids.add(row['order_id'])
-
-                        # Lock only Order itself. item/item_trade are nullable FKs and
-                        # select_for_update() across their OUTER JOIN is invalid in PostgreSQL.
-                        order = Order.objects.select_for_update().get(pk=row['order_id'])
-
-                        validate_new_packing_allocation(order, request.user, row['quantity'])
-                        is_valid, validation_error = order.validate_for_packing(
-                            row['quantity'],
-                            packing_obj,
-                        )
-                        if not is_valid:
-                            raise ValueError(validation_error)
-
-                        item = order.final_item
-                        unit_weight = float(order.final_weight or 0)
-                        unit_price = float(order.final_price or 0)
-
-                        packing_item_obj = PackingItem(
-                            order=order,
-                            packing=packing_obj,
-                            part_number=getattr(item, 'part_number', None),
-                            quantity=row['quantity'],
-                            price=unit_price,
-                            net_weight_kg=unit_weight * row['quantity'],
+                        error_row = f"actual-{row['order_id']}"
+                        order = locked_orders.get(row['order_id'])
+                        if not order:
+                            raise ValueError('Order is not available.')
+                        guard_actual_row_add(packing_obj, order.pk)
+                        quantity = validate_new_row(packing_obj, order, request.user, row['quantity'])
+                        create_packing_item(
+                            packing_obj, order, quantity, request,
                             gross_weight_kg=row['gross_weight_kg'],
                             carton_number=row['carton_number'],
                             carton_quantity=row['carton_quantity'],
@@ -4981,22 +5036,23 @@ class QuickPackingView(LoginRequiredMixin, View):
                             wh_receipt_quantity=row.get('wh_receipt_quantity'),
                             ruined_quantity=row.get('ruined_quantity'),
                             wh_destination=row.get('wh_destination'),
-                            creator_user=request.user,
-                            editor_user=request.user,
                         )
-                        packing_item_obj.extra_data.request = request
-                        packing_item_obj.save()
 
-                self._save_uploaded_files(request, packing_obj, form=form)
-
+                error_row = None
                 if not pk:
                     self._create_initial_workflow(packing_obj)
+                for command in commands:
+                    apply_proposal_command(request, packing_obj, command, proposals, locked_orders)
+                self._save_uploaded_files(request, packing_obj, form=form)
 
+        except ProposalError as exc:
+            exc.row = exc.row or error_row
+            return JsonResponse(proposal_error_payload(exc), status=exc.status)
         except PermissionDenied:
             raise
         except Exception as exc:
             return JsonResponse(
-                {'res': {'ERROR': str(exc)}, **packing_error_payload(exc)},
+                {'res': {'ERROR': str(exc)}, 'row': error_row, **packing_error_payload(exc)},
                 status=400,
             )
 
@@ -5079,7 +5135,7 @@ class QuickPackingView(LoginRequiredMixin, View):
             return render(
                 request,
                 'order/packing/quick_packing_change_user.html',
-                {
+                KTLayout.init({
                     'packing_object': packing_obj,
                     'current_state': states[state_index] if state_index < len(states) else '',
                     'workflow_current_user': (
@@ -5096,7 +5152,7 @@ class QuickPackingView(LoginRequiredMixin, View):
                         ).distinct().order_by('id')
                         if current_group else get_user_model().objects.none()
                     ),
-                },
+                }),
             )
 
         if request.GET.get('export_excel') is not None:
@@ -5227,6 +5283,9 @@ class QuickPackingView(LoginRequiredMixin, View):
 
         price_access = Packing.user_can_view_prices(request.user)
         form = self._build_form(packing_obj=packing_obj)
+        proposal_rows = selected_proposal_rows(request, packing_obj, packing_items)
+        attach_packing_comment_counts(request.user, packing_obj, packing_items, proposal_rows)
+        rejected_rows = [row for row in proposal_rows if row[0].status == 'cancelled']
         context = {
             'workflow_stages': timeline['stages'],
             'workflow_history': timeline['history'],
@@ -5257,6 +5316,10 @@ class QuickPackingView(LoginRequiredMixin, View):
             'can_add_items': can_add_items,
             'show_packing_planning': can_add_items and can_plan(request.user) and Packing.user_can_create_workflow(request.user),
             'packing_planning_fa': is_farsi(request),
+            'can_edit_proposals': can_edit_proposals(request.user, packing_obj),
+            'proposal_rows': proposal_rows,
+            'rejected_proposal_rows': rejected_rows,
+            'rejected_proposal_quantity': sum(row[0].quantity for row in rejected_rows),
             'can_edit_items': can_edit_items,
             'is_superuser': getattr(request.user, 'is_superuser', False) is True,
             'is_warehouse_stage': self._is_warehouse_stage(packing_obj),
@@ -5289,7 +5352,7 @@ class QuickPackingView(LoginRequiredMixin, View):
             ),
             'flow': list(reversed(workflow_records)),
         }
-        return render(request, self.template_name, context)
+        return render(request, self.template_name, KTLayout.init(context))
 
     def get_object(self, pk):
         if not pk:
@@ -5298,12 +5361,104 @@ class QuickPackingView(LoginRequiredMixin, View):
 
 
 class QuickPackingDataTableListView(AjaxDatatableView):
+    unified = False
+    packing_context = None
+    proposal_picker = False
+
     def dispatch(self, request, *args, **kwargs):
-        # A direct AJAX request must not expose the order source list to
-        # anyone who cannot create a Packing in the first workflow stage.
-        if not Packing.user_can_create_workflow(request.user):
+        self.unified = request.GET.get('mode') == 'unified'
+        if self.unified and 'packing' in request.GET:
+            try:
+                packing_id = positive_id(request.GET['packing'])
+            except ProposalError:
+                raise Http404('Packing not found.')
+            self.packing_context = get_object_or_404(Packing, pk=packing_id, is_deleted=False)
+            if (not self.packing_context.user_has_workflow_access(request.user)
+                    or self.packing_context.workflow_state_index() != 0):
+                raise PermissionDenied('Packing order list access denied.')
+        elif not Packing.user_can_create_workflow(request.user):
             raise PermissionDenied('Packing order list access denied.')
+        if self.unified:
+            self.proposal_picker = can_edit_proposals(request.user, self.packing_context)
+
         return super().dispatch(request, *args, **kwargs)
+
+    def render_row_details(self, pk, request=None):
+        try:
+            row_id = positive_id(pk)
+        except ProposalError:
+            raise Http404('Order not found.')
+        order = self.get_initial_queryset(request).filter(pk=row_id).first()
+        if order is None:
+            raise Http404('Order not found.')
+        if self._row_price_access():
+            return super().render_row_details(row_id, request)
+        fa = is_farsi(request)
+        data = {
+            'شماره سفارش' if fa else 'Order number': order.order_number,
+            'SKU': order.effective_sku,
+            'پارت‌نامبر' if fa else 'Part number': order.effective_part_number,
+            'برند' if fa else 'Brand': order.effective_brand_title,
+            'شرح بازرگانی' if fa else 'Trade description': order.description_trade,
+        }
+        return render_to_string('dw/partial/show_order_list_detail.html', {'data': data}, request=request)
+
+    def get_column_defs(self, request):
+        columns = super().get_column_defs(request)
+        if not self.unified:
+            return columns
+        # The unified picker reads metadata from the DataTables JSON, not hidden cells.
+        columns = [dict(column) for column in columns
+                   if 'd-none' not in column.get('className', '').split()]
+        for column in columns:
+            effective = {'sku': 'effective_sku', 'part_number': 'effective_part_number'}.get(column['name'])
+            if effective:
+                column.update(searchable=True, sort_field=effective)
+        position = next(i for i, column in enumerate(columns) if column['name'] == 'remaining_quantity_in_order')
+        columns.insert(position, {
+            'name': 'total_quantity', 'sort_field': 'effective_quantity',
+            'title': '<span data-key="pk_order_total">Total order quantity</span>',
+            'className': 'py-1 total-order-quantity', 'orderable': True, 'searchable': False,
+        })
+        position = next(i for i, column in enumerate(columns) if column['name'] == 'add_to_packing')
+        columns[position:position] = [
+            {'name': 'packing_stage', 'title': '<span data-key="pk_order_stage">Stage</span>',
+             'className': 'py-1 packing-stage', 'orderable': True, 'searchable': False},
+            {'name': 'packing_eligibility', 'title': '<span data-key="pk_eligibility">Eligibility</span>',
+             'className': 'py-1 packing-eligibility', 'orderable': False, 'searchable': False},
+        ]
+        return columns
+
+    def sort_queryset(self, params, qs):
+        qs = super().sort_queryset(params, qs)
+        if self.unified:
+            return qs.order_by(*(qs.query.order_by or ('-created_date',)), 'pk')
+        return qs
+
+    def render_column(self, row, column):
+        if column == 'final_price':
+            # customize_row uses the price annotation and access check. The model
+            # property would load three deferred prices for every listed Order.
+            return ''
+        return super().render_column(row, column)
+
+    def get_response_dict(self, request, paginator, draw_idx, start_pos):
+        if not self.unified:
+            return super().get_response_dict(request, paginator, draw_idx, start_pos)
+        start = max(start_pos, 0)
+        data = list(self.prepare_results(request, paginator.object_list[start:start + paginator.per_page]))
+        pending = other_pending_proposals(
+            request.user, (int(row['pk']) for row in data if row['proposal_eligible']), self.packing_context,
+        )
+        for row in data:
+            if row['proposal_eligible']:
+                row['other_pending'] = pending[int(row['pk'])]
+        return {
+            'draw': draw_idx,
+            'recordsTotal': self.get_initial_queryset(request).count(),
+            'recordsFiltered': paginator.count,
+            'data': data,
+        }
 
     model = Order
     title = 'order_list'
@@ -5520,21 +5675,34 @@ class QuickPackingDataTableListView(AjaxDatatableView):
                 remaining_quantity_in_order=F('remaining_gio'),
                 available_for_packing=F('packing_ready_quantity'),
             )
-            .filter(
-                is_deleted=False,
-                is_wh=False,
-                cancel=False,
-                sales_admin_cancel=False,
-                last_work_flow__current_state_name='پرداخت / PACKING / GIO',
-                quantity_in_gio__gt=0,
-                available_for_packing__gt=0,
-            )
         )
-        return qs
+        actual = Q(
+            last_work_flow__current_state_name=PACKING_ALLOCATION_STAGE,
+            quantity_in_gio__gt=0, available_for_packing__gt=0,
+        )
+        if not self.unified:
+            return qs.filter(actual)
+        proposal = Q(pk__in=[])
+        if self.proposal_picker:
+            proposal = proposal_eligibility_filter()
+            if self.packing_context:
+                pending = self.packing_context.proposals.filter(status='pending').values('order_id')
+                proposal &= ~Q(pk__in=pending)
+        return qs.annotate(
+            packing_stage=F('last_work_flow__current_state_name'),
+            remaining_quantity_in_order=F('remaining_packing'),
+            actual_eligible=Case(When(actual, then=Value(True)), default=Value(False)),
+            proposal_eligible=Case(When(proposal, then=Value(True)), default=Value(False)),
+        ).filter(actual | proposal)
+
+    def _row_price_access(self):
+        if not hasattr(self, 'price_access'):
+            self.price_access = Packing.user_can_view_prices(self.request.user)
+        return self.price_access
 
     def customize_row(self, row, obj):
-        row['sku'] = obj.effective_sku or ''
-        row['part_number'] = obj.effective_part_number or ''
+        row['sku'] = escape(obj.effective_sku or '')
+        row['part_number'] = escape(obj.effective_part_number or '')
         row['quantity_in_gio'] = obj.quantity_in_gio or 0
         row['available_for_packing'] = obj.available_for_packing or 0
         row['remaining_quantity_in_order'] = obj.remaining_quantity_in_order or 0
@@ -5543,30 +5711,68 @@ class QuickPackingDataTableListView(AjaxDatatableView):
         # Hiding a DataTables column does not hide its HTTP response data.
         row['final_price'] = (
             (obj.effective_unit_price or 0)
-            if Packing.user_can_view_prices(self.request.user) else ''
+            if self._row_price_access() else ''
         )
         row['currency_title'] = obj.effective_currency_title or ''
         row['currency_pk'] = (
             str(obj.effective_currency_pk or '')
-            if Packing.user_can_view_prices(self.request.user) else ''
+            if self._row_price_access() else ''
         )
         row['show_order_str'] = mark_safe(
             '<div class="d-flex gap-3">'
-            f'<span>{obj.order_number or obj.pk}</span>'
-            f'<span>SKU: {obj.effective_sku or "-"}</span>'
-            f'<span>{obj.effective_part_number or "-"}</span>'
+            f'<span>{escape(obj.order_number or obj.pk)}</span>'
+            f'<span>SKU: {escape(obj.effective_sku or "-")}</span>'
+            f'<span>{escape(obj.effective_part_number or "-")}</span>'
             '</div>'
         )
         row['add_to_packing'] = (
-            '<button type="button" '
-            'class="btn btn-sm btn-light-primary action" '
-            'data-is-selected="no" '
-            'onclick="order_to_packing_item(event)">'
-            '➕'
-            '</button>'
+            '<button type="button" class="btn btn-sm btn-light-primary action" '
+            'data-is-selected="no" onclick="order_to_packing_item(event)">➕</button>'
         )
+        if not self.unified:
+            return
 
-
+        fa = is_farsi(self.request)
+        stage_fa, stage_en = stage_label(obj.packing_stage, True), stage_label(obj.packing_stage, False)
+        reason = actual_unavailable_reason(
+            obj.packing_stage, obj.quantity_in_gio, obj.available_for_packing,
+        )
+        # Removing the visible-table definition for id also removes ajax_datatable's
+        # implicit pk. Keep the picker identity independent of rendered columns.
+        row.update(
+            pk=str(obj.pk),
+            packing_stage=format_html(
+                '<span data-pk-fa="{}" data-pk-en="{}">{}</span>',
+                stage_fa, stage_en, stage_fa if fa else stage_en,
+            ),
+            actual_eligible=obj.actual_eligible,
+            proposal_eligible=obj.proposal_eligible,
+            actual_unavailable_reason=reason,
+            remaining_gio=obj.remaining_gio,
+            total_quantity=obj.effective_quantity,
+        )
+        if obj.actual_eligible:
+            key, label = 'pk_actual_row', ('واقعی' if fa else 'Actual')
+        else:
+            key, label = 'pk_proposal_only', ('فقط پیشنهاد' if fa else 'Proposal only')
+        reason_fa, reason_en, _ = PROPOSAL_ERRORS[reason] if reason else ('', '', None)
+        row['packing_eligibility'] = format_html(
+            '<span class="badge text-bg-light" data-key="{}">{}</span>'
+            '<small class="d-block" data-pk-fa="{}" data-pk-en="{}">{}</small>',
+            key, label, reason_fa, reason_en, reason_fa if fa else reason_en,
+        )
+        default_kind = 'actual' if obj.actual_eligible else 'proposal'
+        row['add_to_packing'] = (
+            '<button type="button" class="btn btn-sm btn-light-primary action" data-is-selected="no" '
+            f'data-kind="{default_kind}" '
+            'onclick="order_to_packing_item(event)" aria-label="Add">➕</button>'
+        )
+        if obj.actual_eligible and obj.proposal_eligible:
+            label = 'پیشنهاد' if fa else 'Propose'
+            row['add_to_packing'] += (
+                '<button type="button" class="btn btn-sm btn-light action ms-1" data-kind="proposal" data-explicit-proposal '
+                f'onclick="order_to_packing_item(event)">{label}</button>'
+            )
 
 
 # class SafeFactorView(LoginRequiredMixin, BaseView):

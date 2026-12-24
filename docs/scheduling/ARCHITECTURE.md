@@ -156,3 +156,57 @@ CoverageProfile و CoverageRange و LinkedCalendar در engine مستقل از D
 ## Operational GIO registration vs Packing eligibility (Phase 1A)
 
 GIO_REGISTRATION_STAGES is derived from ORDER_STAGES: trade approval through payment/PACKING/GIO. PACKING_ALLOCATION_STAGE remains the latter only. Current workflow state, not a forecast, gates actual selection; deleted/cancelled/warehouse/local/closed orders are excluded. Active and conservative legacy quantity totals, discrepancy and duplicate checks remain in force. A returned order's previous GIO is historical, not automatically deleted; new/increased allocations require current eligibility. Lock GIO/Packing documents then the affected Order rows before validation and write. Packing capacity remains capped by active eligible GIO and remaining order quantity. Existing forecast/consolidation physical-stage projections are intentionally unchanged in Phase 1A; subsequent milestones must distinguish registration and physical readiness.
+
+## Draft Packing proposals (Phase 1B)
+
+A proposal uses a separate table with protected Packing, Order and audit actors. Pending is unique per document/order. Closed rows retain the terminal actor, revision and time. A confirmed proposal stores the unique scalar ID of the actual PackingItem. The ID survives operational deletion. Migration `0149_packing_proposal` adds this table and its constraints. The `0147` allocation triggers, actual rows and append-only history keep their contracts.
+
+Quick creation writes the regular Packing draft header and its first workflow event in the same transaction as the proposed and any actual rows. Existing proposal commands share the Packing lock with Quick and legacy workflow, and lock the proposal then Order. Multi-order writers lock Orders in ascending primary key order after the parent. Order workflow editors serialize stage and quantity writes on the same Order row. Confirmation rechecks current editor rights, Order scope including MAC, draft destination, revision, current stage, active GIO, live balance and same-document actual rows. It reuses the actual validators and construction and commits the proposal result alongside the actual allocation event. A matching terminal retry returns the saved result.
+
+GIO item mutation and soft deletion hold the GIO parent before locking the affected Order rows. Releases that create or increase a GIO deficit against active actual Packing are rejected. Admin allocation relations and quantities, hard deletion and protected workflow history use the normal portal writers for changes. Generic model forms cannot write or export proposals or bypass these allocation writers. Proposed quantities do not reach worksheet rows, actual milestones, receipt rows or Sepidar. A new draft header follows the normal header history and scheduling hooks. The Phase 1B QA environment keeps automatic scheduling disabled. [Operational verification](ACCEPTANCE_PORTAL_PHASE1B.md).
+
+### PH1B-UX-01 — خواندن و فرمان دسته‌ای
+
+انتخابگر یکپارچه یک ردیف برای هر Order با دو پرچم eligibility و سه مقدار متمایز GIO، ظرفیت عملیاتی و ماندهٔ سفارش برمی‌گرداند. دسترسی مستقیم به جزئیات نیز به همان query مجاز محدود است و نقش فاقد مجوز قیمت جزئیات مالی دریافت نمی‌کند. UI ترتیب واقعی، pending و تاریخچه را در یک Selected Items نگه می‌دارد. `PackingProposal` هویت و اعتبارسنجی جدا دارد و فقط پاسخ موفق تأیید به `PackingItem` وصل می‌شود.
+
+Save ابتدا والد موجود را قفل می‌کند یا والد جدید را در همان تراکنش درج می‌کند. سپس proposalهای همان سند و همهٔ Orderهای درگیر به‌ترتیب PK قفل می‌شوند. ورودی فرم واقعی و `proposal_commands` مستقل parse می‌شوند. writer اول عملیات واقعی و سپس دستورات پیشنهاد را با دادهٔ زیر قفل اجرا می‌کند. خطا، هدر، عملیات تخصیص و تغییر پیشنهاد را برمی‌گرداند. تأیید مقدار ویرایش‌شده می‌تواند یک فرمان باشد. تکرار تأییدِ همان revision و مقدار تخصیص دوم نمی‌سازد. [قرارداد کامل و D1–D6](DESIGN_PORTAL_PHASE1B.md)
+
+### PH1B-UX-02 — metadata و تاریخچهٔ نمایشی
+
+در حالت unified تعداد کل مؤثر Order به JSON و نمای پیشنهاد اضافه می‌شود؛ metadata موردنیاز ردیف واقعی بدون ستون CSS-hidden از همان JSON scoped خوانده می‌شود و access check قیمت تغییر نمی‌کند. خواندن کاربران ایجاد/خاتمه همراه پروفایل در همان query پیشنهادها است. خلاصهٔ ردها فقط از رکوردهای مجاز همان سند است و هیچ اثر عملیاتی ندارد؛ تاریخچه حذف تخصیص تأییدشده همچنان حفظ می‌شود. نمایش عددی جدا از مقدار خام input است؛ writer/parser، قفل، نسخه، حدود مقدار و قیود DB بدون تغییرند. [گیت UX-02](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-02).
+
+### PH1B-UX-02-FIX-01
+
+کتابخانهٔ DataTable برای ستون تعریف‌شدهٔ id به‌صورت ضمنی کلید pk می‌داد. با حذف ستون، unified کلید رشته‌ای pk را صریحاً در پاسخ می‌فرستد. DT_RowId متعلق به قرارداد داخلی DataTable است. برند، وزن، ارز و مقدارها از annotationهای موجود و قیمت از مجوز موجود استفاده می‌کنند. نوع ردیف و قفل Save تغییری ندارد. [فرمان‌ها و پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-02-fix-01)
+
+### PH1B-UX-03 — دامنهٔ کلید هدف کامنت
+
+مدل‌های Packing، PackingItem و PackingProposal کلید `BigAutoField` دارند. فیلد `Comments.object_id` از نوع `PositiveIntegerField` است و کل دامنهٔ شناسه‌های هر سه هدف را نمی‌پذیرد. توقف اولیه با تصویب `PackingComment` در ادامهٔ همین بخش رفع شد. [شواهد و محدودیت‌ها](DESIGN_PORTAL_PHASE1B.md#ph1b-ux-03)
+
+#### ادامهٔ مصوب UX-03
+
+صرفاً `PackingComment`، schema افزایشی 0150 و API مستقل Quick Packing مالک کامنت‌های تازه‌اند. مسیرهای بازتابی عمومی مجاز به خواندن/نوشتن این مدل خصوصی نیستند. خواندن GET بدون side effect و تاریخچه on demand است. شمارش برای اهداف scoped در SQL گروهی است. ایجاد کامنت زیر قفل والد انجام می‌شود و از writer عملیاتی، revision و رخداد تخصیص مستقل است. [وضعیت حذف و نگهداری](DESIGN_PORTAL_PHASE1B.md#ph1b-ux-03)
+
+## PH1B-UX-04
+
+در انتخابگر و نمایش گروهی پیشنهاد، `packing_capacity_queryset` مرجع مشترک است. `remaining_packing` همان `remaining_quantity_in_order` در DataTable است. پیشنهاد هیچ سهمی در `active_packing` ندارد. فیلد نمایشی جدید در اعتبارسنجی، Save، forecast و خروجی عملیاتی دخالت ندارد.
+
+هر پیوست `files.File` به ContentType دقیق `order.PackingComment` و شناسهٔ همان کامنت متصل است. مالک سقف ۳۲ بیتی و دسترسی مستقیم URL رسانه را پذیرفت و ذخیرهٔ BinaryField را رد کرد. شناسهٔ بزرگ‌تر فقط کامنت متنی می‌پذیرد. API کامنت مجوز والد، هدف، سفارش و MAC را بررسی می‌کند. مسیرهای عمومی حذف و فرم و خواندن فایل از این نوع محافظت شده‌اند. دریافت با URL رسانه از کنترل scope پرتال عبور نمی‌کند. تاریخچهٔ هر هدف تنها یک query فایل دارد و شمارنده و صفحهٔ اصلی metadata یا بایت فایل را نمی‌خوانند. [طرح و محدودیت‌ها](DESIGN_PORTAL_PHASE1B.md#ph1b-ux-04)
+
+### PH1B-UX-04-FIX-01
+
+در حذف عمومی File، queryset محدود قبلی برقرار است. `DeleteSingleFile` برای `Http404` در POST و DELETE پاسخ محلی JSON ۴۰۴ برمی‌گرداند تا handler سراسری GET-only آن را به ۴۰۵ تبدیل نکند. سایر مسیرها و فایل عادی با همان روش قبلی کار می‌کنند. برای multipart کامنت، کنترل نام اولیه در سطح درخواست قبل از عادی‌سازی و کنترل دوبارهٔ فایل در سرویس انجام می‌شود. هیچ تغییر سراسری parser، مدل، migration یا دسترسی مستقیم media انجام نشده است.
+
+## PH1B-UX-05
+
+`Packing.visible_workflow_ids` برای نامزدهای فعال از همان قواعد `user_can_view_workflow` استفاده می‌کند. superuser و گروه‌های مشاهدهٔ عادی و مالی دسترسی سراسری سند دارند. برای سایر کاربران، آخرین workflow فعال برای هر سند با یک query گروهی PostgreSQL خوانده می‌شود. تشخیص مرحله و قاعدهٔ مسئول/عضویت/مدیر با مسیر عادی مشترک‌اند. کنترل مدیر برای هر گروه در همان فراخوانی یک‌بار انجام می‌شود. آخرین assignment مرجع است. تغییر مسئول به‌تنهایی مجوز مشاهده نمی‌دهد. `proposal_order_scope` محدودیت سفارش و MAC را مستقل اعمال می‌کند.
+
+پیشنهادها با یک query روی شناسه‌های همان صفحه و والد حذف‌نشده خوانده می‌شوند. فقط بعد از کنترل سند، جمع و جزئیات ساخته می‌شوند. حجم داده تابع پیشنهادهای منطبق است و تعداد query تابع تعداد ردیف‌ها یا سندها نیست. این read model وارد writer، قفل، رزرو، forecast، history یا export نمی‌شود. [طرح](DESIGN_PORTAL_PHASE1B.md#ph1b-ux-05)
+
+## PH1B-CLOSEOUT-01
+
+مرجع نهایی [طرح مصوب](DESIGN_PORTAL_PHASE1B.md#ph1b-closeout-01) و [شواهد مالک](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-closeout-01) است. D1–D6 با جدایی `PackingProposal` و `PackingItem` اجرا می‌شوند. ثبت GIO از تأیید بازرگانی مجاز است. ردیف واقعی به مرحلهٔ عملیاتی و ظرفیت زنده نیاز دارد. پیشنهاد وابسته به ماندهٔ سفارش است و با GIO صفر هم در مرحلهٔ مجاز پذیرفته می‌شود. در هر پیش‌نویس برای هر سفارش فقط یک pending مجاز است. خروج رو به جلو و حذف والد دارای pending مسدودند. خروج سندی که پیشنهاد داشته به ردیف واقعی فعال نیاز دارد.
+
+Save هدر، ردیف‌های واقعی و فرمان‌های پیشنهاد را در یک تراکنش با قفل والد، پیشنهاد و سفارش ثبت می‌کند. کنترل scope سند و سفارش/MAC، نسخه، مرحله، موجودی و تعارض قبل از تأیید تکرار می‌شود. تأیید یا رد، عامل و زمان و نتیجه را حفظ می‌کند. pending رزرو ندارد. جمع سایر پیشنهادهای قابل مشاهده فقط برای همان Order است و در ظرفیت، گزارش عملیاتی، Excel، رسید، تاریخچهٔ تخصیص و سپیدار دخالت ندارد. GET گزارش‌ها به دادهٔ موجود متکی است.
+
+کامنت و پیوست مستقل از Save عملیاتی‌اند. شناسهٔ کامنت ۶۴ بیتی است. `files.File.object_id` برای پیوست تا ۲٬۱۴۷٬۴۸۳٬۶۴۷ را می‌پذیرد. مسیرهای عمومی فایل، پیوست کامنت را از مدیریت عادی جدا می‌کنند. محدودیت URL مستقیم رسانه پابرجاست. سازگاری فایل عادی طبق گزارش مالک در هر دو حالت DB موفق بود. [ماتریس و محدودیت مسیرهای عمومی](TEST_MATRIX.md#ph1b-final-qa-01)

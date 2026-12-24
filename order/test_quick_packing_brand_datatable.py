@@ -1,8 +1,8 @@
 """Regression: ajax_datatable defers non-column fields on the page queryset."""
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from django.test import SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase
 
 from order.views import QuickPackingDataTableListView
 
@@ -10,7 +10,10 @@ from order.views import QuickPackingDataTableListView
 class QuickPackingBrandDatatableTests(SimpleTestCase):
     def test_brand_title_annotation_works_with_deferred_columns(self):
         view = QuickPackingDataTableListView()
-        queryset = view.get_initial_queryset().only(
+        request = RequestFactory().get("/order/quick_packing_datatable/")
+        request.user = Mock(is_authenticated=True, is_active=True, is_superuser=True)
+        request.user.groups.values_list.return_value = []
+        queryset = view.get_initial_queryset(request).only(
             'id', 'order_number', 'created_date',
         )
         # Query compilation (no DB access) reproduces the prior FieldError:

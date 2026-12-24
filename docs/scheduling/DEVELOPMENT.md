@@ -77,6 +77,34 @@ A1.3b tests و practical به دو تأیید جداگانه کاربر رسید
 
 Baseline `99f984cbbccae203461f59c479312c59222aa973` matches the owner-verified backup `backup/pre-portal-completion-phase1-20261222-99f984cb`. Phase 1A centralized current-state GIO registration and retained independent actual Packing capacity and stage validation. On 2026-12-23 the owner accepted the phase after reporting both suites passed with keepdb and on a clean PostgreSQL test DB, T01–T09 passed, and the preview and weight issues were resolved. Manual zero and automatic reset passed per owner report. The original sales item accounting contract remains. No fresh Django or migration checks were made at closure. [Final acceptance and historical evidence](ACCEPTANCE_PORTAL_PHASE1A.md).
 
-## Portal completion Phase 1B — Architecture gate
+## Portal completion Phase 1B — verified checkpoint
 
-The owner approved the independent `PackingProposal` model and D1–D6 on 2026-12-23. See the [approved Phase 1B design and business decisions](DESIGN_PORTAL_PHASE1B.md). Before implementation, create the owner-authorized local Phase 1A checkpoint commit with the approved design, and verify a local backup branch at the same actual SHA. No push or active-branch switch is authorized; exclude environment files, Docker changes, SQL backups and unrelated scripts. Codex reported read-only `.git/index.lock` before staging, so the checkpoint is still blocked and no implementation or migration has started. The implementation must test the writer and transition paths identified by the audit using isolated PostgreSQL, including concurrency, and obtain separate owner portal acceptance. Policy activation, external integrations and Phase 1B commits remain separately gated.
+The owner created the Phase 1A checkpoint. Codex rechecked `feature/workflow-scheduling-engine`, all 17 checkpoint paths, and the equality of HEAD and `backup/pre-portal-completion-phase1b-20261223-aeb74313` at `aeb74313b7a00c759c6aeeef9a54f8af4ac3a6c7`. The earlier read-only checkpoint blocker is historical. Phase 1B changes stay in the local worktree until explicit authorization to commit. Run the existing Phase 1A suites and the new writer, migration and PostgreSQL race tests on the dedicated database. Owner portal acceptance is separate. [Implementation and acceptance](ACCEPTANCE_PORTAL_PHASE1B.md).
+
+### PH1B-UX-01
+
+روی worktree دارای ۱B و FIX-01، مدارک مبنا و گام بعد در [ACTIVE_TASK](ACTIVE_TASK.md) ثبت می‌شوند. هیچ تغییر مدل یا migration تازه‌ای برای یکپارچگی لازم نیست. هنگام افزودن فرمان Save، ترتیب والد Packing، proposalهای متعلق به همان والد با PK صعودی و سپس مجموعهٔ کامل Orderها با PK صعودی رعایت شود. ویرایشگر و draft معتبر لازم‌اند. قرارداد خواندن DataTable قدیمی، مسیرهای تکی و parser عملیاتی حفظ می‌شوند. گیت آزمون شامل suite فاز ۱B، رقابت‌ها و migration، focused و regression فاز ۱A و همهٔ `test_quick_packing_*` است. اجرای مرورگر روی قیدهای U01–U06 و نتیجهٔ مستقل مالک ثبت می‌شود. [دستورهای آزمون و پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md)
+
+### PH1B-UX-02-FIX-01
+
+هنگام حذف یا جابه‌جایی ستون‌های Quick Packing باید شکل پاسخ JSON واقعی آزمون شود. حالت unified شناسه و metadata را مستقل از schema ستون‌ها می‌فرستد. تست از پاسخ HTTP و رندر مرورگر استفاده می‌کند و دو حالت DB گیت پذیرش مستقل دارند. [فرمان‌ها و پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-02-fix-01)
+
+### PH1B-UX-03 — توقف پیش از پیاده‌سازی
+
+PASSهای U01–U10 طبق گزارش مالک به PH1B-UX-02-FIX-01 تعلق دارند. UX-03 به علت اختلاف دامنهٔ شناسهٔ هدف و کامنت در بررسی معماری متوقف است. تصمیم مالک دربارهٔ ذخیره‌سازی مستقل پیش‌نیاز ادامهٔ این increment است. ثبت این نتیجه هیچ تغییری در کد یا schema ندارد. [طرح](DESIGN_PORTAL_PHASE1B.md#ph1b-ux-03) · [وضعیت آزمون‌ها](TEST_MATRIX.md)
+
+#### ادامهٔ مصوب UX-03
+
+پیشنهاد موجود از ابتدا قابل ویرایش است. معادل عددی با note بدون تغییر فرمان edit و revision جدید ایجاد نمی‌کند. شرط نسخه پیش از no-op سرویس بررسی می‌شود. کنترل عددیِ دارای name و قیود native تنها منبع محاسبه و POST می‌ماند. کنترل نمایشی بدون name، انتخاب/نشانگر و جداکننده را مدیریت می‌کند و مانع ثبت ورودی نامعتبر می‌شود. عدد در هنگام Save گرد یا clamp نمی‌شود. آزمون 0150 و آزمون قدیمی rollback 0149 همهٔ leafها را در پایان بازمی‌گردانند.
+
+## PH1B-UX-04 — اجرای آزمون توسط مالک
+
+از این مرحله به بعد و تا مجوز جداگانه، سرپرست تحلیل، طرح آزمون و بازبینی را انجام می‌دهد. Codex کد، آزمون و مستندات را آماده و ایستا بازبینی می‌کند. مالک تمام آزمون‌های خودکار، بررسی محیط، migration و پذیرش عملی را اجرا می‌کند. دستورات اجرایی در بخش‌های قبلی، سابقهٔ گیت‌اند. این تغییر مسئول اجرا، الزامات پوشش، clean DB، رگرسیون، جداسازی، مجوز و تأیید مستقل مالک را تغییر نمی‌دهد.
+
+گزارش هر increment شامل فایل، دلیل، تست، فرمان، پیش‌نیاز، نتیجهٔ مورد انتظار، وضعیت واقعی و چک‌لیست عملی است. آزمون اجرا‌نشده با **NOT RUN — OWNER EXECUTION REQUIRED** ثبت می‌شود. بدون دستور جداگانه هیچ اجرای Django، Node، مرورگر، benchmark، migration، seed یا provisioning توسط Codex انجام نمی‌شود. گزارش نتایج به‌تنهایی مجوز ادامه نیست. [گیت UX-04](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-04)
+
+الزام انتشار پرتال، سازگاری با image فعلی و بدون build است. افزودن dependency، ابزار ساخت static، تغییر Dockerfile، requirements، کانتینر، بستهٔ سیستم، volume یا تنظیمات production در این مرحله مجاز نیست. مالک پیش از انتشار باید mount و نسخه‌های نصب‌شده و مسیرهای واقعی static و media را تأیید کند. آزمون فایل فقط با media موقت و دادهٔ مصنوعی انجام می‌شود.
+
+## PH1B-UX-05
+
+مالک نتیجهٔ UX-04-FIX-01 و U17–U20 را PASS گزارش کرد. برای UX-05 کنترل دسترسی گروهی باید با مجوز نمونهٔ تک‌سند مطابقت داشته باشد. تست‌ها شامل صاحب فعلی، تغییر مسئول، مدیر، گروه‌های مشاهده و scope MAC هستند. تنها اطلاعات نمایشی مجاز در قرارداد D2 منتشر می‌شود. مالک U21 و U22، نخستین گروه keepdb و Node را در UX-05 تأیید کرد. این وضعیت سابقهٔ UX-05 است. [گیت نهایی و نتیجهٔ مالک](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-closeout-01) · [نقطهٔ ادامه](ACTIVE_TASK.md#ph1b-closeout-01)

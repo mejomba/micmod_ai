@@ -673,7 +673,7 @@ class GIOForm(CustomBaseModelForm):
     class Meta:
         model = GIO
         # Weight changes are handled by the dedicated validated endpoint.
-        exclude = ['group', 'manual_weight_kg']
+        exclude = ['group', 'manual_weight_kg', 'is_deleted']
 
     def __init__(self, *args, **kwargs):
 

@@ -1,6 +1,7 @@
 """Phase 11A: read-only Quick GIO planning, based on stored milestone forecasts."""
 from collections import defaultdict
 from datetime import timedelta
+from decimal import Decimal
 from math import isfinite
 
 from django.contrib.contenttypes.models import ContentType
@@ -30,14 +31,19 @@ def can_plan(user):
                 user.has_perm('workflow.view_workflowforecast'))
 
 
-def scoped_orders(user, *, include_cancelled=False):
-    """Same document scope as milestone history; MAC has additional restrictions."""
+def order_access_scope(user):
+    """Order object visibility, including the additional MAC restriction."""
     if not user.is_authenticated or not user.is_active:
         return Order.objects.none()
     qs = Order.objects.get_access_object(user, lst=False)
     if not user.is_superuser and user.base_group == 'mac':
         qs = qs.filter(Q(buy_operator='mac') | Q(pay_operator='mac'))
-    qs = qs.filter(is_deleted=False,is_wh=False,is_bazar=False)
+    return qs
+
+
+def scoped_orders(user, *, include_cancelled=False):
+    """Same document scope as milestone history; exclude non-trade orders."""
+    qs = order_access_scope(user).filter(is_deleted=False, is_wh=False, is_bazar=False)
     # Only the read-only centre explicitly opts in for cancellation review.
     return qs if include_cancelled else qs.filter(cancel=False,sales_admin_cancel=False)
 
@@ -140,14 +146,22 @@ def validate_new_allocation(order, user, requested, gio=None):
     return amount
 
 
-def _validate_gio_release(order, amount):
-    """A reduction/move must not orphan quantities already in Packing."""
-    gio = GIOItem._base_manager.filter(order=order, is_deleted=False,
-        gio__is_deleted=False).aggregate(total=Sum('quantity'))['total'] or 0
-    packed = PackingItem._base_manager.filter(order=order, is_deleted=False,
-        packing__is_deleted=False).aggregate(total=Sum('quantity'))['total'] or 0
-    if float(gio) - amount < float(packed):
-        raise ValueError('GIO reduction would leave already packed quantity without GIO.')
+def validate_gio_release(order_id, amount):
+    """Under the Order lock, reject a release that creates or increases a deficit."""
+    amount = Decimal(str(amount))
+    if amount.is_finite() and amount <= 0:
+        return
+    gio = GIOItem.objects.filter(order_id=order_id, gio__is_deleted=False)
+    packed = PackingItem.objects.filter(order_id=order_id, packing__is_deleted=False)
+    message = 'GIO reduction would leave already packed quantity without GIO.'
+    try:
+        gio_total = sum(Decimal(str(value or 0)) for value in gio.values_list('quantity', flat=True))
+        packed_total = sum(Decimal(str(value or 0)) for value in packed.values_list('quantity', flat=True))
+        if (not amount.is_finite() or not Decimal(gio_total).is_finite()
+                or not Decimal(packed_total).is_finite() or gio_total - amount < packed_total):
+            raise ValueError(message)
+    except ArithmeticError as exc:
+        raise ValueError(message) from exc
 
 
 def validate_gio_item_change(order, user, requested, gio, previous=None):
@@ -173,9 +187,9 @@ def validate_gio_item_change(order, user, requested, gio, previous=None):
         source = previous.order
         if user is not None and not scoped_orders(user).filter(pk=source.pk).exists():
             raise ValueError('Previous order is not available for GIO.')
-        _validate_gio_release(source, float(previous.quantity or 0))
+        validate_gio_release(source.pk, previous.quantity or 0)
     if same_order and amount < old_amount:
-        _validate_gio_release(order, old_amount - amount)
+        validate_gio_release(order.pk, Decimal(str(old_amount)) - Decimal(str(amount)))
     duplicates = GIOItem._base_manager.filter(gio=gio, order=order, is_deleted=False)
     if previous and previous.pk:
         duplicates = duplicates.exclude(pk=previous.pk)

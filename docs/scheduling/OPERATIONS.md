@@ -307,3 +307,70 @@ dc exec web python manage.py test $LABELS -v 2
 ## Phase 1A operator gate
 
 2026-12-22: owner accepted Phase 0 and the T09 browser exception. portal_test audit still failed because order and packing have no effective policy. Zero forecasts and jobs are not a successful live deployment audit. Do not seed/publish a policy, enqueue, run workers, send to Sepidar/Shop or deploy as a consequence of this increment. Run Phase 1A acceptance only on the isolated test environment; see ACCEPTANCE_PORTAL_PHASE1A.md.
+
+## Portal completion Phase 1B
+
+[برنامهٔ انتشار کامل PH1B-CLOSEOUT-01](#ph1b-closeout-01) مرجع جاری است. مراحل 0149 و 0150 و دستورهای قبلی مربوط به پذیرش ایزوله و نسخه‌های میانی‌اند.
+
+`order.0149_packing_proposal` adds the draft proposal table after `order.0148_scheduling_saved_view`. Keep `0147` and its PostgreSQL triggers installed. Apply the migration to the isolated persistent `portal_test` only for owner-side browser acceptance after verifying the compose project, PostgreSQL server, plan and isolation. Run clean tests against `test_portal_test` separately. No seed, historical backfill, automatic scheduling, worker changes or ERP sends accompany this increment. For an empty proposal table, the migration test verifies reverse then reapply. If rows or confirmed results exist, stop before a schema rollback and preserve both proposal audit history and the actual allocations. [Preflight, exact commands and browser checks](ACCEPTANCE_PORTAL_PHASE1B.md).
+
+PH1B-UX-01 از همان پروژهٔ `portal-test` و migration مصوب `0149_packing_proposal` استفاده می‌کند. برای پذیرش فنی preflight، آزمون Django و PostgreSQL با reuse و clean و static finder اجرا می‌شوند. برای مشاهدهٔ پرتال نشانی `http://127.0.0.1:1000/order/quick_packing/` و داده‌های مصنوعی استفاده می‌شوند. مرحله به seed عملیاتی، تغییر worker یا عملیات شبکهٔ Shop/Sepidar نیاز ندارد. [فرمان‌ها و U01–U06](ACCEPTANCE_PORTAL_PHASE1B.md)
+
+### PH1B-UX-02
+
+بدون migration، seed، worker، queue یا تغییر محیط. همان preflight ایزوله و suiteهای UX-01 را برای worktree جدید تکرار کنید؛ آزمون مستقل Node `node order/tests_js/packing_numeric_display.test.js` و پذیرش U07–U10 اضافه شده‌اند. Docker socket در نشست فعلی مجاز نبود؛ اجرای PostgreSQL و دریافت asset زنده NOT RUN است. [فرمان‌ها و پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-02).
+
+### PH1B-UX-02-FIX-01
+
+اجرای FIX-01 از همان کانتینر portal-test و preflight استفاده می‌کند. smoke Chrome با دادهٔ مصنوعی LiveServerTestCase و test_portal_test مستقل از پذیرش مرورگر مالک است. نسخه‌برداری یا پاک‌کردن DB پرتال، فراخوانی خارجی و تغییر migration لازم نیست. [فرمان‌ها و پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-02-fix-01)
+
+### PH1B-UX-03
+
+بررسی منبع و migrationهای موجود فقط ناسازگاری دامنهٔ شناسهٔ کامنت را ثبت کرد. این checkpoint مستنداتی عملیات DB، migration، seed، worker یا فراخوانی بیرونی ندارد. خطای flatpickr ویجت مشترک با تصمیم مالک تا اثبات اثر عملکردی به تعویق افتاد. تست اختصاصی و clean روی `test_portal_test` و مشاهدهٔ مرورگر پس از پیاده‌سازی و پیش از پذیرش لازم‌اند. [وضعیت و تصمیم باز](ACTIVE_TASK.md#ph1b-ux-03)
+
+#### اجرای مصوب UX-03
+
+preflight موجود را پیش از هر اجرای PostgreSQL بررسی کنید. برای مرورگر مالک فقط در `portal_test` ایزوله، ابتدا `./portal-test-dc exec -T web python manage.py migrate order 0150_packing_comment --plan` را مرور کنید، سپس در همان محیط با مجوز پذیرش، `./portal-test-dc exec -T web python manage.py migrate order 0150_packing_comment` را اجرا کنید. در این checkpoint migration فقط در DB اختصاصی تست اجرا می‌شود. برای rollback با دادهٔ کامنت، پیش از هر بازگشت schema از تاریخچه محافظت و تصمیم مالک را دریافت کنید. seed، worker، queue، backfill و ادغام ندارند. راهنمای دستی U11–U16 در سند پذیرش است.
+
+شاهد نهایی: 0150 روی `test_portal_test` در نصب تمیز و تست reverse/forward با جدول خالی موفق بود. plan فقط همین migration را در `portal_test` پایدار معوق نشان داد. `makemigrations --check --dry-run` بدون اختلاف و `findstatic` برای هر دو فایل موفق بودند. پذیرش دستی مالک پس از آماده‌سازی مجاز QA باز است.
+
+## PH1B-UX-04
+
+وضعیت pending در گیت UX-03 تاریخی است. مالک اعمال `order.0150_packing_comment` را در QA پایدار گزارش کرد. بررسی مستقل انجام نشده است. مالک قبل از پذیرش `showmigrations order` و `migrate --plan` را در محیط ایزوله بررسی کند. مغایرت، مانع ادامه است. هیچ migration یا تغییر media برای UX-04 تعریف نشده است. static جاری و نسخهٔ بارگیری‌شدهٔ `packing_proposals.js` و ترجمه‌ها باید یکسان باشند. بدون seed، worker، queue، backfill یا عملیات بیرونی. [فرمان‌ها و شرایط](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-04)
+
+### انتشار UX-04 با image موجود
+
+وضعیت production تأیید نشده است. فایل فعال محلی `docker-compose.yml` مربوط به QA است. Compose در checkpoint کران `.:/app` دارد ولی تنظیم واقعی Nginx، image و نصب production در دسترس نیستند. پیش از هر عملیات مالک باید bind mount کد، نسخهٔ Django/Pillow/defusedxml، storage و ماندگاری `MEDIA_ROOT`، قابلیت نوشتن `uploads/file`، فضای موقت، سقف درخواست بیشتر از ۱۰ MiB به‌علاوهٔ سربار multipart و زمان پاسخ را تأیید کند. دسترسی مستقیم `/media/` مورد قبول مالک است. قبل از پذیرش عملی، media محیط QA باید ایزوله و فقط دارای دادهٔ مصنوعی باشد.
+
+1. پس از تأیید گیت و مجوز انتشار، backup هماهنگ DB و media و قابلیت restore را کنترل کنید. اگر mount، حد یا مسیر موجود کافی نیست، انتشار را متوقف و تصمیم مالک را دریافت کنید.
+2. روی mount فعلی، کد و template مصوب را منتشر کنید. در همان محیط `manage.py check`، `makemigrations --check --dry-run`، `showmigrations order files` و `migrate --plan` را بررسی کنید. 0150 پیش‌نیاز است. UX-04 migration ندارد. در صورت مغایرت توقف کنید.
+3. assetهای `order/js/packing_comments.js` و `order/js/packing_proposals.js` و فرهنگ‌های `assets/lang` را با روش فعلی منتشر کنید. در تنظیمات مخزن `STATIC_ROOT` تعیین نشده است. `collectstatic` فقط در صورت تأیید مسیر production مجاز است. دریافت واقعی اسکریپت‌ها و `/static/lang/` را بررسی کنید.
+4. فرایندهای موجودی را که کد را بارگیری می‌کنند با همان image راه‌اندازی مجدد کنید. پس از restart دسترسی، نمایش تاریخچه، دریافت مستقیم و ماندگاری را با دادهٔ آزمایشی مجاز کنترل کنید. دستور دقیق سرویس production در مخزن موجود نیست. هیچ build، تغییر پیکربندی، نصب یا سرویس تازه مجاز نیست.
+5. rollback برنامه باید رکوردهای فایل و media را نگه دارد. به دلیل دسترسی مستقیم media، قبل از بازگشت به نسخهٔ بدون حفاظت حذف عمومی، حفاظت فایل‌ها را جداگانه بررسی کنید. در صورت خطای پاک‌سازی سوابق log را با رکوردهای `files.File` و پوشهٔ اختصاصی تطبیق دهید و بدون تأیید مالک چیزی حذف نکنید.
+
+### PH1B-UX-04-FIX-01
+
+انتشار با image موجود و بدون تغییر پیکربندی است. بررسی‌های محیط و schema پیش از اصلاح به گزارش مالک گذشتند. مسیر multipart برای کنترل metadata اولیه یک کپی محدود تا ۱۰ MiB به‌علاوهٔ ۶۴ KiB سربار دارد. ظرف موقت Django باید فضای کافی برای نسخهٔ بازخوانی و فایل‌های موقت پردازش هم‌زمان داشته باشد. به دلیل استفاده از ابزار داخلی Django، نسخهٔ production و رفتار parser در صورت اختلاف نسخه بررسی شوند. انتشار به mount فعلی و restart همان سرویس‌های بارگیرندهٔ Python نیاز دارد. تغییر static یا migration برای این اصلاح لازم نیست. [گیت مالک](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-04-fix-01)
+
+## PH1B-UX-05
+
+بدون migration جدید، seed، worker، queue، backfill، تنظیم محیط یا dependency. قبل از انتشار، mount واقعی کد و مسیرهای static و ترجمه را بررسی کنید. فقط با image فعلی، پس از مجوز مالک، کد و template روی mount تأییدشده، `order/js/packing_proposals.js` و شش فرهنگ زبان را با روش جاری منتشر کنید. در همان محیط با restart سرویس‌های موجود، تازگی پاسخ picker، JS و نمایش هر دو جهت را بررسی کنید. عدم تأیید mount یا اختلاف نسخه مانع انتشار است. مسیر media و سیاست پذیرفته‌شدهٔ فایل پابرجاست. [فرمان‌ها](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-ux-05)
+
+## PH1B-CLOSEOUT-01
+
+**طرح انتشار بدون build، در انتظار مجوز جداگانه.** [نتیجهٔ پذیرش](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-closeout-01) شامل PASS مستقل LiveServer به گزارش مالک است. تمام گیت‌های Phase 1B تکمیل شده‌اند. مطابقت کد با image موجود بر پایهٔ مخزن بررسی شد. سازگاری محیط production تأیید نشده است. در این بازبینی هیچ عملیات production انجام نشد.
+
+- وابستگی‌های Python در `requirements.txt` موجودند، از جمله Django 4.2، Pillow 10.0.0، defusedxml 0.7.1 و DRF 3.14.0. کد اضافی از کتابخانهٔ استاندارد و اجزای موجود استفاده می‌کند. مسیر multipart به API داخلی Django وابسته است. JS و JSON آمادهٔ انتشارند. نیاز تازه‌ای به بستهٔ سیستم، dependency، کامپایل frontend یا تغییر Dockerfile دیده نشد. Node و Chrome برای آزمون محلی‌اند.
+- Compose در مبنای Git نمونهٔ mount کد `.:/app` دارد. فایل‌های Docker محلی متعلق به محیط QA و خارج از فهرست انتشارند. نمونهٔ مخزن وضعیت نصب واقعی را ثابت نمی‌کند. تنظیمات مخزن `STATIC_URL='assets/'` و `MEDIA_ROOT=BASE_DIR/media` دارند و `STATIC_ROOT` فعال نیست. قالب، JS را از static tag و ترجمه را از `/static/lang/<lang>.json` می‌گیرد. مسیر واقعی هر دو را جداگانه بررسی کنید.
+
+### ترتیب پیشنهادی پس از مجوز
+
+۱. SHA مصوب و [فهرست فایل‌ها](ACTIVE_TASK.md#ph1b-closeout-01) را با نسخهٔ فعال تطبیق دهید. image و نسخه‌های نصب‌شده، دسترسی همهٔ فرایندهای بارگیرنده به source و template، مسیر نشر static، proxy، ماندگاری و امکان نوشتن `uploads/file` را تأیید کنید. فضای موقت هم‌زمان، مهلت درخواست و سقف بدنهٔ ۱۰ MiB به‌علاوهٔ ۶۴ KiB سربار را بررسی کنید. اگر mount، نسخه‌ها، نشر static یا storage کافی نیست، انتشار را متوقف کنید.
+
+۲. در پنجرهٔ مصوب، نوشتن را متوقف و نسخهٔ قابل بازیابی هماهنگ DB و media، نسخهٔ source، static و شناسهٔ image فعلی را نگه دارید. برای بازگردانی، تطبیق رکوردهای فایل با رسانه و امکان restore را کنترل کنید.
+
+۳. فقط فایل‌های runtime و دو migration مصوب را روی مسیر تأییدشده منتشر کنید. در همان image و با تنظیمات محیط هدف `check`، `makemigrations --check --dry-run`، `showmigrations order files` و `migrate --plan` را بررسی کنید. مبنای 0148 و تریگرهای 0147 باید برقرار باشند. فقط در صورت تأیید plan، migrationهای لازم `0149_packing_proposal` و سپس `0150_packing_comment` را با سازوکار موجود اعمال کنید. در صورت اعمال قبلی، وضعیت را تطبیق دهید. plan نهایی باید خالی باشد. seed، backfill، فعال‌سازی policy، تغییر صف یا ارسال بیرونی در این انتشار جایی ندارند.
+
+۴. با روش فعلی `order/js/packing_proposals.js`، `order/js/packing_comments.js` و `assets/lang/{en,fa,gr,it,ru,sp}.json` را منتشر کنید. فقط با مسیر مقصد تأییدشده از `collectstatic` استفاده کنید. پاسخ HTTP، نسخهٔ JS و ترجمه و cache را تطبیق دهید. فرایندهای موجودِ بارگیرندهٔ کد را با همان image راه‌اندازی مجدد کنید. پس از بررسی خواندنی picker، scope، نمایش RTL/LTR، تاریخچه و دسترسی رسانه، سرویس را باز کنید. دادهٔ آزمایشی یا نوشتن production نیازمند مجوز جداگانه است.
+
+۵. در شکست، نوشتن را متوقف و نسخهٔ سازگار source و static را با همان image برگردانید. حفاظت عمومی پیوست‌ها را پیش از بازگشت به نسخهٔ قدیمی بررسی کنید. با وجود پیشنهاد، تصمیم، کامنت یا پیوست، reverse مخرب 0150 یا 0149 مجاز نیست. تخصیص‌های واقعی، رویدادها، رکوردهای `files.File` و بایت‌های رسانه را حفظ کنید. در صورت نیاز به restore، ابتدا حفظ تغییرهای پس از backup و تطبیق DB و media را با مالک تعیین کنید.
