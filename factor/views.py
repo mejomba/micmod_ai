@@ -1431,7 +1431,10 @@ class SafeFactorView(LoginRequiredMixin, BaseView):
                         if form.instance.pk and not form.cleaned_data.get('DELETE'):
                             raw = request.POST.get(f'factoritem_set-{idx}-supply_locations')
                             selections = json.loads(raw or '[]')
-                            service.sync_factor_item(form.instance, selections, request.user)
+                            service.sync_factor_item(
+                                form.instance, selections, request.user,
+                                item_changed='goods_code' in form.changed_data,
+                            )
 
                 wf_obj = self.submit_flow(is_new=is_new)
                 self.object.last_work_flow = wf_obj
