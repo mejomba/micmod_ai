@@ -21,9 +21,9 @@ from workflow.scheduling.policies import select_policy
 from workflow.scheduling.registry import registry, StageState
 from workflow.scheduling.scheduler import compile_policy
 from .scheduling_adapters import (_events, _forecast, _local_date, order_context,
-    order_state, packing_state, packing_weight)
+    order_state, packing_state, packing_weight, packing_route_context)
 from .scheduling_rules import (ORDER_DONE, ORDER_KEYS, PACKING_KEYS, PACKING_STAGES,
-    POLICY_CODE, Shipment, normalize_label, quantity, stage_state, transport_method,
+    POLICY_CODE, Shipment, normalize_label, quantity, stage_state,
     residual_gio_allocations, summarize_shipments)
 
 FIRST_RECEIPT = ('packing.first_receipt', 'exit')
@@ -127,8 +127,7 @@ def _packing_shipping(packing, compiled, binding, as_of):
         return Shipment('packing:%s' % packing.pk, Decimal(1), actual=actual,
                         status='actual' if actual else 'incomplete')
     weight, candidate = packing_weight(packing)
-    context = dict.fromkeys(binding.fields)
-    context.update(shipment_type=transport_method(packing.shipment_type), gio_weight_kg=weight)
+    context = packing_route_context(packing, weight, compiled.unknown)
     route = _route(compiled, binding, state, context, as_of, candidate)
     declared = _local_date(packing.estimated_shipping_start_date)
     return Shipment('packing:%s' % packing.pk, Decimal(1),
@@ -185,7 +184,7 @@ def shipping_result(instance, workflow_key, *, policy, as_of):
             notes.append('Residual GIO allocation assumes FIFO; no direct GIO/Packing link.')
         for key, amount, weight, _ in residual_gio_allocations(gios, packed, required):
             source = StageState('packing.draft') if key is not None and state.stage != ORDER_DONE else state
-            context = order_context(instance)
+            context = order_context(instance, compiled.unknown)
             context['gio_weight_kg'] = weight
             route = _route(compiled, binding, source, context, as_of, key is not None)
             portions.append(Shipment('gio:%s' % key if key else 'unallocated', amount,

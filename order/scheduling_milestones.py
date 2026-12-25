@@ -178,7 +178,7 @@ def refresh_stage_milestones(order, *, reason='manual', latest_policy=False, dry
             compiled[policy.pk] = compile_policy(policy, binding)
         result, context = forecast_stage_milestone(key, target, state=state,
             evidence=evidence, policy=compiled[policy.pk], binding=binding,
-            context=order_context(order), as_of=as_of, excluded=excluded)
+            context=order_context(order, compiled[policy.pk].unknown), as_of=as_of, excluded=excluded)
         result = with_calendar_coverage(result, calendar_versions(compiled[policy.pk]))
         if dry_run:
             results[key] = result
