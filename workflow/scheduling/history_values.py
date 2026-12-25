@@ -65,6 +65,6 @@ def arrival_dates(result):
                     forecast_status='actual')
     if all(s.declared is not None for s in pending):
         return dict(calculated_estimated_at=calculated, declared_at=complete, actual_at=None,
-                    forecast_status='declared')
+                    forecast_status='provisional' if result.get('earliest_candidate_uncertain') else 'declared')
     return dict(calculated_estimated_at=complete, declared_at=None, actual_at=None,
                 forecast_status=status if status in ('estimated', 'provisional') else 'provisional')

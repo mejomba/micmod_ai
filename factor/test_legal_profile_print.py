@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth.models import AnonymousUser
+from django.db.models import QuerySet
 from django.template.loader import get_template
 from django.test import RequestFactory, SimpleTestCase
 
@@ -107,20 +108,25 @@ class LegalProfileFactorPrintTests(SimpleTestCase):
 
     def _context_from_view(self, params):
         request = RequestFactory().get('/factor/factor/print/73/', params)
-        request.user = SimpleNamespace(is_authenticated=True)
+        request.user = SimpleNamespace(is_authenticated=True, is_active=True)
         factor = SimpleNamespace(
             get_customer_party_id=self.customer,
             created_date=datetime(2026, 11, 14, 12),
             last_update_date=datetime(2026, 11, 14, 12),
         )
         with (
-            patch('factor.views.Factor.objects.filter') as factor_qs,
+            patch('factor.views.Factor.get_qs') as factor_qs,
             patch('factor.views.FactorModelForm'),
             patch('factor.views.inlineformset_factory'),
             patch('factor.views.datetime2jalali', side_effect=lambda value: value),
         ):
-            factor_qs.return_value.first.return_value = factor
-            return print_view(request, id=73, context_only=True)
+            scoped = factor_qs.return_value
+            scoped.mock_add_spec(QuerySet, spec_set=True)
+            scoped.get.return_value = factor
+            result = print_view(request, id=73, context_only=True)
+            factor_qs.assert_called_once_with(request, lst=False, q='all')
+            scoped.get.assert_called_once_with(pk=73)
+            return result
 
     def test_print_view_retrieves_selected_profile_of_factor_customer(self):
         context = self._context_from_view({'action': 'factor_print', 'legal_profile': '0'})

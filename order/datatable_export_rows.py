@@ -7,8 +7,10 @@ import jdatetime
 from django.db.models import Sum
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.utils.html import escape
 from tools.utils import parse_number
 from .order_list_access import can_view_order_payments
+from .order_list_brand_packaging import apply_brand_packaging_cells
 from .trade_payment_schedule import render_payment_links, render_payment_schedule
 
 
@@ -29,13 +31,16 @@ class ExportRowMixin:
         wants = self._row_wants
         if wants('item__part_number'):
             row['item__part_number'] = f'<span>{obj.item.part_number}</span>' if obj.item else ""
-        if wants('customer_party_id'):
-            try:
-                row['customer_party_id'] = f'<span>{obj.qi.quotation.customer_party_id.title}</span>' if obj.qi else obj.customer_party_id.title
-            except Exception:
-                row['customer_party_id'] = ''
-        if wants('qi__quotation__id'):
-            row['qi__quotation__id'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi else ""
+        if wants('customer_party_id', 'qi', 'qi__quotation', 'qi__quotation__id'):
+            quotation = obj.qi.quotation if obj.qi else None
+            customer = quotation.customer_party_id if quotation else obj.customer_party_id
+            if wants('customer_party_id'):
+                row['customer_party_id'] = f'<span>{escape(customer.title)}</span>' if customer else ''
+            if wants('qi'):
+                row['qi'] = f'<span>{escape(customer.title)}</span>' if quotation and customer else ''
+            for name in ('qi__quotation', 'qi__quotation__id'):
+                if wants(name):
+                    row[name] = f'<span>{quotation.id}</span>' if quotation else ''
         if wants('item_trade__part_number'):
             row['item_trade__part_number'] = f'<span>{obj.item_trade.part_number}</span>' if obj.item_trade else ""
         if wants('co_conf'):
@@ -53,41 +58,25 @@ class ExportRowMixin:
                     reverse('order:order.view.safe', args=(obj.id,)),
                     obj.order_number if obj.order_number else 'بدون عنوان'
                 )
-        if wants('qi'):
-            row['qi'] = f'<span>{obj.qi.quotation.customer_party_id.title}</span>' if obj.qi else ""
-        if wants('total_price'):
+        if wants('total_price') and can_view_order_payments(self.request.user):
             row['total_price'] = f'<span>{parse_number(obj.total_price):,}</span>'
         if wants('is_kasri'):
             row['is_kasri'] = f'<span class="badge badge-success">بله</span>' if obj.is_kasri else f'<span class="badge badge-danger">خیر</span>'
         if wants('is_force_order'):
             row['is_force_order'] = f'<span class="badge badge-success">بله</span>' if obj.is_force_order else f'<span class="badge badge-danger">خیر</span>'
-        if wants('qi__quotation'):
-            row['qi__quotation'] = f'<span>{obj.qi.quotation.id}</span>' if obj.qi else ""
         if wants('estimated_arrive_date', 'forecast_source_code', 'forecast_status_code', 'forecast_delay'):
             from .forecast_presentation import order_forecast_cells, is_farsi
             row.update(order_forecast_cells(obj, is_farsi(self.request)))
         if wants('comments'):
             comments = self._row_related(obj, '_export_errors', lambda: obj.comments.filter(comment_title='R'))
             row['comments'] = '<hr>'.join([f"{x.comment_content} <br> ({x.elapsed_time})" for x in comments])
-        if wants('payment') and not can_view_order_payments(self.request.user):
-            row['payment'] = '<hr>'.join([
-                                (
-                                    f"<a target='_blank' href='{reverse_lazy('order:order.payment.update', kwargs={'pk': x.payment.pk})}'>{x.total_amount} {x.payment.currency}</a>"
-                                    if x.payment
-                                    else "<span class='text-muted'>بدون پرداخت</span>"
-                                )
-                                for x in obj.order_payment_items.select_related('payment').all()
-                            ])
         if wants('weight'):
             row['weight'] = f'{parse_number(obj.final_total_weight):,}'
         if wants('item__purchase_group'):
             row['item__purchase_group'] = obj.final_purchase_group
         if wants('work_day'):
             row['work_day'] = obj.trade_work_day
-        if wants('item_brand'):
-            row['item_brand'] = obj.item.brand.title if obj.item and obj.item.brand else ''
-        if wants('trade_item_brand'):
-            row['trade_item_brand'] = obj.item_trade.brand.title if obj.item_trade and obj.item_trade.brand else ''
+        apply_brand_packaging_cells(row, obj)
         if wants('commitment_date_difference'):
             row['commitment_date_difference'] = obj.commitment_date_difference if obj.commitment_date_difference else '-'
 
@@ -137,7 +126,9 @@ class ExportRowMixin:
             self.customize_payment_columns(row, obj)
 
     def customize_payment_columns(self, row, obj):
-        if not self._row_wants('payment', 'future_payments', 'past_payments'):
+        if not can_view_order_payments(self.request.user) or not self._row_wants(
+            'payment', 'future_payments', 'past_payments',
+        ):
             return
         items = obj.list_payment_items
         if self._row_wants('payment'):
@@ -153,7 +144,8 @@ class ExportRowMixin:
         if self._row_wants('delay_reason__description'):
             row['delay_reason__description'] = [d.description for d in obj.delay_reason.all()]
         if self._row_wants('item__batch_count'):
-            row['item__batch_count'] = obj.final_item.batch_count if obj.final_item else ''
+            count = getattr(obj.final_item, 'batch_count', None)
+            row['item__batch_count'] = '' if count is None else count
         try:
             if self._row_wants('trade_state_time'):
                 t = getattr(obj, '_export_trade_at', None)
@@ -163,9 +155,7 @@ class ExportRowMixin:
                     f"<a target=_blank href='{reverse_lazy('''order:quick_gio''', kwargs={'''pk''': x.gio.pk})}'>{x.quantity} in {x.gio.pk}</a>"
                     for x in self._row_related(obj, '_export_gio', lambda: obj.gio_items.select_related('gio').all())])
             if self._row_wants('packing'):
-                row['packing'] = '<hr>'.join([
-                    f"<a target=_blank href='{reverse_lazy('''order:order.packing.update''', kwargs={'''pk''': x.packing.pk})}'>{x.quantity} in {x.packing.pk}</a>"
-                    for x in self._row_related(obj, '_export_packing', lambda: obj.packing_item_order.select_related('packing').all())])
+                row['packing'] = self._order_packing_links(obj)
         except Exception:
             pass
 
@@ -207,37 +197,15 @@ class ExportRowMixin:
             'مرحله نهایی': 'finish',
         }
         try:
-            # Historically MAC leaves the base values untouched when workflow is absent.
-            if self._row_wants('last_work_flow', 'gio', 'packing'):
-                state = obj.last_work_flow.current_state_name
-                if self._row_wants('last_work_flow'):
-                    row['last_work_flow'] = order_wf_map.get(state)
+            if self._row_wants('last_work_flow'):
+                state = getattr(obj.last_work_flow, 'current_state_name', None)
+                row['last_work_flow'] = order_wf_map.get(state) if state else '-'
             if self._row_wants('gio'):
                 row['gio'] = '<hr>'.join([
                     f"<a target=_blank href='{reverse_lazy('''order:quick_gio''', kwargs={'''pk''': x.gio.pk})}'>{x.quantity} in {x.gio.pk}</a>"
                     for x in self._row_related(obj, '_export_gio', lambda: obj.gio_items.select_related('gio').all())])
             if self._row_wants('packing'):
-                row['packing'] = '<hr>'.join([
-                    f"<a target=_blank href='{reverse_lazy('''order:order.packing.update''', kwargs={'''pk''': x.packing.pk})}'>{x.quantity} in {x.packing.pk}</a>"
-                    for x in self._row_related(obj, '_export_packing', lambda: obj.packing_item_order.select_related('packing').all())])
+                row['packing'] = self._order_packing_links(obj)
         except Exception as e:
             if getattr(self, '_export_column_names', None) is None:
                 print(e)
-
-    def _sales_order_packing_numbers(self, obj):
-        """Unique packing numbers attached to this order, as safe links."""
-        from django.utils.html import format_html_join
-        packings = {}
-        for packing_item in self._row_related(obj, '_export_packing', lambda: obj.packing_item_order.select_related('packing').all()):
-            packing = packing_item.packing
-            if packing and packing.pk not in packings:
-                packings[packing.pk] = packing
-        if not packings:
-            return '-'
-        return format_html_join(
-            '، ',
-            '<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>',
-            ((reverse('order:order.packing.update', kwargs={'pk': packing.pk}),
-              packing.packing_number or packing.pk) for packing in packings.values()),
-        )
-

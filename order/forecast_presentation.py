@@ -23,6 +23,9 @@ METHODS = {'air':('هوایی','Air'), 'express':('اکسپرس','Express'), 'se
 
 
 def is_farsi(request=None):
+    explicit = getattr(request,'GET',{}).get('lang') if request is not None else None
+    if explicit in ('fa','en'):
+        return explicit == 'fa'
     cookie = getattr(request,'COOKIES',{}).get('portal_scheduling_language') if request is not None else None
     language = cookie if cookie in ('fa','en') else getattr(request,'LANGUAGE_CODE',None) or get_language() or 'en'
     return language.startswith('fa')
@@ -104,8 +107,27 @@ def order_forecast_cells(obj, fa):
     }
 
 
+STAGE_EN = dict(zip([key for key,_,_ in ORDER_STAGES+PACKING_STAGES],
+    ('Trade approval','Engineering approval','Sent to supplier','Supplier approval',
+     'Final trade approval','Payment / Packing / GIO','Draft','Handover to carrier',
+     'Shipping','Warehouse bill','Document handover','Declaration','Guarantee',
+     'Customs clearance','Warehouse','Completed')))
+
+def stage_label(value,fa):
+    if not value:
+        return '—'
+    if value in STAGES:
+        if fa:
+            return STAGES[value]
+        return ('Final stage' if value=='order.done' else STAGE_EN.get(value.split('.')[-1],value))
+    for key,title in STAGES.items():
+        if normalize_label(value)==normalize_label(title):
+            return stage_label(key,fa)
+    return value
+
+
 def _stage_name(value, fa):
-    return STAGES.get(value,value) if fa else value
+    return stage_label(value,fa)
 
 
 def _date_delta(later, earlier):
@@ -159,14 +181,22 @@ def panel_context(instance, kind, user, fa, *, revision=None):
         return result
     result['show']=True
     if revision is not None:
-        if not user.has_perm('workflow.view_workflowforecast') or revision.object_id != instance.pk or revision.content_type_id != ContentType.objects.get_for_model(model).pk or revision.target_stage != TARGET or revision.target_event != 'exit':
+        from .milestone_history import choices
+        allowed = {entry['target'] for entry in choices(kind, fa).values()}
+        if not user.has_perm('workflow.view_workflowforecast') or revision.object_id != instance.pk or revision.content_type_id != ContentType.objects.get_for_model(model).pk or (revision.target_stage, revision.target_event) not in allowed:
             return {'show':False,'fa':fa,'kind':kind}
         current,job = revision,None
     else:
         current = current_queryset(model).filter(object_id=instance.pk).select_related('policy').first()
-        job = WorkflowForecastRefresh.objects.filter(workflow_key=kind,object_id=instance.pk).only('attempts','requested_at').first()
+        job = WorkflowForecastRefresh.objects.filter(workflow_key=kind,object_id=instance.pk).first()
     result.update(current=current,pending=bool(job),retrying=bool(job and job.attempts),
                   can_history=user.has_perm('workflow.view_workflowforecast'),object_id=instance.pk,historical=revision is not None)
+    if kind == 'order' and revision is None:
+        from .order_schedule_overview import build_order_overview
+        result['order_overview'] = build_order_overview(instance, current, job, fa)
+        if result['can_history']:
+            from .milestone_history import queue_summary
+            result['order_overview']['queue'] = queue_summary(kind, instance.pk, fa, job=job, fetch=False)
     if not current:
         return result
     snapshot = current.context_snapshot.get('result',{}) or {}

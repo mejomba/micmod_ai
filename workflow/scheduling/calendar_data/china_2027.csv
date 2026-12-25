@@ -1,0 +1,35 @@
+date,is_working_day,description
+2027-01-01,false,New Year
+2027-01-02,false,New Year
+2027-01-03,false,New Year
+2027-01-31,true,Spring Festival makeup workday
+2027-02-05,false,Spring Festival
+2027-02-06,false,Spring Festival
+2027-02-07,false,Spring Festival
+2027-02-08,false,Spring Festival
+2027-02-09,false,Spring Festival
+2027-02-10,false,Spring Festival
+2027-02-11,false,Spring Festival
+2027-02-12,false,Spring Festival
+2027-02-13,false,Spring Festival
+2027-02-14,true,Spring Festival makeup workday
+2027-04-03,false,Qingming
+2027-04-04,false,Qingming
+2027-04-05,false,Qingming
+2027-05-01,false,Labour Day
+2027-05-02,false,Labour Day
+2027-05-03,false,Labour Day
+2027-05-04,false,Labour Day
+2027-05-05,false,Labour Day
+2027-05-08,true,Labour Day makeup workday
+2027-06-09,false,Dragon Boat
+2027-09-15,false,Mid-Autumn
+2027-09-26,true,National Day makeup workday
+2027-10-01,false,National Day
+2027-10-02,false,National Day
+2027-10-03,false,National Day
+2027-10-04,false,National Day
+2027-10-05,false,National Day
+2027-10-06,false,National Day
+2027-10-07,false,National Day
+2027-10-09,true,National Day makeup workday

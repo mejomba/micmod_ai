@@ -14,7 +14,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import UserPassesTestMixin
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.messages.views import SuccessMessageMixin
-from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.core.paginator import Paginator
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models import Q
@@ -35,6 +35,7 @@ from accounts.extra_models import Profile
 from accounts.mixins import FormFieldAccessMixin
 from changelog.models import ChangeLog
 from comments.forms import CommentsForm
+from files.permissions import exclude_packing_comment_files, is_packing_comment_type
 from micmod_base.models import Quotation
 from order.models import Order
 from payment.forms import GenericPaymentForm
@@ -43,6 +44,9 @@ from tools.utils import map_model_to_python_type, show_error, diff_time, build_c
 from workflow.forms import WorkFlowModelForm
 from workflow.models import FlowAdminGroup
 from workflow.views import FlowBaseView
+from .allocation_access import (
+    guard_generic_allocation_form, portal_allocation_model, proposal_model, protected_allocation_workflow,
+)
 from .forms import CustomBaseModelForm, WorkModelForm
 from comments.models import Comments
 from tools.form_tools import get_function
@@ -624,6 +628,8 @@ class BaseView(UserPassesTestMixin,
             model_name = ctt.first().model
             from django.apps import apps
             model = apps.get_model(app_label=app_label, model_name=model_name)
+            if model._meta.label_lower == 'order.packingcomment':
+                raise PermissionDenied('Use the dedicated Quick Packing portal.')
             x = model.objects.filter(pk=object_id).first()
             x.pk = None
             x.sku = None
@@ -953,6 +959,8 @@ def download_excel(request, *args, **kwargs):
 
     from django.apps import apps
     model = apps.get_model(app_label=app_name, model_name=model_name)
+    if proposal_model(model) or model._meta.label_lower == 'order.packingcomment':
+        raise PermissionDenied('Use the dedicated Quick Packing portal.')
 
     response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     response['Content-Disposition'] = 'attachment; filename="mydata.xlsx"'
@@ -968,7 +976,7 @@ def download_excel(request, *args, **kwargs):
         cell = worksheet.cell(row=1, column=col_num)
         cell.value = column_title
 
-    queryset = model.objects.all().values_list(*header)
+    queryset = exclude_packing_comment_files(model.objects.all()).values_list(*header)
     print(len(queryset))
     for row_num, row in enumerate(queryset, 1):
         for col_num, cell_value in enumerate(row, 1):
@@ -1197,6 +1205,8 @@ qry = model.objects.filter(name__icontains=test, age=30 )
         model_name = kwargs.pop('model_name', None)
         if app_label and model_name:
             self.model = apps.get_model(app_label=app_label.lower(), model_name=model_name.lower())
+            if self.model._meta.label_lower == 'order.packingcomment':
+                raise PermissionDenied('Use the dedicated Quick Packing portal.')
         return kwargs
 
 
@@ -1215,8 +1225,10 @@ class BaseCustomCreateView(BaseCustomView, ProcessFormView):
         try:
             super().setup(request, *args, **kwargs)
             kwargs = self.get_model(**kwargs)
+            if proposal_model(self.model) or (request.method == 'POST' and portal_allocation_model(self.model)):
+                raise PermissionDenied('Use the dedicated portal form for allocation documents.')
             if pk := request.GET.get('pk'):
-                self.instance = self.model.objects.filter(pk=pk).first()
+                self.instance = exclude_packing_comment_files(self.model.objects.filter(pk=pk)).first()
                 if not self.instance:
                     self.status = 400
                     self.context = {'status': self.status}
@@ -1231,9 +1243,13 @@ class BaseCustomCreateView(BaseCustomView, ProcessFormView):
             else:
                 self.instance.form_structures = form_structures
             self.form = self.instance.get_view_forms(request, *args, **kwargs)
+            if request.method == 'POST':
+                guard_generic_allocation_form(self.form)
             self.status = 200
             self.context = {'form': self.form, 'status': self.status}
             return self.context
+        except PermissionDenied:
+            raise
         except Exception as e:
             self.status = 500
             self.context = {'status': self.status, 'error': str(e)}
@@ -1360,30 +1376,22 @@ def delete_ajax(request, *args, **kwargs):
     object_id = data.get("object_id")
     from django.apps import apps
     model = apps.get_model(app_label, model_name)
+    app_label, model_name = model._meta.app_label, model._meta.model_name
+    if (app_label, model_name) == ('order', 'packingcomment'):
+        raise PermissionDenied('Packing comment history is read-only.')
     obj = model.objects.filter(pk=object_id).first()
+    if obj and (app_label, model_name) == ('files', 'file') and is_packing_comment_type(obj.content_type):
+        raise PermissionDenied('Packing comment attachments are read-only.')
 
-    if app_label == 'order' and model_name == 'packingitem':
-        packing = getattr(obj, 'packing', None) if obj else None
-        if not packing or not packing.user_has_workflow_access(request.user):
-            return JsonResponse({"success": False, "error": "workflow access denied"}, status=403)
+    if (app_label, model_name) == ('order', 'packingproposal'):
+        return JsonResponse({"success": False, "error": "Use Quick Packing to cancel proposals."}, status=403)
+    if ((app_label, model_name) == ('workflow', 'workflow') and obj
+            and protected_allocation_workflow(obj.content_type)):
+        return JsonResponse({"success": False, "error": "Workflow history is protected."}, status=403)
 
-    if app_label == 'order' and model_name in ('gio', 'gioitem'):
-        from django.db import transaction
-        from order.models import GIO
-        from order.gio_sepidar import gio_is_locked
-        if not request.user.is_authenticated or not obj:
-            return JsonResponse({"success": False, "error": "GIO access denied"}, status=403)
-        # Serialize deletes against the same GIO row locked by Sepidar sends.
-        with transaction.atomic():
-            gio_id = obj.pk if model_name == 'gio' else obj.gio_id
-            gio = GIO.objects.select_for_update().get(pk=gio_id)
-            if gio_is_locked(gio):
-                return JsonResponse({"success": False, "error": "GIO is locked after Sepidar sending."}, status=409)
-            obj = model.objects.select_for_update().get(pk=object_id)
-            obj.extra_data.request = request
-            obj.is_deleted = True
-            obj.save()
-        return JsonResponse({"success": True})
+    if app_label == 'order' and model_name in ('packing', 'packingitem', 'gio', 'gioitem'):
+        from order.allocation_deletions import delete_allocation_object
+        return delete_allocation_object(request, model_name, obj)
 
     if obj:
         obj.extra_data.request = request
@@ -1537,6 +1545,10 @@ class Select2BaseSearch(View):
     # "core/select2/<str:app_name>/<str:model_name>/<str:title>/"
 
     def dispatch(self, request, *args, **kwargs):
+        if kwargs.get('app_name', '').lower() == 'order' and kwargs.get('model_name', '').lower() in (
+            'packingproposal', 'packingcomment',
+        ):
+            raise PermissionDenied('Use the dedicated Quick Packing portal.')
         view_name = self.request.GET.get('view_name', None)
         if view_name:
             return self.__class__.get_view(view_name)(self, request, *args, **kwargs)
@@ -1574,7 +1586,7 @@ class Select2BaseSearch(View):
         model = apps.get_model(app_name, model_name)
         title = title.split('__')
         if q:
-            qs = model.objects.filter(pk=q)
+            qs = exclude_packing_comment_files(model.objects.filter(pk=q))
             obj['items'] = []
             for x in qs:
                 item = {}
@@ -1622,27 +1634,35 @@ class Select2BaseSearch(View):
         return JsonResponse(obj, safe=False)
 
     def order_in_gio_item(self, request, app_name, model_name, title, *args, **kwargs):
+        from order.gio_planning import scoped_orders
+        from order.order_list_access import can_view_order_payments
+
+        if (app_name, model_name, title) != ('order', 'order', 'order_title'):
+            raise PermissionDenied('Invalid GIO order lookup.')
         q = request.GET.get('q', None)
         obj = {}
         count = 0
         from django.apps import apps
         model = apps.get_model(app_name, model_name)
-        title = title.split('__')
         if q:
-            # qs = model.objects.filter(pk=q).filter(last_work_flow__current_state_name__icontains='gio')
-            qs = self.smart_search(model, ['id', 'order_title'], q).filter(last_work_flow__current_state_name__icontains='gio')
+            qs = self.smart_search(model, ['id', 'order_title'], q).filter(
+                pk__in=scoped_orders(request.user).order_by().values('pk'),
+                last_work_flow__current_state_name__icontains='gio',
+            )
+            show_payments = can_view_order_payments(request.user)
             obj['items'] = []
             for x in qs:
                 item = {}
                 item['id'] = x.pk
-                item['text'] = getattr_recursive(x, title)
-                item['title'] = x.title or '-',
-                item['total_price'] = round(x.total_price, 2),
-                item['total_paid'] = round(x.total_paid, 2),
-                item['remaining_amount'] = round(x.remaining_amount, 2),
+                item['text'] = x.order_title
+                item['title'] = x.order_title or '-',
                 item['quantity'] = x.final_quantity,
-                item['can_gio'] = item['total_price'] == item['total_paid']
-                item['currency_ref_title'] = x.currency.title if x.currency else 'نامشخص'
+                if show_payments:
+                    item['total_price'] = round(x.total_price, 2),
+                    item['total_paid'] = round(x.total_paid, 2),
+                    item['remaining_amount'] = round(x.remaining_amount, 2),
+                    item['can_gio'] = item['total_price'] == item['total_paid']
+                    item['currency_ref_title'] = x.currency.title if x.currency else 'نامشخص'
 
                 # item['remained_quantity'] = x.remaining_quantity,
                 # item['other_payments'] = x.where_is_other_payment

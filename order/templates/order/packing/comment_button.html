@@ -1,0 +1,14 @@
+{% if count != None %}
+    <button type="button" class="btn btn-sm {% if kind == 'item' %}btn-light-primary{% elif kind == 'proposal' %}btn-light-warning{% else %}btn-light-info{% endif %} pk-comment-button"
+            aria-haspopup="dialog" aria-controls="pk-comment-modal"
+            data-comment-url="{% url 'order:packing_comments' packing_object.pk kind target_id %}"
+            data-comment-label="{{ label }}" data-comment-title-key="{{ title_key }}"
+            data-title-key="{{ title_key }}" data-aria-key="{{ title_key }}" title="{{ label }}" aria-label="{{ label }}">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/>
+            {% if kind == 'proposal' %}<path d="M8 9h8M8 13h5"/>{% endif %}
+        </svg>
+        <span data-comment-count>{{ count }}</span>
+    </button>
+{% endif %}

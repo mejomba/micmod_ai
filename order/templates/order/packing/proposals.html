@@ -1,0 +1,27 @@
+{% load l10n %}
+<div id="pk-proposal-rows">
+    {% for proposal, order in proposal_rows %}
+        {% if proposal.status != 'cancelled' %}
+            {% include 'order/packing/proposal_row.html' %}
+        {% endif %}
+    {% endfor %}
+    {% if rejected_proposal_rows %}
+        <details class="pk-rejected-proposals">
+            <summary>
+                <span data-key="pk_rejected_history">پیشنهادهای ردشده</span>
+                <span class="badge badge-light-secondary" data-pk-number>{{ rejected_proposal_rows|length }}</span>
+                <small class="text-muted"><span data-key="pk_rejected_quantity">مجموع مقدار سابقهٔ رد</span>:
+                    <span data-pk-number>{{ rejected_proposal_quantity|unlocalize }}</span>
+                </small>
+            </summary>
+            {% for proposal, order in rejected_proposal_rows %}
+                {% include 'order/packing/proposal_row.html' %}
+            {% endfor %}
+        </details>
+    {% endif %}
+</div>
+{% if can_edit_proposals %}
+    <template id="pk-proposal-row-template">
+        {% include 'order/packing/proposal_row.html' with new_proposal=True %}
+    </template>
+{% endif %}

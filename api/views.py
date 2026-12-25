@@ -11,6 +11,7 @@ from rest_framework.viewsets import ModelViewSet
 from api.serializers import TelBotUserRegisterSerializer, GeneralSerializer, CustomerSerializer
 from core.views import JsonTemplateResponseMixin
 from extra_data.models import Customer
+from files.permissions import exclude_packing_comment_files
 from tools.utils import show_error
 
 
@@ -78,6 +79,8 @@ class AjaxCall(APIView):
         return GeneralSerializer
 
     def get(self, request, app: str, model: str):
+        if model.lower() == 'packingcomment':
+            return Response(status=status.HTTP_404_NOT_FOUND)
         self.app = app
         self.model = model
         params = dict(map(lambda x: x, request.GET.items()))
@@ -88,7 +91,7 @@ class AjaxCall(APIView):
         target_model = self.get_model_class(app, model)
         if target_model:
             try:
-                qs = target_model.objects.filter(**params)
+                qs = exclude_packing_comment_files(target_model.objects.filter(**params))
                 serializer_ = serializer(instance=qs, many=True)
                 return Response(serializer_.data)
             except Exception as e:

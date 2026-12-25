@@ -44,6 +44,7 @@
             <span data-key="quantity">quantity: </span>
             ${repo.quantity}
         </span>
+        ${repo.total_paid === undefined ? '' : `
         <span>
             <span data-key="total_price">total price: </span>
             ${repo.total_price} ${repo.currency_ref_title}
@@ -51,7 +52,7 @@
         <span>
             <span>total paid: </span>
             ${repo.total_paid}
-        </span>
+        </span>`}
         </div>
     `);
 
