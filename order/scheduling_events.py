@@ -10,19 +10,22 @@ from django.db.models.signals import pre_save, post_save, post_delete
 from django.dispatch import receiver
 
 from extra_data.models import Item, ItemWeight
+from inquiry.models import Supplier
 from workflow.models import WorkFlow
 from .models import Order, GIO, GIOItem, Packing, PackingItem, PackingSepidarTransfer, PackingSepidarTransferItem
-from .scheduling_queue import enabled, enqueue
+from .scheduling_queue import automatic_order_ids, enabled, enqueue
 from .scheduling_rules import normalize_label
 
 logger = logging.getLogger(__name__)
 FIELDS = {
-    Order: ('item_id', 'item_trade_id', 'quantity', 'quantity_mac', 'quantity_trade',
+    Order: ('item_id', 'item_trade_id', 'supplier_mac_id', 'supplier_trade_id',
+            'quantity', 'quantity_mac', 'quantity_trade',
             'production_lead_time', 'price_inquiry_result_id', 'transportation_method',
             'is_wh', 'is_bazar', 'is_deleted', 'cancel', 'sales_admin_cancel', 'is_over'),
     GIO: ('manual_weight_kg', 'gio_date', 'is_deleted'),
     GIOItem: ('gio_id', 'order_id', 'quantity', 'is_deleted'),
-    Packing: ('shipment_type', 'estimated_arrive_to_wh_date', 'estimated_shipping_start_date', 'is_deleted'),
+    Packing: ('shipment_type', 'origin', 'estimated_arrive_to_wh_date', 'estimated_shipping_start_date', 'is_deleted'),
+    Supplier: ('country', 'is_deleted'),
     PackingItem: ('packing_id', 'order_id', 'quantity', 'wh_receipt_quantity', 'ruined_quantity', 'is_deleted'),
     PackingSepidarTransfer: ('packing_id', 'status', 'receipt_id', 'destination_stock_ref', 'transfer_type', 'sent_at'),
     PackingSepidarTransferItem: ('packing_item_id', 'transfer_id', 'quantity'),
@@ -104,6 +107,9 @@ def _collect(sender, pk, old, new):
     elif sender is Order:
         orders.add(pk)
         gios.update(GIOItem.objects.filter(order_id=pk).values_list('gio_id', flat=True))
+    elif sender is Supplier:
+        orders.update(Order.objects.filter(Q(supplier_mac_id=pk) |
+            Q(supplier_mac_id=None, supplier_trade_id=pk)).values_list('pk', flat=True))
     elif sender is GIO:
         gios.add(pk)
     elif sender is GIOItem:
@@ -131,7 +137,8 @@ def _collect(sender, pk, old, new):
     # An entire GIO weight can affect other orders and their packing drafts.
     packings.update(PackingItem.objects.filter(order_id__in=orders).values_list('packing_id', flat=True))
     orders.update(PackingItem.objects.filter(packing_id__in=packings).values_list('order_id', flat=True))
-    for key, ids in (('order', orders), ('packing', packings)):
+    # Resolve affected Packing documents before filtering Order jobs.
+    for key, ids in (('order', automatic_order_ids(orders)), ('packing', packings)):
         for object_id in sorted(x for x in ids if x):
             enqueue(key, object_id, reason)
 

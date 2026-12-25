@@ -455,3 +455,115 @@ The [Recovery guard](INTEGRATION_PORTAL_PHASE1C.md#int-mejomba-01-fix-07) accept
 ## INT-MEJOMBA-01-FIX-13
 
 The owner deferred manual checks to the [post-merge private system](INT-MEJOMBA-01-PORTAL.md). The following conditions describe the historical synthetic rehearsal. The FIX-13 validator checks the final report and the original post-fixture reference. Require the exact staged tree, no concurrent runners, unchanged fixtures, same local date, isolated databases, media and pinned image. Use only the loopback proxy with no build or pull. Check report reads before manual writes. Keep the existing private archives. Do not start a second portal or repeat successful suites. No new schema, seed or worker operation is needed. The earlier FIX-07 recovery and FIX-02 portal sequence are historical. For the second system, verify the backup and media checksums, prove restore, isolate every database and external endpoint, inspect the actual migration plan and compare existing records before and after the approved upgrade. Use the existing image without a build. See [Integration evidence](INTEGRATION_PORTAL_PHASE1C.md#int-mejomba-01-fix-13) for the remaining release gates.
+
+## PROD-FORECAST-READY-02
+
+**Owner-only operational inspection.** This is separate from the [coverage command and test gate](PROD-FORECAST-READY-02.md). Retain only aggregate results and approved configuration facts. Do not output raw environment values, process arguments, task payloads, database credentials or private records.
+
+1. **Restore and isolation.** Confirm the approved backup, matching media inventory, timestamps, checksums, isolated restore and tested recovery point. Check each database alias, cache, storage and endpoint privately. Verify a read-only role, blocked external traffic, separate private credentials, workers/Beat stopped and automation off on the restore. Identify its source SHA and graph. Keep the dedicated test database separate.
+2. **Existing image and mounts.** Verify the current deployed SHA and image ID/digest for every replica. Compare the installed package set and import compatibility to the approved image. The tracked Compose file binds `.:/app` for web, worker and combined worker/Beat. Confirm effective source, working directory, nested mounts, templates, translations, served static hashes, proxy/cache and persistent media. Match in-container file hashes to the approved deployment inventory. A baked-only source path or incompatible image blocks the no-build route. No new build, pull or configuration change is authorized.
+3. **Existing services.** Verify the actual worker subscriptions and registered tasks `order.scheduling.drain` and `order.scheduling.daily`, the broker and result backend, routing, active flags and timezones. Check the effective scheduler and all processes for one Beat, including embedded worker Beat. Inspect enabled database rows and settings definitions for duplication, alternate names, wrappers, overrides, queue and next due time. Compare with `workflow-forecast-drain` every 60 seconds, default 200, and `workflow-forecast-daily` at 02:00 Celery time. Disabled automation removes settings definitions but existing database rows may persist.
+4. **Schema.** Review the entire migration plan and installed graph against the actual source version. Check Workflow 0011–0016, Order 0145–0151, nine `wf_sched_guard`, two `wf_sched_link_guard`, five `ord_alloc_capture` and the ledger `ord_alloc_guard` against their definitions. The ten forward migrations and 23 enabled triggers in the rehearsal describe that baseline only. Stop on any unexplained difference.
+5. **Policy and stock.** Verify the configured central stock ID against operational records. Review both published effective `central-arrival` policies and all current pins. Compare stage timings, rule priorities, transport paths, lead times, exact calendar links, timezones, official batch coverage, exceptions and working-day overrides over the actual forecast horizon. Check Iran Friday off, independent customs days, China holidays and make-up days, and continuous transport. Review missing, partial and legacy evidence separately. No reseed, publication or upgrade is authorized.
+6. **Activation boundary.** Inspect both sweep populations, unfinished closed and cancelled orders, Packing scope, delayed retries, orphans and pending policy upgrades. The flag affects both workflows. Require the owner's scope decision and verified throughput and recovery before any global activation. Record the approved same-image restart and rollback procedure, including preservation of operational writes, forecasts and media.
+
+Use actual service names and the approved project for the following inventory. Inspect all replicas. Keep results private.
+
+```bash
+docker compose config --services
+docker compose ps --services --status running
+for service in web celery celerybeat; do
+  for container in $(docker compose ps -q "$service"); do
+    docker inspect --format '{{.Name}} {{.Image}} {{.Config.WorkingDir}} {{range .Mounts}}{{.Type}} {{.Source}} -> {{.Destination}} rw={{.RW}} {{end}}' "$container"
+    docker image inspect --format '{{.Id}} {{json .RepoDigests}}' "$(docker inspect --format '{{.Image}}' "$container")"
+    docker exec "$container" python -m pip check
+    docker exec "$container" sha256sum /app/_keenthemes/settings.py /app/_keenthemes/celery_main.py /app/order/tasks.py /app/order/scheduling_queue.py /app/order/forecast_service.py
+  done
+done
+docker compose exec -T celery celery -A _keenthemes inspect registered
+docker compose exec -T celery celery -A _keenthemes inspect active_queues
+```
+
+Celery inspection uses the existing control channel. Inspect the running services only under owner authorization. Run schema and data inspection exclusively on the isolated read-only restore.
+
+```bash
+python manage.py showmigrations workflow order django_celery_beat
+python manage.py migrate --plan
+python manage.py audit_workflow_scheduling --order-coverage
+python manage.py shell <<'PY'
+from django.conf import settings
+from django.db import connection, transaction
+from django.db.models import Q
+from django.contrib.contenttypes.models import ContentType
+from django_celery_beat.models import PeriodicTask
+from order.scheduling_queue import sweep_candidates
+from order.scheduling_rules import POLICY_CODE
+from workflow.scheduling.history import policy_snapshot
+from workflow.scheduling.models import WorkflowSchedulePolicy
+from workflow.scheduling.policies import select_policy
+from workflow.scheduling.policy_calendars import validate_linked_calendars
+from _keenthemes.celery_main import app
+
+with transaction.atomic():
+    with connection.cursor() as c:
+        c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+        c.execute("SELECT tgrelid::regclass,tgname,tgenabled FROM pg_trigger WHERE NOT tgisinternal ORDER BY 1,2")
+        print('Triggers', c.fetchall())
+    print('Automation, timezones, central stock', settings.WORKFLOW_SCHEDULING_AUTO_ENABLED,
+          settings.TIME_ZONE, app.conf.timezone, settings.SEPIDAR_CONST_DATA.get('central_wh_id'))
+    print('Forecast schedules', list(PeriodicTask.objects.filter(
+        task__in=['order.scheduling.daily','order.scheduling.drain']
+    ).values('name','task','enabled','queue','interval__every','interval__period',
+             'crontab__hour','crontab__minute','crontab__timezone','last_run_at')))
+    for key in ('order','packing'):
+        ContentType.objects.get(app_label='order', model=key)
+        effective = select_policy(key, POLICY_CODE)
+        print('Effective', key, effective.pk if effective else None)
+        candidates = sweep_candidates(key)
+        print('Sweep', key, candidates.count())
+        if key == 'order':
+            print('Closed or cancelled candidates', candidates.filter(
+                Q(is_over=True) | Q(cancel=True) | Q(sales_admin_cancel=True) |
+                Q(last_work_flow__current_state_name='مرحله نهایی')
+            ).count())
+        for policy in WorkflowSchedulePolicy.objects.filter(workflow_key=key,code=POLICY_CODE,status='published'):
+            validate_linked_calendars(list(policy.calendars.all()))
+            data = policy_snapshot(policy)
+            print('Policy', key, policy.version, data['unknown'], data['stages'], data['transitions'])
+            for cal in data['calendars']:
+                print('Calendar', cal['code'], cal['timezone'], cal['weekdays'], cal['active'],
+                      [(e['date'],e['working']) for e in cal['exceptions']])
+            for code, version in data.get('central_calendars',{}).get('versions',{}).items():
+                print('Link', code, version['code'], version['version_id'], version['version'],
+                      version['holiday_mode'], [(b['start_date'],b['end_date'],b['completeness'])
+                                               for b in version['batches']])
+PY
+```
+
+The existing sweep selector uses Django's content-type lookup. Before inspecting candidates verify both existing content types on the isolated restore. A missing row must stop the inspection. The read-only transaction prevents insertion. The coverage audit itself uses explicit existing-row lookups.
+
+### Isolated coverage test environment
+
+For the targeted suite use [the owner technical gate](PROD-FORECAST-READY-02.md#owner-technical-gate) with [the runner](../../tools/run_forecast_coverage_qa.py). The runner generates an internal Compose network and fresh PostgreSQL, Redis and media volumes. It checks the read-only checkout bind, image IDs, database identity and test teardown. The original QA mount points to the earlier checkout. This lab has no published ports or portal listener. The Production inspection above remains separate. No runtime operation has been executed by the implementation agent.
+
+## PROD-FORECAST-READY-03
+
+Use the [staged private recovery and audit procedure](PROD-FORECAST-READY-03.md). The [host runner](../../tools/run_forecast_restore.py) and [inventory helper](../../tools/forecast_restore_inventory.py) are owner-only tools. The backup remains in place and the restore uses an isolated internal project and direct TAR `pg_restore`. The named PostgreSQL 19 bootstrap recovery permits reuse only after verified rollback and emptiness before the first restore. Otherwise the runner stops the verified failed project and starts a fresh one. No build, pull, migration without plan approval, external endpoints or worker activity. The one-command restore checks current free space and stops the private project at or below 6 GiB. It proceeds through verification and migration-plan review without preliminary prompts or size estimates. An empty plan leads to the read-only audits. No runtime gate has been executed by the implementation agent.
+
+The owner’s original preflight stopped on external objects. The owner completed the TAR restore and foreign guard. Use the single resume command in the runbook for the historical migration assertion. The exact ten-step authorization supersedes the previous manual confirmation for this lab only. Verify the latest `foreign-guard-resume-*.log` and the audit reader logs. Preserve the original `foreign-guard.log` and the restored database. The gzip-compressed Custom archive is an alternative for later use only. The original server and mapping are excluded, and the stub has only loopback options. Do not query foreign data. Retain the private evidence and review the actual migration plan.
+
+## PROD-FORECAST-READY-04
+
+Use the [single owner command](PROD-FORECAST-READY-04.md#one-owner-command) on the already migrated private lab. Verify both effective policies, the two audits, the dry-run rollback and the twenty selected Orders. The restored database has no Packing documents. Retain the protected inventories and aggregate output. Do not retry a partial pilot by reseeding or recreating the lab.
+
+## PROD-FORECAST-READY-05
+
+The owner completed the [private validation](PROD-FORECAST-READY-05.md) for 837 remaining Orders and 10,284 total current revisions. Preserve the existing lab. Keep automatic scheduling off. Confirm both workflow populations, the central stock ID, the calendar mapping and holiday coverage before production activation. The previous daily selector included pre-trade Orders. See the corrected automatic scope below.
+
+## PROD-FORECAST-READY-06
+
+Use the [READY-07 release procedure](PROD-FORECAST-READY-07.md#no-build-production-rollout) and the [detailed owner commands](PROD-FORECAST-READY-06.md#no-build-owner-sequence), including the [read-only preflight](PROD-FORECAST-READY-06.md#d--existing-deployment-and-read-only-preflight), before any release decision. The private ten-step plan is a comparison baseline. Use the opt-in Hong Kong provisioning flag and separate reviewed customs imports from the Iranian national files. The earlier office-specific instructions are superseded. The owner-only lab runner checks closure evidence and previews explicit upgrades before publication to production is considered. It streams test names and results from the monitored private log and reports phase elapsed time. Attempt 03 passed the focused case and the 152-test suite with clean teardown. Attempt 04 accepted scope and calendar imports. The private policy resume completed in attempt 06 and is historical. The accepted run published the five versions and strict v2 pair, recorded all 857 paired previews, checked six sample upgrades and passed both audits. Keep the saved availability evidence. Use the [targeted owner command](PROD-FORECAST-READY-07.md#targeted-owner-validation) for the final policy on the same lab. The original clean command remains available for changed application sources. On failure retain the numbered attempt and inspect the printed path locally. Use the actual pending plan and existing mounted images. Keep the shared flag disabled during approved policy setup and explicit batches. Verify the two Beat rows and the static 10-job bound after startup and each restart. The previous 200-per-tick instruction is superseded. The task and CLI direct defaults remain 200. The earlier broad automatic selector description is historical. New pre-trade Orders without current history are excluded. Explicit manual sweeps still use the broader selector. The safe pause disables residual scheduling rows and retains pending jobs. Owner production evidence and approvals remain outstanding.
+
+## PROD-FORECAST-READY-07
+
+The [final owner procedure](PROD-FORECAST-READY-07.md) uses the existing private lab with the five published registry versions. Require the two corrected tests and all 26 tests in one clean lifecycle before the sample and both audits. Clone the original unlinked v1 pair and configure the final version 3 directly. For a fresh production installation, link the initial drafts and publish only the approved pair. Preserve all earlier pins. The existing authorization, no-build deployment, approved ten-job limit, monitoring and pause sequence apply.

@@ -517,3 +517,75 @@ The supervisor found that recovery would reject its own helpers. The private run
 ## INT-MEJOMBA-01-FIX-13 | 2026-12-25
 
 The owner resolved fixture rollback, connection lifecycle, catalog quoting, picker expectations and multipart field loss through FIX-08 to FIX-13. The supervisor accepted the technical evidence on `6ca3f489ccdd9a05bb73e4406145c80c9e0aefc3`. The owner deferred [PERF-ORDER-EXPORT-01](../../order/ORDER_LIST_FIX.md#perf-order-export-01) outside this integration. The owner accepted the demonstrated behavior, authorized proceeding toward mejomba_dev and deferred remaining manual checks to the [post-merge private system](INT-MEJOMBA-01-PORTAL.md). The documentation-only checkpoint precedes final supervisor review and publication. PORTAL-FIX-01 corrected the report process probe. Its retry and current login verification are NOT RUN. The qrcode pin discrepancy remains separate maintenance. Integration to mejomba_dev, main and production require distinct decisions. [Integration evidence](INTEGRATION_PORTAL_PHASE1C.md#int-mejomba-01-fix-13)
+
+## PROD-FORECAST-READY-02 | 2026-12-25
+
+The owner accepted the integrated version for continued development. The supervisor verified the preserved rehearsal evidence and authorized only the aggregate Order audit. The isolated checkout starts at `57bf4c0033125acf43e09eb1e17848b89cf37415`, tree `1126c4f60376e978488b274024156dbaba8a88d6`. Added the opt-in flag in `order/management/commands/audit_workflow_scheduling.py`, evidence classification in `order/forecast_coverage.py` and 11 targeted cases in `order/test_forecast_coverage.py`. The [phase record](PROD-FORECAST-READY-02.md) defines the count contracts, scaling limits, operator access and acceptance. No migrations, seeds, new dependencies, worker changes or activation.
+
+Static compilation and direct-call checks completed. Owner database, portal and operational checks remain open. Next decision follows supervisor review and the owner technical and manual gates. Preserve the private backup acceptance and unresolved cases as pending or deferred. A1.4, A2, A3, A4, A5, additional Phase 1C UI, 14B, 14C, PERF-ORDER-EXPORT-01, flatpickr, qrcode pin maintenance and historical backfill stay deferred. The approved integration route remains feature → mejomba_dev → main under separate owner decisions.
+
+### PROD-FORECAST-READY-02 owner test setup | 2026-12-25
+
+Added [tools/run_forecast_coverage_qa.py](../../tools/run_forecast_coverage_qa.py) after the owner confirmed the existing QA web mount points at the original checkout. The [owner gate](PROD-FORECAST-READY-02.md#owner-technical-gate) uses a new private project and existing local images. No application, test, migration, seed, dependency, worker or Production configuration changed. The runner is host-side only. Static compilation, source hashes, offline configuration and synthetic summary parsing were checked. Docker, Django and database results remain open. Next action is supervisor review and owner execution, followed by separate private portal acceptance.
+
+## PROD-FORECAST-READY-03 | 2026-12-25
+
+The owner supplied successful READY-02 results for PostgreSQL 19, 11/11 in each database mode. Preserved all accepted source hashes and rehearsal evidence. Added `tools/run_forecast_restore.py`, `tools/forecast_restore_inventory.py` and the [private restore runbook](PROD-FORECAST-READY-03.md) to prepare owner-only recovery and aggregate inspection. No application, test, migration, seed, worker or dependency changes. Static checks completed. The earlier estimate and preliminary approval requirements are superseded. The supervisor approved the single owner command with automatic checks and a 6 GiB free-space stop. Restore, migration, coverage and portal results remain open. No deferred scope or integration decision has changed.
+
+The owner’s preflight stopped on external objects. Revised the host runner and inventory helper to substitute a disabled local postgres_fdw server, omit remote mappings and restrict foreign access. Offline checks on the two saved preflight catalogs retained 192 local data entries, one foreign table and its 26 column mappings. The check now distinguishes local policy publication text from PostgreSQL replication objects. The revised restore and audits await owner execution.
+
+The owner’s PostgreSQL 19 bootstrap failed before restoration. Updated the inventory helper to read `datcollate` and `datctype` from `pg_database`. The host runner preserves the prior evidence and checks rollback and emptiness before retrying the named lab. A failed probe stops only that project and starts a fresh one. Offline compilation and simulated recovery paths passed. Runtime recovery remained pending at that checkpoint.
+
+The owner subsequently completed the TAR restore in 57.704 seconds with exit zero and no abort. The foreign guard stopped on a concurrent session. Added a resume path for the recorded lab and a bounded session wait with sanitized diagnostics. Offline checks confirmed that resume skips restore and handles both migration-plan outcomes. The owner reports a gzip-compressed Custom alternative with the same TOC inventory. The live guard, plan and coverage remained pending at that checkpoint.
+
+The owner subsequently passed the foreign guard. Saved evidence shows 874 history rows, ten historical names absent from the graph and two duplicate Beat rows. The runner now captures the original assertion and verifies the physical schema, exact plan, unchanged history prefix and new tables before both audits. Offline checks matched the saved evidence and simulated the authorized path and rejection cases. The live migration and audit results were pending at that checkpoint.
+
+## PROD-FORECAST-READY-04 | 2026-12-25
+
+The owner completed the ten private migrations with exit zero. The two audits reported missing policies and matching protected inventories. Added the [pilot procedure](PROD-FORECAST-READY-04.md) and two private helper scripts. Updated the restore runner’s allowed paths for these tools and documentation. The observed empty Packing population limits real forecasts to 20 Orders. Offline checks passed. Live pilot execution and private portal acceptance were pending at that checkpoint.
+
+## PROD-FORECAST-READY-05 | 2026-12-25
+
+The supervisor accepted READY-04. The private pilot stored 240 milestones with 15 provisional and five incomplete complete-arrival results, zero errors and 1,558 pre-trade exclusions. Added the [full validation and production plan](PROD-FORECAST-READY-05.md), private runner and query probes. Extended the inventory to cover additional operational tables. Offline checks simulated the nine batches, idempotency, interruption and rejection cases. Full runtime results, calendar evidence, production verification and deferred manual checks remain open.
+
+**Owner result · 2026-12-25.** READY-05 passed on the existing restored PostgreSQL 19 copy. Supervisor technical acceptance covers the nine batches, 857 Orders, 10,284 current milestones, 81 protected fingerprints, zero calculation errors and 20 unchanged replays. 327 provisional dates and 530 incomplete arrivals leave zero verified current dates. The earlier pending execution entries are historical.
+
+## PROD-FORECAST-READY-06 | 2026-12-25
+
+Reviewed the isolated baseline, coverage changes, private aggregate evidence, receipt adapter, calendars, queue and deployment files. Added the [activation review](PROD-FORECAST-READY-06.md) and updated the scheduling index, status, architecture, runbook, matrix and readiness records. The initial review was documentation only. The owner subsequently approved the automatic scope correction, the 10-job Beat limit, the stock mapping and weekly and stage calendar assignments. Defer forecast query growth (1,039,021 queries for 837 new Orders), order export performance and package pin maintenance. Verify the owner-approved calendar configuration, the live environment and collect [manual acceptance](PROD-FORECAST-READY-06.md#manual-acceptance--ready-06). No integration or production authorization granted.
+
+### Owner-approved implementation · 2026-12-25
+
+Added the shared automatic Order scope in `order/scheduling_queue.py` and `order/scheduling_events.py`, kept manual sweep preview explicit in the management command, and set static Beat drain kwargs in `_keenthemes/settings.py`. Added national holidays in `workflow/scheduling/calendar_data`, regression cases for the queue, database schedule reload, per-item receipt mapping and calendar boundaries. The owner-only lab runner is outside the proposed commit. Offline syntax, actual CSV date verification, seven pure engine boundary checks and static flag checks passed. Owner Django/DB execution, calendar publication, upgrade previews, live production inspection and portal acceptance remain pending. No new migration, build, dependency or infrastructure. The existing private forecasts remain pinned to v1 until approved upgrades.
+
+### Calendar clarification · 2026-12-25
+
+The owner selected a common Iranian customs baseline with separate overrides and a distinct Hong Kong calendar. The earlier request for port-specific schedules is superseded. Added Hong Kong provisioning as an opt-in to preserve the existing four-calendar command. Added the official 2026 and 2027 datasets, conditional inputs and draft setup, updated the coverage audit and event hooks. The owner lab command now includes the changed audit suite, five registry drafts, eight imports and targeted preview and upgrade checks. Offline checks passed for 41 pure tests, 14 calendar boundary examples and four queue simulations. PostgreSQL execution, actual Beat restart, portal acceptance and live deployment evidence remain pending. No new schema, infrastructure or dependencies. Keep production off pending separate authorization.
+
+### READY-06 fixture and console correction
+
+The owner’s attempt 01 stopped at 151/152 with one assertion failure. The saved log confirmed publication preceded the first forecast. Corrected the order in `order/test_scheduling_calendar_history.py`. The private `tools/run_forecast_ready06.py` now follows clean-test output live while retaining the existing monitor, disk limits, isolation checks and sanitized operational reports. This test and owner-tool correction changes no application code, schema, policy or worker settings. The [owner gate](PROD-FORECAST-READY-06.md#existing-lab--owner-execution) remains open. No new UI. Existing portal checks remain pending.
+
+### READY-06 policy reload and focused gate
+
+Attempt 02 stopped at 151/152 with one missing context key. The conditional fixture now refreshes both policy instances after publication and separates the historical draft setup so the Order upgrade uses v2. Both recorded Packing origins are checked for both policy families. The private runner uses Django’s standard clean database lifecycle with an individual suite before the full suite, retaining progress and monitoring. No application, schema, policy or production change. The [owner rerun](PROD-FORECAST-READY-06.md#existing-lab--owner-execution) and manual checks remain open.
+
+### READY-06 attempt 03 and scope resume
+
+The owner accepted the focused and full clean results and teardown. The original scope equality conflated coverage with daily terminal checks. Updated the private tools/run_forecast_ready06.py to verify attempt 03, report aggregate differences and enforce the exact cohort and terminal sets before provisioning. No application, schema, policy, permissions, worker setting or UI change in this increment. Offline evidence and simulated scope checks passed. The [owner resume](PROD-FORECAST-READY-06.md#existing-lab--owner-execution) starts with read-only checks, then continues with calendar drafts and the guarded private sample. Actual counts, calendar and upgrade results and manual acceptance await owner execution.
+
+### READY-06 attempt 04 and policy resume
+
+The owner accepted the daily scope and calendar import in attempt 04. The sample assertion inspected cached pre-upgrade rows. Updated the private tools/run_forecast_ready06.py to verify the post-import checkpoint, reuse drafts, query current revisions again and report statuses and policy pins. Added same-day paired v1 and v2 availability checks by active country and milestone. The [owner resume](PROD-FORECAST-READY-06.md#existing-lab--owner-execution) retains the original application, permissions, schema, worker settings and UI. No production authorization. Actual rollback, sample results, preview impact and manual acceptance are pending.
+
+### READY-06 attempt 05 and readiness timing
+
+Attempt 05 verified fresh pins and preserved all five calendar drafts after the provisional first Packing readiness comparison failed. Updated the private tools/run_forecast_ready06.py to finish the 857 paired previews before any sample assertion, retain their aggregate evidence on rollback and replay each differing calculated route against its exact start and elapsed time. The [owner resume](PROD-FORECAST-READY-06.md#existing-lab--owner-execution) preserves the existing application behavior, permissions, schema, policy history, worker settings and UI. Offline verification passed. Live comparison, sample and manual acceptance remain open.
+
+## PROD-FORECAST-READY-07
+
+The owner accepted READY-06 technical evidence and selected provisional CHN for missing country and origin. Added supported-evidence guards, default configuration, preview notes, audit reconciliation and focused history tests. The [release guide](PROD-FORECAST-READY-07.md) covers the isolated checkout, targeted private validation, final policy, 38-path checkpoint, owner-controlled integration, original workspace and no-build rollout. No schema, new service, dependency or UI change. Offline engine and saved-evidence checks passed. Targeted PostgreSQL, private sample, manual and production gates remain open.
+
+### READY-07 attempt 01 and stored step selectors
+
+The owner run stopped after two test selector errors and clean teardown. Corrected order/test_scheduling_calendar_history.py and the owner-only tools/run_forecast_ready07.py lookups. The [same validation command](PROD-FORECAST-READY-07.md#targeted-owner-validation) now checks the two cases before the full suite in one clean test lifecycle. The calendar assertions, history requirements and protected inventory checks are retained. The change affects tests, the private runner and documentation. No schema, policy, permissions, worker, UI or production changes. Offline verification passed. Owner rerun, private v3 sample, both audits and manual acceptance remain pending.

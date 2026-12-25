@@ -11,8 +11,9 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from order.forecast_service import recalculate
-from order.models import Order, GIO, GIOItem
-from order.scheduling_queue import enqueue, drain
+from order.models import Order, GIO, GIOItem, Packing
+from order.scheduling_queue import enqueue, drain, sweep_candidates
+from order.tasks import daily_workflow_forecasts, drain_workflow_forecasts
 from order.scheduling_seed import seed_policy
 from workflow.models import WorkFlow
 from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
@@ -78,6 +79,86 @@ class ForecastHistoryTests(TestCase):
         self.assertEqual(row.forecast_status, 'cancelled')
         self.assertIsNone(row.effective_estimated_at)
         self.assertEqual(row.initial_estimated_at, first.initial_estimated_at)
+
+    @override_settings(WORKFLOW_SCHEDULING_AUTO_ENABLED=True)
+    def test_auto_scope_excludes_pretrade_until_transition(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            order = Order.objects.create(quantity=20, transportation_method='air')
+            WorkFlow.objects.create(content_type=self.ct, object_id=order.pk,
+                                    current_state_name='تایید مدیر فروش', wf_status=3, to_user=self.user)
+        self.assertFalse(WorkflowForecastRefresh.objects.exists())
+        self.assertEqual(recalculate('order', order.pk), (None, False))
+        self.assertIn(order.pk, sweep_candidates('order', automatic=False))
+        self.assertEqual(daily_workflow_forecasts(), {'candidates': 1})
+        self.assertEqual(WorkflowForecastRefresh.objects.get().object_id, self.order.pk)
+        with self.captureOnCommitCallbacks(execute=True):
+            WorkFlow.objects.create(content_type=self.ct, object_id=order.pk,
+                                    state='تایید مدیر فروش', current_state_name='تایید بازرگانی',
+                                    wf_status=3, to_user=self.user)
+        self.assertEqual(WorkflowForecastRefresh.objects.get(object_id=order.pk).reason, 'trade_entry')
+        self.assertIn(order.pk, sweep_candidates('order'))
+
+    @override_settings(WORKFLOW_SCHEDULING_AUTO_ENABLED=True)
+    def test_return_to_pretrade_reconciles_previous_forecast(self):
+        first, _ = recalculate('order', self.order.pk)
+        with self.captureOnCommitCallbacks(execute=True):
+            WorkFlow.objects.create(content_type=self.ct, object_id=self.order.pk,
+                                    state='تایید بازرگانی', current_state_name='تایید مدیر فروش',
+                                    wf_status=2, to_user=self.user)
+        self.assertEqual(WorkflowForecastRefresh.objects.get().reason, 'workflow_transition')
+        self.assertIn(self.order.pk, sweep_candidates('order'))
+        self.assertEqual(drain(1)['changed'], 1)
+        current = self.records().get(is_current=True)
+        self.assertEqual(current.forecast_status, 'incomplete')
+        self.assertEqual(current.initial_estimated_at, first.initial_estimated_at)
+        self.assertIsNone(current.effective_estimated_at)
+
+    @override_settings(WORKFLOW_SCHEDULING_AUTO_ENABLED=True)
+    def test_automatic_stage_visibility_and_packing_scope(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            order = Order.objects.create(quantity=10, transportation_method='air')
+            WorkFlow.objects.create(content_type=self.ct, object_id=order.pk,
+                                    state='تایید مدیر فروش', current_state_name='unknown',
+                                    wf_status=3, to_user=self.user)
+            packing = Packing.objects.create(shipment_type='air')
+        self.assertEqual(list(sweep_candidates('packing')), [packing.pk])
+        self.assertEqual(WorkflowForecastRefresh.objects.get().workflow_key, 'packing')
+        self.assertEqual(daily_workflow_forecasts(), {'candidates': 2})
+        self.assertFalse(WorkflowForecastRefresh.objects.filter(workflow_key='order', object_id=order.pk).exists())
+        self.assertEqual(WorkflowForecastRefresh.objects.count(), 2)
+
+    @override_settings(WORKFLOW_SCHEDULING_AUTO_ENABLED=True)
+    def test_daily_respects_legacy_stage_reassignment_and_deletion(self):
+        WorkFlow.objects.create(content_type=self.ct, object_id=self.order.pk,
+                                state='تایید بازرگانی', current_state_name='',
+                                wf_status=3, to_user=self.user)
+        WorkFlow.objects.create(content_type=self.ct, object_id=self.order.pk,
+                                current_state_name='unknown', wf_status=4, to_user=self.user)
+        self.assertIn(self.order.pk, sweep_candidates('order'))
+        Order.objects.filter(pk=self.order.pk).update(is_deleted=True)
+        self.assertNotIn(self.order.pk, sweep_candidates('order'))
+
+    @override_settings(WORKFLOW_SCHEDULING_AUTO_ENABLED=True)
+    def test_drain_limit_is_forwarded_to_shared_queue(self):
+        with patch('order.tasks.drain') as process:
+            drain_workflow_forecasts(limit=10)
+        process.assert_called_once_with(10)
+
+    def test_database_beat_reloads_bounded_schedule(self):
+        from celery.schedules import schedule
+        from django_celery_beat.schedulers import ModelEntry
+        from _keenthemes import celery_app
+
+        name = 'workflow-forecast-drain'
+        entry = dict(task='order.scheduling.drain', schedule=schedule(60), kwargs={'limit': 10})
+        first = ModelEntry.from_entry(name, app=celery_app, **entry)
+        self.assertEqual(first.kwargs, {'limit': 10})
+        self.assertEqual(first.model.interval.every, 60)
+        first.model.kwargs = '{}'
+        first.model.save()
+        restarted = ModelEntry.from_entry(name, app=celery_app, **entry)
+        self.assertEqual(restarted.model.pk, first.model.pk)
+        self.assertEqual(restarted.kwargs, {'limit': 10})
 
     def test_queue_coalescing_and_retry(self):
         enqueue('order', self.order.pk, 'trade_entry')

@@ -45,10 +45,10 @@ def _recalculate_arrival(workflow_key, object_id, *, reason='manual', latest_pol
         context = {}
     elif workflow_key == 'order':
         result = forecast_order_arrival(instance, as_of=as_of, policy=policy)
-        context = order_context(instance)
+        context = order_context(instance, policy.unknown_policies)
     else:
         result = forecast_packing_arrival(instance, as_of=as_of, policy=policy)
-        context = packing_context(instance)
+        context = packing_context(instance, policy.unknown_policies)
     if dry_run:
         return result, False
     # Only the genuine first trade-entry event qualifies as a contemporaneous

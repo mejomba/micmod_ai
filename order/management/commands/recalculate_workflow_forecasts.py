@@ -33,7 +33,9 @@ class Command(BaseCommand):
         if options['dry_run'] and sweep:
             for key in ('order', 'packing'):
                 if len(targets) < limit:
-                    targets.extend((key, pk) for pk in sweep_candidates(key,include_closed_legacy=options['backfill'])[:limit-len(targets)])
+                    candidates = sweep_candidates(key, include_closed_legacy=options['backfill'],
+                                                  automatic=False)
+                    targets.extend((key, pk) for pk in candidates[:limit-len(targets)])
         failed = 0
         for key, pk in dict.fromkeys(targets):
             try:

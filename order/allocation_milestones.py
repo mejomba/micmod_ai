@@ -170,7 +170,8 @@ def refresh_allocation_milestones(order, *, reason='manual', latest_policy=False
             if prior and prior.context_snapshot.get('result', {}).get('ready_now'):
                 observed = prior.calculated_estimated_at
             result = packing_readiness_result(key, allocation=allocation, state=state,
-                compiled=compiled[policy.pk], binding=binding, context=order_context(order),
+                compiled=compiled[policy.pk], binding=binding,
+                context=order_context(order, compiled[policy.pk].unknown),
                 as_of=as_of, observed_at=observed, cancelled=cancelled)
             result = with_calendar_coverage(result, calendar_versions(compiled[policy.pk]))
         if dry_run:

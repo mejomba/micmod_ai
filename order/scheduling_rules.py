@@ -33,12 +33,33 @@ FIELDS = {
     'production_lead_time': ContextField('number', 'Production lead time'),
     'shipment_type': ContextField('string', 'Transport method', METHODS),
     'gio_weight_kg': ContextField('number', 'Effective GIO weight (kg)'),
+    'supplier_country': ContextField('string', 'Supplier country', ('CHN', 'HKG')),
+    'packing_origin': ContextField('string', 'Packing origin', ('CHN', 'HKG')),
+    'supplier_country_supported': ContextField('boolean', 'Supplier country evidence supported'),
+    'packing_origin_supported': ContextField('boolean', 'Packing origin evidence supported'),
 }
 
 
 def transport_method(value):
     value = 'air' if value == 'express' else value
     return value if value in METHODS else None
+
+
+def packing_origin(value):
+    """Recognize explicit country labels only. Free-text cities are ambiguous."""
+    label = normalize_label(value).casefold().replace('-', ' ')
+    return {'china': 'CHN', 'chn': 'CHN', 'cn': 'CHN', 'چین': 'CHN',
+            'hong kong': 'HKG', 'hongkong': 'HKG', 'hkg': 'HKG', 'hk': 'HKG',
+            'هنگ کنگ': 'HKG', 'هنگکنگ': 'HKG'}.get(label)
+
+
+def origin_evidence(value):
+    # A missing label may use a policy default. An explicit unsupported or
+    # ambiguous label must reach the stage's MARK_INCOMPLETE guard instead.
+    label = normalize_label(value).casefold()
+    code = packing_origin(value)
+    missing = label in ('', 'unknown', 'unconfirmed', 'نامشخص', 'نامعلوم')
+    return code, True if code or missing else None
 
 
 def stage_keys(workflow, rows):

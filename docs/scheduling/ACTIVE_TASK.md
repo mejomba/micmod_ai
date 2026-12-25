@@ -2,6 +2,34 @@
 
 [Current integration checkpoint](#int-mejomba-01-fix-02) · [Frozen feature](#ph1c-git-checkpoint-01) · [شواهد مالک](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-closeout-01) · [ماتریس آزمون](TEST_MATRIX.md#ph1c-release-closeout-01) · [پذیرش ۱C](ACCEPTANCE_PORTAL_PHASE1C.md). بخش‌های قبلی سابقهٔ نسخه‌های پیشین هستند.
 
+## PROD-FORECAST-READY-07
+
+**Current checkpoint · 2026-12-25.** The [final policy and release guide](PROD-FORECAST-READY-07.md) covers the provisional CHN default, targeted private validation, release review, no-build procedure and return to the original workspace. The isolated prod-forecast-ready-02 checkout is based on 57bf4c00. The owner accepted READY-06. Attempt 01 passed 24/26 with two stored-step selector errors. The corrected owner command runs both cases first, then the full suite and private v3 sample. Manual acceptance, supervisor review and live compatibility checks remain open. Keep automation off pending owner approval.
+
+## PROD-FORECAST-READY-06
+
+The [accepted validation](PROD-FORECAST-READY-06.md) covers 152 clean PostgreSQL tests, 857 paired previews, six upgrades, both audits and protected history. The automatic sweep included 1,352 Orders including 495 terminal cases. The owner retained the ten-job drain limit. The strict v2 origin settings and private runner steps are historical.
+
+## PROD-FORECAST-READY-05
+
+The accepted pilot stored 240 revisions for 20 Orders. All 1,558 unknown workflow cases are pre-trade. The [full private validation](PROD-FORECAST-READY-05.md) covers the remaining 837 eligible Orders in nine explicit-ID batches, reuses both published policies and verifies 10,284 current targets. Owner execution succeeded. The saved evidence reconciles all 857 Orders and 20 unchanged replay cases. Automatic scheduling remains disabled.
+
+## PROD-FORECAST-READY-04
+
+The supervisor confirmed the restore, ten migrations and protected records. The [private pilot](PROD-FORECAST-READY-04.md) uses the existing lab and supersedes the earlier restore continuation. Both policies and twenty eligible Order forecasts are authorized on that copy only. No real Packing documents exist in the restored inventory. The owner completed the pilot. Preserve the deferred portal checks.
+
+## PROD-FORECAST-READY-03
+
+The owner supplied the successful READY-02 PostgreSQL 19 results. The accepted checkout and hashes are preserved. The [private backup runbook](PROD-FORECAST-READY-03.md) supersedes the earlier next-step instructions. The supervisor approved the one-command owner restore using existing disk space. Preliminary prompts and size estimates are superseded. The runner performs automatic compatibility and isolation checks and stops at 6 GiB free. A nonempty migration plan still requires separate approval. Owner preflight stopped on external objects. The revised runner preserves the foreign schema on a disabled local stub and excludes the production server and user mapping. The owner’s isolated bootstrap stopped on a PostgreSQL 19 locale setting. The corrected [one-command recovery](PROD-FORECAST-READY-03.md#one-owner-command) checks rollback and emptiness before reuse. The owner’s TAR restore completed in 57.704 seconds with exit zero and no abort. The foreign guard stopped on another session. The [resume command](PROD-FORECAST-READY-03.md#one-owner-command) continues on the restored target. The foreign guard passed. The owner authorized the ten saved forward migrations on this lab after history reconciliation. The owner completed all ten migrations and reconciled 884 history rows. The pre-seed audits identified both absent policies. Portal acceptance remains open.
+
+## PROD-FORECAST-READY-02
+
+**2026-12-25 | Supervisor review pending.** Verified GitHub identity `mejomba`, remote `mejomba_dev` and clean sibling checkout `/home/mojtaba/w/micmod_ai-prod-forecast-ready`. Local branch `prod-forecast-ready-02` and pre-phase backup `backup/pre-prod-forecast-ready-02-57bf4c00` start at `57bf4c0033125acf43e09eb1e17848b89cf37415`, tree `1126c4f60376e978488b274024156dbaba8a88d6`. The previous feature branch and original working files remain untouched. This checkpoint supersedes the earlier pre-integration continuation instructions below.
+
+Review the uncommitted [coverage implementation and acceptance](PROD-FORECAST-READY-02.md). Only the owner executes the [PostgreSQL gate](TEST_MATRIX.md#prod-forecast-ready-02) and [operational inspection](OPERATIONS.md#prod-forecast-ready-02). No subsequent work or integration until review and confirmation. Preserve the [deferred private checks](INT-MEJOMBA-01-PORTAL.md).
+
+**Owner test preparation.** The supervisor approved runtime testing. The owner's mount inspection placed the existing portal-test web container on the original checkout. Use the [new isolated runner](PROD-FORECAST-READY-02.md#owner-technical-gate) instead. All runtime checks remain pending. The separate private portal gate retains its status.
+
 ## PH1B-UX-01
 
 فاز ۱B باز است. مالک رابط جداگانهٔ قبلی را رد کرد و اجرای موفق آزمون‌های پس از PH1B-FIX-01 را گزارش کرد. تعداد، skip و حالت پایگاه آزمون گزارش نشده‌اند. فاز ۱C در دامنه نیست.

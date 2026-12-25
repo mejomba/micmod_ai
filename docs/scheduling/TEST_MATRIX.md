@@ -645,3 +645,134 @@ The following are owner results confirmed by the supervisor for the isolated reh
 | Integrated manual checks | DEFERRED BY OWNER to a separate private system after integration. Record each scenario, role, viewport, outcome and exception separately |
 
 [Post-merge private acceptance](INT-MEJOMBA-01-PORTAL.md) · [Integration evidence](INTEGRATION_PORTAL_PHASE1C.md#int-mejomba-01-fix-13)
+
+## PROD-FORECAST-READY-02
+
+**NOT RUN — owner execution required.** The 11 tests in [order.test_forecast_coverage](../../order/test_forecast_coverage.py) are the targeted gate. Use the same reviewed uncommitted sources in both runs. See [commands, expected results and manual checklist](PROD-FORECAST-READY-02.md#owner-technical-gate).
+
+| Test | Expected outcome |
+|---|---|
+| Default and opt-in | Identical deployment prefix, nine guards, unchanged default result, nested transaction rejected. |
+| Error and content type | Invalid policy still fails with safe diagnostics. Missing content type stops without creation. |
+| Lifecycle and incomplete inputs | Mutually exclusive inventory and eligible denominator including missing quantity, lead and transport. |
+| Arrival and milestones | Wrong event excluded. Missing, incomplete, provisional, calculated and declared cases reconcile. Six required allocation targets per eligible Order. |
+| Freshness | Pending is independent of confirmed context changes. Timestamp-only evidence is unverifiable. Past ETA is overdue. |
+| Pinned versions | Older published pin retained. Inconsistent actual/date evidence rejected. |
+| Calendar links | Legacy and linked version with an unknown holiday interval counted separately. |
+| Packing and weight | Changed Packing stage is stale. Missing real GIO weight counted. |
+| Receipt | Verified central evidence distinguished from a missing arrival and a noncentral transfer. |
+| Queue | Four timing/retry cells, orphan and upgrade overlap, no private error or user output. |
+| Read-only and scaling | Read-only transaction, no write or lock statements, no implicit content type, calculation, enqueue or socket connection. The additional batch stays within the query bound. |
+
+Run `python manage.py test order.test_forecast_coverage --keepdb -v 2` and then `python manage.py test order.test_forecast_coverage -v 2` after confirming the dedicated database. Expect 11 successes per run and zero failures, errors or skips. Record actual results separately from static compilation and owner portal observations. No shared application path changed in this increment. The historical 723 executions remain separate.
+
+### Owner test environment
+
+Use [the isolated owner runner](PROD-FORECAST-READY-02.md#owner-technical-gate) for the two commands above. The existing QA container loads the original workspace. Expected evidence includes three matching source hashes, matching approved local image IDs, an internal network, read-only source, fresh project volumes and confirmed database identity. Require `test_pfr02_qa` present after keepdb and absent after clean, plus identical 11/11 results with zero failures, errors or skips. Static verification checked syntax, configuration structure, source hashes and seven synthetic log cases. The actual PostgreSQL suites, network, mounts and teardown are **NOT RUN — OWNER EXECUTION REQUIRED**.
+
+## PROD-FORECAST-READY-03
+
+**READY-02 update.** The owner supplied 11/11 KeepDB and 11/11 CleanDB passes on PostgreSQL 19 for the exact accepted source hashes. The earlier NOT RUN observations document preparation only. Preserve the prior 723 executions and deferred manual checks. No repeat suite is necessary for the new host tools.
+
+**READY-03 — owner TAR restore completed with exit zero, no abort and 57.704 seconds. The resumed foreign guard passed. The saved plan has ten forward steps. Live history reconciliation, migration and audits await owner execution.** See [commands, gates and acceptance](PROD-FORECAST-READY-03.md).
+
+| Gate | Expected evidence |
+|---|---|
+| Preflight | Exact bytes, SHA-256, TAR/PGDMP, pg_restore catalog, source and client versions, local image IDs, reviewed schema, role and extension prerequisites. |
+| Capacity and isolation | Verified data root and automatic stop at or below 6 GiB free, fresh volumes, internal network, no published ports, matching source and archive mounts, empty private database. |
+| Bootstrap recovery | Current database `datcollate` and `datctype` recorded. Read-only rollback and emptiness checks permit reuse only for the named pre-restore failure. Otherwise stop the verified failed project and start a fresh lab. Offline simulations passed for reuse, fallback, disk stop, wrong identity and prior restore marker. |
+| Restore | Single owner command without preliminary prompts, single-transaction pg_restore exit zero, no unresolved errors, unchanged original SHA-256. |
+| Post-restore resume | Original evidence preserved. Fresh session snapshots and bounded wait, no backend termination. Offline tests covered clear, transient, persistent and retry cases, changed evidence, existing completion markers and both plan outcomes. No repeat restore. |
+| Foreign schema | Preserve one foreign table and 26 column mappings. Retain 192 local data entries. Verify zero user mappings, loopback-only server, no reader access and catalog-only foreign inspection. Reject foreign data, unsafe connection options and replication DDL. |
+| Verify and plan | Read-only schema, history, triggers, extensions, policies, counts and fingerprints. Full plan review, no unexplained drift or reverse step. |
+| Migration | Named lab only. Capture the original assertion and match ten historical exceptions, two duplicate Beat rows, the actual schema and the exact authorized forward plan. Verify 874 preserved history rows plus ten additions, nine empty new tables, calendar links, unchanged original fingerprints and an empty remaining plan. |
+| Audit and recovery | Reader privileges verified, both command outcomes and timings, aggregate coverage reconciliation, policy/queue review, unchanged evidence, scoped stop procedure. |
+
+Static checks covered source syntax, Compose isolation shape, accepted hashes, synthetic metadata, both private preflight catalogs, the 6 GiB boundary and both migration-plan outcomes. Offline filtering retained all ordinary data entries and column mappings and rejected simulated foreign data and unsafe options. An empty plan proceeds to the audits. A pending plan stops before migration. The owner restore and foreign guard passed. Offline checks matched the saved schema and graph and simulated the migration and audit sequence, including negative cases for history, duplicates, plan, schema, fingerprints and assertion location. The owner subsequently verified the ten migrations, 884 history rows and matching audit inventories. Both audit exits were 1 for the missing policies. Private portal acceptance remains pending.
+
+## PROD-FORECAST-READY-04
+
+[Owner pilot and acceptance](PROD-FORECAST-READY-04.md) | Live execution pending.
+
+| Check | Expected evidence |
+|---|---|
+| Baseline | Original verified lab, no pending migrations, protected rows intact, no existing policies, forecasts or queue. |
+| Publication | Two effective v1 policies, authorized account, verified stage rules and local calendars, no invented holiday data. |
+| Selection | Twenty eligible Orders, balanced input groups, different stages and methods, GIO allocations. Zero real Packing documents. |
+| Diagnostics | Unknown workflow reasons reconcile to 1,558. Legacy indicators and pointer discrepancies reported separately. |
+| Preview | Explicit IDs and dry-run, correct status and date availability, unchanged fingerprints. |
+| Persistence | Atomic sample only, 240 current revisions, 120 allocation milestones, no invented registrations, original operational rows and empty queue preserved. |
+| Audit | Both commands after publication and after the pilot. Review 20 stored arrivals and 837 missing, distinct from verified current coverage. |
+
+Offline source checks and simulations covered selection, diagnostics, preview rollback, protected rows and rejection of inconsistent status, dates, pins and document IDs. No live pilot or new regression suite was executed by the implementation agent. The supervisor subsequently accepted the owner’s pilot with 20 Orders, 240 revisions, zero errors, 15 provisional arrivals and five incomplete arrivals.
+
+## PROD-FORECAST-READY-05
+
+[Full private validation](PROD-FORECAST-READY-05.md) | Owner PASS, supervisor technical acceptance.
+
+| Check | Expected evidence |
+|---|---|
+| Baseline | Accepted 20 Orders and 240 revisions. Two effective v1 policies. 857 eligible and 1,558 pre-trade. |
+| Batch execution | Eight batches of 100 and one of 37. Explicit IDs only. Failed batches roll back. Restart verifies completed scope before continuing. |
+| Full history | 10,284 current revisions, 12 targets on each eligible Order, 5,142 allocation milestones. No invented registration dates. |
+| Protected records | Operational dates, quantities, payment and document history, allocations, queue, policies and configuration unchanged. |
+| Audits | Both commands pass, with zero missing arrivals, stale, pending or contradictory forecasts. Record incomplete, provisional and dated outcomes separately. |
+| Repeat | Twenty representative new cases on the same local day. No changed results or forecast fingerprints. |
+| Measurement | Query count, execute time and elapsed time per batch, audit and repeat. No raw SQL or business data in the shared summary. |
+
+Offline checks verified saved pilot evidence and simulated successful and interrupted runs, changed scope and invalid policy, dates, status and revision. The saved owner results match all expected counts. Portal checks remain separate.
+
+## PROD-FORECAST-READY-06
+
+[Owner procedure and manual checklist](PROD-FORECAST-READY-06.md) · The initial documentation review used `57bf4c00` plus uncommitted READY changes. The accepted 723 integration executions remain historical. The later owner-approved queue and calendar changes require the focused clean PostgreSQL suite below.
+
+| Check | Evidence and result |
+|---|---|
+| READY-02 source | Offline SHA-256 comparison matched all three owner-tested sources. Owner PostgreSQL 19 KeepDB and clean each passed 11/11, zero failures, errors or skips. |
+| READY-05 | Owner run, supervisor accepted. Offline comparison of 857 unique Orders, nine batch reports, 10,284 current targets, 5,142 allocation targets, both audits, 20 unchanged replays and all 81 protected fingerprints passed. |
+| Calendar | Offline comparison of all 39 and 34 Chinese rows with government notices passed. All 26 and 27 Iranian annual dates were cross-checked. Weekly patterns and stage map approved. The owner selected the Iranian national baseline for customs and separate Hong Kong general holidays. No company or port exceptions were provided. Linked preview must cover elapsed and prospective dates with no partial or unknown intervals. |
+| Scope | Owner approved excluding new pre-trade jobs. Verify initial exclusion, entry, reassignment, return, cancellation, terminal/actual and Packing reconciliation, retry and pinned upgrades on dedicated clean PostgreSQL. |
+| Production | NOT RUN. Owner preflight must confirm source mounts, installed packages, registration, subscribed queues, exactly one Beat, effective schedules and bounded dispatch. Live receipt and Packing checks require actual evidence. |
+| Portal | NOT RUN. Owner records the seven cases individually. Private lab has no listener. The existing separate private environment and deferred integration checks retain their own status. |
+
+### Owner-approved changes · focused gate
+
+Run `python3 -B tools/run_forecast_ready06.py` once from the isolated checkout. The command uses the existing internal lab and verifies `test_pfr03_private` before and after the clean test run. The revised audit is tested because it now reads supplier and origin evidence. The full READY-05 run is excluded. See the [owner instructions](PROD-FORECAST-READY-06.md#existing-lab--owner-execution).
+
+| Test | Expected evidence |
+|---|---|
+| `order.test_forecast_history`, event state and shipment milestones | Pre-trade and unknown excluded, recognized entry queues, prior return becomes incomplete with initial date preserved, reassignment ignored, retry, cancellation, actual and manual upgrade rules preserved. |
+| `order.test_operational_scheduling`, Packing transfer and warehouse UI | Central normal receipt counted, 73 excluded despite header 2, damaged rows excluded, per-item permissions and locks retained. |
+| Database scheduler entry reload | Two registrations of the same name retain one row and restore kwargs limit 10. Verify the actual installed Beat restart separately. |
+| Calendar parser, day, link, engine and history suites | Holiday counts, compensatory workdays, year boundaries, coverage gaps, exceptions and immutable pins. Five registry drafts, eight imports, 213 days, zero new jobs, unchanged protected inventory. Verify conditional CHN/HKG calendar rules, virtual and unknown origins, independent milestones and v1 pins. Exercise the bounded explicit v2 upgrade sample. |
+| Private scope | Exact 857 coverage pairs, zero omissions, daily extras equal independently identified open-flag terminal Orders, zero pre-trade daily candidates and zero Packing. Report both differences, earliest entry and aggregate country counts. |
+
+**Offline PASS** for 41 pure scheduling tests, 14 calendar boundary examples, coverage bounds, static flag definitions and four simulated automatic scope cases. Verified 34 Hong Kong dates and the origin-aware inputs using the pure engine. The first Hong Kong boundary expectation missed February 8 and 9 closures. Corrected the expected next working day to February 10 and reran successfully. **NOT RUN** by the implementation agent for Django, PostgreSQL, actual Beat restart, draft imports, production and owner browser acceptance. Each runtime result requires owner evidence.
+
+### READY-06 fixture correction
+
+Owner clean PostgreSQL 19 attempt 01 on `57bf4c00` plus the uncommitted changes executed 152 tests in 46.579 s. 151 passed, one failed, zero errors or skips. `CalendarHistoryTests.test_conditional_calendar_map_and_virtual_origins` expected the original policy after publishing a newer one. The corrected test creates the original revision first and checks the ordinary pin, read-only upgrade preview, explicit upgrade, initial date and historical current flag. The [same owner command](PROD-FORECAST-READY-06.md#existing-lab--owner-execution) must pass all 152 on the clean test target. Confirm progress, elapsed heartbeat, sanitized failures and exact evidence paths. The rerun and portal acceptance remain pending.
+
+### READY-06 attempt 02 and focused retest
+
+Owner clean PostgreSQL 19 attempt 02 ran 152 tests in 48.442 s with 151 passes, one error, zero failures or skips. The saved log shows `KeyError: 'packing_origin'` in `_expand` from the direct forecast with the stale draft. The corrected test reloads both policies and verifies published unknown modes, China/Hong Kong virtual and real routes, incomplete unknown origin, independent milestones, retained v1 pin, read-only preview and explicit v2 upgrade. The [owner command](PROD-FORECAST-READY-06.md#existing-lab--owner-execution) runs the individual test first, then the original 152 tests only on success. Expect 1/1 and 152/152, two OK results, zero skips, one clean test database lifecycle, exact failure diagnostics and preserved private logs. Runtime retest and manual acceptance remain pending.
+
+### READY-06 attempt 03 and scope resume
+
+Owner-accepted attempt 03 on PostgreSQL 19 passed 1/1 focused and 152/152 full with zero failures, errors or skips. The saved clean log and cleanup probe verify teardown. The read-only scope assertion failed before calendar writes. Offline verification passed for all 11 evidence hashes, tested-source manifest and the exact READY-05 cohort digest. Synthetic selector inputs passed exact equality and terminal-only cases and rejected omissions, unexpected pre-trade inclusion and missing terminal candidates. These are runner simulations. The [owner resume](PROD-FORECAST-READY-06.md#existing-lab--owner-execution) must still report live differences, imports, boundary checks, explicit v2 upgrades and audits. Manual checks remain open.
+
+### READY-06 attempt 04 and policy resume
+
+Owner-accepted attempt 04 passed the scope and calendar checks. Coverage 857, daily 1,352, intersection 857, coverage-only zero, sweep-only 495 terminal, pre-trade daily zero and Packing zero. Five drafts, eight imports and 213 dates passed with protected records preserved. The policy sample failed at line 68 after reusing an evaluated QuerySet. Offline checks passed for saved evidence and source hashes, simulated stale and fresh comparisons, preserved actual pins, detection of a wrong mutable pin, 857 simulated preview pairs, resume sequencing, rollback and inventory drift refusal. These simulations do not establish live milestone values. The [owner command](PROD-FORECAST-READY-06.md#existing-lab--owner-execution) must confirm rollback, the sample, 857 paired dry runs and both audits. Manual checks remain open.
+
+### READY-06 attempt 05 and readiness timing
+
+Attempt 05 confirmed the fresh query and reported a provisional first Packing readiness timestamp mismatch. Offline comparison verified all 84 before and rollback fingerprints against attempt 04. Synthetic routes using the existing calendar engine passed a measured intraday shift and rejected a changed forecast day, extra seconds, observed capacity drift, actual drift, excess elapsed time and Shanghai and Tehran day crossings. A simulated failure after 857 pairs preserved availability.json and verified rollback. The [owner resume](PROD-FORECAST-READY-06.md#existing-lab--owner-execution) must still measure the live clock difference, availability and sample results. No Django suite was repeated. Manual checks remain open.
+
+## PROD-FORECAST-READY-07
+
+READY-06 owner acceptance covers 152/152 clean tests with teardown, 857 paired previews, six sample upgrades and both audits. READY-07 adds targeted tests for provisional defaults, unsupported labels, recorded Packing, missing weight, explicit Hong Kong confirmation, audit freshness and preserved history. The [owner run](PROD-FORECAST-READY-07.md#targeted-owner-validation) uses the isolated PostgreSQL 19 test target with migrations enabled and a separate private sample. Expect 26 focused executions, zero failures, errors or skips, five unchanged registry versions, six policies, preserved protected records and two passing audits. Offline pure-engine scenarios passed. Owner PostgreSQL, private v3, portal and live host checks remain pending.
+
+### READY-07 attempt 01 and stored step selectors
+
+Owner attempt 01 on the isolated PostgreSQL 19 test target ran 26 tests in 26.465 seconds with 24 passes, two errors, zero failures or skips and successful teardown. The saved log identifies test_provisional_origins_preserve_history_and_confirmed_country_wins and test_recorded_packing_origin_and_unsupported_evidence. The revised tests reconstruct qualified dictionary keys and query Packing draft and handover by both stored fields. The private sample uses the same lookup. Offline selector inspection, progress counters and simulated clean lifecycle passed. The [owner command](PROD-FORECAST-READY-07.md#targeted-owner-validation) requires 2/2 focused then 26/26 full before private upgrades and audits. Actual rerun and manual checks remain open.

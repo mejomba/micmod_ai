@@ -848,6 +848,7 @@ if WORKFLOW_SCHEDULING_AUTO_ENABLED:
         **globals().get('CELERY_BEAT_SCHEDULE', {}),
         'workflow-forecast-drain': {
             'task': 'order.scheduling.drain', 'schedule': 60.0,
+            'kwargs': {'limit': 10},
         },
         'workflow-forecast-daily': {
             'task': 'order.scheduling.daily', 'schedule': crontab(hour=2, minute=0),

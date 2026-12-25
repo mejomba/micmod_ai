@@ -1,6 +1,7 @@
 """A1.2 tests. PostgreSQL cases require a disposable real PostgreSQL database."""
 import json
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from importlib import import_module
 from pathlib import Path
 from threading import Barrier
@@ -76,6 +77,29 @@ class HolidayParserTests(SimpleTestCase):
             with self.subTest(fmt=fmt, length=len(payload)), self.assertRaises(ValidationError):
                 parse_holidays(payload, fmt)
 
+    def test_iran_national_dates_and_calendar_boundaries(self):
+        path = Path(__file__).parent / 'scheduling' / 'calendar_data'
+        for year, start, end, count, fridays in [
+            (1405, '2026-03-21', '2027-03-20', 26, 3),
+            (1406, '2027-03-21', '2028-03-19', 27, 4),
+        ]:
+            rows = parse_holidays((path / f'iran_{year}.csv').read_bytes(), 'csv')
+            self.assertEqual(len(rows), count)
+            self.assertEqual(sum(day.weekday() == 4 for day in rows), fridays)
+            self.assertEqual((min(rows).isoformat(), max(rows).isoformat()), (start, end))
+            self.assertFalse(any(value[0] for value in rows.values()))
+            self.assertIn(date.fromisoformat('2026-04-14' if year == 1405 else '2027-11-02'), rows)
+
+    def test_hong_kong_general_holidays(self):
+        path = Path(__file__).parent / 'scheduling' / 'calendar_data'
+        for year in (2026, 2027):
+            rows = parse_holidays((path / f'hong_kong_{year}.csv').read_bytes(), 'csv')
+            self.assertEqual(len(rows), 17)
+            self.assertTrue(all(day.year == year and day.weekday() != 6 for day in rows))
+            self.assertFalse(any(value[0] for value in rows.values()))
+        self.assertIn(date(2027, 2, 9), rows)
+        self.assertIn(date(2027, 12, 27), rows)
+
     def test_bundled_china_files(self):
         path = Path(__file__).parent / 'scheduling' / 'calendar_data'
         for year, count, makeup in [(2026, 39, 6), (2027, 34, 5)]:
@@ -113,6 +137,19 @@ class CalendarDayTests(TestCase):
         with self.assertRaises(ValidationError):
             provision_calendars(user=self.admin, apply=True)
         self.assertEqual(CalendarVersion.objects.get(pk=ids['iran_working']).working_weekdays, [0])
+
+    def test_hong_kong_opt_in_preserves_existing_registry(self):
+        original = provision_calendars(user=self.admin, apply=True)
+        preview = provision_calendars(user=self.admin, include_hong_kong=True)
+        self.assertEqual([x['code'] for x in preview if x['action'] == 'create'], ['hong_kong_working'])
+        self.assertEqual(len(original), 4)
+        plan = provision_calendars(user=self.admin, apply=True, include_hong_kong=True)
+        version = CalendarVersion.objects.get(definition__code='hong_kong_working')
+        self.assertEqual(version.timezone, 'Asia/Hong_Kong')
+        self.assertEqual(version.working_weekdays, [0, 1, 2, 3, 4, 5])
+        self.assertEqual(len(plan), 5)
+        self.assertTrue(all(r['action'] == 'unchanged' for r in provision_calendars(
+            user=self.admin, apply=True, include_hong_kong=True)))
 
     def test_precedence_coverage_and_no_writes(self):
         before = (WorkflowCalendar.objects.count(), WorkflowSchedulePolicy.objects.count(),

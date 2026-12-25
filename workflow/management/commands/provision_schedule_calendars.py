@@ -14,12 +14,15 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--user', required=True, help='Authorized user username')
         parser.add_argument('--apply', action='store_true')
+        parser.add_argument('--include-hong-kong', action='store_true',
+                            help='Also provision the separate Hong Kong general holiday calendar.')
 
     def handle(self, *args, **options):
         User = get_user_model()
         try:
             user = User.objects.get(**{User.USERNAME_FIELD: options['user']})
-            result = provision_calendars(user=user, apply=options['apply'])
+            result = provision_calendars(user=user, apply=options['apply'],
+                                         include_hong_kong=options['include_hong_kong'])
         except (User.DoesNotExist, PermissionDenied, ValidationError, IntegrityError) as exc:
             raise CommandError(str(exc) or 'Calendar provisioning denied or conflicted.') from exc
         self.stdout.write(json.dumps({'applied': options['apply'], 'calendars': result},

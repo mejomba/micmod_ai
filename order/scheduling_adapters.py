@@ -21,7 +21,7 @@ from .models import Order, Packing, GIOItem, PackingSepidarTransferItem
 from .scheduling_rules import (
     FIELDS, ORDER_STAGES, PACKING_STAGES, ORDER_KEYS, PACKING_KEYS, KEYS,
     TARGET, POLICY_CODE, ORDER_DONE, normalize_label, stage_state, transport_method,
-    quantity, Shipment, summarize_shipments, residual_gio_allocations,
+    quantity, Shipment, summarize_shipments, residual_gio_allocations, origin_evidence,
 )
 
 
@@ -48,11 +48,25 @@ def packing_state(packing, as_of=None):
                        cancelled=bool(packing.is_deleted), created_at=packing.created_date)
 
 
-def order_context(order):
-    return {'has_price_inquiry': order.price_inquiry_result_id is not None,
-            'production_lead_time': order.production_lead_time,
-            'shipment_type': transport_method(order.transportation_method),
-            'gio_weight_kg': None}
+def order_context(order, unknown=None):
+    context = {'has_price_inquiry': order.price_inquiry_result_id is not None,
+               'production_lead_time': order.production_lead_time,
+               'shipment_type': transport_method(order.transportation_method),
+               'gio_weight_kg': None}
+    # Keep historical policy inputs byte-compatible. Only the new policies
+    # opt in to country evidence. An Order has only a virtual Packing route.
+    if unknown is None or 'supplier_country' in unknown or 'packing_origin' in unknown:
+        supplier = order.final_supplier
+        country = supplier.country if supplier and not supplier.is_deleted else None
+        supported = True if not normalize_label(country) or country in ('CHN', 'HKG') else None
+        if supplier and supplier.is_deleted:
+            supported = None
+        country = country if country in ('CHN', 'HKG') else None
+        context.update(supplier_country=country, packing_origin=country)
+        for field in ('supplier_country_supported', 'packing_origin_supported'):
+            if unknown is None or field in unknown:
+                context[field] = supported
+    return context
 
 
 def packing_weight(packing):
@@ -70,9 +84,19 @@ def packing_weight(packing):
     return next(iter(gios.values())).effective_weight_kg, True
 
 
-def packing_context(packing):
+def packing_context(packing, unknown=None):
     weight, _ = packing_weight(packing)
-    return {'shipment_type': transport_method(packing.shipment_type), 'gio_weight_kg': weight}
+    return packing_route_context(packing, weight, unknown)
+
+
+def packing_route_context(packing, weight, unknown):
+    context = {'shipment_type': transport_method(packing.shipment_type), 'gio_weight_kg': weight}
+    if unknown is None or 'packing_origin' in unknown:
+        origin, supported = origin_evidence(packing.origin)
+        context['packing_origin'] = origin
+        if unknown is None or 'packing_origin_supported' in unknown:
+            context['packing_origin_supported'] = supported
+    return context
 
 
 def register_bindings(context_registry=registry):
@@ -108,8 +132,7 @@ def _forecast(compiled, binding, state, context, as_of, actual_gio=False, *, tar
 
 def _packing_forecast(packing, compiled, binding, as_of):
     weight, candidate = packing_weight(packing)
-    context = dict.fromkeys(binding.fields)
-    context.update(shipment_type=transport_method(packing.shipment_type), gio_weight_kg=weight)
+    context = packing_route_context(packing, weight, compiled.unknown)
     return _forecast(compiled, binding, packing_state(packing, as_of), context, as_of, candidate)
 
 
@@ -160,6 +183,29 @@ def _packing_shipments(row, forecast, as_of, *, terminal=False, linked=False):
     return shipments
 
 
+def origin_notes(shipments):
+    # The policy preview displays result notes. History separately keeps the
+    # structured field, mode and value from each calculated scenario.
+    notes = []
+    for shipment in shipments:
+        details = shipment.details
+        forecast = details.get('forecast') if isinstance(details, dict) else details
+        if not forecast:
+            continue
+        for scenario in forecast.scenarios:
+            for assumption in scenario.assumptions:
+                field = assumption['field']
+                if field in ('supplier_country', 'packing_origin') and assumption['mode'] == 'USE_DEFAULT':
+                    note = f'{field} missing. Provisional calculation uses {assumption["value"]}.'
+                elif field in ('supplier_country_supported', 'packing_origin_supported'):
+                    note = f'Unsupported or conflicting {field.removesuffix("_supported")} evidence.'
+                else:
+                    continue
+                if note not in notes:
+                    notes.append(note)
+    return notes
+
+
 def forecast_order_arrival(order, *, as_of=None, policy=None):
     """Read-only, quantity-aware ETA. No historical replay of mutable inputs."""
     as_of = as_of if as_of is not None else timezone.now()
@@ -205,17 +251,21 @@ def forecast_order_arrival(order, *, as_of=None, policy=None):
     if sum((g[1] for g in gios), Decimal(0)) > required:
         assumptions.append('GIO quantity exceeds order quantity; reconcile allocation.')
     for key, amount, weight, entered in residual_gio_allocations(gios, packed, required):
-        context = order_context(order)
+        context = order_context(order, compiled.unknown)
         context['gio_weight_kg'] = weight
         # A saved GIO represents completed GIO allocation, but there is no
         # recorded entry into a virtual packing. Forecast from now provisionally.
         source = StageState('packing.draft', entered) if key is not None and state.stage != ORDER_DONE else state
         if key is not None:
             assumptions.append('GIO %s has no packing stage entry; forecast starts from now.' % key)
+        if context.get('packing_origin') and source.stage != ORDER_DONE:
+            assumptions.append('Virtual Packing origin follows the selected supplier country.')
         forecast = _forecast(compiled, binding, source, context, as_of, key is not None)
         shipments.append(Shipment('gio:%s' % key if key else 'unallocated', amount,
             forecast.estimated_at if forecast else None, status=forecast.status if forecast else 'incomplete', details=forecast))
     result = summarize_shipments(required, shipments)
+    if 'packing_origin_supported' in compiled.unknown:
+        assumptions.extend(origin_notes(shipments))
     result.update(shipments=shipments, assumptions=assumptions, in_transit_quantity=transit,
                   policy_id=row.pk)
     if packed > required or sum((g[1] for g in gios), Decimal(0)) > required:
@@ -248,4 +298,6 @@ def forecast_packing_arrival(packing, *, as_of=None, policy=None):
     result = summarize_shipments(required, shipments)
     result.update(shipments=shipments, forecast=None if versions and result['status'] == 'actual' else forecast,
                   policy_id=row.pk)
+    if 'packing_origin_supported' in compiled.unknown:
+        result['assumptions'] = origin_notes(shipments)
     return with_calendar_coverage(result, versions)
