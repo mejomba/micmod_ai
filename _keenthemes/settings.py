@@ -839,6 +839,8 @@ MULTI_GROUP_ACCESS_VIEW = ['factor']
  
 # Enable only after applying the scheduling migrations and seeding policies.
 # Manual management commands do not depend on the automatic-processing flag.
+# Report-only PostgreSQL JIT policy; no change to global DB settings.
+SCHEDULING_DASHBOARD_DISABLE_JIT = os.environ.get('SCHEDULING_DASHBOARD_DISABLE_JIT', '1').strip().lower() in ('1', 'true', 'yes', 'on')
 WORKFLOW_SCHEDULING_AUTO_ENABLED = os.environ.get('WORKFLOW_SCHEDULING_AUTO_ENABLED', '0').lower() in ('1', 'true', 'yes')
 if WORKFLOW_SCHEDULING_AUTO_ENABLED:
     from celery.schedules import crontab

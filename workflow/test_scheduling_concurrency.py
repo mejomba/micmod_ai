@@ -56,4 +56,23 @@ class SchedulingConcurrencyTests(TransactionTestCase):
         results = self.concurrently(refresh)
         self.assertEqual(results[0][0],results[1][0])
         self.assertEqual(sorted(r[1] for r in results),[False,True])
-        self.assertEqual(WorkflowForecast.objects.filter(content_type=self.ct,object_id=pk).count(),1)
+        forecasts = WorkflowForecast.objects.filter(content_type=self.ct, object_id=pk)
+        for stage, event in (
+            ('packing.warehouse', 'exit'),
+            ('order.trade_approval', 'entry'),
+            ('order.payment_gio', 'entry'),
+            ('packing.first_receipt', 'exit'),
+            ('packing.shipping', 'entry'),
+            ('packing.first_shipping', 'entry'),
+            ('order.first_gio_registration', 'exit'),
+            ('order.full_gio_registration', 'exit'),
+            ('order.first_packing_registration', 'exit'),
+            ('order.full_packing_registration', 'exit'),
+            ('order.first_packing_readiness', 'entry'),
+            ('order.full_packing_readiness', 'entry'),
+        ):
+            with self.subTest(stage=stage, event=event):
+                rows = forecasts.filter(target_stage=stage, target_event=event)
+                self.assertEqual(rows.count(), 1)
+                self.assertTrue(rows.get().is_current)
+        self.assertEqual(forecasts.count(), 12)

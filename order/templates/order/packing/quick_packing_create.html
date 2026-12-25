@@ -1,6 +1,7 @@
 {% extends 'partials/base_level2.html' %}
 {% load more_tags %}
 {% load humanize %}
+{% load l10n %}
 {% load accounts_tag %}
 {% load core_tags %}
 {% load order_tags %}
@@ -343,6 +344,31 @@
         margin-bottom: 12px;
     }
 
+    .pk-readiness-filter {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: .5rem 1rem;
+        margin-bottom: .75rem;
+        font-size: .85rem;
+    }
+
+    .pk-readiness-filter label {
+        display: flex;
+        align-items: center;
+        gap: .4rem;
+        margin: 0;
+    }
+
+    .pk-readiness-filter select {
+        width: auto;
+        max-width: 100%;
+    }
+
+    .pk-readiness-filter .pk-cutoff-message {
+        flex-basis: 100%;
+    }
+
     #quick-packing-list {
         border-collapse: separate !important;
         border-spacing: 0 !important;
@@ -380,6 +406,16 @@
         font-weight: 700;
     }
 
+    #quick-packing-list .packing-readiness {
+        min-width: 12rem;
+        white-space: normal;
+        text-align: start;
+    }
+
+    #quick-packing-list .packing-readiness small + small {
+        margin-top: .25rem;
+    }
+
     #quick-packing-list .quantity-in-gio {
         color: #3699ff;
         font-weight: 600;
@@ -398,6 +434,12 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
+    }
+
+    #quick-packing-list .action[data-explicit-proposal] {
+        width: auto;
+        padding-inline: .5rem;
+        white-space: nowrap;
     }
 
     .packing-meta-grid {
@@ -805,7 +847,7 @@
         font-size: 1.3rem;
     }
 
-    .packing-selected-row {
+    :is(.pk-item-shell, .packing-selected-row) {
         border: 1px solid var(--pk-border);
         border-radius: 12px;
         background: #fff;
@@ -814,7 +856,7 @@
         transition: border-color .15s ease, box-shadow .15s ease;
     }
 
-    .packing-selected-row:hover {
+    :is(.pk-item-shell, .packing-selected-row):hover {
         border-color: #c8d7ef;
         box-shadow: 0 4px 12px rgba(24, 28, 50, .05);
     }
@@ -2534,7 +2576,63 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
 .pk-ov-list-link:hover,.pk-ov-list-link:focus-visible{background:#fff;color:#237d80}
 .pk-ov-tab[aria-selected="true"]{background:#fff;color:#237d80;box-shadow:0 3px 10px #1a43501b}
 .pk-ov-tab:focus-visible{outline:2px solid #438f91;outline-offset:2px}
-.packing-layout[hidden],.pk-ov-panel[hidden]{display:none!important}
+.packing-layout[hidden],.pk-details-content[hidden],.pk-ov-panel[hidden]{display:none!important}
+.pk-details-content{display:block;width:100%;min-width:0}
+#packing-planning{display:block;width:100%;min-width:0;margin-top:20px}
+#packing-planning .pk-card-header{display:block}
+#packing-planning .pk-card-title{margin:0}
+#packing-planning-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;align-items:end}
+#packing-planning-filters>label{min-width:0;margin:0;font-size:.82rem;font-weight:600}
+#packing-planning-filters .form-control,#packing-planning-filters .form-select{width:100%;min-width:0;margin-top:4px}
+#packing-planning-filters .pk-plan-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;grid-column:1/-1}
+#packing-planning-filters .pk-plan-actions label{font-size:.82rem;margin:0}
+#packing-planning-results{min-width:0;max-width:100%}
+#packing-planning-results .table-responsive{width:100%;overflow-x:auto}
+@media(max-width:576px){#packing-planning-filters{grid-template-columns:minmax(0,1fr)}}
+#formset-container:empty{min-height:0}
+.pk-proposal-row{border-inline-start:3px solid #c9ab72}
+.pk-rejected-proposals{border:1px solid #e4e6ef;border-radius:8px;padding:10px;margin-top:8px}
+.pk-rejected-proposals > summary,.pk-proposal-audit > summary{cursor:pointer}
+.pk-rejected-proposals > summary > small{margin-inline-start:8px}
+.pk-rejected-proposals[open] > summary{margin-bottom:10px}
+.pk-proposal-audit{margin-top:5px}
+.pk-proposal-audit time{display:inline-block;margin-inline-start:6px;white-space:nowrap}
+.pk-numeric-control{display:block;position:relative;min-width:0;width:100%}
+.pk-numeric-control > input[type="number"]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.pk-numeric-editor:dir(ltr){text-align:left}
+.pk-numeric-control:dir(rtl) .pk-numeric-editor{text-align:right}
+.pk-numeric-editor[aria-invalid="true"]{border-color:var(--bs-danger)}
+.pk-comment-button{display:inline-flex;align-items:center;gap:.3rem;white-space:nowrap}
+.pk-comment-tools{display:flex;align-items:center;flex-wrap:wrap;gap:.375rem}
+.packing-existing-row .pk-row-top:has(.pk-comment-tools){flex-wrap:wrap}
+.pk-proposal-quantities,.pk-proposal-actions,.pk-proposal-decisions{display:flex;align-items:center;flex-wrap:wrap;gap:.375rem}
+.pk-proposal-quantities{column-gap:1rem;overflow-wrap:anywhere}
+.pk-proposal-quantities strong{unicode-bidi:isolate}
+.pk-proposal-identity{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .75rem;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.pk-proposal-identity .pk-row-title,.pk-proposal-identity .pk-row-part{width:auto;min-width:0;margin-top:0;padding-inline-end:0;white-space:normal;overflow-wrap:anywhere}
+.pk-proposal-identity .pk-row-part{display:inline}
+.pk-other-proposals{max-width:100%;min-width:0}
+.pk-other-proposals summary{cursor:pointer}
+.pk-other-proposals ul{list-style:none;padding-inline-start:1rem;margin:.25rem 0 0;max-height:10rem;overflow-y:auto}
+.pk-other-proposals li{display:flex;justify-content:space-between;align-items:baseline;gap:.75rem}
+.pk-other-proposals bdi{min-width:0;overflow-wrap:anywhere}
+.pk-other-proposals strong{white-space:nowrap}
+.pk-proposal-actions .pk-comment-tools{margin-inline-start:auto}
+.pk-proposal-actions [data-proposal-decision]:empty{display:none}
+.pk-proposal-decisions{flex-wrap:nowrap;min-width:0}
+.pk-proposal-decisions .btn{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.pk-comment-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.pk-comment-file{display:flex;align-items:center;gap:.5rem;min-width:0;margin-top:.4rem}
+.pk-comment-file bdi{flex:1;min-width:0;overflow-wrap:anywhere}
+.pk-comment-file small{white-space:nowrap}
+#pk-comment-modal article,#pk-comment-files{min-width:0;max-width:100%}
+#pk-comment-modal [data-comment-history]{grid-template-columns:minmax(0,1fr)}
+.pk-proposal-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px;margin-top:8px}
+.pk-proposal-fields label{min-width:0}
+.pk-proposal-row .pk-row-main{display:block}
+.pk-proposal-row .pk-row-top{display:flex;flex-wrap:wrap}
+:is(.pk-item-shell, .packing-selected-row).has-save-error{border-color:var(--bs-danger)}
+@media(max-width:576px){.pk-proposal-fields{grid-template-columns:minmax(0,1fr)}}
 .pk-ov-panel{margin-bottom:30px;direction:rtl}
 .pk-ov-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:15px}
 .pk-ov-kpi,.pk-ov-card,.pk-ov-extra-item{background:#fff;border:1px solid #e2e9ef;border-radius:14px;padding:16px 18px;box-shadow:0 5px 18px #1e41500b}
@@ -2747,7 +2845,8 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                 <div id="pk-ov-issues" class="pk-ov-issues" role="status" aria-live="polite"></div>
             </section>
             {% endif %}
-            <div class="packing-layout{% if not can_add_items %} packing-layout-form-only{% endif %}{% if state_index > 0 %} packing-layout-workflow-rows{% endif %}"{% if packing_object %} id="pk-details-panel" role="tabpanel" aria-labelledby="pk-tab-details"{% endif %}>
+            <div class="pk-details-content"{% if packing_object %} id="pk-details-panel" role="tabpanel" aria-labelledby="pk-tab-details"{% endif %}>
+            <div class="packing-layout{% if not can_add_items %} packing-layout-form-only{% endif %}{% if state_index > 0 %} packing-layout-workflow-rows{% endif %}">
                 {% if can_add_items %}
                 <section class="pk-card packing-source-panel" id="packing-source-panel">
                     <div class="pk-card-header">
@@ -2757,12 +2856,34 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                                 <span data-key="packing_available_orders">Orders Available for Packing</span>
                             </h2>
                             <div class="pk-card-help mt-1">
-                                <span data-key="packing_available_orders_help">Only orders with usable GIO quantity are shown.</span>
+                                <span data-key="packing_available_orders_help">Actual capacity allows allocation. Other eligible orders can be proposed.</span>
                             </div>
                         </div>
                     </div>
 
                     <div class="pk-card-body pk-source-table">
+                        {% if picker_today %}
+                        <div id="pk-readiness-filter" class="pk-readiness-filter" data-today="{{ picker_today|date:'Y-m-d' }}">
+                            <label>
+                                <input id="pk-ready-enable" type="checkbox" disabled aria-describedby="pk-cutoff-message">
+                                <span data-key="pk_ready_by">Ready by estimated shipping start</span>
+                            </label>
+                            <select id="pk-ready-mode" class="form-select form-select-sm" disabled
+                                    aria-label="Readiness target" data-aria-key="pk_ready_target">
+                                <option value="partial" data-key="pk_ready_partial">At least part</option>
+                                <option value="full" data-key="pk_ready_full">Full remainder</option>
+                            </select>
+                            <label>
+                                <input id="pk-ready-gio" type="checkbox" disabled>
+                                <span data-key="pk_ready_gio">Include dates requiring further GIO</span>
+                            </label>
+                            <small id="pk-cutoff-message" class="pk-cutoff-message text-muted" role="status">
+                                <span data-key="pk_ready_missing">Enter a valid estimated shipping start date.</span>
+                                <span data-key="pk_ready_past" hidden>Choose today or later. Current capacity cannot establish past readiness.</span>
+                                <span data-key="pk_ready_sort" hidden>Readiness sorting uses the selected target. Available now sorts as today.</span>
+                            </small>
+                        </div>
+                        {% endif %}
                         <div class="table-responsive">
                             <table id="quick-packing-list" class="table w-100"></table>
                         </div>
@@ -2994,6 +3115,13 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                             {% endif %}
 
                             <div id="packing-header" data-packing-warehouse-stage="{{ is_warehouse_stage|yesno:'true,false' }}">
+                                {% if packing_object %}
+                                    <div class="pk-comment-tools mb-2">
+                                        {% include 'order/packing/comment_button.html' with kind='packing' target_id=packing_object.pk count=packing_object.quick_comment_count label=packing_object.packing_number|default:packing_object.pk title_key='pk_comment_document' %}
+                                    </div>
+                                {% else %}
+                                    <small class="text-muted d-block mb-2" data-key="pk_comment_save_first">برای ثبت کامنت ابتدا ذخیره کنید.</small>
+                                {% endif %}
                                 {% if not packing_object %}
                                     <div class="pk-workflow-description pk-workflow-description-create">
                                         <label for="packing-workflow-description-create" data-key="packing_workflow_description">توضیحات جریان کاری</label>
@@ -3318,7 +3446,7 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
 
                                 {{ formset.management_form }}
 
-                                <div id="packing-empty-state" class="pk-empty-state{% if packings %} d-none{% endif %}">
+                                <div id="packing-empty-state" class="pk-empty-state{% if packings or proposal_rows %} d-none{% endif %}">
                                     <div class="empty-icon">＋</div>
                                     <div class="fw-bold text-dark mb-1" data-key="packing_empty_title">No order selected yet</div>
                                     <div data-key="packing_empty_help">Use the add button in the orders table.</div>
@@ -3328,6 +3456,7 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                                     {% for packing_item in packings %}
                                         <div
                                             class="packing-selected-row packing-existing-row"
+                                            data-packing-row="actual" data-save-row="existing-{{ packing_item.pk|unlocalize }}"
                                             data-order-id="{{ packing_item.order_id }}"
                                             data-item-id="{{ packing_item.pk }}"
                                             data-carton-quantity="{{ packing_item.carton_quantity|default_if_none:'' }}"
@@ -3364,11 +3493,26 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                                                 <div class="pk-row-top">
                                                     <div class="min-w-0">
                                                         <div class="pk-row-title" title="{{ packing_item.order.order_number|default:packing_item.order_id }}"><span class="pk-row-number" aria-label="Row number">{{ forloop.counter }}</span>{{ packing_item.order.order_number|default:packing_item.order_id }}</div>
+                                                        {% if packing_item.quick_confirmed_proposal %}
+                                                            <span class="badge badge-light-success" data-key="pk_confirmed_actual"
+                                                                  title="{{ packing_item.quick_confirmed_proposal.note }}">واقعی · تأیید پیشنهاد</span>
+                                                            {% include 'order/packing/proposal_audit.html' with proposal=packing_item.quick_confirmed_proposal %}
+                                                        {% else %}
+                                                            <span class="badge badge-light-secondary" data-key="pk_actual_row">واقعی</span>
+                                                        {% endif %}
                                                         <div class="pk-row-part">
                                                             <span class="me-2" title="{{ packing_item.order.final_item.sku|default:'-' }}">SKU: <b>{{ packing_item.order.final_item.sku|default:"-" }}</b></span>
                                                             <span title="{{ packing_item.part_number|default:'-' }}">{% if state_index > 0 %}<span class="pk-row-part-label" data-key="packing_part_number_label">Part Number</span>: {% endif %}{{ packing_item.part_number|default:"-" }}</span>
                                                         </div>
                                                     </div>
+                                                    {% if packing_item.quick_comment_count != None or packing_item.quick_confirmed_proposal %}
+                                                        <div class="pk-comment-tools">
+                                                            {% include 'order/packing/comment_button.html' with kind='item' target_id=packing_item.pk count=packing_item.quick_comment_count label=packing_item.order.order_number|default:packing_item.pk title_key='pk_comment_item' %}
+                                                            {% if packing_item.quick_confirmed_proposal %}
+                                                                {% include 'order/packing/comment_button.html' with kind='proposal' target_id=packing_item.quick_confirmed_proposal.pk count=packing_item.quick_confirmed_proposal.quick_comment_count label=packing_item.order.order_number|default:packing_item.quick_confirmed_proposal.pk title_key='pk_comment_original_proposal' %}
+                                                            {% endif %}
+                                                        </div>
+                                                    {% endif %}
                                                     {% if can_add_items %}
                                                         <div class="pk-existing-actions">
                                                             <button type="button" class="btn btn-sm btn-light-info pk-row-history-button pk-change-history-trigger"
@@ -3519,7 +3663,7 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                                                                 <input type="number" min="0" step="0.000001" inputmode="decimal" class="form-control"
                                                                        name="existing-{{ packing_item.pk }}-volume"
                                                                        data-packing-volume data-calculated-volume="{{ packing_item.calculated_volume|default_if_none:'' }}"
-                                                                       value="{{ packing_item.effective_volume|default_if_none:'' }}">
+                                                                       value="{% if packing_item.volume_is_confirmed %}{{ packing_item.volume|default_if_none:'' }}{% else %}{{ packing_item.effective_volume|default_if_none:'' }}{% endif %}">
                                                                 <input type="hidden" name="existing-{{ packing_item.pk }}-volume_is_confirmed"
                                                                        value="{{ packing_item.volume_is_confirmed|yesno:'1,0' }}">
                                                                 <small class="text-muted d-block mt-1" data-key="packing_volume_calculation_hint">Calculated from Length × Width × Height ÷ 1,000,000.</small>
@@ -3568,31 +3712,31 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                                                     <div class="pk-row-readonly-grid">
                                                         <div class="pk-stat">
                                                             <span class="pk-mini-label" data-key="packing_quantity_this">Packing Quantity</span>
-                                                            <strong>{{ packing_item.quantity|floatformat:"-4g" }}</strong>
+                                                            <strong data-pk-number>{{ packing_item.quantity|default_if_none:"—"|unlocalize }}</strong>
                                                         </div>
 
                                                         <div class="pk-stat">
                                                             <span class="pk-mini-label" data-key="packing_row_total_weight">Row Total Weight</span>
-                                                            <strong>{{ packing_item.net_weight_kg|floatformat:"-4g" }}</strong>
+                                                            <strong data-pk-number>{{ packing_item.net_weight_kg|default_if_none:"—"|unlocalize }}</strong>
                                                         </div>
 
                                                         <div class="pk-stat">
                                                             <span class="pk-mini-label" data-key="packing_gross_weight">Gross Weight</span>
-                                                            <strong>{{ packing_item.gross_weight_kg|default_if_none:"-"|floatformat:"-4g" }}</strong>
+                                                            <strong data-pk-number>{{ packing_item.gross_weight_kg|default_if_none:"—"|unlocalize }}</strong>
                                                         </div>
                                                         <div class="pk-stat">
                                                             <span class="pk-mini-label" data-key="packing_volume">Volume</span>
-                                                            <strong>{{ packing_item.volume|default_if_none:"—" }}</strong>
+                                                            <strong data-pk-number>{{ packing_item.volume|default_if_none:"—"|unlocalize }}</strong>
                                                         </div>
 
                                                         {% if is_warehouse_stage %}
                                                             <div class="pk-stat">
                                                                 <span class="pk-mini-label" data-key="packing_arrived_quantity">Total Received Quantity</span>
-                                                                <strong>{{ packing_item.wh_receipt_quantity|default_if_none:"—"|floatformat:"-4g" }}</strong>
+                                                                <strong data-pk-number>{{ packing_item.wh_receipt_quantity|default_if_none:"—"|unlocalize }}</strong>
                                                             </div>
                                                             <div class="pk-stat">
                                                                 <span class="pk-mini-label" data-key="packing_ruined_quantity">Damaged Quantity</span>
-                                                                <strong>{{ packing_item.ruined_quantity|default_if_none:"—"|floatformat:"-4g" }}</strong>
+                                                                <strong data-pk-number>{{ packing_item.ruined_quantity|default_if_none:"—"|unlocalize }}</strong>
                                                             </div>
                                                         {% endif %}
                                                         {% if packing_item.wh_destination %}
@@ -3639,7 +3783,7 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
 
                                                         <div class="pk-stat">
                                                             <span class="pk-mini-label" data-key="packing_carton_quantity">Carton Count</span>
-                                                            <strong>{{ packing_item.carton_quantity|default_if_none:"—" }}</strong>
+                                                            <strong>{{ packing_item.carton_quantity|default_if_none:"—"|intcomma }}</strong>
                                                         </div>
 
                                                         <div class="pk-stat">
@@ -3750,7 +3894,7 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                                                             <input type="number" min="0" step="0.000001" inputmode="decimal" class="form-control"
                                                                    name="existing-{{ packing_item.pk }}-volume"
                                                                    data-packing-volume data-calculated-volume="{{ packing_item.calculated_volume|default_if_none:'' }}"
-                                                                   value="{{ packing_item.effective_volume|default_if_none:'' }}" disabled>
+                                                                   value="{% if packing_item.volume_is_confirmed %}{{ packing_item.volume|default_if_none:'' }}{% else %}{{ packing_item.effective_volume|default_if_none:'' }}{% endif %}" disabled>
                                                             <input type="hidden" name="existing-{{ packing_item.pk }}-volume_is_confirmed"
                                                                    value="{{ packing_item.volume_is_confirmed|yesno:'1,0' }}" disabled>
                                                             <small class="text-muted d-block mt-1" data-key="packing_volume_calculation_hint">Calculated from Length × Width × Height ÷ 1,000,000.</small>
@@ -3785,6 +3929,7 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                                 {% else %}
                                     <div id="formset-container" class="d-none"></div>
                                 {% endif %}
+                                {% include 'order/packing/proposals.html' %}
                             </div>
 
                             <div class="pk-summary">
@@ -3868,6 +4013,9 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                     </div>
                 </aside>
             </div>
+            {% if show_packing_planning %}{% include 'order/packing/planning.html' %}
+            {% include 'order/consolidation/panel.html' with mode='packing' fa=packing_planning_fa only %}{% endif %}
+            </div>
         </div>
     </div>
 </div>
@@ -3935,6 +4083,7 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                             </div>
 
 {% if packing_object %}
+{% include 'order/packing/comment_modal.html' %}
 <div class="modal fade pk-change-history-modal" id="pk-change-history-modal" tabindex="-1"
      aria-labelledby="pk-change-history-modal-title" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
@@ -4082,9 +4231,11 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
     <span data-key="packing_sku_label">SKU</span>
 </div>
 
+<script src="{% static 'order/js/packing_proposals.js' %}"></script>
+<script src="{% static 'order/js/packing_comments.js' %}"></script>
 <script>
 (function () {
-    const listUrl = "{% url 'order:quick_packing.datatable' %}";
+    const listUrl = "{% url 'order:quick_packing.datatable' %}?mode=unified{% if packing_object %}&packing={{ packing_object.pk|unlocalize }}{% endif %}&lang={{ packing_planning_fa|yesno:'fa,en' }}";
     const submitUrl = "{% if packing_object %}{% url 'order:quick_packing' packing_object.pk %}{% else %}{% url 'order:quick_packing' %}{% endif %}";
     const canAddItems = {{ can_add_items|yesno:"true,false" }};
     const isSuperuser = {{ is_superuser|yesno:"true,false" }};
@@ -4281,8 +4432,12 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
         }
         setPreview(fxMoney(sum) + ' ' + fxCurrencyName(target));
     }
+    let fxDisplayedTotals;
     function fxRenderRates(totals) {
         if (!fxRatesHost) return;
+        fxDisplayedTotals = totals;
+        const controls = new Map(Array.from(fxRatesHost.querySelectorAll('[data-fx-rate-key]'),
+            input => [input.dataset.fxRateKey, input]));
         fxRatesHost.replaceChildren();
         const target = fxTarget();
         const sources = [...totals.values()]
@@ -4311,28 +4466,38 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
             sourceAmount.textContent = fxMoney(source.amount) + ' ' + source.title;
             card.appendChild(sourceAmount);
             if (fxEditable) {
-                const input = document.createElement('input');
-                input.type = 'number';
-                input.min = '0.00000001';
-                input.step = '0.00000001';
-                input.inputMode = 'decimal';
-                input.className = 'form-control';
-                input.value = String(fxRates[source.id] || '');
-                input.setAttribute('aria-label', label.textContent);
-                input.addEventListener('input', () => {
-                    if (input.value.trim()) fxRates[source.id] = input.value.trim();
-                    else delete fxRates[source.id];
-                    fxSyncHidden();
-                    fxUpdateConvertedTotal(totals);
-                });
-                card.appendChild(input);
+                const key = target + ':' + source.id;
+                const existing = controls.get(key);
+                if (existing) {
+                    card.appendChild(existing.parentElement);
+                    existing.parentElement.querySelector('.pk-numeric-editor')
+                        .setAttribute('aria-label', label.textContent);
+                } else {
+                    const input = document.createElement('input');
+                    input.type = 'number';
+                    input.min = '0.00000001';
+                    input.step = '0.00000001';
+                    input.inputMode = 'decimal';
+                    input.className = 'form-control';
+                    input.dataset.fxRateKey = key;
+                    input.value = String(fxRates[source.id] || '');
+                    input.setAttribute('aria-label', label.textContent);
+                    input.addEventListener('input', () => {
+                        if (input.value.trim()) fxRates[source.id] = input.value.trim();
+                        else delete fxRates[source.id];
+                        fxSyncHidden();
+                        fxUpdateConvertedTotal(fxDisplayedTotals);
+                    });
+                    card.appendChild(input);
+                    syncPackingNumericInput(input);
+                }
                 const help = document.createElement('small');
                 help.textContent = fxText('packing_fx_rate_hint', 'Use a positive exchange rate.');
                 card.appendChild(help);
             } else {
                 const value = document.createElement('strong');
                 value.textContent = fxRateFor(source.id) === null
-                    ? '—' : String(fxRates[source.id]);
+                    ? '—' : packingNumericDisplay(fxRates[source.id]);
                 card.appendChild(value);
             }
             const xeLink = fxXePage(source.id, target);
@@ -4875,10 +5040,18 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
         // Warehouse receipts are not carton metadata edits.
         if (isWarehouseStage && !isSuperuser) return true;
         const groups = new Map();
+        const touched = new Set();
         document.querySelectorAll('.packing-selected-row').forEach(row => {
             if (row.classList.contains('is-pending-delete')) return;
             const item = cartonRowData(row);
             const key = cartonNumberKey(item.number);
+            const existing = row.classList.contains('packing-existing-row');
+            const oldKey = cartonNumberKey(row.dataset.cartonNumber);
+            if (!existing || oldKey !== key
+                    || cartonSizeKey(row.dataset.cartonSize) !== cartonSizeKey(item.size)) {
+                if (oldKey) touched.add(oldKey);
+                if (key) touched.add(key);
+            }
             if (!key) {
                 if (item.sizeInput) {
                     item.sizeInput.setCustomValidity('');
@@ -4892,7 +5065,20 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
             groups.get(key).push(item);
         });
         let valid = true;
-        groups.forEach(items => {
+        groups.forEach((items, groupKey) => {
+            // Match the server's touched-group rule. Existing inconsistent
+            // cartons must not block unrelated receipt/description edits.
+            if (!touched.has(groupKey)) {
+                items.forEach(item => {
+                    const input = item.sizeInput;
+                    if (!input) return;
+                    input.setCustomValidity('');
+                    input.classList.remove('pk-carton-size-invalid');
+                    const warning = input.parentElement.querySelector('.pk-carton-size-warning');
+                    if (warning) warning.hidden = true;
+                });
+                return;
+            }
             const known = new Map();
             items.forEach(item => {
                 const key = cartonSizeKey(item.size);
@@ -5020,7 +5206,14 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
         return parts;
     }
 
+    function unchangedLegacyPackingSize(sizeInput) {
+        return sizeInput && sizeInput.name.startsWith('existing-')
+            && sizeInput.value.trim() === sizeInput.defaultValue.trim()
+            && parsePackingSizeClient(sizeInput.value) === null;
+    }
+
     function showPackingSizeWarning(row) {
+        if (row?.classList.contains('is-pending-delete')) return true;
         const sizeInput = row?.querySelector('input[name$="-size"]');
         const warning = sizeInput?.parentElement.querySelector('.pk-size-format-warning');
         if (!sizeInput || !warning || sizeInput.disabled) return true;
@@ -5030,10 +5223,15 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
             'packing_size_format_invalid',
             'Enter three positive dimensions separated by *, x or × (e.g. 40*30*20).'
         );
-        return valid;
+        // An unchanged legacy value is a warning, not a blocker for
+        // unrelated edits. A new size/manual-volume edit must be valid.
+        const volumeInput = row.querySelector('input[data-packing-volume]');
+        return valid || (unchangedLegacyPackingSize(sizeInput)
+            && volumeInput?.dataset.volumeEdited !== '1');
     }
 
     function showPackingVolumeWarning(input) {
+        syncPackingNumericInput(input);
         const warning = input.closest('.pk-volume-field')?.querySelector('.pk-volume-warning');
         if (!warning) return;
         const raw = input.value.trim();
@@ -5060,6 +5258,12 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
         const sizeInput = row.querySelector('input[name$="-size"]');
         const confirmationInput = row.querySelector('input[name$="-volume_is_confirmed"]');
         const confirmed = confirmationInput?.value === '1';
+        if (unchangedLegacyPackingSize(sizeInput)) {
+            showPackingSizeWarning(row);
+            input.dataset.calculatedVolume = '';
+            showPackingVolumeWarning(input);
+            return;
+        }
         if (!showPackingSizeWarning(row)) {
             input.dataset.calculatedVolume = '';
             if (!confirmed) input.value = '';
@@ -5225,6 +5429,9 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
 
     function packingAjaxError(xhr) {
         const payload = xhr?.responseJSON || {};
+        if (payload.message_fa && payload.message_en) {
+            return workflowUiLanguage() === 'fa' ? payload.message_fa : payload.message_en;
+        }
         if (xhr?.status === 0) return localizedPackingError('packing_err_network');
         if (xhr?.status === 403) return localizedPackingError('packing_err_forbidden');
         const error = payload?.res?.ERROR ?? payload?.error ?? payload?.detail;
@@ -5492,7 +5699,9 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                 "packing_err_preview_failed": "دریافت پیش‌نمایش انتقال‌های سپیدار ناموفق بود.",
                 "packing_err_send_failed": "ارسال انتقال به سپیدار ناموفق بود.",
                 "packing_err_form_invalid_value": "مقدار «{field}» معتبر نیست.",
-                "packing_err_packing_capacity": "تعداد یکی از ردیف‌ها از ظرفیت مجاز پکینگ بیشتر است.",
+                "packing_err_packing_capacity": "تعداد از ظرفیت واقعی فعلی پکینگ بیشتر است.",
+                "packing_err_order_unavailable": "سفارش دیگر برای پکینگ واقعی در دسترس نیست.",
+                "packing_err_invalid_packing_quantity": "تعداد پکینگ باید مثبت و معتبر باشد.",
                 "packing_err_assignee_required": "برای تغییر مسئول، یک کاربر انتخاب کنید."
         },
         "en": {
@@ -5588,12 +5797,91 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                 "packing_err_preview_failed": "Could not load the Sepidar transfer preview.",
                 "packing_err_send_failed": "Could not send the transfer to Sepidar.",
                 "packing_err_form_invalid_value": "The value for {field} is invalid.",
-                "packing_err_packing_capacity": "One row quantity exceeds the available Packing capacity.",
+                "packing_err_packing_capacity": "The quantity exceeds current Packing capacity.",
+                "packing_err_order_unavailable": "The order is no longer available for actual Packing.",
+                "packing_err_invalid_packing_quantity": "Enter a valid positive Packing quantity.",
                 "packing_err_assignee_required": "Select a user before changing the assignee."
         }
 };
     const packingPageLabels = {
         fa: {
+            pk_invalid_number: "عدد معتبر با دقت مجاز وارد کنید.",
+            pk_comment_document: "کامنت‌های سند پکینگ",
+            pk_comment_item: "کامنت‌های ردیف واقعی",
+            pk_comment_proposal: "کامنت‌های پیشنهاد",
+            pk_comment_original_proposal: "کامنت‌های پیشنهاد اولیه",
+            pk_comment_removed_item: "کامنت‌های ردیف واقعی حذف‌شده",
+            pk_comment_save_first: "برای ثبت کامنت ابتدا ذخیره کنید.",
+            pk_comment_text: "کامنت ساده",
+            pk_comment_save: "ثبت کامنت",
+            pk_comment_empty: "هنوز کامنتی ثبت نشده است.",
+            pk_comment_loading: "در حال بارگذاری…",
+            pk_comment_saved: "کامنت ثبت شد.",
+            pk_comment_invalid: "کامنتی بین ۱ تا ۱۰۰۰ نویسه وارد کنید.",
+            pk_comment_forbidden: "شما مجوز ثبت کامنت برای این مورد را ندارید.",
+            pk_comment_error: "دریافت یا ثبت کامنت ناموفق بود. دوباره تلاش کنید.",
+            pk_comment_unknown_author: "نویسنده نامشخص",
+            pk_comment_legacy: "کامنت قبلی",
+            pk_attachment_label: "پیوست‌ها",
+            pk_attachment_limits: "حداکثر {count} فایل، هر فایل {each} مِبی‌بایت و مجموع {total} مِبی‌بایت. نام تا {name} نویسه. PDF، XLSX، DOCX، CSV، TXT، PNG، JPG، JPEG.",
+            pk_attachment_remove: "حذف فایل از انتخاب",
+            pk_attachment_download: "دریافت فایل",
+            pk_attachment_uploading: "در حال بارگذاری کامنت و فایل‌ها…",
+            pk_attachment_count: "تعداد فایل‌ها بیش از حد مجاز است. فایل‌های کمتری انتخاب کنید.",
+            pk_attachment_size: "هر فایل باید غیرخالی و در محدودهٔ حجم مجاز باشد.",
+            pk_attachment_total: "مجموع حجم فایل‌ها بیش از حد مجاز است.",
+            pk_attachment_name: "نام کوتاه و مجاز بدون مسیر یا نویسه‌های خاص انتخاب کنید.",
+            pk_attachment_type: "این نوع فایل پشتیبانی نمی‌شود.",
+            pk_attachment_invalid: "محتوا و قالب فایل را بررسی کنید. کامنت ثبت نشد.",
+            pk_attachment_id: "شناسهٔ کامنت خارج از محدودهٔ پیوست است. می‌توانید فقط متن را ثبت کنید.",
+            pk_attachment_failed: "بارگذاری ناموفق بود. پیش از تلاش دوباره تاریخچه را بررسی کنید.",
+            pk_attachment_cleanup: "بارگذاری ناموفق بود و پاک‌سازی کامل نشد. با مدیر سامانه تماس بگیرید.",
+            pk_actual_row: 'واقعی',
+            pk_propose: 'پیشنهاد',
+            pk_proposal_only: 'فقط پیشنهاد',
+            pk_order_stage: 'مرحلهٔ فعلی',
+            pk_eligibility: 'واجد شرایط',
+            pk_actual_capacity: 'ظرفیت واقعی فعلی',
+            pk_other_pending: 'پیشنهادهای در انتظار در پکینگ‌های دیگرِ قابل مشاهده',
+            pk_other_pending_empty: 'پیشنهاد دیگری در دسترس نیست.',
+            pk_proposed: 'پیشنهادی',
+            pk_unsaved: 'ذخیره‌نشده',
+            pk_pending: 'در انتظار',
+            pk_confirmed_actual: 'واقعی · تأیید پیشنهاد',
+            pk_confirmed_history: 'تأییدشده · ردیف واقعی حذف شده',
+            pk_rejected: 'ردشده',
+            pk_proposal_eligible: 'مجاز برای پیشنهاد',
+            pk_proposal_ineligible: 'در حال حاضر غیرمجاز برای پیشنهاد',
+            pk_proposed_quantity: 'مقدار پیشنهادی',
+            pk_rejected_history: 'پیشنهادهای ردشده',
+            pk_rejected_quantity: 'مجموع مقدار سابقهٔ رد',
+            pk_proposal_audit: 'جزئیات ثبت و تصمیم',
+            pk_proposed_by: 'پیشنهاددهنده',
+            pk_confirmed_by: 'تأییدکننده',
+            pk_rejected_by: 'ردکننده',
+            pk_order_total: 'تعداد کل سفارش',
+            pk_readiness: 'آمادگی پکینگ',
+            pk_ready_by: 'آماده تا تاریخ پیش‌بینی شروع حمل',
+            pk_ready_target: 'مبنای آمادگی',
+            pk_ready_partial: 'حداقل بخشی از مانده',
+            pk_ready_full: 'کل مانده',
+            pk_ready_gio: 'شامل تاریخ‌های نیازمند ثبت بیشتر GIO',
+            pk_ready_missing: 'تاریخ معتبر پیش‌بینی شروع حمل را وارد کنید.',
+            pk_ready_past: 'امروز یا تاریخ بعدی را انتخاب کنید. ظرفیت فعلی آمادگی گذشته را نشان نمی‌دهد.',
+            pk_ready_sort: 'مرتب‌سازی آمادگی بر اساس گزینهٔ انتخابی است. ظرفیت قابل استفاده اکنون با تاریخ امروز مرتب می‌شود.',
+            packing_available_orders_help: 'تخصیص با ظرفیت واقعی انجام می‌شود. سایر سفارش‌های مجاز را می‌توانید پیشنهاد دهید.',
+            packing_order_remaining: 'باقی‌مانده سفارش',
+            pk_proposal_note: 'یادداشت',
+            pk_remove_proposal: 'حذف پیشنهاد ثبت‌نشده',
+            pk_edit_proposal: 'ویرایش پیشنهاد',
+            pk_confirm_proposal: 'تأیید تخصیص',
+            pk_reject_proposal: 'رد پیشنهاد',
+            pk_stage_edit: 'ویرایش در انتظار ذخیره است',
+            pk_stage_confirm: 'تأیید در انتظار ذخیره است',
+            pk_stage_reject: 'رد در انتظار ذخیره است',
+            pk_save_before_workflow: 'ابتدا تغییرات ردیف‌ها را با ثبت پکینگ ذخیره کنید.',
+            pk_selected_actual: 'ردیف واقعی انتخاب شد',
+            pk_selected_proposal: 'ردیف پیشنهادی انتخاب شد',
             back: 'عودت',
             next: 'تکمیل',
             close: 'بستن',
@@ -5718,6 +6006,83 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
             packing_commercial_card: 'کارت بازرگانی'
         },
         en: {
+            pk_invalid_number: "Enter a valid number with the required precision.",
+            pk_comment_document: "Packing comments",
+            pk_comment_item: "Actual row comments",
+            pk_comment_proposal: "Proposal comments",
+            pk_comment_original_proposal: "Original proposal comments",
+            pk_comment_removed_item: "Removed actual row comments",
+            pk_comment_save_first: "Save to enable comments.",
+            pk_comment_text: "Simple comment",
+            pk_comment_save: "Post comment",
+            pk_comment_empty: "No comments yet.",
+            pk_comment_loading: "Loading…",
+            pk_comment_saved: "Comment posted.",
+            pk_comment_invalid: "Enter a comment of 1–1,000 characters.",
+            pk_comment_forbidden: "You cannot post comments on this target.",
+            pk_comment_error: "Could not load or save comments. Try again.",
+            pk_comment_unknown_author: "Unknown author",
+            pk_comment_legacy: "Earlier comment",
+            pk_attachment_label: "Attachments",
+            pk_attachment_limits: "Up to {count} files, {each} MiB each, {total} MiB total. Names up to {name} characters. PDF, XLSX, DOCX, CSV, TXT, PNG, JPG, JPEG.",
+            pk_attachment_remove: "Remove file",
+            pk_attachment_download: "Download",
+            pk_attachment_uploading: "Uploading comment and files…",
+            pk_attachment_count: "Too many files. Remove files or select fewer.",
+            pk_attachment_size: "Each file must be nonempty and within the individual size limit.",
+            pk_attachment_total: "The combined file size exceeds the limit.",
+            pk_attachment_name: "Use a shorter, safe filename without paths or special characters.",
+            pk_attachment_type: "This file type is not supported.",
+            pk_attachment_invalid: "Check the file contents and format. The comment was not saved.",
+            pk_attachment_id: "This comment ID is outside the attachment range. You can post text only.",
+            pk_attachment_failed: "Upload failed. Check the history before trying again.",
+            pk_attachment_cleanup: "Upload failed and cleanup was incomplete. Contact the administrator.",
+            pk_actual_row: 'Actual',
+            pk_propose: 'Propose',
+            pk_proposal_only: 'Proposal only',
+            pk_order_stage: 'Current stage',
+            pk_eligibility: 'Eligibility',
+            pk_actual_capacity: 'Current actual capacity',
+            pk_other_pending: 'Pending in other accessible packings',
+            pk_other_pending_empty: 'No other accessible pending proposals.',
+            pk_proposed: 'Proposed',
+            pk_unsaved: 'Unsaved',
+            pk_pending: 'Pending',
+            pk_confirmed_actual: 'Actual · Approved proposal',
+            pk_confirmed_history: 'Confirmed · actual row removed',
+            pk_rejected: 'Rejected',
+            pk_proposal_eligible: 'Eligible for proposal',
+            pk_proposal_ineligible: 'Currently ineligible for proposal',
+            pk_proposed_quantity: 'Proposed quantity',
+            pk_rejected_history: 'Rejected proposals',
+            pk_rejected_quantity: 'Total historical rejected quantity',
+            pk_proposal_audit: 'Proposal and decision details',
+            pk_proposed_by: 'Proposed by',
+            pk_confirmed_by: 'Approved by',
+            pk_rejected_by: 'Rejected by',
+            pk_order_total: 'Total order quantity',
+            pk_readiness: 'Packing readiness',
+            pk_ready_by: 'Ready by estimated shipping start',
+            pk_ready_target: 'Readiness target',
+            pk_ready_partial: 'At least part',
+            pk_ready_full: 'Full remainder',
+            pk_ready_gio: 'Include dates requiring further GIO',
+            pk_ready_missing: 'Enter a valid estimated shipping start date.',
+            pk_ready_past: 'Choose today or later. Current capacity cannot establish past readiness.',
+            pk_ready_sort: 'Readiness sorting uses the selected target. Available now sorts as today.',
+            packing_available_orders_help: 'Actual capacity allows allocation. Other eligible orders can be proposed.',
+            packing_order_remaining: 'Remaining in Order',
+            pk_proposal_note: 'Note',
+            pk_remove_proposal: 'Remove unsaved proposal',
+            pk_edit_proposal: 'Edit proposal',
+            pk_confirm_proposal: 'Confirm allocation',
+            pk_reject_proposal: 'Reject proposal',
+            pk_stage_edit: 'Edit pending Save Packing',
+            pk_stage_confirm: 'Confirmation pending Save Packing',
+            pk_stage_reject: 'Rejection pending Save Packing',
+            pk_save_before_workflow: 'Save Packing row changes before changing the workflow.',
+            pk_selected_actual: 'Actual row selected',
+            pk_selected_proposal: 'Proposal row selected',
             back: 'Back',
             next: 'Complete',
             close: 'Close',
@@ -6063,6 +6428,9 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                 element.textContent = packingPageLabels[workflowUiLanguage()][key];
             }
         });
+        root.querySelectorAll('[data-pk-fa][data-pk-en]').forEach(element => {
+            element.textContent = workflowUiLanguage() === 'fa' ? element.dataset.pkFa : element.dataset.pkEn;
+        });
         // Localize the read-only shipment choice along with other labels.
         root.querySelectorAll('[data-packing-shipment-type]').forEach(function (node) {
             const code = node.dataset.packingShipmentType;
@@ -6159,7 +6527,9 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
         if (requestId !== packingTranslationRequestId || lang !== currentLanguage()) return;
         packingTranslations = { ...localDefaults, ...loaded };
         packingTranslationLanguage = fallbackLang;
+        formPanel.dir = fallbackLang === 'fa' ? 'rtl' : 'ltr';
         applyDynamicTranslations(document);
+        proposalRows.translateDecisions();
         applySepidarTranslations();
         updatePackingTableLanguage();
         if (submitButton?.disabled) updatePackingSaveButtons(true);
@@ -6316,20 +6686,48 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
         return toNumber(value).toLocaleString('en-US', {maximumFractionDigits: 2});
     }
 
+    const proposalRoot = document.getElementById('pk-proposal-rows');
+    const proposalRows = packingProposalRows(
+        proposalRoot, document.getElementById('pk-proposal-row-template'), tr,
+        row => {
+            if (row) applyDynamicTranslations(row);
+            syncEmptyState();
+            syncDatatable();
+        }
+    );
+
+    function pickerRowData(tr) {
+        const table = document.getElementById('quick-packing-list');
+        if (!tr || !$.fn.dataTable.isDataTable(table)) return {};
+        return $(table).DataTable().row(tr).data() || {};
+    }
+
+    function decodePickerText(value) {
+        const node = document.createElement('textarea');
+        node.innerHTML = String(value ?? '');
+        return node.value.trim();
+    }
+
     function rowDataFromTr(tr) {
+        const raw = pickerRowData(tr);
         return {
-            orderId: toNumber(tr.querySelector('.order')?.textContent),
+            orderId: String(raw.pk ?? ''),
             orderNumber: tr.querySelector('.order-number')?.textContent?.trim() || '',
             sku: tr.querySelector('.sku')?.textContent?.trim() || '',
             partNumber: tr.querySelector('.partnumber')?.textContent?.trim() || '',
-            quantityInGio: toNumber(tr.querySelector('.quantity-in-gio')?.textContent),
-            available: toNumber(tr.querySelector('.available-for-packing')?.textContent),
-            remainingInOrder: toNumber(tr.querySelector('.remaining-quantity-in-order')?.textContent),
-            unitWeight: toNumber(tr.querySelector('.unit-weight')?.textContent),
-            finalPrice: toNumber(tr.querySelector('.final-price')?.textContent),
-            currency: tr.querySelector('.currency-title')?.textContent?.trim() || '',
-            currencyPk: tr.querySelector('.currency-pk')?.textContent?.trim() || '',
-            brand: tr.querySelector('.order-brand')?.textContent?.trim() || '',
+            quantityInGio: toNumber(raw.quantity_in_gio),
+            available: toNumber(raw.available_for_packing),
+            stage: tr.querySelector('.packing-stage [data-pk-fa]'),
+            reason: tr.querySelector('.packing-eligibility small[data-pk-fa]'),
+            capacity: String(raw.available_for_packing ?? 0),
+            totalQuantity: String(raw.total_quantity ?? 0),
+            remainingInOrder: String(raw.remaining_quantity_in_order ?? 0),
+            otherPending: raw.other_pending,
+            unitWeight: toNumber(raw.unit_weight),
+            finalPrice: toNumber(raw.final_price),
+            currency: String(raw.currency_title ?? ''),
+            currencyPk: String(raw.currency_pk ?? ''),
+            brand: decodePickerText(raw.brand_title),
         };
     }
 
@@ -6344,30 +6742,30 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
             const number = row.querySelector('.pk-row-number');
             if (number) number.textContent = String(index + 1);
         });
-        const count = activeRows.length;
+        const count = activeRows.length + proposalRows.pendingOrderIds().length;
         if (selectedCount) selectedCount.textContent = count;
-        if (emptyState) emptyState.classList.toggle('d-none', count > 0);
+        if (emptyState) emptyState.classList.toggle('d-none', count > 0 || proposalRoot.childElementCount > 0);
     }
 
     function syncDatatable() {
-        const selected = selectedOrderIds();
-
-        document.querySelectorAll('#quick-packing-list tbody tr').forEach(tr => {
-            const orderId = String(toNumber(tr.querySelector('.order')?.textContent));
-            const btn = tr.querySelector('.action');
-            if (!btn) return;
-
-            if (selected.includes(orderId)) {
-                btn.innerHTML = '✓';
-                btn.dataset.isSelected = 'yes';
-                btn.classList.remove('btn-light-primary');
-                btn.classList.add('btn-light-success', 'text-success');
-            } else {
-                btn.innerHTML = '＋';
-                btn.dataset.isSelected = 'no';
-                btn.classList.remove('btn-light-success', 'text-success');
-                btn.classList.add('btn-light-primary');
-            }
+        const actual = new Set(selectedOrderIds());
+        const proposed = new Set(proposalRows.pendingOrderIds());
+        document.querySelectorAll('#quick-packing-list tbody tr').forEach(row => {
+            const orderId = String(pickerRowData(row).pk ?? '');
+            row.querySelectorAll('button.action[data-kind]').forEach(button => {
+                const isProposal = button.dataset.kind === 'proposal';
+                const selected = (isProposal ? proposed : actual).has(orderId);
+                button.disabled = selected || packingRequestPending;
+                button.dataset.isSelected = selected ? 'yes' : 'no';
+                const explicit = button.hasAttribute('data-explicit-proposal');
+                button.textContent = selected ? '✓' : explicit ? tr('pk_propose') : '＋';
+                if (selected) {
+                    button.setAttribute('aria-label', tr(isProposal ? 'pk_selected_proposal' : 'pk_selected_actual'));
+                } else {
+                    button.setAttribute('aria-label', tr(isProposal ? 'pk_propose' : 'add', 'Add'));
+                }
+                button.classList.toggle('btn-light-success', selected);
+            });
         });
     }
 
@@ -6451,11 +6849,27 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
         totalFormsInput.value = rows.length + 1;
     }
 
+    function packingDisplayText(value) {
+        const element = document.createElement('span');
+        element.textContent = value;
+        return element.innerHTML;
+    }
+
     window.order_to_packing_item = function (event) {
-        const tableRow = event.currentTarget.closest('tr');
+        if (packingRequestPending) return;
+        const button = event.currentTarget;
+        const tableRow = button.closest('tr');
         const data = rowDataFromTr(tableRow);
 
-        if (!data.orderId || data.available <= 0) return;
+        if (!/^[1-9]\d*$/.test(data.orderId)) {
+            showPackingFeedback('error', localizedPackingError('packing_err_order_unavailable'));
+            return;
+        }
+        if (button.dataset.kind === 'proposal') {
+            proposalRows.stage(data);
+            return;
+        }
+        if (data.available <= 0) return;
         if (selectedOrderIds().includes(String(data.orderId))) return;
 
         const index = container.querySelectorAll('.packing-selected-row').length + 1;
@@ -6463,6 +6877,8 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
 
         const row = document.createElement('div');
         row.className = 'packing-selected-row';
+        row.dataset.packingRow = 'actual';
+        row.dataset.saveRow = 'actual-' + data.orderId;
         row.dataset.orderId = data.orderId;
         row.dataset.partNumber = data.partNumber || '';
         row.dataset.orderNumber = data.orderNumber || '';
@@ -6479,19 +6895,22 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
             <div class="pk-row-main">
                 <div class="pk-row-top">
                     <div class="min-w-0">
-                        <div class="pk-row-title"><span class="pk-row-number" aria-label="Row number">${index}</span>${data.orderNumber || ('Order #' + data.orderId)}</div>
+                        <div class="pk-row-title"><span class="pk-row-number" aria-label="Row number">${index}</span>${packingDisplayText(data.orderNumber || ('Order #' + data.orderId))}</div>
+                        <span class="badge badge-light-secondary" data-key="pk_actual_row">${tr('pk_actual_row')}</span>
                         <div class="pk-row-part">
-                            <span class="me-2"><span data-key="packing_sku_label">${tr('packing_sku_label', 'SKU')}</span>: <b>${data.sku || '-'}</b></span>
-                            <span>${data.partNumber || '-'}</span>
+                            <span class="me-2"><span data-key="packing_sku_label">${tr('packing_sku_label', 'SKU')}</span>: <b>${packingDisplayText(data.sku || '-')}</b></span>
+                            <span>${packingDisplayText(data.partNumber || '-')}</span>
                         </div>
 
                         <div class="pk-row-tags">
                             <span class="pk-tag pk-tag-gio"><span data-key="packing_gio_quantity">${tr('packing_gio_quantity', 'GIO Qty')}</span>: ${fmt(data.quantityInGio)}</span>
                             <span class="pk-tag pk-tag-available"><span data-key="packing_available">${tr('packing_available', 'Available for Packing')}</span>: ${fmt(data.available)}</span>
+                            <span class="pk-tag pk-tag-remaining"><span data-key="pk_order_total">${tr('pk_order_total')}</span>: ${packingNumericDisplay(data.totalQuantity)}</span>
                             <span class="pk-tag pk-tag-remaining"><span data-key="packing_order_remaining">${tr('packing_order_remaining', 'Remaining in Order')}</span>: ${fmt(data.remainingInOrder)}</span>
                         </div>
                     </div>
 
+                    <small class="text-muted" data-key="pk_comment_save_first">${tr('pk_comment_save_first')}</small>
                     <button type="button" class="pk-remove remove-packing-row" data-title-key="packing_remove_row" aria-label="${tr('packing_remove_row', 'Remove row')}" data-aria-key="packing_remove_row" title="${tr('packing_remove_row', 'Remove row')}">×</button>
                 </div>
 
@@ -6522,9 +6941,9 @@ ${canViewPrices ? `
                         <span class="pk-mini-label"><span data-key="packing_row_total_value">${tr('packing_row_total_value', 'Row Total Value')}</span></span>
                         <strong>
                             <span class="row-total-value">0</span>
-                            <span class="text-muted ms-1">${data.currency}</span>
+                            <span class="text-muted ms-1">${packingDisplayText(data.currency)}</span>
                         </strong>
-                        <small class="text-muted"><span data-key="packing_unit_price">${tr('packing_unit_price', 'Unit Price')}</span>: ${fmtMoney(data.finalPrice)} ${data.currency}</small>
+                        <small class="text-muted"><span data-key="packing_unit_price">${tr('packing_unit_price', 'Unit Price')}</span>: ${fmtMoney(data.finalPrice)} ${packingDisplayText(data.currency)}</small>
                     </div>
                     ` : ''}
                 </div>
@@ -6617,9 +7036,6 @@ ${canViewPrices ? `
         queuePackingVolumePreview(row);
 
         row.querySelector('.packing-quantity').addEventListener('input', function () {
-            const current = toNumber(this.value);
-            if (current > data.available) this.value = data.available;
-            if (current < 0) this.value = 0;
             updateTotals();
         });
 
@@ -6631,6 +7047,7 @@ ${canViewPrices ? `
             syncDatatable();
         });
 
+        syncPackingNumericDisplays(row);
         reindexRows();
         updateTotals();
         syncDatatable();
@@ -6638,11 +7055,54 @@ ${canViewPrices ? `
         row.scrollIntoView({behavior: 'smooth', block: 'nearest'});
     };
 
+    function bindReadinessFilter(table) {
+        const filter = document.getElementById('pk-readiness-filter');
+        if (!filter) return;
+        const shipping = document.getElementById('id_estimated_shipping_start_date');
+        const enabled = document.getElementById('pk-ready-enable');
+        const mode = document.getElementById('pk-ready-mode');
+        const includeGio = document.getElementById('pk-ready-gio');
+        const messages = filter.querySelectorAll('#pk-cutoff-message [data-key]');
+        let parameters = {};
+
+        function update() {
+            // Both calendars update the same native Gregorian control.
+            const value = shipping?.value || '';
+            const valid = shipping?.validity.valid && /^(19\d\d|20\d\d|2100)-\d\d-\d\d$/.test(value);
+            const past = valid && value < filter.dataset.today;
+            enabled.disabled = !valid || past;
+            if (enabled.disabled) enabled.checked = false;
+            mode.disabled = includeGio.disabled = !enabled.checked;
+            if (!enabled.checked) {
+                mode.value = 'partial';
+                includeGio.checked = false;
+            }
+            const message = !valid ? 'pk_ready_missing' : past ? 'pk_ready_past'
+                : enabled.checked ? 'pk_ready_sort' : '';
+            messages.forEach(node => { node.hidden = node.dataset.key !== message; });
+            const next = enabled.checked ? {
+                packing_ready_by: value,
+                packing_ready_mode: mode.value,
+                packing_include_gio: includeGio.checked ? '1' : '0',
+            } : {};
+            if (JSON.stringify(next) === JSON.stringify(parameters)) return;
+            parameters = next;
+            if ($.fn.dataTable.isDataTable(table)) table.DataTable().draw();
+        }
+
+        table.on('preXhr.dt', (_, settings, data) => Object.assign(data, parameters));
+        shipping?.addEventListener('change', update);
+        shipping?.addEventListener('input', update);
+        [enabled, mode, includeGio].forEach(control => control.addEventListener('change', update));
+        update();
+    }
+
     $(document).ready(async function () {
         await loadPackingTranslations();
         restorePackingSuccess();
 
         if (canAddItems && document.getElementById('quick-packing-list')) {
+        bindReadinessFilter($('#quick-packing-list'));
         AjaxDatatableViewUtils.initialize_table(
             $('#quick-packing-list'),
             listUrl,
@@ -6672,7 +7132,19 @@ ${canViewPrices ? `
 
         $('#quick-packing-list').on('draw.dt', function () {
             syncDatatable();
-            applyDynamicTranslations(document.getElementById('quick-packing-list'));
+            document.querySelectorAll('#quick-packing-list tbody tr').forEach(row => {
+                const raw = pickerRowData(row);
+                for (const [selector, key] of [
+                    ['.quantity-in-gio', 'quantity_in_gio'],
+                    ['.available-for-packing', 'available_for_packing'],
+                    ['.total-order-quantity', 'total_quantity'],
+                    ['.remaining-quantity-in-order', 'remaining_quantity_in_order'],
+                ]) {
+                    const cell = row.querySelector(selector);
+                    if (cell && raw[key] != null) cell.textContent = packingNumericDisplay(raw[key]);
+                }
+            });
+            applyDynamicTranslations(document.getElementById('quick-packing-list_wrapper'));
         });
         initResizableLayout();
         }
@@ -6722,6 +7194,7 @@ ${canViewPrices ? `
                     field.value = field.defaultValue;
                     field.disabled = true;
                     field.classList.remove('border-danger', 'text-danger');
+                    if (field.type === 'number') syncPackingNumericInput(field);
                 });
                 editor.hidden = true;
                 row.classList.remove('is-editing'); 
@@ -6743,10 +7216,6 @@ ${canViewPrices ? `
 
         document.querySelectorAll('.packing-existing-quantity').forEach(function (input) {
             input.addEventListener('input', function () {
-                const maxQ = toNumber(this.max);
-                const current = toNumber(this.value);
-                if (maxQ > 0 && current > maxQ) this.value = maxQ;
-                if (current < 0) this.value = 0;
                 updateTotals();
             });
         });
@@ -6779,6 +7248,7 @@ ${canViewPrices ? `
 
         syncEmptyState();
         updateTotals();
+        syncPackingNumericDisplays(document.getElementById('packing-form-panel'));
         updatePackingCartonSizes();
     });
     document.querySelectorAll('input[data-packing-volume]').forEach(input => {
@@ -6788,9 +7258,13 @@ ${canViewPrices ? `
         if (!input.disabled) queuePackingVolumePreview(row);
     });
 
-    // Calendar is a display preference: it never changes stored timestamps.
-    // Never preload every model's logs. The endpoint returns one exact
-    // (content_type, object_id) pair; the modal contains no unrelated records.
+    initPackingComments(
+        key => tr(key, packingPageLabels[workflowUiLanguage()]?.[key]),
+        () => getCookie("csrftoken"),
+        workflowUiLanguage,
+    );
+
+    // Load only the requested allocation audit when its dialog opens.
     const packingAuditModal = document.getElementById('pk-change-history-modal');
     const auditContent = document.getElementById('pk-audit-modal-content');
     let auditAbortController = null;
@@ -7327,6 +7801,10 @@ ${canViewPrices ? `
 
     function setPackingRequestPending(pending) {
         packingRequestPending = pending;
+        proposalRows.setBusy(pending);
+        document.querySelectorAll('#packing-header, #existing-packing-items, #formset-container')
+            .forEach(section => { section.inert = pending; });
+        syncDatatable();
         document.querySelectorAll('#packing-top-save, .packing-workflow-action')
             .forEach(button => {
                 button.disabled = pending;
@@ -7338,6 +7816,16 @@ ${canViewPrices ? `
         button.addEventListener('click', function () {
             if (packingRequestPending) return;
             const action = button.dataset.action;
+            const unsavedDraftRows = canAddItems && (
+                container.childElementCount > 0
+                || document.querySelector('.packing-existing-row.is-editing, .packing-existing-row.is-pending-delete')
+                || [...document.querySelectorAll('.packing-existing-quantity')].some(input => input.value !== input.defaultValue)
+            );
+            if (proposalRows.commands().length || unsavedDraftRows) {
+                showPackingFeedback('error', tr('pk_save_before_workflow'));
+                return;
+            }
+            if (action !== 'change_user' && !validatePackingNumericInputs(formPanel, invalidPackingNumber())) return;
             const formData = new FormData();
             formData.append('workflow_action', action);
             formData.append(
@@ -7401,12 +7889,44 @@ ${canViewPrices ? `
         });
     }
 
+    function clearPackingRowErrors() {
+        document.querySelectorAll('.has-save-error').forEach(row => {
+            row.classList.remove('has-save-error');
+            row.querySelector('[data-row-error]').hidden = true;
+        });
+    }
+
+    function showPackingSaveError(response) {
+        const message = packingAjaxError(response);
+        const rowKey = response?.responseJSON?.row;
+        const row = rowKey && document.querySelector(`[data-save-row="${CSS.escape(rowKey)}"]`);
+        if (!row) {
+            showPackingFeedback('error', message);
+            return;
+        }
+        const alert = row.querySelector('[data-row-error]') || document.createElement('div');
+        alert.className = 'small text-danger p-2';
+        alert.dataset.rowError = '';
+        alert.setAttribute('role', 'alert');
+        alert.textContent = message;
+        alert.hidden = false;
+        row.classList.add('has-save-error');
+        row.append(alert);
+        row.scrollIntoView({block: 'nearest'});
+        showPackingFeedback('error', `${row.querySelector('.pk-row-title')?.textContent.trim()} — ${message}`);
+    }
+
+    function invalidPackingNumber() {
+        return tr('pk_invalid_number', 'Enter a valid number with the required precision.');
+    }
+
     // The fixed-footer Save button runs validation and AJAX directly.
     submitButton && submitButton.addEventListener('click', function () {
-        if (packingRequestPending) return;
+        if (packingRequestPending || !validatePackingNumericInputs(formPanel, invalidPackingNumber())) return;
         const rows = container.querySelectorAll('.packing-selected-row');
 
-        if (!rows.length && !{{ packing_object|yesno:"true,false" }}) {
+        const proposalCommands = proposalRows.commands();
+        if (!rows.length && !proposalCommands.length && !{{ packing_object|yesno:"true,false" }}) {
             showPackingFeedback('error', localizedPackingError('packing_err_no_order'));
             return;
         }
@@ -7526,10 +8046,12 @@ ${canViewPrices ? `
         });
 
         container.querySelectorAll('input, textarea, select').forEach(input => {
-            formData.append(input.name, input.value);
+            if (input.name) formData.append(input.name, input.value);
         });
 
         formData.append('form-TOTAL_FORMS', totalFormsInput.value);
+        if (proposalCommands.length) formData.append('proposal_commands', JSON.stringify(proposalCommands));
+        clearPackingRowErrors();
 
         setPackingRequestPending(true);
         updatePackingSaveButtons(true);
@@ -7558,10 +8080,11 @@ ${canViewPrices ? `
             error: function (response) {
                 setPackingRequestPending(false);
                 updatePackingSaveButtons(false);
-                showPackingFeedback('error', packingAjaxError(response));
+                showPackingSaveError(response);
             }
         });
     });
 })();
 </script>
+
 {% endblock extra_js %}

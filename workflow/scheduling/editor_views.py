@@ -62,7 +62,8 @@ def _permit(user, model, action):
 
 def _resources(policy, kind):
     model, _, lookup = RESOURCES[kind]
-    return model.objects.filter(**{lookup:policy}).order_by('pk')
+    qs = model.objects.filter(**{lookup:policy})
+    return qs.order_by('date', 'pk') if kind == 'exception' else qs.order_by('pk')
 
 
 def _error(exc):
@@ -87,6 +88,7 @@ def _detail(request, policy, **extra):
     binding = registry.by_key(policy.workflow_key)
     sections = []
     fa = _fa(request)
+    from order.forecast_presentation import stage_label
     for kind, (model, _, _) in RESOURCES.items():
         qs = _resources(policy,kind)
         if kind == 'stage':
@@ -97,6 +99,13 @@ def _detail(request, policy, **extra):
             qs = qs.select_related('calendar')
         rows = list(qs)
         for item in rows:
+            if kind=='stage':
+                item.display_stage=stage_label(item.workflow_key+'.'+item.stage_key,fa)
+            elif kind=='rule':
+                item.display_stage=stage_label(item.stage_timing.workflow_key+'.'+item.stage_timing.stage_key,fa)
+            elif kind=='transition':
+                item.display_source=stage_label(item.source_workflow+'.'+item.source_stage,fa)
+                item.display_target=stage_label(item.target_workflow+'.'+item.target_stage,fa)
             if kind in ('rule','transition'):
                 item.display_condition = condition_summary(item.condition_json,binding,fa)
             if kind == 'rule':
@@ -174,7 +183,12 @@ def edit(request,pk,kind,row_id=None):
                 form.add_error(None, _error(exc) if isinstance(exc,ValidationError) else 'Duplicate or invalid configuration.')
         meta = [{'key':key,'label':label_field(key,spec,fa),'kind':spec.kind,'choices':list(spec.choices)}
                 for key,spec in binding.fields.items()]
-        return _render_page(request,'workflow/scheduling/edit.html', {'policy':policy,'kind':kind,'form':form,'fa':fa,
+        kind_labels={'calendar':('تقویم','Calendar'),'exception':('استثنای تقویم','Calendar exception'),
+                     'stage':('مدت مرحله','Stage timing'),'rule':('قانون','Rule'),
+                     'transition':('مسیر','Transition'),'policy':('سیاست','Policy'),
+                     'unknown':('اطلاعات نامشخص','Unknown values')}
+        return _render_page(request,'workflow/scheduling/edit.html', {'policy':policy,'kind':kind,
+            'kind_label':kind_labels[kind][0 if fa else 1],'form':form,'fa':fa,
             'field_metadata':meta,'condition_editor':kind in ('rule','transition')})
 
 
@@ -244,11 +258,9 @@ def preview(request,pk):
 def history(request,kind,document_id):
     _require(request,'workflow.view_workflowforecast')
     from order.models import Order,Packing
-    from order.forecast_presentation import revision_summary
-    from .models import WorkflowForecast
-    from django.contrib.contenttypes.models import ContentType
+    from order.milestone_history import (choices, DEFAULT_KEY, history_queryset,
+        history_row, revision_diagnostics, queue_summary)
     from django.core.paginator import Paginator
-    from order.scheduling_rules import TARGET
     if kind == 'order':
         _require(request,'order.view_order')
         instance = get_object_or_404(Order.objects.get_access_object(request.user,lst=False),pk=document_id)
@@ -261,10 +273,13 @@ def history(request,kind,document_id):
             raise PermissionDenied
     else:
         raise Http404
-    qs = WorkflowForecast.objects.filter(content_type=ContentType.objects.get_for_model(instance),
-        object_id=document_id,target_stage=TARGET,target_event='exit').order_by('-revision')
-    page = Paginator(qs,25).get_page(request.GET.get('page'))
     fa = _fa(request)
+    options = choices(kind, fa)
+    milestone = request.GET.get('milestone', DEFAULT_KEY)
+    if milestone not in options:
+        raise Http404
+    qs = history_queryset(instance, options[milestone]['target'])
+    page = Paginator(qs,25).get_page(request.GET.get('page'))
     selected = None
     if request.GET.get('revision'):
         revision = forms.IntegerField(min_value=1)
@@ -275,8 +290,15 @@ def history(request,kind,document_id):
         selected = get_object_or_404(qs,revision=number)
     from order.forecast_presentation import panel_context
     selected_panel = panel_context(instance,kind,request.user,fa,revision=selected) if selected else None
+    diagnostics = None
+    if selected and selected_panel['show']:
+        previous = qs.filter(revision__lt=selected.revision).first()
+        diagnostics = revision_diagnostics(selected, previous, fa)
     return _render_page(request,'order/scheduling/history.html',dict(page=page,
-        rows=[revision_summary(r,fa) for r in page],fa=fa,kind=kind,document_id=document_id,selected_panel=selected_panel))
+        rows=[history_row(r,fa) for r in page],fa=fa,kind=kind,document_id=document_id,
+        selected_panel=selected_panel, diagnostics=diagnostics,
+        milestone=milestone, milestone_title=options[milestone]['title'],
+        milestone_options=list(options.values()), queue=queue_summary(kind,document_id,fa)))
 
 
 @login_required

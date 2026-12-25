@@ -1,0 +1,28 @@
+<div class="modal" id="pk-comment-modal" tabindex="-1"
+     aria-labelledby="pk-comment-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="pk-comment-modal-title"></h5>
+                <button type="button" class="btn-close" data-comment-close
+                        data-aria-key="close" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div data-comment-status role="status" aria-live="polite"></div>
+                <div data-comment-history class="d-grid gap-2"></div>
+                <form data-comment-form class="mt-3" enctype="multipart/form-data" hidden>
+                    <label class="form-label" for="pk-comment-text" data-key="pk_comment_text">کامنت ساده</label>
+                    <textarea id="pk-comment-text" class="form-control" rows="3" maxlength="1000" required></textarea>
+                    <label class="form-label mt-3" for="pk-comment-files" data-key="pk_attachment_label">پیوست‌ها</label>
+                    <input type="file" id="pk-comment-files" class="form-control form-control-sm"
+                           multiple aria-describedby="pk-attachment-limits">
+                    <small id="pk-attachment-limits" class="text-muted d-block mt-1"></small>
+                    <ul class="list-unstyled mb-0" data-selected-files aria-live="polite"></ul>
+                    <div class="mt-3">
+                        <button type="submit" class="btn btn-sm btn-primary" data-key="pk_comment_save">ثبت کامنت</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

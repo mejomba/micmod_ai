@@ -1,5 +1,7 @@
 # Operational scheduling, phase 5
 
+> Current documentation index, development requirements and test matrix: [Scheduling documentation](../docs/scheduling/README.md). This file preserves phase-specific context; later phases may supersede historical limitations. Update this document whenever its contract changes, together with the central documentation.
+
 Approved initial durations are in scheduling_rules.py and are seeded into
 versioned workflow models by seed_workflow_scheduling. The generic engine
 contains no operational constants. Existing JSON workflow deadlines and
@@ -45,3 +47,6 @@ invalidation, efficient list display, and full reconciliation are next phases.
 Tests:
     python -m unittest order.test_scheduling_business_rules workflow.test_scheduling_engine workflow.test_scheduling_configuration -v
     python manage.py test order.test_operational_scheduling order.test_gio_weight_db order.test_packing_sepidar
+
+### A1.3c — calendar coverage propagation
+Read-only arrival estimates for Order and Packing carry schema-1 active exact calendar versions and calculated-only warnings when linked. Residual GIO and Packing portions share their actual route warning, not invented intersection of calendars. A declared date is not downgraded just because a calculated alternative has incomplete calendar coverage; other uncertainty remains. Verified central actual receipts outrank both dates and do not inherit obsolete calculation steps/warnings. No date, allocation, Sepidar, queue or seed actions changed. [Acceptance](../docs/scheduling/ACCEPTANCE_A1_3C_PORTAL.md).

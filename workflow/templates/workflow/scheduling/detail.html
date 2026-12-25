@@ -1,6 +1,8 @@
 {% extends 'partials/base.html' %}
+{% load static %}
 {% block title %}{{ policy.name }} v{{ policy.version }}{% endblock %}
 {% block content %}
+<link rel="stylesheet" href="{% static 'css/scheduling-policy-tables.css' %}">
 <div dir="{% if fa %}rtl{% else %}ltr{% endif %}" class="d-flex flex-column gap-4">
   <div class="card p-4">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -22,19 +24,49 @@
       {% if can_refresh %}<form method="post" action="{% url 'scheduling:refresh_open' policy.pk %}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{% if fa %}اسناد باز با نسخه جدید محاسبه شوند؟ پیش‌بینی اولیه حفظ خواهد شد.{% else %}Recalculate open documents with the latest version? Initial forecasts are preserved.{% endif %}">{% csrf_token %}<button class="btn btn-sm btn-light-warning">{% if fa %}اعمال نسخه به اسناد باز{% else %}Apply to open documents{% endif %}</button></form>{% endif %}
       {% if can_publish %}<form method="post" action="{% url 'scheduling:publish' policy.pk %}" class="d-flex flex-wrap align-items-end gap-2" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{% if fa %}نسخه پس از انتشار قابل ویرایش نیست. منتشر شود؟{% else %}Publish this read-only version?{% endif %}">{% csrf_token %}<div><label for="effective">{% if fa %}زمان اعتبار (خالی = اکنون){% else %}Effective from (blank = now){% endif %}</label><input id="effective" name="effective_from" type="datetime-local" class="form-control form-control-sm"></div><button class="btn btn-sm btn-success">{% if fa %}اعتبارسنجی و انتشار{% else %}Validate and publish{% endif %}</button></form>{% endif %}
     </div>
-    {% if preview_result %}<div class="border rounded p-3 mt-3"><strong>{% if fa %}نتیجه پیش‌نمایش{% else %}Preview result{% endif %}: {{ preview_result.status }}</strong><div>{{ preview_result.complete_arrival|date:"Y-m-d"|default:"—" }}</div><div class="table-responsive"><table class="table table-sm"><tbody>{% for shipment in preview_result.shipments %}<tr><td>{{ shipment.key }}</td><td>{{ shipment.quantity }}</td><td>{{ shipment.effective|date:"Y-m-d"|default:"—" }}</td><td>{{ shipment.source }}</td></tr>{% endfor %}</tbody></table></div>{% for note in preview_result.assumptions %}<p class="text-warning mb-1">{{ note }}</p>{% endfor %}</div>{% endif %}
+    {% if preview_result %}<div class="border rounded p-3 mt-3"><strong>{% if fa %}نتیجه پیش‌نمایش{% else %}Preview result{% endif %}: {{ preview_result.status }}</strong><div>{{ preview_result.complete_arrival|date:"Y-m-d"|default:"—" }}</div><div class="table-responsive"><table class="table table-sm"><tbody>{% for shipment in preview_result.shipments %}<tr><td>{{ shipment.key }}</td><td>{{ shipment.quantity }}</td><td>{{ shipment.effective|date:"Y-m-d"|default:"—" }}</td><td>{{ shipment.source }}</td></tr>{% endfor %}</tbody></table></div>{% if preview_result.calendar_coverage.warnings %}<p class="text-warning mb-1">{% if fa %}پوشش تقویم مسیرهای محاسباتی ناقص یا نامشخص است ({{ preview_result.calendar_coverage.warnings|length }} هشدار). تاریخ واقعی و اعلامی با این هشدار تغییر نمی‌کند.{% else %}Calendar coverage for calculated routes is partial or unknown ({{ preview_result.calendar_coverage.warnings|length }} warnings). Actual and declared dates are unchanged by this warning.{% endif %}</p>{% endif %}{% for note in preview_result.assumptions %}<p class="text-warning mb-1">{{ note }}</p>{% endfor %}</div>{% endif %}
   </div>
   {% for section in sections %}
   <section class="card p-4"><div class="d-flex justify-content-between align-items-center mb-2"><h3 class="mb-0">{% if section.kind == 'calendar' %}{% if fa %}تقویم‌ها{% else %}Calendars{% endif %}{% elif section.kind == 'exception' %}{% if fa %}تعطیلات و استثناها{% else %}Calendar exceptions{% endif %}{% elif section.kind == 'stage' %}{% if fa %}مدت مراحل{% else %}Stage timings{% endif %}{% elif section.kind == 'rule' %}{% if fa %}قوانین شرطی{% else %}Timing rules{% endif %}{% else %}{% if fa %}مسیرها{% else %}Transitions{% endif %}{% endif %}</h3>{% if section.add %}<a class="btn btn-sm btn-light-primary" href="{% url 'scheduling:add' policy.pk section.kind %}">+ {% if fa %}افزودن{% else %}Add{% endif %}</a>{% endif %}</div>
-  <div class="table-responsive"><table class="table table-sm table-row-bordered align-middle"><tbody>{% for row in section.rows %}<tr>
+  {% if section.kind == 'transition' %}
+  <div class="text-muted small mb-3" data-scheduling-route-help>
+    {% if fa %}
+      <p class="mb-1">«مسیرها» ارتباط مجاز بین مراحل را <strong>برای محاسبه پیش‌بینی زمان‌بندی</strong> مشخص می‌کنند. مبدأ مرحله شروع و مقصد مرحله بعد است؛ شرط تعیین می‌کند در چه وضعیتی این ارتباط معتبر باشد.</p>
+      <p class="mb-1">فقط مسیرهای فعال با شرط برقرار بررسی می‌شوند. اولویت ترتیب بررسی را تعیین می‌کند، نه انتخاب خودکار یک مسیر به‌جای همه مسیرهای معتبر. در حالت <code>alternatives</code> چند مسیر معتبر، پیش‌بینی یکتا نمی‌دهد؛ در حالت <code>parallel</code> دیرترین زمان پایان مسیرهای موردنیاز ملاک است.</p>
+      <p class="mb-0">مثال مفهومی: مسیر حمل هوایی فقط وقتی شرط «روش حمل = هوایی» برقرار باشد وارد محاسبه می‌شود. <strong>این تنظیم وضعیت واقعی سفارش را تغییر نمی‌دهد.</strong></p>
+    {% else %}
+      <p class="mb-1">Transitions define allowed links between stages <strong>for scheduling forecasts</strong>. Source is the starting stage, target is the next stage, and the condition specifies when the link is eligible.</p>
+      <p class="mb-1">Only active, matching transitions are considered. Priority controls traversal order; it does not automatically select one route over all others. In <code>alternatives</code> mode multiple valid routes have no single forecast date; in <code>parallel</code> mode the latest required route determines completion.</p>
+      <p class="mb-0">Conceptual example: an air-shipment transition is considered when shipment type is air. <strong>This does not change the actual order workflow status.</strong></p>
+    {% endif %}
+  </div>
+  {% endif %}
+  <div class="table-responsive"><table class="table table-sm table-row-bordered align-middle text-center scheduling-policy-table">
+    <thead><tr>
+      {% if section.kind == 'calendar' %}
+        <th scope="col">{% if fa %}عنوان / شناسه تقویم{% else %}Name / Code{% endif %}</th><th scope="col">{% if fa %}منطقه زمانی{% else %}Timezone{% endif %}</th><th scope="col">{% if fa %}روزهای کاری{% else %}Working weekdays{% endif %}</th>
+      {% elif section.kind == 'exception' %}
+        <th scope="col">{% if fa %}تقویم{% else %}Calendar{% endif %}</th><th scope="col">{% if fa %}تاریخ مؤثر (میلادی){% else %}Effective date (Gregorian){% endif %}</th><th scope="col">{% if fa %}نوع روز{% else %}Day type{% endif %}</th><th scope="col">{% if fa %}توضیحات{% else %}Description{% endif %}</th>
+      {% elif section.kind == 'stage' %}
+        <th scope="col">{% if fa %}مرحله{% else %}Stage{% endif %}</th><th scope="col">{% if fa %}مدت استاندارد{% else %}Base duration{% endif %}</th><th scope="col">{% if fa %}تقویم{% else %}Calendar{% endif %}</th><th scope="col">{% if fa %}روش باقی‌مانده{% else %}Remaining strategy{% endif %}</th><th scope="col">{% if fa %}مدت اضافه در تأخیر{% else %}Overdue extension{% endif %}</th>
+      {% elif section.kind == 'rule' %}
+        <th scope="col">{% if fa %}قانون / مرحله{% else %}Rule / Stage{% endif %}</th><th scope="col">{% if fa %}شرط{% else %}Condition{% endif %}</th><th scope="col">{% if fa %}اثر قانون{% else %}Effect{% endif %}</th><th scope="col">{% if fa %}اولویت{% else %}Priority{% endif %}</th>
+      {% else %}
+        <th scope="col">{% if fa %}مسیر مبدأ / مقصد{% else %}Source / Target{% endif %}</th><th scope="col">{% if fa %}شرط{% else %}Condition{% endif %}</th><th scope="col">{% if fa %}اولویت{% else %}Priority{% endif %}</th>
+      {% endif %}
+      {% if section.kind != 'exception' %}<th scope="col">{% if fa %}فعال{% else %}Active{% endif %}</th>{% endif %}
+      <th scope="col">{% if fa %}عملیات{% else %}Actions{% endif %}</th>
+    </tr></thead>
+    <tbody>{% for row in section.rows %}<tr>
     {% if section.kind == 'calendar' %}<td>{{ row.name }} <small>{{ row.code }}</small></td><td>{{ row.timezone }}</td><td>{{ row.working_weekdays }}</td>
     {% elif section.kind == 'exception' %}<td>{{ row.calendar.name }}</td><td>{{ row.date|date:"Y-m-d" }}</td><td>{% if row.is_working_day %}{% if fa %}کاری{% else %}Working{% endif %}{% else %}{% if fa %}تعطیل{% else %}Holiday{% endif %}{% endif %}</td><td>{{ row.description }}</td>
-    {% elif section.kind == 'stage' %}<td>{{ row.workflow_key }}.{{ row.stage_key }}</td><td>{{ row.default_duration }} {% if fa %}روز{% else %}days{% endif %}</td><td>{{ row.calendar.name }}</td><td>{{ row.remaining_time_strategy }}</td>
-    {% elif section.kind == 'rule' %}<td>{{ row.name }}<div class="small text-muted">{{ row.stage_timing.workflow_key }}.{{ row.stage_timing.stage_key }}</div></td><td>{{ row.display_condition }}</td><td>{{ row.display_effect }}</td><td>{{ row.priority }}</td>
-    {% else %}<td>{{ row.source_workflow }}.{{ row.source_stage }} → {{ row.target_workflow }}.{{ row.target_stage }}</td><td>{{ row.display_condition }}</td><td>{{ row.priority }}</td>{% endif %}
+    {% elif section.kind == 'stage' %}<td>{{ row.display_stage }}</td><td>{{ row.default_duration }} {% if fa %}روز{% else %}days{% endif %}</td><td>{{ row.calendar.name }}</td><td>{{ row.remaining_time_strategy }}</td><td>{{ row.overdue_duration }} {% if fa %}روز{% else %}days{% endif %}</td>
+    {% elif section.kind == 'rule' %}<td>{{ row.name }}<div class="small text-muted">{{ row.display_stage }}</div></td><td>{{ row.display_condition }}</td><td>{{ row.display_effect }}</td><td>{{ row.priority }}</td>
+    {% else %}<td>{{ row.display_source }} → {{ row.display_target }}</td><td>{{ row.display_condition }}</td><td>{{ row.priority }}</td>{% endif %}
     {% if section.kind != 'exception' %}<td>{% if row.is_active %}✓{% else %}—{% endif %}</td>{% endif %}
     <td><div class="d-flex gap-2">{% if section.edit %}<a class="btn btn-sm btn-light" href="{% url 'scheduling:edit' policy.pk section.kind row.pk %}">{% if fa %}ویرایش{% else %}Edit{% endif %}</a>{% endif %}{% if section.delete %}<form method="post" action="{% url 'scheduling:remove' policy.pk section.kind row.pk %}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{% if fa %}این تنظیم حذف شود؟{% else %}Delete this configuration?{% endif %}">{% csrf_token %}<button class="btn btn-sm btn-light-danger">{% if fa %}حذف{% else %}Delete{% endif %}</button></form>{% endif %}</div></td>
-  </tr>{% empty %}<tr><td class="text-muted">—</td></tr>{% endfor %}</tbody></table></div></section>
+  </tr>{% empty %}<tr><td class="text-muted text-center" colspan="{% if section.kind == 'stage' %}7{% elif section.kind == 'rule' %}6{% else %}5{% endif %}">{% if fa %}موردی ثبت نشده است.{% else %}No entries.{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>
   {% endfor %}
 </div>
+{% include 'order/scheduling/language_bridge.html' with fa=fa reload_language=False only %}
 {% endblock %}

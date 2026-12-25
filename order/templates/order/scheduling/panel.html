@@ -1,7 +1,8 @@
 {% if show %}
+{% if order_overview %}{% include 'order/scheduling/order_overview.html' with overview=order_overview fa=fa can_history=can_history object_id=object_id only %}{% endif %}
 <details class="border rounded bg-body p-3 mb-3" dir="{% if fa %}rtl{% else %}ltr{% endif %}" data-forecast-panel {% if historical %}open{% endif %}>
   <summary class="d-flex flex-wrap align-items-center gap-3" style="cursor:pointer">
-    <strong class="fs-5">{% if fa %}زمان‌بندی رسید کالا{% else %}Arrival scheduling{% endif %}</strong>
+    <strong class="fs-5">{% if order_overview %}{% if fa %}جزئیات زمان‌بندی رسید کالا{% else %}Arrival scheduling details{% endif %}{% else %}{% if fa %}زمان‌بندی رسید کالا{% else %}Arrival scheduling{% endif %}{% endif %}</strong>
     {% if current %}
     <span class="fw-bold" dir="ltr">{{ summary.effective }}</span><span class="badge badge-light-primary">{{ summary.source }}</span><span class="text-muted">{{ summary.status }}</span>
     {% if overdue %}<span class="text-danger fw-bold">{% if fa %}دارای تأخیر{% else %}Overdue{% endif %}</span>{% endif %}

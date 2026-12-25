@@ -1,9 +1,10 @@
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import render
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import DeleteView, View
 
 from .models import Image, File
+from .permissions import exclude_packing_comment_files
 
 
 class DeleteSingleImage(LoginRequiredMixin, DeleteView):
@@ -22,6 +23,19 @@ class DeleteSingleImage(LoginRequiredMixin, DeleteView):
 class DeleteSingleFile(LoginRequiredMixin, DeleteView):
     model = File
     success_url = '/'
+
+    def get_queryset(self):
+        return exclude_packing_comment_files(super().get_queryset())
+
+    def dispatch(self, request, *args, **kwargs):
+        try:
+            return super().dispatch(request, *args, **kwargs)
+        except Http404:
+            # The portal's HTML 404 view only handles GET. Preserve the
+            # filtered lookup's 404 for both mutation methods.
+            if request.method in ('POST', 'DELETE'):
+                return JsonResponse({'detail': 'err'}, status=404)
+            raise
 
     def form_valid(self, form):
         try:

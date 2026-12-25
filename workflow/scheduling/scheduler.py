@@ -2,9 +2,11 @@
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from .configuration import Policy, StageTiming, validate_policy, calculate
-from .engine import Calendar, Component, Edge, Rule, SchedulingError
+from .engine import Calendar, Component, CoverageProfile, Edge, LinkedCalendar, Rule, SchedulingError
 from .registry import registry, StageState
 from .policies import select_policy, publish_policy
+from .policy_calendars import validate_materialized_calendar
+from .coverage_values import validate_calendar_version_map
 
 
 def stage_key(workflow, stage):
@@ -14,9 +16,18 @@ def stage_key(workflow, stage):
 def compile_policy(row, binding):
     calendars = {}
     for calendar in row.calendars.filter(is_active=True).prefetch_related('exceptions'):
-        calendar.full_clean(exclude=['policy'], validate_unique=False, validate_constraints=False)
-        calendars[calendar.code] = Calendar(calendar.timezone, frozenset(calendar.working_weekdays),
-            {exception.date: exception.is_working_day for exception in calendar.exceptions.all()})
+        calendar.full_clean(exclude=['policy', 'central_calendar_version'],
+                            validate_unique=False, validate_constraints=False)
+        validate_materialized_calendar(calendar)
+        args = (calendar.timezone, frozenset(calendar.working_weekdays),
+                {exception.date: exception.is_working_day for exception in calendar.exceptions.all()})
+        # The validated local snapshot is the only source; no registry query,
+        # lookup of latest, or recomputation of holidays during forecasting.
+        if calendar.central_calendar_version_id is None:
+            calendars[calendar.code] = Calendar(*args)
+        else:
+            profile = CoverageProfile.from_snapshot(calendar.central_calendar_snapshot)
+            calendars[calendar.code] = LinkedCalendar(*args, coverage=profile)
     timings = {}
     for timing in row.stage_timings.filter(is_active=True).select_related('calendar').prefetch_related('rules'):
         key = stage_key(timing.workflow_key, timing.stage_key)
@@ -46,9 +57,11 @@ class Scheduler:
     def __init__(self, context_registry=registry):
         self.registry = context_registry
 
-    def _calculate(self, instance, policy, target, target_event, as_of):
+    def _calculate(self, instance, policy, target, target_event, as_of, expected_calendar_versions=None):
         binding = self.registry.for_instance(instance)
         compiled = compile_policy(policy, binding)
+        if expected_calendar_versions is not None:
+            validate_calendar_version_map(compiled, expected_calendar_versions)
         state = binding.adapter(instance)
         if not isinstance(state, StageState):
             raise SchedulingError('Adapter must return StageState')
@@ -62,10 +75,11 @@ class Scheduler:
             raise SchedulingError('No eligible published policy')
         return self._calculate(instance, policy, target, target_event, as_of)
 
-    def preview(self, instance, *, policy, target, target_event='exit', as_of=None):
+    def preview(self, instance, *, policy, target, target_event='exit', as_of=None,
+                expected_calendar_versions=None):
         # Authorization for document and policy access belongs to the calling view.
         return self._calculate(instance, policy, target, target_event,
-                               as_of if as_of is not None else timezone.now())
+                               as_of if as_of is not None else timezone.now(), expected_calendar_versions)
 
 
 scheduler = Scheduler()
