@@ -589,3 +589,7 @@ The owner accepted READY-06 technical evidence and selected provisional CHN for 
 ### READY-07 attempt 01 and stored step selectors
 
 The owner run stopped after two test selector errors and clean teardown. Corrected order/test_scheduling_calendar_history.py and the owner-only tools/run_forecast_ready07.py lookups. The [same validation command](PROD-FORECAST-READY-07.md#targeted-owner-validation) now checks the two cases before the full suite in one clean test lifecycle. The calendar assertions, history requirements and protected inventory checks are retained. The change affects tests, the private runner and documentation. No schema, policy, permissions, worker, UI or production changes. Offline verification passed. Owner rerun, private v3 sample, both audits and manual acceptance remain pending.
+
+## PROD-FORECAST-READY-08
+
+The supervisor accepted READY-07 technical validation at 0bb4a8b153515fa6263c4f86a1bdcbd496149a19. Verified the saved clean results, six upgrades, preserved history and both audits. Added the [final integration and rollout guide](PROD-FORECAST-READY-08.md) with the verified remote base, mount-aware return and read-only production checks. No application, test, migration, configuration or worker changes. No publication or deployment executed. The original workspace, isolated checkout and lab remain available. Manual acceptance and host verification remain open.

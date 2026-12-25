@@ -776,3 +776,7 @@ READY-06 owner acceptance covers 152/152 clean tests with teardown, 857 paired p
 ### READY-07 attempt 01 and stored step selectors
 
 Owner attempt 01 on the isolated PostgreSQL 19 test target ran 26 tests in 26.465 seconds with 24 passes, two errors, zero failures or skips and successful teardown. The saved log identifies test_provisional_origins_preserve_history_and_confirmed_country_wins and test_recorded_packing_origin_and_unsupported_evidence. The revised tests reconstruct qualified dictionary keys and query Packing draft and handover by both stored fields. The private sample uses the same lookup. Offline selector inspection, progress counters and simulated clean lifecycle passed. The [owner command](PROD-FORECAST-READY-07.md#targeted-owner-validation) requires 2/2 focused then 26/26 full before private upgrades and audits. Actual rerun and manual checks remain open.
+
+## PROD-FORECAST-READY-08
+
+Owner-reported READY-07 attempt 02 passed the focused 2/2 and full 26/26 clean PostgreSQL 19 suites with zero errors, failures or skips and successful teardown. The six selected v3 upgrades and both audits passed. The [evidence review](PROD-FORECAST-READY-08.md#accepted-technical-evidence) verified the saved results, source hashes and inventories. The approved review tree is fff1c7352a1662e11e37b4b871889c21d264b158. The final checkpoint changes documentation only. No new database or test execution. Owner portal checks and production host verification remain pending.

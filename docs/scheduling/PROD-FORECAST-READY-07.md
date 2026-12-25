@@ -1,6 +1,6 @@
 # PROD-FORECAST-READY-07 | Final policy and release
 
-**2026-12-25 · Owner decision recorded.** The owner accepted READY-06 technical validation. The final targeted tests, private sample, manual checks and production host evidence are pending. The isolated prod-forecast-ready-02 checkout uses the published mejomba_dev base 57bf4c0033125acf43e09eb1e17848b89cf37415, tree 1126c4f60376e978488b274024156dbaba8a88d6 and backup/pre-prod-forecast-ready-02-57bf4c00. The owner executes Docker, Django, database and deployment operations. Integration and production require their respective approvals.
+**2026-12-25 · Owner decision recorded.** The owner accepted READY-06 technical validation. The owner completed the targeted tests and private sample. The supervisor accepted the technical results. Manual checks and production host evidence remain pending. Use the [READY-08 guide](PROD-FORECAST-READY-08.md) for publication and the original workspace transition. The isolated prod-forecast-ready-02 checkout uses the published mejomba_dev base 57bf4c0033125acf43e09eb1e17848b89cf37415, tree 1126c4f60376e978488b274024156dbaba8a88d6 and backup/pre-prod-forecast-ready-02-57bf4c00. The owner executes Docker, Django, database and deployment operations. Integration and production require their respective approvals.
 
 ## Accepted evidence
 
@@ -29,7 +29,7 @@ The [adapter](../../order/scheduling_adapters.py) exposes the assumption in prev
 
 ## Targeted owner validation
 
-Run on the existing isolated lab before changing the checkout baseline. This owner-only tool uses accepted hashes, the private project lock, verified mounts and images, the disabled integration guard, 6 GiB free-space floor and a separate clean test database. It verifies the 84-table inventory and skips the earlier restore, lab migrations, registry imports, scope checks, broad tests and 857 paired previews.
+The following command records the completed validation on the original READY-06 lab state. The private lab now contains the published v3 pair and sample. Preserve this state. This owner-only tool uses accepted hashes, the private project lock, verified mounts and images, the disabled integration guard, 6 GiB free-space floor and a separate clean test database. It verifies the 84-table inventory and skips the earlier restore, lab migrations, registry imports, scope checks, broad tests and 857 paired previews.
 
 ```bash
 cd /home/mojtaba/w/micmod_ai-prod-forecast-ready
@@ -42,49 +42,15 @@ The same command runs the two affected tests first. Both must pass before the co
 
 The sample uses the existing five published calendar versions. Clone each unlinked v1 policy, configure the approved defaults and publish the resulting v3 pair in one transaction. Preserve v1 and strict v2. Compare representative confirmed CHN, HKG, missing country, missing weight and an existing strict pin. Verify restored provisional dates, supported routes, exact initial and actual evidence, independent readiness, assumption history and all 12 current targets. The sample reads fresh rows and checks calculated time differences against the measured clock shift and identical calendar days. Only selected Orders receive upgrades. A failed sample rolls back. Check the protected inventory and both audits. Save only aggregate evidence for review.
 
+**Attempt 02 · accepted.** The owner reported 2/2 focused and 26/26 targeted passes, clean teardown, six successful v3 sample upgrades, both audits and preservation of protected inventory, original pins and history. The saved logs and inventories corroborate these results. The [READY-08 record](PROD-FORECAST-READY-08.md#accepted-technical-evidence) distinguishes the six upgrades from full-cohort availability. Keep the prior commands as historical evidence.
+
 ## Checkpoint and integration
 
-The [38-path manifest](PROD-FORECAST-READY-06.md#1--local-checkpoint) covers fifteen runtime files, five tests, four calendar CSVs and fourteen documents. The nine local tools and private evidence stay outside the release. Review the candidate against the base. Keep the existing checkout at the accepted baseline for the owner runner. The review branch is a single direct descendant of the base. No merge commit is required for a fast-forward.
-
-```bash
-git diff --check 57bf4c00 prod-forecast-ready-07-review
-git diff --stat 57bf4c00 prod-forecast-ready-07-review
-git diff --name-only 57bf4c00 prod-forecast-ready-07-review
-git show -s --format='%H %P' prod-forecast-ready-07-review
-gh api user --jq .login
-git ls-remote origin refs/heads/mejomba_dev
-```
-
-After the targeted gate, manual acceptance or documented exception, supervisor review and explicit integration approval, require account mejomba, the reviewed commit and unchanged published base. A changed target requires fresh review. Use a normal fast-forward only.
-
-```bash
-git merge-base --is-ancestor 57bf4c00 prod-forecast-ready-07-review
-git push origin refs/heads/prod-forecast-ready-07-review:refs/heads/mejomba_dev
-git ls-remote origin refs/heads/mejomba_dev
-```
-
-## Return to the original workspace
-
-After integration, verify the approved commit in the original checkout. Its current feature branch has local Docker edits and untracked development files. Keep those files there. Fetch only the approved development branch and create a new local branch from the verified result. Stop if the target changes either locally edited Docker file, a tracked change overlaps, an untracked or ignored file conflicts, or the branch already exists. Preserve the isolated checkout and its evidence.
-
-```bash
-cd /home/mojtaba/w/micmod_ai
-git status --short --branch
-git diff --cached --name-only
-git fetch --no-tags --no-recurse-submodules origin refs/heads/mejomba_dev
-git rev-parse FETCH_HEAD
-git diff --name-only HEAD FETCH_HEAD -- docker-compose.yml dockerfile
-sha256sum docker-compose.yml dockerfile
-git switch --no-overwrite-ignore -c forecast-ready-integrated FETCH_HEAD
-git status --short --branch
-sha256sum docker-compose.yml dockerfile
-```
-
-Check that both Docker digests and the local artifact list agree before and after the switch. Keep all private files local. If Git reports a conflict, leave the original branch in place and use the isolated review checkout until the overlap is resolved.
+The approved review branch contains the [38-path manifest](PROD-FORECAST-READY-06.md#1--local-checkpoint). The final documentation-only descendant adds the READY-08 guide. Use the [owner publication command](PROD-FORECAST-READY-08.md#owner-publication) and [guarded workspace transition](PROD-FORECAST-READY-08.md#return-to-the-original-workspace). They supersede the earlier push and switch examples. Keep all nine private tools outside the release.
 
 ## No-build production rollout
 
-The following sequence uses the [read-only host preflight](PROD-FORECAST-READY-06.md#d--existing-deployment-and-read-only-preflight) and the [detailed commands](PROD-FORECAST-READY-06.md#no-build-owner-sequence). Run each step under its applicable owner approval. Main and the production release SHA are controlled separately. Use the actual Compose project, services and replicas.
+Start with the [READY-08 host checks](PROD-FORECAST-READY-08.md#read-only-production-preflight). The following sequence uses the [detailed read-only host preflight](PROD-FORECAST-READY-06.md#d--existing-deployment-and-read-only-preflight) and the [detailed commands](PROD-FORECAST-READY-06.md#no-build-owner-sequence). Run each step under its applicable owner approval. Main and the production release SHA are controlled separately. Use the actual Compose project, services and replicas.
 
 1. Run the preflight on the current deployment. Compare effective bind mounts, image identity, package versions, template/static delivery, tasks, queues, worker pools, time limits, timezone, Beat scheduler and database rows. Verify one Beat, both task subscriptions and the effective flag. The production host evidence is pending.
 2. Take and verify the production database and media recovery point. Quiesce writes, stop Beat and allow running work to finish. Record the previous mounted release and assets. Keep WORKFLOW_SCHEDULING_AUTO_ENABLED=0 in every process. Mount only the separately approved production release. Use the [disabled rollout](PROD-FORECAST-READY-06.md#4--recovery-point-and-disabled-rollout) with the existing images and no build or pull. Check every process again.

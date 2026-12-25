@@ -567,3 +567,7 @@ Use the [READY-07 release procedure](PROD-FORECAST-READY-07.md#no-build-producti
 ## PROD-FORECAST-READY-07
 
 The [final owner procedure](PROD-FORECAST-READY-07.md) uses the existing private lab with the five published registry versions. Require the two corrected tests and all 26 tests in one clean lifecycle before the sample and both audits. Clone the original unlinked v1 pair and configure the final version 3 directly. For a fresh production installation, link the initial drafts and publish only the approved pair. Preserve all earlier pins. The existing authorization, no-build deployment, approved ten-job limit, monitoring and pause sequence apply.
+
+## PROD-FORECAST-READY-08
+
+The [current owner procedure](PROD-FORECAST-READY-08.md) supersedes previous publication and checkout instructions. The private v3 sample and both audits passed. Preserve the existing lab and its checkout. Stop the affected test web, local Beat and worker before switching their live source mount. The production flag remains disabled through approved configuration and manual batches. Activation, monitoring and recovery reuse the existing services and ten-job drain.

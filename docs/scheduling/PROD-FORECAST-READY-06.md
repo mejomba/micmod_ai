@@ -176,7 +176,7 @@ Actual trade and still-valid GIO entries retain the same revision, version and e
 
 ## No-build owner sequence
 
-Use the [READY-07 release checklist](PROD-FORECAST-READY-07.md#no-build-production-rollout) for the approved policy and checkpoint. The detailed commands here remain the reference for the individual host operations.
+Use the [READY-08 integration and rollout guide](PROD-FORECAST-READY-08.md) for the final checkpoint and publication. The [READY-07 release checklist](PROD-FORECAST-READY-07.md#no-build-production-rollout) covers the approved policy. The detailed commands here remain the reference for the individual host operations.
 
 The commands below use the tracked service names. Substitute actual services, project options and mount locations. Run each step separately after its applicable owner approval. Stop on errors or unexpected counts. Keep production IDs, filenames, account names, tokens and reports local.
 
@@ -213,6 +213,8 @@ git rev-parse HEAD
 ```
 
 ### 2 · Publication after approval
+
+The following example is historical. The [READY-08 owner command](PROD-FORECAST-READY-08.md#owner-publication) selects the exact final commit from the dedicated local branch.
 
 Recheck `gh api user --jq .login` and `git ls-remote origin refs/heads/mejomba_dev`. Require the exact base and reviewed local descendant. Use a normal fast-forward only after explicit integration approval. A changed target requires reassessment. The owner separately controls main and the production release SHA.
 

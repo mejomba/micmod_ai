@@ -2,9 +2,13 @@
 
 [Current integration checkpoint](#int-mejomba-01-fix-02) · [Frozen feature](#ph1c-git-checkpoint-01) · [شواهد مالک](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-closeout-01) · [ماتریس آزمون](TEST_MATRIX.md#ph1c-release-closeout-01) · [پذیرش ۱C](ACCEPTANCE_PORTAL_PHASE1C.md). بخش‌های قبلی سابقهٔ نسخه‌های پیشین هستند.
 
+## PROD-FORECAST-READY-08
+
+**Current checkpoint · 2026-12-25.** The supervisor accepted the owner’s READY-07 technical results. The [integration and rollout guide](PROD-FORECAST-READY-08.md) contains the owner publication command, original workspace transition, production preflight and no-build sequence. The approved review is 0bb4a8b153515fa6263c4f86a1bdcbd496149a19. The final checkpoint adds documentation only. Manual portal acceptance, publication and production verification remain open.
+
 ## PROD-FORECAST-READY-07
 
-**Current checkpoint · 2026-12-25.** The [final policy and release guide](PROD-FORECAST-READY-07.md) covers the provisional CHN default, targeted private validation, release review, no-build procedure and return to the original workspace. The isolated prod-forecast-ready-02 checkout is based on 57bf4c00. The owner accepted READY-06. Attempt 01 passed 24/26 with two stored-step selector errors. The corrected owner command runs both cases first, then the full suite and private v3 sample. Manual acceptance, supervisor review and live compatibility checks remain open. Keep automation off pending owner approval.
+The [final policy](PROD-FORECAST-READY-07.md) uses provisional CHN for missing origins. Attempt 02 passed 2/2 focused, 26/26 targeted, clean teardown, six private v3 upgrades and both audits. Protected inventory, earlier history and actual pins were preserved. Retain the isolated checkout and lab.
 
 ## PROD-FORECAST-READY-06
 
