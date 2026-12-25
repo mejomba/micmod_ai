@@ -128,6 +128,19 @@ class QuickPackingVolumeTests(SimpleTestCase):
         del post['existing-101-volume']
         self.assertNotIn('volume', view._parse_existing_rows(SimpleNamespace(POST=post))[0])
 
+    def test_existing_parser_defers_legacy_dimension_validation_to_locked_row(self):
+        view = QuickPackingView()
+        post = {
+            'existing-101-id': '101',
+            'existing-101-quantity': '5',
+            'existing-101-size': 'M',
+        }
+        row = view._parse_existing_rows(SimpleNamespace(POST=post))[0]
+        self.assertEqual(row['size'], 'M')
+        del post['existing-101-size']
+        row = view._parse_existing_rows(SimpleNamespace(POST=post))[0]
+        self.assertNotIn('size', row)
+
     def test_warehouse_only_ignores_tampered_volume(self):
         view = QuickPackingView()
         row = view._parse_existing_rows(SimpleNamespace(POST={
@@ -157,6 +170,9 @@ class PackingVolumeTemplateTests(SimpleTestCase):
         self.assertIn('volume_preview', html)
         self.assertIn('body.calculated_volume', html)
         self.assertIn('parsePackingSizeClient', html)
+        self.assertIn('unchangedLegacyPackingSize(sizeInput)', html)
+        self.assertIn('!touched.has(groupKey)', html)
+        self.assertIn("volumeInput?.dataset.volumeEdited !== '1'", html)
         self.assertNotIn('packing_volume_test_hint', html)
         self.assertNotIn('temporary stable pseudo-random', html)
 

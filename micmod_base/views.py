@@ -44,7 +44,7 @@ import uuid
 from ajax_datatable import AjaxDatatableView
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.forms import inlineformset_factory, modelformset_factory
-from django.http import HttpResponse, JsonResponse, HttpResponseRedirect, HttpResponseBadRequest
+from django.http import Http404, HttpResponse, JsonResponse, HttpResponseRedirect, HttpResponseBadRequest
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse_lazy
 from django.conf import settings
@@ -513,7 +513,18 @@ class QuotationsView(LoginRequiredMixin, BaseView):
 
 
 @login_required
-def print_view(request,id=-1, *, context_only=False):
+def print_view(request, id=-1, *, context_only=False):
+    # Direct quotations can be printed from their detail page even though
+    # the list excludes them. Apply the document scope without list filters.
+    if not request.user.is_active:
+        raise PermissionDenied
+    # The legacy expert route has a string converter.
+    value = str(id)
+    if not value.isascii() or not value.isdigit() or len(value) > 19 or not 0 < int(value) <= 2**63 - 1:
+        raise Http404
+    quotation = get_object_or_404(
+        Quotation.objects.get_access_object(request.user, q='all', lst=False), pk=int(value),
+    )
     customer_print = reverse("micmod_base:print_customer", args=[id])
     if request.META.get('PATH_INFO') == customer_print:
         template_name = 'micmod-base/quotation/view-print-raw.html'
@@ -555,15 +566,13 @@ def print_view(request,id=-1, *, context_only=False):
     greeting['alt_code'] = alt_code
     greeting['customer_goods_code_url_param'] = customer_goods_code_url_param
     greeting['with_customer_goods_code'] = with_customer_goods_code
-    quotation = Quotation.objects.filter(id=id).first()
-    greeting['print_customer'] = quotation.customer_party_id if quotation else None
-    if quotation:
-        try:
-            greeting.update(customer_print_context(
-                quotation.customer_party_id, request.GET.get('legal_profile'),
-            ))
-        except ValueError as exc:
-            return HttpResponseBadRequest(str(exc))
+    greeting['print_customer'] = quotation.customer_party_id
+    try:
+        greeting.update(customer_print_context(
+            quotation.customer_party_id, request.GET.get('legal_profile'),
+        ))
+    except ValueError as exc:
+        return HttpResponseBadRequest(str(exc))
     greeting['form'] = QuotationForm(instance=quotation)
     greeting['formset'] = formset(instance=quotation,
                                   form_kwargs={

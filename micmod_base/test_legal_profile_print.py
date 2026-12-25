@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import PermissionDenied
+from django.db.models import QuerySet
 from django.template.loader import get_template
 from django.test import RequestFactory, SimpleTestCase
 from django.urls import reverse
@@ -37,7 +38,7 @@ class QuotationLegalProfilePrintTests(SimpleTestCase):
         )
 
     def _user(self):
-        return SimpleNamespace(is_authenticated=True, base_group='sales')
+        return SimpleNamespace(is_authenticated=True, is_active=True, base_group='sales')
 
     def _single(self, path, params):
         request = self.factory.get(path, params)
@@ -48,13 +49,18 @@ class QuotationLegalProfilePrintTests(SimpleTestCase):
             last_update_date=datetime(2026, 11, 14, 10),
         )
         with (
-            patch('micmod_base.views.Quotation.objects.filter') as queryset,
+            patch('micmod_base.views.Quotation.objects.get_access_object') as queryset,
             patch('micmod_base.views.QuotationForm'),
             patch('micmod_base.views.inlineformset_factory'),
             patch('micmod_base.views.datetime2jalali', side_effect=lambda value: value),
         ):
-            queryset.return_value.first.return_value = quotation
-            return print_view(request, id=101, context_only=True)
+            scoped = queryset.return_value
+            scoped.mock_add_spec(QuerySet, spec_set=True)
+            scoped.get.return_value = quotation
+            result = print_view(request, id=101, context_only=True)
+            queryset.assert_called_once_with(request.user, q='all', lst=False)
+            scoped.get.assert_called_once_with(pk=101)
+            return result
 
     def test_customer_print_uses_selected_profile(self):
         result = self._single(reverse('micmod_base:print_customer', args=[101]),

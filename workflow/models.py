@@ -222,3 +222,8 @@ from .scheduling.models import (  # noqa: E402,F401
     WorkflowForecastAnchor,
     WorkflowForecastRefresh,
 )
+
+# Register independent central calendar models (A1.1).
+from .scheduling.calendar_models import (  # noqa: E402,F401
+    CalendarDefinition, CalendarVersion, CalendarImportBatch, CalendarHoliday, CalendarOverride,
+)

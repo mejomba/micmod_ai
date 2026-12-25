@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.test import SimpleTestCase, TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase
 
 from micmod_base.base import Currency
 from order.forms import PackingSafeForm
@@ -159,7 +159,10 @@ class PackingExchangePageContractTests(SimpleTestCase):
 
     def test_datatable_exposes_currency_id_without_fk_join(self):
         view = QuickPackingDataTableListView()
-        queryset = view.get_initial_queryset().only('id', 'created_date', 'order_number')
+        request = RequestFactory().get('/order/quick_packing_datatable/')
+        request.user = Mock(is_authenticated=True, is_active=True, is_superuser=True)
+        request.user.groups.values_list.return_value = []
+        queryset = view.get_initial_queryset(request).only('id', 'created_date', 'order_number')
         # SQL must compile even when ajax_datatable defers the Order.currency FK.
         sql = str(queryset.query)
         self.assertIn('currency_id', sql)

@@ -268,8 +268,9 @@ class Factor(SLSDoc):
         return len(cls.objects.get_access_object(user, q='active', quotation=False))
 
     @classmethod
-    def get_qs(cls, request, lst=False, groups_list=None):
-        q = request.POST.get('q')
+    def get_qs(cls, request, lst=False, groups_list=None, *, q=None):
+        if q is None:
+            q = request.POST.get('q')
         qs = cls.objects.none()
         base_group = request.user.base_group
         comm_filter = Q(is_deleted=False)

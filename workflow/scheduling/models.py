@@ -63,10 +63,21 @@ class WorkflowCalendar(models.Model):
     timezone = models.CharField(max_length=64, default='Asia/Tehran')
     working_weekdays = models.JSONField(default=list, blank=True)
     is_active = models.BooleanField(default=True)
+    # The local code remains the stage/rule key. Null fields preserve legacy.
+    central_calendar_version = models.ForeignKey(
+        'workflow.CalendarVersion', on_delete=models.PROTECT, null=True, blank=True,
+        editable=False, related_name='policy_calendars',
+    )
+    central_calendar_snapshot = models.JSONField(null=True, blank=True, editable=False)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["policy","code"], name='wf_sched_cal_code'),
+            models.CheckConstraint(
+                check=(models.Q(central_calendar_version__isnull=True, central_calendar_snapshot__isnull=True) |
+                       models.Q(central_calendar_version__isnull=False, central_calendar_snapshot__isnull=False)),
+                name='wf_sched_calendar_link_pair',
+            ),
         ]
 
     def __str__(self):
@@ -83,6 +94,19 @@ class WorkflowCalendar(models.Model):
                 any(type(day) is not int or not 0 <= day <= 6 for day in days)
                 or len(set(days)) != len(days)):
             raise ValidationError({'working_weekdays': 'Select unique weekdays from 0 through 6.'})
+        from .policy_calendars import validate_calendar_header
+        validate_calendar_header(self)
+
+    def validate_constraints(self, exclude=None):
+        # Django 4.2.0 (ticket #34754) incorrectly evaluates JSONField(None)
+        # as JSON null instead of SQL NULL for __isnull CheckConstraint checks.
+        # clean() validates the pair in Python, and the database CHECK and
+        # publication guards continue to enforce it on every write.
+        if self.central_calendar_version_id is None and self.central_calendar_snapshot is None:
+            exclude = set(exclude or ())
+            exclude.add('central_calendar_snapshot')
+        return super().validate_constraints(exclude=exclude)
+
 
 class WorkflowCalendarException(models.Model):
     calendar = models.ForeignKey('workflow.workflowcalendar', on_delete=models.PROTECT, related_name='exceptions')

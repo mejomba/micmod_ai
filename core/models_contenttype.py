@@ -597,7 +597,10 @@ class AbsBaseModel(NoUserBaseModel):
 
     def save_user(self, request=None):
         try:
-            request = request or self.extra_data.request
+            request = request or getattr(self.extra_data, 'request', None)
+            if request is None:
+                # Workers and management commands may supply users directly.
+                return
             if self.creator_user:
                 self.editor_user = request.user
             else:
