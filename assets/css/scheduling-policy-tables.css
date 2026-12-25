@@ -1,0 +1,12 @@
+/* Scoped to workflow scheduling tables: Metronic's th alignment otherwise overrides .text-center on table. */
+table.scheduling-policy-table > thead > tr > th {
+    text-align: center !important;
+    vertical-align: middle;
+}
+table.scheduling-policy-table > tbody > tr > td {
+    text-align: center;
+    vertical-align: middle;
+}
+table.scheduling-policy-table > tbody > tr > td .d-flex {
+    justify-content: center;
+}

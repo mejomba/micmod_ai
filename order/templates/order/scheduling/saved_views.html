@@ -1,0 +1,47 @@
+<div class="card p-3 mb-3" data-sc-saved-panel>
+  <div class="d-flex flex-wrap align-items-center gap-2 justify-content-between">
+    <h3 class="fs-6 mb-0">{% if fa %}نماهای اختصاصی من{% else %}My saved views{% endif %}</h3>
+    <small class="text-muted">{% if fa %}حداکثر {{ saved_limit }} نمای شخصی{% else %}Up to {{ saved_limit }} private views{% endif %}</small>
+  </div>
+  <div class="d-flex flex-wrap align-items-center gap-2 mt-2" data-sc-saved-links>
+    {% for view in saved_views %}
+      {% if view.valid %}
+        <a data-sc-apply href="?saved_view={{ view.id }}&amp;lang={% if fa %}fa{% else %}en{% endif %}" class="btn btn-sm btn-light-primary"><span>{{ view.name }}</span><small class="ms-1 text-muted">{{ view.kind }}</small></a>
+      {% else %}
+        <span class="badge badge-light-warning">{{ view.name }} · {% if fa %}نیازمند اصلاح{% else %}Needs updating{% endif %}</span>
+      {% endif %}
+    {% empty %}
+      <small class="text-muted">{% if fa %}هنوز نمایی ذخیره نشده است.{% else %}No saved views yet.{% endif %}</small>
+    {% endfor %}
+  </div>
+  <details data-sc-saved-details class="mt-2">
+    <summary class="text-primary cursor-pointer">{% if fa %}ذخیره و مدیریت نماها{% else %}Save and manage views{% endif %}</summary>
+    <form method="post" action="{% url 'order:scheduling.saved_views' %}" data-sc-saved-form class="mt-2">
+      {% csrf_token %}
+      <input type="hidden" name="kind" value="{{ kind }}">
+      <input type="hidden" name="lang" value="{% if fa %}fa{% else %}en{% endif %}">
+      <input type="hidden" name="query" value="{{ saved_query }}">
+      <div class="d-flex flex-wrap gap-2 align-items-end">
+        <div>
+          <label for="sc-saved-name" class="form-label mb-1">{% if fa %}نام نمای جدید / نام جدید{% else %}New view name / rename{% endif %}</label>
+          <input class="form-control form-control-sm" id="sc-saved-name" name="name" maxlength="80" autocomplete="off">
+        </div>
+        <div>
+          <label for="sc-saved-id" class="form-label mb-1">{% if fa %}نمای مورد مدیریت{% else %}View to manage{% endif %}</label>
+          <select class="form-select form-select-sm" id="sc-saved-id" name="view_id">
+            <option value="">—</option>
+            {% for view in saved_views %}<option value="{{ view.id }}">{{ view.name }} · {{ view.kind }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="submit" class="btn btn-sm btn-primary" name="action" value="create" {% if not saved_query %}disabled{% endif %}>{% if fa %}ذخیره نمای فعلی{% else %}Save current view{% endif %}</button>
+          <button type="submit" class="btn btn-sm btn-light-primary" name="action" value="replace" {% if not saved_query or not saved_views %}disabled{% endif %}>{% if fa %}جایگزینی با نمای فعلی{% else %}Replace with current view{% endif %}</button>
+          <button type="submit" class="btn btn-sm btn-light" name="action" value="rename" {% if not saved_views %}disabled{% endif %}>{% if fa %}تغییر نام{% else %}Rename{% endif %}</button>
+          <button type="submit" class="btn btn-sm btn-light-danger" name="action" value="delete" {% if not saved_views %}disabled{% endif %}>{% if fa %}حذف نمای انتخابی{% else %}Delete selected view{% endif %}</button>
+        </div>
+      </div>
+      <p class="small text-muted mb-0 mt-2">{% if fa %}فیلترهای اعمال‌شده، نقطه عطف، ستون‌ها و مرتب‌سازی ذخیره می‌شوند؛ نتایج گزارش ذخیره نمی‌شوند. جایگزینی می‌تواند نوع گزارش را نیز تغییر دهد. برای تغییر نام یا حذف، نما را انتخاب کنید.{% else %}Save applied filters, milestone, columns and sorting, not report results. Replace may also change the report type. Select a view to rename or delete.{% endif %}</p>
+      <div role="status" aria-live="polite" data-sc-saved-message class="small mt-1" hidden></div>
+    </form>
+  </details>
+</div>

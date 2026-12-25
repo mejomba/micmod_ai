@@ -1,0 +1,14 @@
+<details class="border-top mt-3 pt-2" data-scheduling-queue>
+  <summary class="fw-semibold" style="cursor:pointer">{% if fa %}وضعیت صف محاسبات{% else %}Calculation queue{% endif %}</summary>
+  {% if queue.pending %}
+  <div class="d-flex flex-wrap gap-3 small mt-2">
+    <span>{% if fa %}وضعیت{% else %}Status{% endif %}: <strong>{% if queue.retrying %}{% if fa %}در انتظار تلاش مجدد{% else %}Retry pending{% endif %}{% elif queue.delayed %}{% if fa %}به‌تعویق‌افتاده{% else %}Delayed{% endif %}{% else %}{% if fa %}در انتظار پردازش{% else %}Queued{% endif %}{% endif %}</strong></span>
+    <span>{% if fa %}زمان درخواست{% else %}Requested{% endif %}: <b dir="ltr">{{ queue.requested }}</b></span>
+    <span>{% if fa %}زمان مجاز پردازش{% else %}Available from{% endif %}: <b dir="ltr">{{ queue.available }}</b></span>
+    <span>{% if fa %}تعداد تلاش‌های ناموفق{% else %}Failed attempts{% endif %}: <b>{{ queue.attempts }}</b></span>
+    <span>{% if fa %}علت درخواست{% else %}Request reason{% endif %}: <b>{{ queue.reason }}</b></span>
+    {% if queue.latest_policy %}<span>{% if fa %}درخواست استفاده از آخرین سیاست{% else %}Latest policy requested{% endif %}</span>{% endif %}
+  </div>
+  {% else %}<p class="text-muted small mt-2 mb-0">{% if fa %}وظیفه‌ای در صف این سند ثبت نشده است.{% else %}No queued request for this document.{% endif %}</p>{% endif %}
+  <p class="text-muted small mt-1 mb-0">{% if fa %}این وضعیت زنده صف است، نه بخشی از نسخه تاریخی. نبود وظیفه به معنی به‌روز بودن همه پیش‌بینی‌ها نیست.{% else %}This is live queue status, not historical revision data. An empty queue does not prove all forecasts are up to date.{% endif %}</p>
+</details>

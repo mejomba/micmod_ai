@@ -1,0 +1,67 @@
+<div class="small py-1 px-2 text-start" dir="{% if fa %}rtl{% else %}ltr{% endif %}">
+  <details>
+    <summary class="cursor-pointer">
+      <span class="fw-semibold">{% if fa %}زمان‌بندی تأمین{% else %}Supply schedule{% endif %}:</span>
+      {% if result %}
+      <span class="{% if result.conflict %}text-danger{% else %}text-muted{% endif %} fw-semibold">{{ result.status }}</span>
+      <span class="mx-2">{% if fa %}تأمین‌شده{% else %}Supplied{% endif %}: <b dir="ltr">{{ result.confirmed }}</b></span>
+      <span class="mx-2">{% if fa %}باقی‌مانده{% else %}Remaining{% endif %}: <b dir="ltr">{{ result.remaining }}</b></span>
+      <span class="mx-2">{% if fa %}تکمیل تأمین{% else %}Supply completion{% endif %}{% if result.conditional %} ({% if fa %}مشروط{% else %}conditional{% endif %}){% endif %}: <b dir="ltr">{{ result.complete }}</b></span>
+      {% elif reason %}<span class="text-muted">{{ reason }}</span>{% endif %}
+      {% if scenario %}<span class="mx-2 text-primary">{% if fa %}سناریوی ثبت سفارش امروز{% else %}If ordered today{% endif %}: <b dir="ltr">{{ scenario.date }}</b></span>{% endif %}
+      <span class="text-primary ms-2">{% if fa %}جزئیات{% else %}Details{% endif %}</span>
+    </summary>
+    <div class="mt-2">
+      <div class="d-flex flex-wrap gap-3">
+        <span>{% if fa %}موجودی ثبت‌شده انبار مرکزی (بدون کسر رزروها){% else %}Recorded central stock (before reservations){% endif %}: <b dir="ltr">{% if stock %}{{ stock.quantity }}{% else %}—{% endif %}</b></span>
+        {% if stock %}<span class="text-muted">{% if fa %}زمان ثبت موجودی{% else %}Stock recorded{% endif %}: <span dir="ltr">{{ stock.at }}</span></span>{% endif %}
+      </div>
+      <div class="text-muted">{% if fa %}موجودی ثبت‌شده به معنی موجودی آزاد یا تخصیص به مشتری نیست؛ ممکن است بین ردیف‌ها مشترک باشد.{% else %}Recorded stock is neither free stock nor a customer allocation; it may be shared by rows.{% endif %}</div>
+      {% if result %}
+      <div class="d-flex flex-wrap gap-3 mt-2">
+        <span>{% if fa %}تعداد ردیف{% else %}Line quantity{% endif %}: <b dir="ltr">{{ result.required }}</b></span>
+        <span>{% if fa %}تخصیص ثبت‌شده{% else %}Recorded allocation{% endif %}: <b dir="ltr">{{ result.allocated }}</b></span>
+        <span>{% if fa %}بدون تخصیص{% else %}Unallocated{% endif %}: <b dir="ltr">{{ result.unallocated }}</b></span>
+        <span>{% if fa %}تاریخ نامشخص{% else %}Undated quantity{% endif %}: <b dir="ltr">{{ result.unknown }}</b></span>
+        <span>{% if fa %}اولین آمادگی{% else %}First availability{% endif %}: <b dir="ltr">{{ result.first }}</b></span>
+        <span>{% if fa %}بخش بعدی (مشروط){% else %}Next portion (conditional){% endif %}: <b dir="ltr">{{ result.next_quantity }} · {{ result.next_date }}</b></span>
+      </div>
+      <div class="d-flex flex-wrap gap-3 mt-2">
+        <span>{% if fa %}رزرو ثبت‌شده{% else %}Recorded warehouse reservation{% endif %}: <b dir="ltr">{{ result.reserved }}</b></span>
+        <span>{% if fa %}رزرو تأییدشده{% else %}Verified warehouse reservation{% endif %}: <b dir="ltr">{{ result.reserved_ready }}</b></span>
+        <span>{% if fa %}تخصیص سفارش خارجی{% else %}Foreign order allocation{% endif %}: <b dir="ltr">{{ result.foreign }}</b></span>
+        <span>{% if fa %}تخصیص سفارش بازار{% else %}Market order allocation{% endif %}: <b dir="ltr">{{ result.market }}</b></span>
+      </div>
+      {% if timeline %}
+      <div class="d-flex flex-wrap gap-3 mt-2">
+        <span class="fw-semibold">{% if fa %}بخش‌های مشروط رسید{% else %}Conditional receipt portions{% endif %}:</span>
+        {% for portion in timeline %}<span dir="ltr">{{ portion.quantity }} · {{ portion.date }}</span>{% endfor %}
+      </div>
+      {% endif %}
+      {% endif %}
+      {% if direct_orders %}
+      <div class="table-responsive mt-2">
+        <div class="fw-semibold">{% if fa %}سفارش‌های مستقیم مرتبط (بدون تخصیص احرازشده به ردیف){% else %}Related direct orders (line allocation unverified){% endif %}</div>
+        <table class="table table-sm table-bordered align-middle text-center mb-1">
+          <thead><tr><th>{% if fa %}تعداد کل سفارش{% else %}Whole order quantity{% endif %}</th><th>{% if fa %}پیش‌بینی ذخیره‌شده رسید کامل سفارش{% else %}Stored whole-order receipt forecast{% endif %}</th></tr></thead>
+          <tbody>{% for order in direct_orders %}<tr><td dir="ltr">{{ order.quantity }}</td><td dir="ltr">{{ order.date }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% if scenario %}
+      <div class="mt-2">
+        <span class="fw-semibold text-primary">{% if fa %}سناریوی مشروط: در صورت ثبت سفارش امروز{% else %}Conditional scenario: if ordered today{% endif %}</span>
+        <div class="d-flex flex-wrap gap-3">
+          <span>{% if fa %}تعداد بدون تخصیص{% else %}Unallocated quantity{% endif %}: <b dir="ltr">{{ scenario.quantity }}</b></span>
+          <span>{% if fa %}تاریخ تخمینی رسید مرکزی{% else %}Estimated central receipt{% endif %}: <b dir="ltr">{{ scenario.date }}</b></span>
+          <span>{% if fa %}زمان تولید (روز){% else %}Production lead (days){% endif %}: <b dir="ltr">{{ scenario.lead }}</b></span>
+          <span>{% if fa %}روش حمل{% else %}Transport{% endif %}: {{ scenario.method }}</span>
+          <span>{% if fa %}نسخه سیاست{% else %}Policy version{% endif %}: {{ scenario.policy }}</span>
+        </div>
+        {% if scenario.assumptions %}<div class="text-muted">{% if fa %}محاسبه شامل فرضیات سیاست فعال برای مقادیر نامشخص (مانند وزن GIO) است.{% else %}Calculation includes active policy assumptions for unknown inputs (such as GIO weight).{% endif %}</div>{% endif %}
+      </div>
+      {% elif scenario_reason %}<div class="text-muted mt-2">{{ scenario_reason }}</div>{% endif %}
+      <div class="text-muted mt-1">{% if fa %}اطلاعات فقط بر اساس ردیف ذخیره‌شده و شواهد محلی است. پیش‌بینی مشروط رزرو یا سفارش ایجاد نمی‌کند و تاریخ رسید انبار، تاریخ تحویل مشتری نیست.{% else %}Based on saved rows and local evidence only. A conditional forecast creates no reservation or order. Warehouse receipt is not a customer delivery date.{% endif %}</div>
+    </div>
+  </details>
+</div>

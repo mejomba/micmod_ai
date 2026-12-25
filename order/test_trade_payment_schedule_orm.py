@@ -3,7 +3,7 @@ from datetime import date
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from django.test import SimpleTestCase, TestCase
+from django.test import TestCase
 
 from micmod_base.base import Currency
 from order.models import Order, OrderPaymentItem
@@ -20,11 +20,13 @@ def trade_view():
     return view
 
 
-class TradePaymentDatatableTests(SimpleTestCase):
+class TradePaymentDatatableTests(TestCase):
     def test_order_currency_annotation_survives_deferred_fields(self):
         view = trade_view()
         queryset = view.get_initial_queryset(view.request).only('id', 'order_number')
         self.assertIn('list_order_currency_title', queryset.query.annotations)
+        self.assertIn('forecast_status_code', queryset.query.annotations)
+        self.assertIn('estimated_arrive_date', queryset.query.annotations)
         self.assertIn('currency', str(queryset.query).lower())
         self.assertFalse(queryset.query.select_related)
 

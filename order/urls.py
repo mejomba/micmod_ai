@@ -10,9 +10,14 @@ from .views import PaymentView, PaymentListView, PaymentDataTableListView, Payme
 from .views import CustomerRequestOrderViewSet
 from .select2 import order_select2_search
 from .packing_sepidar_views import packing_sepidar_preview, packing_sepidar_send
+from .packing_comments import packing_comment_view
+from .packing_proposal_views import packing_proposal_action, packing_proposal_search
 from .packing_transport_schedule import PackingTransportScheduleView
 from .gio_weight_views import update_gio_weight
 from .datatable_export import order_datatable_export
+from .scheduling_center_views import scheduling_center
+from .scheduling_center_saved import saved_view_action
+from .scheduling_dashboard_views import scheduling_dashboard
 
 
 router = DefaultRouter()
@@ -21,6 +26,9 @@ router.register(r'customer-request-order', CustomerRequestOrderViewSet, basename
 
 app_name = 'order'
 urlpatterns = [
+    path('scheduling-center/', scheduling_center, name='scheduling.center'),
+    path('scheduling-center/saved-views/', saved_view_action, name='scheduling.saved_views'),
+    path('scheduling-dashboard/', scheduling_dashboard, name='scheduling.dashboard'),
     path('', include(router.urls)),
     #  order
     path('view/', views.OrderView.as_view(), name='order.view'),
@@ -56,6 +64,11 @@ urlpatterns = [
     path('quick_packing/', QuickPackingView.as_view(), name='quick_packing'),
     path('quick_packing/<int:pk>/', QuickPackingView.as_view(), name='quick_packing'),
     path('quick_packing_datatable/', QuickPackingDataTableListView.as_view(), name='quick_packing.datatable'),
+    path('quick_packing/planning/', views.packing_planning, name='quick_packing.planning'),
+    path('quick_packing/proposals/orders/', packing_proposal_search, name='packing_proposal_search'),
+    path('quick_packing/<int:pk>/comments/<str:kind>/<int:target_id>/', packing_comment_view, name='packing_comments'),
+    path('quick_packing/<int:pk>/proposals/orders/', packing_proposal_search, name='packing_proposal_search'),
+    path('quick_packing/<int:pk>/proposals/', packing_proposal_action, name='packing_proposal_action'),
 
     path('quick_packing/<int:pk>/sepidar/preview/', packing_sepidar_preview, name='packing_sepidar_preview'),
     path('quick_packing/<int:pk>/sepidar/send/', packing_sepidar_send, name='packing_sepidar_send'),
@@ -71,6 +84,9 @@ urlpatterns = [
     path('gio/list/datatable/', views.GIODataTableListView.as_view(), name='gio.list.datatable'),
 
     #  quick gio
+    path('quick_gio/planning/', views.gio_planning, name='quick_gio.planning'),
+    path('quick_gio/consolidation/', views.consolidation, {'mode':'gio'}, name='quick_gio.consolidation'),
+    path('quick_packing/consolidation/', views.consolidation, {'mode':'packing'}, name='quick_packing.consolidation'),
     path('quick_gio/', QuickGIOView.as_view(), name='quick_gio'),
     path('quick_gio/<int:pk>/', QuickGIOView.as_view(), name='quick_gio'),
     path('quick_gio/<int:pk>/weight/', update_gio_weight, name='gio.weight'),

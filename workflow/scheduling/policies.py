@@ -3,6 +3,7 @@
 The caller of publish_policy must supply the full registry-aware validator.
 Published versions are protected by the PostgreSQL migration; portal views use this service.
 """
+from contextlib import nullcontext
 from copy import deepcopy
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -54,18 +55,29 @@ def clone_policy(policy_id, *, user):
         description=source.description, unknown_policies=deepcopy(source.unknown_policies),
         route_mode=source.route_mode,
     )
+    from .policy_calendars import validate_linked_calendars
+    from .write_scope import scheduling_write_scope
     calendars = {}
-    for old in source.calendars.prefetch_related('exceptions').order_by('pk'):
-        new = WorkflowCalendar.objects.create(
-            policy=draft, name=old.name, code=old.code, timezone=old.timezone,
-            working_weekdays=deepcopy(old.working_weekdays), is_active=old.is_active,
-        )
-        calendars[old.pk] = new
-        WorkflowCalendarException.objects.bulk_create([
-            WorkflowCalendarException(calendar=new, date=exception.date,
-                is_working_day=exception.is_working_day, description=exception.description)
-            for exception in old.exceptions.all()
-        ])
+    source_calendars = list(source.calendars.prefetch_related('exceptions').order_by('pk'))
+    if any(old.central_calendar_version_id is not None for old in source_calendars):
+        _require(user, 'view_calendarversion')
+    validate_linked_calendars(source_calendars)
+    for old in source_calendars:
+        scope = (scheduling_write_scope('calendar_link', draft.pk)
+                 if old.central_calendar_version_id is not None else nullcontext())
+        with scope:
+            new = WorkflowCalendar.objects.create(
+                policy=draft, name=old.name, code=old.code, timezone=old.timezone,
+                working_weekdays=deepcopy(old.working_weekdays), is_active=old.is_active,
+                central_calendar_version_id=old.central_calendar_version_id,
+                central_calendar_snapshot=deepcopy(old.central_calendar_snapshot),
+            )
+            calendars[old.pk] = new
+            WorkflowCalendarException.objects.bulk_create([
+                WorkflowCalendarException(calendar=new, date=exception.date,
+                    is_working_day=exception.is_working_day, description=exception.description)
+                for exception in old.exceptions.all()
+            ], batch_size=500)
     for old in source.stage_timings.prefetch_related('rules').order_by('pk'):
         if old.calendar_id not in calendars:
             raise ValidationError('Source stage refers to a different policy calendar.')
@@ -113,10 +125,14 @@ def publish_policy(policy_id, *, user, validate, effective_from=None):
         raise ValidationError('A full policy validator is required.')
     if not policy.stage_timings.filter(is_active=True).exists():
         raise ValidationError('At least one active stage timing is required.')
-    for calendar in policy.calendars.all():
-        calendar.full_clean()
-        for exception in calendar.exceptions.all():
-            exception.full_clean()
+    from .policy_calendars import validate_linked_calendars
+    calendars = list(policy.calendars.prefetch_related('exceptions'))
+    validate_linked_calendars(calendars)
+    for calendar in calendars:
+        calendar.full_clean(exclude=['central_calendar_version'])
+        if calendar.central_calendar_version_id is None:
+            for exception in calendar.exceptions.all():
+                exception.full_clean()
     for timing in policy.stage_timings.select_related('calendar').all():
         timing.full_clean()
         if timing.is_active and not timing.calendar.is_active:

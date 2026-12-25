@@ -5,7 +5,10 @@ import json
 from types import SimpleNamespace
 from unittest.mock import patch, PropertyMock
 
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.urls import reverse
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.contrib.contenttypes.models import ContentType
@@ -20,7 +23,7 @@ from order.datatable_export import (
 
 
 def user(role='sales', admin=False):
-    return SimpleNamespace(is_authenticated=True, base_group=role, is_superuser=admin)
+    return SimpleNamespace(is_authenticated=True, is_active=True, base_group=role, is_superuser=admin)
 
 
 def request_for(kind, role='sales', admin=False, start=1):
@@ -182,6 +185,75 @@ class OrderExportFilterTests(TestCase):
                 finally:
                     wb.close()
 
+    def test_payment_scope_on_raw_rows_filters_and_both_exports(self):
+        from datetime import date
+        from inquiry.models import Supplier
+        from micmod_base.base import Currency
+        from order.models import OrderPayment, OrderPaymentItem
+
+        order = Order.objects.get(order_number='FULL-EXPORT-MATCH-A')
+        currency = Currency.objects.create(title='QA dollar', title_en='USD')
+        supplier = Supplier.objects.bulk_create([Supplier(title='Payment test supplier')])[0]
+        header = OrderPayment.objects.bulk_create([
+            OrderPayment(currency=currency, vendor_party=supplier, total_amount=98765),
+        ])[0]
+        Order.objects.filter(pk=order.pk).update(apply_mac=True, price_trade=76543, quantity=1)
+        OrderPaymentItem.objects.bulk_create([
+            OrderPaymentItem(order=order, payment=header, total_amount=98765, pay_date=date(2027, 1, 1)),
+        ])
+        for role, admin in [('trade', False), ('sales', False), ('mac', False), ('sales', True)]:
+            with self.subTest(role=role, admin=admin):
+                actor = get_user_model().objects.create_user(username=f'payment-{role}-{admin}', is_superuser=admin)
+                group = 'mac' if role == 'mac' else role + '_user'
+                actor.groups.add(Group.objects.get_or_create(name=group)[0])
+                self.client.force_login(actor)
+                request = request_for('copy', role, admin, start=0)
+                data = request.POST.dict()
+                data.update(q='active', length='10')
+                authorized = role == 'trade' or admin
+                if authorized:
+                    data['payment_filter'] = 'scheduled'
+                with patch('order.views.timezone.localdate', return_value=date(2026, 12, 24)):
+                    response = self.client.post(reverse('order:order.list.datatable'), data)
+                    self.assertEqual(response.status_code, 200)
+                    payload = response.json()
+                    self.assertEqual(payload['recordsFiltered'], 1 if authorized or role == 'mac' else 2)
+                    row = payload['data'][0]
+                    self.assertIn(order.order_number, row['order_number'])
+                    self.assertEqual('payment_summary' in payload, authorized)
+                    self.assertEqual('payment' in row, authorized)
+                    export = self.client.post(reverse('order:order.list.export'), data)
+                    self.assertEqual(export.status_code, 200)
+                    self.assertEqual(len(export.json()['rows']), payload['recordsFiltered'])
+                    selected = self.client.post(reverse('order:order.list.trade_excel'), {
+                        **data, 'export_fields[]': ['order_number', 'scheduled'],
+                    })
+                    if authorized:
+                        self.assertIn(reverse('order:order.payment.update', args=[header.pk]), row['payment'])
+                        self.assertEqual(payload['payment_summary']['totals']['scheduled'][0]['amount'], '98,765')
+                        self.assertEqual(selected.status_code, 200)
+                        self.assertIn('98,765', export.content.decode())
+                    else:
+                        self.assertEqual(selected.status_code, 403)
+                        for raw in (response.content, export.content):
+                            self.assertNotIn(b'98,765', raw)
+                            self.assertNotIn(b'98765', raw)
+                            self.assertNotIn(b'76,543', raw)
+                            self.assertNotIn(b'76543', raw)
+                            self.assertNotIn(b'/order/payment/', raw)
+                        for forged in ({'q': 'payment_complete'}, {'q': 'payment_incomplete'},
+                                       {'payment_filter': 'scheduled'}, {'payment_filter': 'date_range'},
+                                       {'columns[0][name]': 'order_payment_items__total_amount'},
+                                       {'columns[0][data]': 'payment', 'order[0][column]': '0'}):
+                            for route in ('order:order.list.datatable', 'order:order.list.export'):
+                                denied = self.client.post(reverse(route), {**data, **forged})
+                                self.assertEqual(denied.status_code, 403)
+                        view = OrderDataTableListView()
+                        request.user = actor
+                        view.setup(request)
+                        detail = view.render_row_details(order.pk, request)
+                        self.assertNotIn('76543', detail)
+
     def test_real_narrow_export_does_not_render_unselected_columns(self):
         req = request_for('copy')
         req.POST = req.POST.copy()
@@ -225,6 +297,43 @@ class OrderExportFilterTests(TestCase):
         self.assertLessEqual(many_queries, 7)
         self.assertEqual(many['rows'][0], one['rows'][0])
 
+    def test_mac_export_with_missing_item_and_workflow_uses_scoped_packing(self):
+        from order.models import Packing, PackingItem
+
+        actor = get_user_model().objects.create_user(username='export_mac')
+        actor.groups.add(Group.objects.get_or_create(name='mac')[0])
+        order = Order.objects.get(order_number='FULL-EXPORT-MATCH-A')
+        Order.objects.filter(pk=order.pk).update(apply_mac=True)
+        packing = Packing.objects.create(shipment_type='air')
+        allocation = PackingItem.objects.create(packing=packing, order=order, quantity=5)
+        allocation.refresh_from_db()
+        self.assertEqual(allocation.quantity, 5)
+        request = request_for('copy', 'mac')
+        request.user = actor
+        request.POST = request.POST.copy()
+        request.POST['export_columns'] = json.dumps(['packing', 'last_work_flow', 'item_brand'])
+        link = reverse('order:quick_packing', args=[packing.pk])
+        for allowed in (False, True):
+            with self.subTest(allowed=allowed):
+                if allowed:
+                    actor.groups.add(Group.objects.get_or_create(name='packing_viewer')[0])
+                view = OrderDataTableListView()
+                view.setup(request)
+                view.initialize(request)
+                current = view.get_initial_queryset(request).get(pk=order.pk)
+                row = view.prepare_results(request, [current])[0]
+                self.assertEqual(link in row['packing'], allowed)
+                self.assertEqual(row['last_work_flow'], '-')
+                self.assertEqual(row['item_brand'], '')
+                response = order_datatable_export(request)
+                self.assertEqual(response.status_code, 200)
+                result = json.loads(response.content)
+                columns = selected_export_columns(view, actor, request.POST)
+                self.assertEqual(result['rows'], [[plain_cell(row[col['name']]) for col in columns]])
+                # The renderer uses the persisted FloatField value in the link text.
+                label = f'{allocation.quantity} in {packing.pk}' if allowed else ''
+                self.assertEqual(plain_cell(row['packing']), label)
+
     def test_related_export_matches_interactive_renderer(self):
         from datetime import date
         from comments.models import Comments
@@ -256,6 +365,11 @@ class OrderExportFilterTests(TestCase):
                  'gio_quantity', 'packing', 'packing_quantity', 'co_conf',
                  'estimated_arrive_date', 'forecast_status_code']
         req = request_for('copy')
+        req.user = get_user_model().objects.create_user(username='export_sales')
+        req.user.groups.add(
+            Group.objects.get_or_create(name='sales_user')[0],
+            Group.objects.get_or_create(name='packing_viewer')[0],
+        )
         req.POST = req.POST.copy()
         req.POST['export_columns'] = json.dumps(names)
         for key, value in list(req.POST.items()):
@@ -268,6 +382,7 @@ class OrderExportFilterTests(TestCase):
         baseline = view.get_initial_queryset(req).get(pk=obj.pk)
         with patch.object(Comments, 'elapsed_time', new_callable=PropertyMock, return_value='fixed'):
             old_row = view.prepare_results(req, [baseline])[0]
+            self.assertIn(reverse('order:quick_packing', args=[packing.pk]), old_row['packing'])
             expected = [plain_cell(old_row.get(col['name'])) for col in columns]
             response = order_datatable_export(req)
         self.assertEqual(response.status_code, 200)

@@ -1,5 +1,7 @@
 # Scheduling engine release gate (phase 8)
 
+> Current documentation index, development requirements and test matrix: [Scheduling documentation](../docs/scheduling/README.md). This file preserves phase-specific context; later phases may supersede historical limitations. Update this document whenever its contract changes, together with the central documentation.
+
 Target: feature/workflow-scheduling-engine -> mejomba_dev. Do not merge until
 Django, PostgreSQL and browser regressions pass on the actual portal environment.
 

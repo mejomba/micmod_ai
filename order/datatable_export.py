@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 
-from .order_list_access import can_view_order_payments
+from .order_list_access import PAYMENT_COLUMNS, can_view_order_payments, restricted_payment_request
 from .datatable_export_rows import ExportRowMixin
 
 logger = logging.getLogger(__name__)
@@ -27,7 +27,6 @@ class ExportParameterError(ValueError):
 
 
 BATCH_SIZE = 200
-PAYMENT_COLUMNS = {'payment', 'future_payments', 'past_payments'}
 XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 INVALID_XML = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f]')
 
@@ -177,18 +176,13 @@ def filtered_queryset(view, request, columns):
     for prefix in ('item', 'item_trade', 'customer_party_id', 'last_work_flow', 'creator_user', 'trade_user'):
         if prefix in names or any(name.startswith(prefix + '__') for name in names):
             related.add(prefix)
-    if names & {'item_brand'}:
-        related.add('item__brand')
-    if names & {'trade_item_brand'}:
-        related.add('item_trade__brand')
     if names & {'item__purchase_group'}:
         related.update(('item__purchase_group', 'item_trade__purchase_group'))
     if names & {'weight', 'item__batch_count'}:
         related.update(('item', 'item_trade'))
     if names & {'qi', 'qi__quotation', 'qi__quotation__id', 'customer_party_id'}:
-        related.add('qi__quotation__customer_party_id')
-    if names & {'order_status_icon', 'work_day'} or (
-            request.user.base_group == 'mac' and names & {'gio', 'packing'}):
+        related.update(('qi__quotation__customer_party_id', 'customer_party_id'))
+    if names & {'order_status_icon', 'work_day'}:
         related.add('last_work_flow')
     if related:
         qs = qs.select_related(*sorted(related))
@@ -206,7 +200,8 @@ def filtered_queryset(view, request, columns):
     if names & {'packing', 'packing_quantity', 'order_status_icon'}:
         qs = qs.prefetch_related(Prefetch(
             'packing_item_order', queryset=PackingItem.objects.select_related('packing').only(
-                'id', 'order_id', 'quantity', 'packing_id', 'packing__id', 'packing__packing_number'),
+                'id', 'order_id', 'quantity', 'packing_id',
+                'packing__id', 'packing__packing_number', 'packing__is_deleted'),
             to_attr='_export_packing',
         ))
     if 'delay_reason__description' in names:
@@ -314,6 +309,8 @@ def file_export(kind, headers, rows):
 @csrf_protect
 def order_datatable_export(request):
     if not request.user.is_authenticated:
+        return JsonResponse({'error': 'دسترسی مجاز نیست.'}, status=403)
+    if not can_view_order_payments(request.user) and restricted_payment_request(request.POST):
         return JsonResponse({'error': 'دسترسی مجاز نیست.'}, status=403)
     kind = request.POST.get('export_format')
     if kind not in ('copy', 'excel', 'csv', 'pdf'):

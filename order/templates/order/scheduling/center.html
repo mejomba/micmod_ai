@@ -1,0 +1,9 @@
+{% extends 'partials/base.html' %}
+{% block title %}{% if fa %}مرکز جامع زمان‌بندی{% else %}Scheduling centre{% endif %}{% endblock %}
+{% block extra_css %}
+{% include 'order/scheduling/center_live_css.html' %}
+{% endblock %}
+{% block content %}{% include 'order/scheduling/center_content.html' %}{% endblock %}
+{% block extra_js %}
+{% include 'order/scheduling/center_live.html' %}
+{% endblock %}

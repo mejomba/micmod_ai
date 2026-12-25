@@ -150,6 +150,30 @@ class BrandQueryTests(TestCase):
         self.assertEqual(second['data'][0]['order_brand_title'], '')
         self.assertEqual(second['data'][0]['trade_item_brand'], '')
 
+    def test_full_export_projects_brands_and_zero_counts_without_forecast_columns(self):
+        from order.datatable_export import order_datatable_export
+        from order.test_datatable_export import request_for
+
+        request = request_for('copy', 'trade')
+        request.POST = request.POST.copy()
+        keys = ['order_number', 'order_brand_title', 'item_brand', 'trade_item_brand',
+                'count_in_box', 'count_in_main_box']
+        request.POST['export_columns'] = json.dumps(keys)
+        for key in request.POST:
+            if key.endswith('[search][value]') and request.POST[key] == 'FULL-EXPORT-MATCH':
+                request.POST[key] = 'BR-'
+        response = order_datatable_export(request)
+        self.assertEqual(response.status_code, 200)
+        view, _ = view_for()
+        columns = [c['name'] for c in view.column_specs if c['name'] in keys]
+        rows = [dict(zip(columns, row)) for row in json.loads(response.content)['rows']]
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(rows[0], dict(order_number='BR-A', order_brand_title='IndependentBrand',
+                                       item_brand='AlphaSale', trade_item_brand='BetaTrade',
+                                       count_in_box=0, count_in_main_box=24))
+        self.assertEqual(rows[-1]['order_brand_title'], '')
+        self.assertEqual(rows[-1]['count_in_box'], '')
+
     def test_excel_selected_values_and_filter_ignore_pagination(self):
         request = RequestFactory().post('/order/list/trade-excel/', {
             'export_fields[]': ['order_number', 'order_brand_title', 'item_brand',

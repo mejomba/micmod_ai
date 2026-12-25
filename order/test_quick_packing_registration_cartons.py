@@ -31,7 +31,8 @@ class PackingRegistrationAndCartonsTests(SimpleTestCase):
         )
         self.assertEqual(len({value for value, _ in Packing.COMMERCIAL_CARD_CHOICES}), 6)
 
-    def test_draft_and_unsaved_form_never_accept_registration_fields(self):
+    @patch.object(PackingSafeForm, '_load_existing_files', return_value={})
+    def test_draft_and_unsaved_form_never_accept_registration_fields(self, load_files):
         for packing in (Packing(), Packing(pk=11)):
             with patch.object(Packing, 'workflow_state_index', return_value=0):
                 form = PackingSafeForm(
@@ -40,7 +41,8 @@ class PackingRegistrationAndCartonsTests(SimpleTestCase):
             for name in Packing.POST_DRAFT_FIELDS:
                 self.assertNotIn(name, form.fields)
 
-    def test_saved_postdraft_form_has_registration_fields(self):
+    @patch.object(PackingSafeForm, '_load_existing_files', return_value={})
+    def test_saved_postdraft_form_has_registration_fields(self, load_files):
         with patch.object(Packing, 'workflow_state_index', return_value=2):
             form = PackingSafeForm(
                 instance=Packing(pk=11),

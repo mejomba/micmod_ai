@@ -2,7 +2,10 @@
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from django.test import RequestFactory, SimpleTestCase
+from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 
 from comments.forms import CommentsForm
 from comments.models import Comments
@@ -10,50 +13,66 @@ from order.models import Order
 from order.views import SafeOrderView
 
 
-class OrderCancellationSaveTests(SimpleTestCase):
+@override_settings(WORKFLOW_SCHEDULING_AUTO_ENABLED=False)
+class OrderCancellationSaveTests(TestCase):
+    def setUp(self):
+        self.actor = get_user_model().objects.create_user(username='cancel-save')
+        self.order = Order.objects.create(creator_user=self.actor, quantity=1)
+        self.content_type = ContentType.objects.get_for_model(Order)
+
     def submit(self, new_comment=None, form_cancel=False):
-        request = RequestFactory().post('/order/view/safe/42/', {'draft': ''})
-        order = SimpleNamespace(
-            pk=42, sales_admin_cancel=form_cancel, extra_data=SimpleNamespace(),
-            pay_operator=None, buy_operator=None, save=Mock(),
-            save_comment=Mock(return_value=new_comment),
-        )
+        url = reverse('order:order.view.safe', args=[self.order.pk])
+        request = RequestFactory().post(url, {'draft': '', 'last_version': self.order.version})
+        request.user = self.actor
         view = SafeOrderView()
         view.request = request
-        view.object = order
+        view.object = self.order
         view.auto_complete = Mock()
-        view.check_version = Mock()
         view.get_form_kwargs = Mock()
-        form = Mock(file_model=None)
-        form.instance = order
-        form.is_valid.return_value = True
-        form.save.return_value = order
-        view.get_form = Mock(return_value=form)
         view.submit_flow = Mock(return_value=None)
-        view.get_success_url = Mock(return_value='/order/view/safe/42/')
 
-        # The old implementation would find an historical approval on every save.
-        with patch.object(Order.objects, 'filter') as historical_query, patch(
-            'order.views.ContentType.objects.get_for_model',
-            return_value=SimpleNamespace(pk=7),
+        def bind_form():
+            # Bind to the instance reloaded under the production row lock.
+            self.assertIsNot(view.object, self.order)
+            self.assertEqual(view.object.pk, self.order.pk)
+            form = Mock(file_model=None, instance=view.object)
+            form.is_valid.return_value = True
+            form.instance.sales_admin_cancel = form_cancel
+            form.save.return_value = form.instance
+            return form
+
+        view.get_form = Mock(side_effect=bind_form)
+        with (
+            patch.object(Order.objects, 'select_for_update', wraps=Order.objects.select_for_update) as lock,
+            patch.object(Order.objects, 'filter') as historical_query,
+            patch.object(Order, 'save_comment', autospec=True, return_value=new_comment) as save_comment,
         ):
-            historical_query.return_value.order_by.return_value.first.return_value = order
+            historical_query.return_value.order_by.return_value.first.return_value = self.order
             response = view.post(request)
+            lock.assert_called_once_with()
             historical_query.assert_not_called()
         self.assertEqual(response.status_code, 302)
-        order.save_comment.assert_called_once_with(request, CommentsForm)
+        save_comment.assert_called_once_with(view.object, request, CommentsForm)
         view.submit_flow.assert_called_once_with(is_new=False)
-        return order.sales_admin_cancel
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.sales_admin_cancel, view.object.sales_admin_cancel)
+        return self.order.sales_admin_cancel
 
     def comment(self, title='T', **overrides):
-        fields = dict(pk=1, comment_title=title, is_deleted=False,
-                      object_id=42, content_type_id=7)
+        fields = dict(comment_title=title, is_deleted=False, object_id=self.order.pk,
+                      content_type_id=self.content_type.pk, creator_user=self.actor)
         fields.update(overrides)
-        return SimpleNamespace(**fields)
+        comment = Comments(**fields)
+        if 'pk' not in overrides:
+            Comments.objects.bulk_create([comment])
+        return comment
 
     def test_historical_approval_does_not_recancel_after_manual_clear(self):
+        approval = self.comment()
+        self.assertTrue(self.submit(approval))
         self.assertFalse(self.submit(form_cancel=False))
         self.assertFalse(self.submit(form_cancel=False))
+        self.assertTrue(Comments.objects.filter(pk=approval.pk, comment_title='T').exists())
 
     def test_new_approval_activates_cancellation(self):
         self.assertTrue(self.submit(self.comment()))
@@ -69,7 +88,8 @@ class OrderCancellationSaveTests(SimpleTestCase):
 
     def test_unpersisted_deleted_or_unrelated_approval_is_ignored(self):
         for overrides in ({'pk': None}, {'is_deleted': True},
-                          {'object_id': 43}, {'content_type_id': 8}):
+                          {'object_id': self.order.pk + 1},
+                          {'content_type_id': ContentType.objects.get_for_model(Comments).pk}):
             with self.subTest(overrides=overrides):
                 self.assertFalse(self.submit(self.comment(**overrides)))
 

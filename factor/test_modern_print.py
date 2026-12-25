@@ -3,9 +3,12 @@ from datetime import date
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from django.http import HttpResponseBadRequest
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group, Permission
+from django.core.exceptions import PermissionDenied
+from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.template.loader import get_template
-from django.test import RequestFactory, SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.urls import resolve, reverse
 
 from factor.modern_print import (
@@ -180,3 +183,190 @@ class ModernPrintViewTests(ModernPrintContextTests):
         with patch("factor.views.print_view", return_value=HttpResponseBadRequest("نامعتبر")):
             response = factor_modern_print(req, id=75)
         self.assertEqual(response.status_code, 400)
+
+
+class DocumentPrintAccessTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from extra_data.models import Customer, Item, PurchaseGroup
+        from factor.models import Factor, FactorItem
+        from micmod_base.base import Currency
+        from micmod_base.models import Month, Quotation, QuotationItem, SaleType
+
+        cls.owner = cls.actor('print-owner', 'sales_user')
+        cls.other = cls.actor('print-other', 'sales_user')
+        cls.admin = get_user_model().objects.create_superuser(username='print-admin')
+        customer = Customer.objects.create(
+            title='Synthetic print customer', sepidar_party_id=90101,
+            legal_profiles=[dict(name='Synthetic legal name', national_id='00000000001',
+                                 type='سهامی خاص', address='QA', postal_code='0000000001')],
+        )
+        currency = Currency.objects.create(title='RMB', title_en='RMB')
+        sale = SaleType.objects.create(number=1, title='QA', currency=currency,
+                                      month=Month.objects.create(title='QA', month=0))
+        item = Item.objects.bulk_create([
+            Item(part_number='PRINT-1', purchase_group=PurchaseGroup.objects.create(title='QA')),
+        ])[0]
+        # bulk_create skips Item.save(), which assigns the numeric SKU from the new PK.
+        item.sku = str(item.pk)
+        updated = Item.objects.filter(pk=item.pk).update(sku=item.sku)
+        if updated != 1:
+            raise AssertionError("Expected one synthetic print item")
+        cls.print_code = item.sku
+        attrs = dict(creator_user=cls.owner, customer_party_id=customer, currency_ref=currency, sale_type=sale)
+        cls.quote = Quotation.objects.bulk_create([Quotation(request_date=date(2026, 12, 24), **attrs)])[0]
+        line = QuotationItem.objects.bulk_create([
+            QuotationItem(quotation=cls.quote, goods_code=item.sku, goods_code_fk=item, quantity=2,
+                          final_price=50, creator_user=cls.owner),
+        ])[0]
+        cls.invoice = Factor.objects.create(q=cls.quote, is_safe=True, **attrs)
+        FactorItem.objects.bulk_create([
+            FactorItem(factor=cls.invoice, qi=line, goods_code=item, quantity=2, price=50, creator_user=cls.owner),
+        ])
+
+    @staticmethod
+    def actor(name, group):
+        user = get_user_model().objects.create_user(username=name)
+        user.groups.add(Group.objects.get_or_create(name=group)[0])
+        user.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label__in=('factor', 'micmod_base'), codename__in=('view_factor', 'view_quotation'),
+        ))
+        return user
+
+    def routes(self):
+        for name in ('factor:factor.print', 'factor:factor.print.modern'):
+            yield reverse(name, args=[self.invoice.pk])
+        yield reverse('factor:factor.print', args=[self.invoice.pk]) + '?action=wh_exit_permit'
+        for name in ('micmod_base:print', 'micmod_base:print_customer',
+                     'micmod_base:quotations.print-view', 'micmod_base:quotation.print.modern'):
+            yield reverse(name, args=[self.quote.pk])
+
+    def test_inactive_deleted_and_transient_list_filters(self):
+        from factor.models import Factor
+        from factor.views import print_view as invoice_print
+        from micmod_base.models import Quotation
+        from micmod_base.views import print_view as quote_print
+
+        for view, model, document in ((invoice_print, Factor, self.invoice),
+                                       (quote_print, Quotation, self.quote)):
+            request = RequestFactory().post('/', {'q': 'active'})
+            request.user = self.owner
+            self.assertEqual(view(request, id=document.pk, context_only=True)['data'].pk, document.pk)
+            model.objects.filter(pk=document.pk).update(is_deleted=True)
+            with self.assertRaises(Http404):
+                view(request, id=document.pk, context_only=True)
+            request.user.is_active = False
+            with self.assertRaises(PermissionDenied):
+                view(request, id=document.pk, context_only=True)
+            request.user.is_active = True
+
+    def test_denial_precedes_forms_profiles_and_qr(self):
+        for url in self.routes():
+            self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(self.other)
+        with (patch('factor.views.inlineformset_factory') as invoice_form,
+              patch('micmod_base.views.inlineformset_factory') as quote_form,
+              patch('factor.views.customer_print_context') as invoice_profile,
+              patch('micmod_base.views.customer_print_context') as quote_profile,
+              patch('factor.modern_print.qr_image') as qr):
+            for url in self.routes():
+                with self.subTest(url=url):
+                    response = self.client.get(url + ('&' if '?' in url else '?') + 'legal_profile=999')
+                    self.assertEqual(response.status_code, 404)
+                    self.assertNotContains(response, 'Synthetic print customer', status_code=404)
+            for service in (invoice_form, quote_form, invoice_profile, quote_profile, qr):
+                service.assert_not_called()
+
+    def test_legacy_context_and_modern_qr_target_share_scope(self):
+        from factor.views import print_view as invoice_print
+        from micmod_base.views import print_view as quote_print
+
+        self.client.force_login(self.owner)
+        for legacy, modern, doc, view in (
+            ('factor:factor.print', 'factor:factor.print.modern', self.invoice, invoice_print),
+            ('micmod_base:print_customer', 'micmod_base:quotation.print.modern', self.quote, quote_print),
+        ):
+            request = RequestFactory().get(reverse(legacy, args=[doc.pk]), {'legal_profile': '0'})
+            request.user = self.owner
+            context = view(request, id=doc.pk, context_only=True)
+            self.assertEqual(context['buyer_info']['name'], 'Synthetic legal name')
+            self.assertEqual(context['data'].pk, doc.pk)
+            request.user = self.other
+            with self.assertRaises(Http404):
+                view(request, id=doc.pk, context_only=True)
+            url = reverse(modern, args=[doc.pk])
+            with patch('factor.modern_print.qr_image', return_value='') as qr:
+                page = self.client.get(url, {'legal_profile': '0'})
+                self.assertEqual(page.status_code, 200)
+                self.assertEqual(page.context['document']['rows'][0]['code'], self.print_code)
+                self.assertEqual(page.context['document']['total'], '100')
+                self.assertEqual(page.context['document']['currency_label'], 'RMB')
+                target = qr.call_args.args[0]
+                self.assertEqual(target, 'http://testserver' + url + '?legal_profile=0')
+                self.client.force_login(self.other)
+                self.assertEqual(self.client.get(target).status_code, 404)
+                self.client.force_login(self.owner)
+                self.assertEqual(self.client.get(url, {'legal_profile': '9'}).status_code, 400)
+                self.assertEqual(self.client.get(reverse(legacy, args=[doc.pk]), {'legal_profile': '9'}).status_code, 400)
+
+    def test_warehouse_assignment_and_trade_role_use_invoice_scope(self):
+        from factor.views import print_view
+
+        warehouse = self.actor('print-wh', 'wh_user')
+        request = RequestFactory().get('/factor/factor/print/1/', {'action': 'wh_exit_permit', 'legal_profile': '9'})
+        request.user = warehouse
+        with self.assertRaises(Http404):
+            print_view(request, id=self.invoice.pk, context_only=True)
+        self.invoice.wh_user.add(warehouse)
+        context = print_view(request, id=self.invoice.pk, context_only=True)
+        self.assertNotIn('buyer_info', context)
+        self.client.force_login(warehouse)
+        self.assertEqual(self.client.get(reverse('factor:factor.print', args=[self.invoice.pk]),
+                                         {'action': 'wh_exit_permit'}).status_code, 200)
+        for actor in (self.actor('print-trade', 'trade_user'), self.actor('print-office', 'office'), self.admin):
+            request.user = actor
+            self.assertEqual(print_view(request, id=self.invoice.pk, context_only=True)['data'].pk, self.invoice.pk)
+
+    def test_bulk_intersection_and_direct_quotation(self):
+        from micmod_base.models import Quotation
+
+        self.client.force_login(self.owner)
+        for route, doc in (('factor:factor.bulk_print', self.invoice),
+                           ('micmod_base:quotation.bulk_print', self.quote)):
+            url = reverse(route)
+            with (patch('factor.views.render', return_value=HttpResponse()),
+                  patch('micmod_base.views.render', return_value=HttpResponse())):
+                # Real list and model scopes, with the final template isolated.
+                response = self.client.post(url, {'ids': [doc.pk], 'q': 'all'})
+                self.assertEqual(response.status_code, 200)
+            self.client.force_login(self.other)
+            self.assertEqual(self.client.post(url, {'ids': [doc.pk], 'q': 'all'}).status_code, 403)
+            self.client.force_login(self.owner)
+        Quotation.objects.filter(pk=self.quote.pk).update(is_direct=True)
+        self.assertEqual(self.client.post(reverse('micmod_base:quotation.bulk_print'),
+                                         {'ids': [self.quote.pk], 'q': 'all'}).status_code, 403)
+        with patch('micmod_base.views.render') as render:
+            render.return_value = HttpResponse()
+            for name in ('micmod_base:print', 'micmod_base:quotations.print-view', 'micmod_base:print_customer'):
+                self.assertEqual(self.client.get(reverse(name, args=[self.quote.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse('micmod_base:quotations.print-view', args=['invalid'])).status_code, 404)
+
+    def test_bulk_rejects_mixed_scope_before_context_is_built(self):
+        from factor.models import Factor
+        from micmod_base.models import Quotation
+
+        self.client.force_login(self.owner)
+        foreign = Quotation.objects.bulk_create([
+            Quotation(creator_user=self.other, request_date=date(2026, 12, 24),
+                      currency_ref=self.quote.currency_ref, sale_type=self.quote.sale_type),
+        ])[0]
+        other_invoice = Factor.objects.create(creator_user=self.other, q=foreign, currency_ref=foreign.currency_ref,
+                                              sale_type=foreign.sale_type)
+        for route, local, outside, module in (
+            ('factor:factor.bulk_print', self.invoice, other_invoice, 'factor'),
+            ('micmod_base:quotation.bulk_print', self.quote, foreign, 'micmod_base'),
+        ):
+            with patch(module + '.views.print_view') as build:
+                result = self.client.post(reverse(route), {'ids': [local.pk, outside.pk], 'q': 'all'})
+                self.assertEqual(result.status_code, 403)
+                build.assert_not_called()

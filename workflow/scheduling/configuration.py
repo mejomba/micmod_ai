@@ -1,5 +1,5 @@
 """Validate and execute a configured, generic policy without database access."""
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import date
 from itertools import combinations, product
 from functools import lru_cache
@@ -206,6 +206,20 @@ class Scenario:
     applied_rules: dict = field(default_factory=dict)
     status: str = 'incomplete'
 
+    @property
+    def coverage_warnings(self):
+        # Properties are deliberately outside the dataclass serialization.
+        return tuple(dict(asdict(warning), route_index=route_index)
+                     for route_index, (_, steps) in enumerate(self.routes)
+                     for step in steps for warning in getattr(step, 'coverage_warnings', ()))
+
+
+@dataclass(frozen=True)
+class CoverageScenario(Scenario):
+    # Only use this subclass when coverage alone changes the status.
+    # Preserve the exact old dataclass shape for every Legacy scenario.
+    status_without_coverage: str = 'estimated'
+
 
 @dataclass(frozen=True)
 class ForecastResult:
@@ -215,6 +229,18 @@ class ForecastResult:
     status: str
     estimated_at: object
     scenarios: tuple
+
+    @property
+    def status_without_coverage(self):
+        if len(self.scenarios) == 1:
+            return getattr(self.scenarios[0], 'status_without_coverage', self.status)
+        return self.status
+
+    @property
+    def coverage_warnings(self):
+        return tuple(dict(warning, scenario_index=scenario_index)
+                     for scenario_index, scenario in enumerate(self.scenarios)
+                     for warning in scenario.coverage_warnings)
 
 
 def _expand(policy, binding, context, fields, assumptions=()):
@@ -241,6 +267,38 @@ def _expand(policy, binding, context, fields, assumptions=()):
             extra.append({'field': key, 'mode': mode, 'value': value})
         result.append((updated, tuple(extra), None))
     return result
+
+
+def context_for_target(policy, context, source, target, target_event):
+    """Limit revision inputs to fields referenced before the selected endpoint.
+
+    Include null-test operands (unlike condition_fields, which is specifically
+    for unknown expansion). Keep possible alternative routes, not just the
+    currently selected route, so evaluating their predicates is safe.
+    """
+    if target_event not in ('entry', 'exit'):
+        raise SchedulingError('Invalid forecast target event')
+    def referenced(node):
+        if not node:
+            return set()
+        if 'and' in node or 'or' in node:
+            return set().union(*(referenced(child) for child in node.get('and', node.get('or'))))
+        if 'not' in node:
+            return referenced(node['not'])
+        return {node['field']}
+    routes = resolve_routes(source, target, [Edge(e.source, e.target) for e in policy.edges], {}, {})
+    pairs = {(a, b) for route in routes for a, b in zip(route, route[1:])}
+    fields = set()
+    for edge in policy.edges:
+        if (edge.source, edge.target) in pairs:
+            fields |= referenced(edge.condition)
+    stages = {stage for route in routes for stage in (route if target_event == 'exit' else route[:-1])}
+    for stage in stages:
+        for rule in policy.timings[stage].rules:
+            fields |= referenced(rule.condition)
+            if rule.effect['operation'] == 'add_field_duration':
+                fields.add(rule.effect['field'])
+    return {key: value if key in fields else None for key, value in context.items()}
 
 
 def calculate(policy, binding, state, context, target, target_event, as_of):
@@ -297,8 +355,16 @@ def calculate(policy, binding, state, context, target, target_event, as_of):
                     overdue[stage] = Component(timing.overdue, timing.base.calendar)
             entered = state.entered_at if policy.timings[state.stage].strategy == 'elapsed' else None
             end, details = forecast_routes(routes, timings, policy.calendars, as_of, entered, target_event, policy.route_mode, overdue)
-            status = 'incomplete' if end is None else 'provisional' if assumptions or entered is None or any(s.overdue for _, steps in details for s in steps) else 'estimated'
-            scenarios.append(Scenario(values, assumptions, end, details, applied, status))
+            uncertain = (assumptions or entered is None or
+                         any(s.overdue for _, steps in details for s in steps))
+            coverage_uncertain = any(getattr(s, 'coverage_warnings', ())
+                                     for _, steps in details for s in steps)
+            status = 'incomplete' if end is None else 'provisional' if uncertain else 'estimated'
+            if status == 'estimated' and coverage_uncertain:
+                scenarios.append(CoverageScenario(values, assumptions, end, details, applied,
+                                                  'provisional', status))
+            else:
+                scenarios.append(Scenario(values, assumptions, end, details, applied, status))
     effective = scenarios[0].estimated_at if len(scenarios) == 1 else None
     status = scenarios[0].status if len(scenarios) == 1 else 'incomplete'
     if status == 'unreachable':

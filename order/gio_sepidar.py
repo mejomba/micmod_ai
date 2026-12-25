@@ -26,6 +26,13 @@ class GIOSepidarError(ValueError):
 BLOCKING_STATUSES = ('sending', 'success', 'unknown', 'reviewed')
 
 
+def gio_documents_for(user):
+    """Use the same object scope for document reads, changes and Sepidar actions."""
+    if not user.is_authenticated or not user.is_active:
+        return GIO.objects.none()
+    return GIO.objects.get_access_object(user, lst=False).filter(is_deleted=False)
+
+
 def user_can_send_gio(user):
     """Match the existing template's has_group('mac') semantics exactly."""
     return bool(
@@ -75,12 +82,16 @@ def plan_gio_groups(gio):
     ).order_by('pk')
     for row in items:
         order = row.order
-        if not order or not order.currency or not order.item:
-            raise GIOSepidarError('Every GIO row needs an order, currency and item.')
+        if not order:
+            raise GIOSepidarError('A GIO row has no linked order.')
+        if not order.currency:
+            raise GIOSepidarError('A linked order has no currency for Sepidar.')
+        if not order.item:
+            raise GIOSepidarError('A linked order has no original sales item for Sepidar.')
         _quantity_text(row.quantity)
         itemref = getattr(order.item, 'sepidar_id_0', None)
         if not itemref:
-            raise GIOSepidarError('An order item has no Sepidar item code.')
+            raise GIOSepidarError('An original sales item has no Sepidar item code.')
         currency = str(order.currency.sepidar_id or '')
         if not currency:
             raise GIOSepidarError('An order currency has no Sepidar currency ID.')

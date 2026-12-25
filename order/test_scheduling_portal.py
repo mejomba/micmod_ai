@@ -13,7 +13,7 @@ from order.forecast_presentation import annotate_order_forecasts, filter_order_f
 from order.models import Order
 from order.scheduling_seed import seed_policy
 from workflow.models import WorkFlow
-from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh, WorkflowSchedulePolicy
+from workflow.scheduling.models import WorkflowCalendarException, WorkflowForecast, WorkflowForecastRefresh, WorkflowSchedulePolicy
 from workflow.scheduling.policies import clone_policy
 from workflow.scheduling.registry import registry
 from workflow.scheduling.editor_forms import RuleForm, CalendarForm, TransitionForm
@@ -102,6 +102,86 @@ class SchedulingPortalTests(TestCase):
         self.assertEqual(response.status_code,302)
         self.assertTrue(calendar.exceptions.get().is_working_day)
 
+    def test_calendar_timezone_select_and_help_are_server_validated(self):
+        self.client.cookies['portal_scheduling_language'] = 'fa'
+        response = self.client.get(self.url('add', self.draft.pk, 'calendar'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<select name="timezone"', html=False)
+        self.assertContains(response, 'Asia/Tehran (UTC')
+        self.assertContains(response, 'help_id_code')
+        self.assertContains(response, 'help_id_timezone')
+        bad = dict(name='Bad timezone', code='bad_zone', timezone='Mars/Olympus',
+                   working_weekdays=['0', '1'], is_active='on')
+        response = self.client.post(self.url('add', self.draft.pk, 'calendar'), bad)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(self.draft.calendars.filter(code='bad_zone').exists())
+        good = dict(bad, timezone='Asia/Tehran')
+        self.assertEqual(self.client.post(self.url('add', self.draft.pk, 'calendar'), good).status_code, 302)
+
+    def test_exception_jalali_selector_unchecked_means_holiday(self):
+        self.client.cookies['portal_scheduling_language'] = 'fa'
+        response = self.client.get(self.url('add', self.draft.pk, 'exception'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-scheduling-jalali="true"')
+        self.assertContains(response, 'scheduling-jalali-picker.js')
+        self.assertContains(response, 'بدون تیک = تعطیل')
+        calendar = self.draft.calendars.first()
+        response = self.client.post(self.url('add', self.draft.pk, 'exception'),
+                                    {'calendar': calendar.pk, 'date': '2027-07-14',
+                                     'description': 'QA holiday'})
+        self.assertEqual(response.status_code, 302)
+        entry = calendar.exceptions.get(date='2027-07-14')
+        self.assertFalse(entry.is_working_day)
+
+    def test_exception_rows_are_date_ordered_not_insert_order(self):
+        self.client.cookies['portal_scheduling_language'] = 'fa'
+        calendar = self.draft.calendars.first()
+        for day in ('2027-12-10', '2027-01-12', '2027-06-08'):
+            WorkflowCalendarException.objects.create(calendar=calendar, date=day, description=day)
+        response = self.client.get(self.url('detail', self.draft.pk))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertLess(html.index('2027-01-12'), html.index('2027-06-08'))
+        self.assertLess(html.index('2027-06-08'), html.index('2027-12-10'))
+
+    def test_policy_tables_have_headers_and_stage_examples(self):
+        self.client.cookies['portal_scheduling_language'] = 'fa'
+        index = self.client.get(self.url('index'))
+        self.assertContains(index, 'table-row-bordered align-middle text-center')
+        detail = self.client.get(self.url('detail', self.draft.pk))
+        self.assertContains(detail, 'مدت استاندارد')
+        self.assertContains(detail, 'مدت اضافه در تأخیر')
+        self.assertContains(detail, 'عنوان / شناسه تقویم')
+        self.assertContains(detail, 'تاریخ مؤثر (میلادی)')
+        self.assertGreaterEqual(detail.content.decode().count('<thead>'), 5)
+        stage = self.client.get(self.url('add', self.draft.pk, 'stage'))
+        self.assertContains(stage, 'راهنمای محاسبه با مثال')
+        self.assertContains(stage, 'elapsed')
+        self.assertContains(stage, 'restart')
+        self.assertContains(stage, 'help_id_overdue_duration')
+
+    def test_scheduling_table_header_alignment_and_route_help(self):
+        self.client.cookies['portal_scheduling_language'] = 'fa'
+        index = self.client.get(self.url('index'))
+        self.assertEqual(index.status_code, 200)
+        self.assertContains(index, 'scheduling-policy-table')
+        self.assertContains(index, 'css/scheduling-policy-tables.css')
+        detail = self.client.get(self.url('detail', self.draft.pk))
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, 'scheduling-policy-table')
+        self.assertContains(detail, 'css/scheduling-policy-tables.css')
+        self.assertContains(detail, 'data-scheduling-route-help')
+        self.assertContains(detail, 'مسیرها')
+        self.assertContains(detail, 'مبدأ مرحله شروع')
+        self.assertContains(detail, 'alternatives')
+        self.assertContains(detail, 'parallel')
+        self.assertContains(detail, 'این تنظیم وضعیت واقعی سفارش را تغییر نمی‌دهد')
+
+        self.client.cookies['portal_scheduling_language'] = 'en'
+        detail_en = self.client.get(self.url('detail', self.draft.pk))
+        self.assertContains(detail_en, 'Transitions define allowed links')
+        self.assertContains(detail_en, 'This does not change the actual order workflow status.')
+
     def test_preview_no_history_or_document_writes(self):
         response = self.client.post(self.url('preview',self.draft.pk),{'document_id':self.order.pk})
         self.assertEqual(response.status_code,200)
@@ -146,7 +226,7 @@ class SchedulingPortalTests(TestCase):
         self.assertTrue(response.context['selected_panel']['historical'])
         self.assertEqual(response.context['selected_panel']['current'].pk,first.pk)
         self.assertFalse(response.context['selected_panel']['actual_stages'])
-        self.assertEqual(WorkflowForecast.objects.count(),2)
+        self.assertEqual(WorkflowForecast.objects.filter(target_stage='packing.warehouse', target_event='exit').count(),2)
         restricted=panel_context(self.order,'order',self.viewer,True)
         self.assertFalse(restricted['can_history'])
         self.assertNotIn('steps',restricted)
@@ -160,7 +240,7 @@ class SchedulingPortalTests(TestCase):
             self.assertIn(title,output)
             self.assertIn('data-forecast-panel',output)
             self.assertIn(self.url('history','order',self.order.pk),output)
-        self.assertEqual(WorkflowForecast.objects.count(),1)
+        self.assertEqual(WorkflowForecast.objects.filter(target_stage='packing.warehouse', target_event='exit').count(),1)
 
     def test_mutations_require_post_and_csrf(self):
         self.assertEqual(self.client.get(self.url('clone',self.policy.pk)).status_code,405)
@@ -216,6 +296,33 @@ class SchedulingPortalTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(list(load_workbook(BytesIO(response.content))['Orders'].values)[1:],
                          [('MERGE-MATCH', '25 USD')])
+        from order.test_datatable_export import request_for
+        from order.datatable_export import order_datatable_export, plain_cell, selected_export_columns
+
+        full = request_for('copy', 'trade', start=0)
+        full.POST = full.POST.copy()
+        full.POST.update({'q': 'active', 'payment_filter': 'scheduled',
+                          'forecast_status': forecast.forecast_status,
+                          'export_columns': json.dumps(['order_number', 'future_payments', 'forecast_status_code'])})
+        for key in full.POST:
+            if key.endswith('[search][value]') and full.POST[key] == 'FULL-EXPORT-MATCH':
+                full.POST[key] = 'MERGE-'
+        with patch('order.views.timezone.localdate', return_value=today):
+            listing = OrderDataTableListView.as_view()(full)
+            exported = order_datatable_export(full)
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(exported.status_code, 200)
+        payload = json.loads(listing.content)
+        self.assertEqual(payload['recordsFiltered'], 1)
+        self.assertEqual(payload['payment_summary'], summary)
+        full_view = OrderDataTableListView()
+        full_view.setup(full)
+        full_view.initialize(full)
+        chosen = selected_export_columns(full_view, full.user, full.POST)
+        self.assertEqual(json.loads(exported.content)['rows'], [
+            [plain_cell(payload['data'][0][column['name']]) for column in chosen],
+        ])
+        self.assertIn('25 USD', payload['data'][0]['future_payments'])
         columns = [column['name'] for column in view.get_column_defs(request)]
         for name in ('estimated_arrive_date', 'forecast_source_code', 'forecast_status_code',
                      'forecast_delay', 'future_payments', 'past_payments'):

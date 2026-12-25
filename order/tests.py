@@ -1,26 +1,26 @@
-from pprint import pprint
+from unittest import TestCase
 import json
 not_allow_key = ['meta_datas', 'blank_objects', 'blank_objects', 'fk_strs', '__str__', '__len__', 'navigation_instances', 'navigation_instances_by_user', 'past_post_res']
 
 x = '''{
-    "debitcreditnoteid": 18945,
+    "debitcreditnoteid": 123,
     "debitcreditnote_items": [
         {
-            "debitcreditnoteitemid": 27829,
+            "debitcreditnoteitemid": 1,
             "meta_datas": {
                 "some_dict": {"key": "value"},
-                "post_url": "/api2/sepidar_api-debitcreditnoteitem/27829/",
+                "post_url": "/api2/sepidar_api-debitcreditnoteitem/1/",
                 "related_urls": null,
                 "pk_field": "debitcreditnoteitemid"
             },
             "blank_objects": {},
             "fk_strs": {
-                "debitcreditnoteref": "(number: 990)"
+                "debitcreditnoteref": "(number: 42)"
             },
             "__str__": ""
         },
         {
-            "debitcreditnoteitemid": 27830,
+            "debitcreditnoteitemid": 2,
             "rowid": 2,
             "meta_datas": {
                 "version": {
@@ -35,13 +35,13 @@ x = '''{
             },
             "blank_objects": {},
             "fk_strs": {
-                "debitcreditnoteref": "(number: 990)"
+                "debitcreditnoteref": "(number: 42)"
             },
             "__str__": ""
         }
     ],
-    "number": 990,
-    "date": "2025-12-01T16:30:43.512492+03:30",
+    "number": 42,
+    "date": "2020-01-01T00:00:00+00:00",
     "meta_datas": {
         "creationdate": {
             "type": "date_time",
@@ -53,7 +53,7 @@ x = '''{
             "readonly": false
         },
         
-        "post_url": "/api2/sepidar_api-debitcreditnote/18945/",
+        "post_url": "/api2/sepidar_api-debitcreditnote/123/",
         "related_urls": null
     },
     "blank_objects": {
@@ -71,7 +71,7 @@ x = '''{
         "currencyref": "يوان",
         "voucherref": null
     },
-    "__str__": "(number: 990)"
+    "__str__": "(number: 42)"
 }'''
 
 x = json.loads(x)
@@ -125,6 +125,14 @@ def clean_dict(data, not_allow_keys, out=None):
     return data
 
 
-o = clean_dict(x, not_allow_key)
-
-pprint(o)
+class CleanSepidarPayloadTests(TestCase):
+    def test_removes_nested_metadata_without_losing_document_fields(self):
+        self.assertEqual(clean_dict(x, not_allow_key), {
+            'debitcreditnoteid': 123,
+            'debitcreditnote_items': [
+                {'debitcreditnoteitemid': 1},
+                {'debitcreditnoteitemid': 2, 'rowid': 2},
+            ],
+            'number': 42,
+            'date': '2020-01-01T00:00:00+00:00',
+        })

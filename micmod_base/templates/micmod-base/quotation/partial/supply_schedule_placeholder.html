@@ -1,0 +1,7 @@
+{% if supply_line.pk and supply_line.quotation_id %}
+{% if perms.micmod_base.view_quotation or perms.micmod_base.change_quotation %}
+<div class="px-2" data-invoice-supply="{{ supply_line.pk }}" data-invoice-supply-url="{% url 'micmod_base:quotation_supply_schedule' supply_line.quotation_id %}">
+  <span class="small text-muted" role="status">…</span>
+</div>
+{% endif %}
+{% endif %}

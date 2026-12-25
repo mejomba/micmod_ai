@@ -30,7 +30,8 @@ class ForecastHistoryTests(TestCase):
                                 current_state_name='تایید بازرگانی', wf_status=3, to_user=self.user)
 
     def records(self):
-        return WorkflowForecast.objects.filter(content_type=self.ct, object_id=self.order.pk).order_by('revision')
+        return WorkflowForecast.objects.filter(content_type=self.ct, object_id=self.order.pk,
+            target_stage='packing.warehouse', target_event='exit').order_by('revision')
 
     def test_first_order_number_without_missing_order_message(self):
         # Remove existing numbers without deleting the fixture or its workflow.

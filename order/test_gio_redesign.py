@@ -3,14 +3,17 @@ import json
 from collections import OrderedDict
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from django.conf import settings
 from django.template.loader import get_template, render_to_string
 from django.test import RequestFactory, SimpleTestCase
+from django.urls import reverse
 
+from _keenthemes.libs.theme import KTTheme
 from order.gio_sepidar import gio_preview_groups, gio_header_status, gio_registered_group_count
 from order.gio_weight import summarize_weights
+from order.models import Order
 from order.views import OrderAndSepidar, QuickGIODataTableListView, QuickGIOView
 
 
@@ -67,6 +70,10 @@ class GIOHeaderPresentationTests(SimpleTestCase):
         self.assertEqual(gio_registered_group_count(None), 0)
 
     def test_get_uses_planned_groups_for_header_and_persisted_success_for_badge(self):
+        for attribute in ('htmlAttributes', 'htmlClasses', 'javascriptFiles', 'cssFiles',
+                          'vendorFiles', 'modeSwitchEnabled', 'modeDefault', 'direction'):
+            self.addCleanup(setattr, KTTheme, attribute, getattr(KTTheme, attribute))
+
         # The missing pending group has no database record yet.
         weight_summary = summarize_weights([(1, 3, '2.5')])
         gio = SimpleNamespace(
@@ -79,7 +86,7 @@ class GIOHeaderPresentationTests(SimpleTestCase):
         request = RequestFactory().get('/order/quick_gio/42/')
         request.user = SimpleNamespace(
             is_authenticated=True, is_superuser=False, is_active=True,
-            has_perm=Mock(return_value=False),
+            has_perm=Mock(),
         )
         planned = [
             {'key': '101___1', 'status': 'success'},
@@ -97,17 +104,34 @@ class GIOHeaderPresentationTests(SimpleTestCase):
         ), patch('order.views.user_can_send_gio', return_value=True), patch(
             'order.views.render',
         ) as render_view:
-            QuickGIOView().get(request, pk=gio.pk)
+            for granted, checks, can_plan in (
+                ((), [call('order.view_order'), call('order.change_gio')], False),
+                (('order.view_order',), [
+                    call('order.view_order'), call('workflow.view_workflowforecast'),
+                    call('order.change_gio'),
+                ], False),
+                (('order.view_order', 'workflow.view_workflowforecast'), [
+                    call('order.view_order'), call('workflow.view_workflowforecast'),
+                    call('order.change_gio'),
+                ], True),
+            ):
+                with self.subTest(granted=granted):
+                    request.user.has_perm.reset_mock()
+                    request.user.has_perm.side_effect = granted.__contains__
+                    QuickGIOView().get(request, pk=gio.pk)
+                    context = render_view.call_args.args[2]
+                    self.assertEqual(request.user.has_perm.call_args_list, checks)
+                    self.assertIs(context['gio_can_plan'], can_plan)
+                    self.assertFalse(context['gio_can_change_weight'])
+                    self.assertTrue(context['gio_is_locked'])
         context = render_view.call_args.args[2]
         self.assertEqual(context['gio_hero_status']['tone'], 'warning')
         self.assertEqual(context['gio_hero_status']['label'], 'ارسال بخشی از گروه‌ها')
         self.assertEqual(context['gio_registered_group_count'], 1)
         self.assertTrue(context['gio_has_group_submissions'])
-        gio.get_weight_summary.assert_called_once_with()
-        request.user.has_perm.assert_called_once_with('order.change_gio')
+        self.assertEqual(gio.get_weight_summary.call_args_list, [call(), call(), call()])
         self.assertIs(context['gio_weight_summary'], weight_summary)
         self.assertEqual(context['gio_weight_summary'].effective_weight_kg, weight_summary.calculated_weight_kg)
-        self.assertFalse(context['gio_can_change_weight'])
 
 
 class GIORedesignPreviewTests(SimpleTestCase):
@@ -207,7 +231,7 @@ class GIORedesignPreviewTests(SimpleTestCase):
             'view_name':'trade_buy_factor_preview', 'gio_id':'19',
         })
         request.user = SimpleNamespace(is_authenticated=True)
-        with patch('order.views.GIO.objects.filter') as filtered, patch(
+        with patch('order.views.gio_documents_for') as filtered, patch(
             'order.views.gio_preview_groups', return_value=groups,
         ), patch('order.views.user_can_send_gio', return_value=True), patch(
             'order.views.render_to_string',
@@ -215,7 +239,7 @@ class GIORedesignPreviewTests(SimpleTestCase):
                 template_name, context,
             ),
         ):
-            filtered.return_value.first.return_value = gio
+            filtered.return_value.filter.return_value.first.return_value = gio
             response = OrderAndSepidar().trade_buy_factor_preview(request)
         self.assertEqual(response.status_code, 200)
         content = json.loads(response.content)
@@ -261,6 +285,15 @@ class GIORedesignTemplateTests(SimpleTestCase):
         self.assertIn('{{ item.sku }}', self.preview)
         self.assertIn('<th>SKU</th>', self.page)
         self.assertIn("item.sku || '—'", self.page)
+
+    def test_preview_tab_uses_only_the_saved_document_visibility_switch(self):
+        self.assertIn('id="gio-stage-preview" class="gio-tab-pane" role="tabpanel"', self.page)
+        self.assertIn('data-gio-panel="preview" hidden', self.page)
+        self.assertIn('data-gio-tab="preview" {% if not form.instance.pk %}disabled', self.page)
+        self.assertIn("if (name !== 'editor' && !isSaved) name = 'editor';", self.page)
+        self.assertIn('pane.hidden = pane.dataset.gioPanel !== name;', self.page)
+        self.assertIn("setTab(window.location.hash.replace('#gio-', '')", self.page)
+        self.assertIn('if not gio_is_locked', self.page)
 
     def test_saved_document_preview_and_mock_are_separate_tabs(self):
         for name in ('editor', 'preview', 'documents'):
@@ -319,13 +352,23 @@ class GIORedesignTemplateTests(SimpleTestCase):
         self.assertEqual(QuickGIODataTableListView.initial_order, [['order_number', 'desc']])
 
     def test_ajax_datatable_queryset_does_not_force_deferred_foreign_keys(self):
-        """ajax_datatable may defer FK fields; select_related would raise FieldError."""
+        """The picker preserves its scoped queryset and can join all three FKs."""
+        request = RequestFactory().post(reverse('order:quick_gio.datatable'))
+        request.user = SimpleNamespace(
+            is_authenticated=True, is_active=True, is_superuser=True,
+        )
         view = QuickGIODataTableListView()
-        with patch.object(QuickGIODataTableListView, 'model') as model:
-            qs = model.objects.annotate.return_value.filter.return_value
-            self.assertIs(view.get_initial_queryset(), qs)
-            model.objects.annotate.assert_called_once()
-            qs.select_related.assert_not_called()
+        view.setup(request)
+        eligible = Order.objects.filter(pk=42)
+        with patch('order.views.ready_orders', return_value=eligible) as ready_orders:
+            queryset = view.get_initial_queryset()
+        ready_orders.assert_called_once_with(request.user)
+        self.assertTrue(view.disable_queryset_optimization_only)
+        # Compiling SQL raises FieldError if a selected FK connector is deferred.
+        self.assertEqual(
+            str(queryset[:10].query),
+            str(eligible.select_related('item', 'item_trade', 'currency')[:10].query),
+        )
 
     def test_preview_groups_expose_total_quantity_for_closed_summary(self):
         rows = OrderedDict([('101___1', [
@@ -394,7 +437,7 @@ class GIORedesignTemplateTests(SimpleTestCase):
     def test_datatable_quantities_have_thousand_separators_but_picker_values_remain_raw(self):
         order = SimpleNamespace(
             pk=98765, order_number='PO-100200', final_quantity=1234567.5,
-            quantity_in_gio=567.25,
+            remaining_gio=1234000.25, selection_capacity=1234000.25,
             final_item=SimpleNamespace(part_number='ABC-12345'),
             currency=SimpleNamespace(title_en='Dollar'),
         )
@@ -406,6 +449,13 @@ class GIORedesignTemplateTests(SimpleTestCase):
         self.assertIn('data-max-qty="1234000.25"', row['buy_factor'])
         self.assertIn('PO-100200', row['buy_factor'])
         self.assertIn('ABC-12345', row['buy_factor'])
+
+        order.selection_capacity = 1233999.25
+        QuickGIODataTableListView().customize_row(row, order)
+        self.assertEqual(row['quantity'], '1,234,567.5')
+        self.assertEqual(row['remaining_quantity'], '1,233,999.25')
+        self.assertIn('data-max-qty="1233999.25"', row['buy_factor'])
+        self.assertNotIn('data-max-qty="1234000.25"', row['buy_factor'])
 
     def test_preview_quantity_separator_without_formatting_document_identifiers(self):
         groups = [{

@@ -902,7 +902,13 @@ class FactorListDatatable(AjaxDatatableView):
 
 @login_required
 def print_view(request, id=-1, *, context_only=False):
-
+    # Apply the existing role scope before reading any document or customer data.
+    # A direct print must not inherit the current list filter.
+    if not request.user.is_active:
+        raise PermissionDenied
+    if not 0 < id <= 2**63 - 1:
+        raise Http404
+    factor = get_object_or_404(Factor.get_qs(request, lst=False, q='all'), pk=id)
     action_ = request.GET.get('action')
     if action_ == 'wh_exit_permit':
         template_name = 'factor/wh_exit_permit.html'
@@ -923,9 +929,8 @@ def print_view(request, id=-1, *, context_only=False):
     greeting['alt_code_html'] = []
     greeting['heading'] = _("create")
     greeting['pageview'] = _("quotation")
-    factor = Factor.objects.filter(id=id).first()
-    greeting['print_customer'] = factor.get_customer_party_id if factor else None
-    if factor and template_name == 'factor/factor_print.html':
+    greeting['print_customer'] = factor.get_customer_party_id
+    if template_name == 'factor/factor_print.html':
         try:
             greeting.update(customer_print_context(
                 factor.get_customer_party_id, request.GET.get('legal_profile'),
@@ -947,9 +952,8 @@ def print_view(request, id=-1, *, context_only=False):
                                   }
                                   )
 
-    if factor:
-        factor.created_date = datetime2jalali(factor.created_date).strftime('%y/%m/%d-%H:%M')
-        factor.last_update_date = datetime2jalali(factor.last_update_date).strftime('%y/%m/%d-%H:%M')
+    factor.created_date = datetime2jalali(factor.created_date).strftime('%y/%m/%d-%H:%M')
+    factor.last_update_date = datetime2jalali(factor.last_update_date).strftime('%y/%m/%d-%H:%M')
     greeting['data'] = factor
     if context_only:
         return greeting

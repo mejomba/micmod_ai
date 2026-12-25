@@ -3,7 +3,54 @@ from django.contrib import admin
 from order.models import Order, OrderOrder, OrderPayment, OrderPaymentItem, Packing, PackingItem, GIO, GIOItem, ACNT, PackingSepidarTransfer, PackingSepidarTransferItem
 
 # Register your models here.
-admin.site.register([Order, OrderOrder, OrderPayment, OrderPaymentItem, PackingItem, Packing, GIO, GIOItem])
+admin.site.register([Order, OrderOrder, OrderPayment, OrderPaymentItem])
+
+
+class OperationalDocumentAdmin(admin.ModelAdmin):
+    """Keep metadata editable, with lifecycle operations in the portal."""
+    readonly_fields = ('is_deleted', 'last_work_flow')
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            return super().save_model(request, obj, form, change)
+        # A concurrent portal change must not be overwritten by an admin
+        # ModelForm saving fields it did not edit.
+        fields = {field.name for field in obj._meta.concrete_fields}
+        obj.save(update_fields=fields.intersection(form.changed_data) - set(self.readonly_fields))
+
+
+@admin.register(Packing)
+class PackingAdmin(OperationalDocumentAdmin):
+    readonly_fields = (*OperationalDocumentAdmin.readonly_fields, 'sepidar_wh_to_wh')
+
+
+@admin.register(GIO)
+class GIOAdmin(OperationalDocumentAdmin):
+    readonly_fields = (
+        *OperationalDocumentAdmin.readonly_fields, 'manual_weight_kg',
+        'sepidar_buy_factor_response_json', 'sepidar_inventory_receipt_response_json',
+    )
+
+
+class AllocationRowAdmin(OperationalDocumentAdmin):
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(PackingItem)
+class PackingItemAdmin(AllocationRowAdmin):
+    readonly_fields = (
+        *AllocationRowAdmin.readonly_fields, 'packing', 'order', 'quantity',
+        'wh_destination', 'wh_receipt_quantity', 'ruined_quantity',
+    )
+
+
+@admin.register(GIOItem)
+class GIOItemAdmin(AllocationRowAdmin):
+    readonly_fields = (*AllocationRowAdmin.readonly_fields, 'gio', 'order', 'quantity')
 
 
 class ACNTAdmin(admin.ModelAdmin):
