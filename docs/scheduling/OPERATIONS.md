@@ -571,3 +571,30 @@ The [final owner procedure](PROD-FORECAST-READY-07.md) uses the existing private
 ## PROD-FORECAST-READY-08
 
 The [current owner procedure](PROD-FORECAST-READY-08.md) supersedes previous publication and checkout instructions. The private v3 sample and both audits passed. Preserve the existing lab and its checkout. Stop the affected test web, local Beat and worker before switching their live source mount. The production flag remains disabled through approved configuration and manual batches. Activation, monitoring and recovery reuse the existing services and ten-job drain.
+
+## PROD-FORECAST-READY-09
+
+The [installation command](README.md#prod-forecast-ready-09--scheduling-installation) supersedes manual creation of the initial calendars, imports and policies for the approved configuration. Keep the existing web image, mounted source, PostgreSQL schema, Celery and Beat. No rebuild or migration is introduced. Use the private system first. Production configuration and automation require separate owner authorization.
+
+The existing active operator needs workflow permissions. Plan requires view_calendarversion, view_workflowschedulepolicy, add_calendardefinition and add_calendarversion. Apply additionally requires change_calendarversion, import_calendar_holidays, add_workflowschedulepolicy, change_workflowschedulepolicy, add_workflowcalendar, change_workflowcalendar, add_workflowstagetiming, change_workflowstagetiming, add_workflowtimingrule and add_workflowscheduletransition. Publication requires publish_schedule_calendar and publish_schedule_policy. An active authorized superuser can run all three modes.
+
+Use the standalone command in the mounted application directory. In the tracked Compose project the equivalent owner invocation is
+
+```bash
+docker compose exec -T web python manage.py bootstrap_workflow_scheduling --username USERNAME --apply --publish
+```
+
+Without --apply, including --publish alone, inspect only. With --apply, missing drafts and datasets are staged. Links are materialized only when all five versions are published. Use --apply --publish for the complete operation. A fresh installation publishes v1 for both families directly. Existing compatible data is reused. Unsupported imports, overrides, additional calendar versions, incompatible policies or ambiguous drafts stop the operation for review. The command never replaces an existing dataset or edits published history.
+
+The five versions include separate Iran and Iranian customs calendars, China, Hong Kong and continuous. China has 39 and 34 rows, Hong Kong 17 and 17, Iran and customs 26 and 27 each. China and Hong Kong cover 2026-01-01 through 2027-12-31. Iran and customs cover 2026-03-21 through 2028-03-19. Continuous requires no official data. The command verifies the bundled checksums and contiguous ranges through 2027-09-20. Check actual forecast consumption against these limits.
+
+Configuration and the initial deployment audit share a transaction. An initialization failure rolls back the invocation. The existing coverage audit runs after commit in its own repeatable-read, read-only transaction. If that audit fails, the command reports the committed state explicitly. Investigate the error and rerun the identical command. Existing documents may still have missing forecasts because this operation does not enqueue or calculate any. Keep scheduling automation off pending the separate rollout decision.
+
+### READY-09 manual acceptance
+
+No new UI. Use the separate authorized private portal after confirming the loopback binding http://127.0.0.1:19081. Record PASS, FAIL, BLOCKED or NOT RUN per case, including role, environment and date. The [full checklist](PROD-FORECAST-READY-07.md#manual-acceptance) covers existing screens and [warehouse regression](PROD-FORECAST-READY-06.md#manual-acceptance--ready-06).
+
+1. Run the preview and verify no new rows. Publish with the owner command and verify five versions, eight imports, 213 holiday rows, two effective policies and both audit results. Repeat the command and compare identifiers, publication times, forecast counts and queue counts. Confirm no duplicates or changes to operational records.
+2. As a viewer with workflow.view_workflowschedulepolicy, workflow.view_workflowforecast and document access open http://127.0.0.1:19081/workflow/scheduling/. Select the Order and Packing central-arrival policies. On /workflow/scheduling/<policy-id>/ inspect status, calendars, stage timing, rules, transitions and Unknown values. Check five linked versions, the CHN defaults, evidence guards, HKG rules and transport durations. Verify the viewer has no edit or publish controls.
+3. Preview authorized CHN, HKG, missing, conflicting and missing-weight documents. Check the displayed status, arrival date, source and assumption notes. Require provisional dates for missing origin alone, confirmed HKG routing and incomplete affected routes for unsupported evidence and missing actual GIO weight. Reload and verify no writes or queue changes.
+4. As an authorized Order viewer open http://127.0.0.1:19081/order/scheduling-center/?kind=order&milestone=complete_receipt&lifecycle=open&lang=en. Compare current dates, statuses, first and full readiness and History. Existing pins, initial dates and actual facts must remain. Repeat at English LTR 1440 px and Persian RTL 375 px. Check layout, access refusal and unchanged queue counts. Record absent fixtures as BLOCKED.

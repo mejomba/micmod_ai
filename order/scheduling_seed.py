@@ -2,6 +2,7 @@
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from workflow.scheduling.engine import Rule
 from workflow.scheduling.models import (WorkflowSchedulePolicy, WorkflowCalendar, WorkflowStageTiming,
     WorkflowTimingRule, WorkflowScheduleTransition)
 from workflow.scheduling.scheduler import compile_policy, publish_configured_policy
@@ -9,6 +10,9 @@ from workflow.scheduling.registry import registry
 from workflow.scheduling.calendar_models import CalendarVersion
 from workflow.scheduling.policy_calendars import attach_central_calendar
 from .scheduling_rules import initial_policy, POLICY_CODE
+
+
+POLICY_NAME = 'Central warehouse arrival'
 
 
 @transaction.atomic
@@ -21,7 +25,7 @@ def seed_policy(workflow_key, *, user=None, publish=False):
         return existing, False
     config = initial_policy(workflow_key, settings.TIME_ZONE)
     policy = WorkflowSchedulePolicy.objects.create(
-        workflow_key=workflow_key, code=POLICY_CODE, name='Central warehouse arrival',
+        workflow_key=workflow_key, code=POLICY_CODE, name=POLICY_NAME,
         version=1, created_by=user, unknown_policies=config.unknown, route_mode=config.route_mode)
     calendars = {}
     for code, calendar in config.calendars.items():
@@ -53,6 +57,36 @@ ARRIVAL_CALENDARS = {
     'customs_working': 'customs_working',
 }
 CUSTOMS_STAGES = {'warehouse_bill', 'documents', 'declaration', 'guarantee', 'clearance'}
+
+
+def arrival_assignments(initial, *, provisional_origins=True):
+    """Return the stage changes and unknown-value settings shared by linking and inspection."""
+    assignments, unknown = {}, {}
+    for key in initial.timings:
+        workflow, stage = key.split('.', 1)
+        if key == 'order.supplier_approval':
+            field = 'supplier_country'
+        elif workflow == 'packing' and stage in ('draft', 'handover'):
+            field = 'packing_origin'
+        elif workflow == 'packing' and stage in CUSTOMS_STAGES:
+            assignments[key] = ('customs_working', None)
+            continue
+        else:
+            continue
+        condition = {'field': field, 'operator': 'eq', 'value': 'HKG'}
+        if provisional_origins:
+            # Missing values can use CHN. Unsupported explicit evidence blocks
+            # only the stage that needs this country.
+            guard = field + '_supported'
+            unknown[guard] = {'mode': 'MARK_INCOMPLETE'}
+            unknown[field] = {'mode': 'USE_DEFAULT', 'value': 'CHN'}
+            condition = {'and': [condition, {'field': guard, 'operator': 'eq', 'value': True}]}
+        else:
+            unknown[field] = {'mode': 'MARK_INCOMPLETE'}
+        rule = Rule('Hong Kong working calendar', condition,
+                    {'operation': 'set_calendar', 'calendar': 'hong_kong_working'})
+        assignments[key] = ('china_working', rule)
+    return assignments, unknown
 
 
 @transaction.atomic
@@ -93,34 +127,18 @@ def configure_arrival_calendars(policy_id, versions, *, user, provisional_origin
                 policy=draft, name=version.name, code=code, timezone=version.timezone,
                 working_weekdays=version.working_weekdays)
         local[code] = attach_central_calendar(local[code].pk, version.pk, user=user)
-    unknown = dict(draft.unknown_policies)
+    assignments, unknown = arrival_assignments(expected, provisional_origins=provisional_origins)
     for timing in timings:
-        field = None
-        if timing.workflow_key == 'order' and timing.stage_key == 'supplier_approval':
-            field = 'supplier_country'
-        elif timing.workflow_key == 'packing' and timing.stage_key in ('draft', 'handover'):
-            field = 'packing_origin'
-        if field:
-            timing.calendar = local['china_working']
-            condition = {'field': field, 'operator': 'eq', 'value': 'HKG'}
-            if provisional_origins:
-                # The guard is unknown only for unsupported explicit evidence.
-                # It is evaluated solely on the stages that need this country.
-                guard = field + '_supported'
-                unknown[guard] = {'mode': 'MARK_INCOMPLETE'}
-                unknown[field] = {'mode': 'USE_DEFAULT', 'value': 'CHN'}
-                condition = {'and': [condition, {'field': guard, 'operator': 'eq', 'value': True}]}
-            else:
-                unknown[field] = {'mode': 'MARK_INCOMPLETE'}
-            WorkflowTimingRule.objects.create(
-                stage_timing=timing, name='Hong Kong working calendar',
-                condition_json=condition,
-                effect_json={'operation': 'set_calendar', 'calendar': 'hong_kong_working'})
-        elif timing.workflow_key == 'packing' and timing.stage_key in CUSTOMS_STAGES:
-            timing.calendar = local['customs_working']
-        else:
+        key = timing.workflow_key + '.' + timing.stage_key
+        if key not in assignments:
             continue
+        calendar, rule = assignments[key]
+        timing.calendar = local[calendar]
+        if rule is not None:
+            WorkflowTimingRule.objects.create(stage_timing=timing, name=rule.key,
+                condition_json=rule.condition, effect_json=rule.effect)
         timing.save(update_fields=['calendar'])
+    unknown = {**draft.unknown_policies, **unknown}
     draft.unknown_policies = unknown
     draft.save(update_fields=['unknown_policies'])
     compile_policy(draft, registry.by_key(draft.workflow_key))
