@@ -61,8 +61,10 @@ def reviewed_imports():
     for code, name, start, end, count, checksum, source, reference in FILES:
         path = DATA / (name + '.csv')
         with path.open('rb') as stream:
-            payload = stream.read(calendar_days.MAX_BYTES + 1)
-        if sha256(payload).hexdigest() != checksum:
+            raw = stream.read(calendar_days.MAX_BYTES + 1)
+        # Git may have checked out the reviewed LF files with Windows line endings.
+        payload = raw.replace(b'\r\n', b'\n')
+        if len(raw) > calendar_days.MAX_BYTES or sha256(payload).hexdigest() != checksum:
             raise ValidationError(f'{path.name} differs from the reviewed file.')
         rows = calendar_days.parse_holidays(payload, 'csv')
         first, last = date.fromisoformat(start), date.fromisoformat(end)

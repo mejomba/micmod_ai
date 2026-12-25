@@ -1,5 +1,7 @@
 """Focused owner-run checks on the migrated, isolated PostgreSQL test database."""
 from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -13,7 +15,7 @@ from django.test import TransactionTestCase, override_settings
 
 from order.forecast_service import recalculate
 from order.models import Order
-from order.scheduling_bootstrap import reviewed_imports
+from order.scheduling_bootstrap import DATA, reviewed_imports
 from order.scheduling_seed import seed_policy
 from workflow.models import WorkFlow
 from workflow.scheduling import calendar_days
@@ -108,6 +110,49 @@ class SchedulingBootstrapTests(TransactionTestCase):
         self.assertEqual(before, (self.counts(), list(WorkflowSchedulePolicy.objects.values()),
                                   list(CalendarVersion.objects.values()), list(CalendarImportBatch.objects.values()),
                                   list(WorkflowForecast.objects.values()), list(Order._base_manager.filter(pk=order.pk).values())))
+
+    def copy_reviewed_files(self, directory):
+        canonical = {}
+        for path in DATA.glob('*.csv'):
+            payload = path.read_bytes().replace(b'\r\n', b'\n')
+            (directory / path.name).write_bytes(payload)
+            canonical[path.name] = payload
+        return canonical
+
+    def test_lf_and_crlf_use_identical_imports_and_reuse_stored_digests(self):
+        with TemporaryDirectory() as directory:
+            files = Path(directory)
+            canonical = self.copy_reviewed_files(files)
+            with patch('order.scheduling_bootstrap.DATA', files):
+                reviewed = reviewed_imports()
+                for name, payload in canonical.items():
+                    (files / name).write_bytes(payload.replace(b'\n', b'\r\n'))
+                self.assertEqual(reviewed_imports(), reviewed)
+                with patch.object(calendar_days, 'apply_holiday_import',
+                                  wraps=calendar_days.apply_holiday_import) as apply:
+                    self.bootstrap(apply=True)
+                self.assertEqual(apply.call_count, 8)
+                for call in apply.call_args_list:
+                    self.assertIn(call.kwargs['payload'], canonical.values())
+                batches = CalendarImportBatch.objects.order_by('pk').values_list('pk', 'digest')
+                before = list(batches)
+                for name, payload in canonical.items():
+                    (files / name).write_bytes(payload)
+                self.bootstrap(apply=True, publish=True)
+                self.assertEqual(list(batches.all()), before)
+                self.assertEqual(self.counts(), (5, 5, 8, 213, 2, 0, 0))
+
+    def test_modified_reviewed_content_is_rejected_before_writes(self):
+        with TemporaryDirectory() as directory:
+            files = Path(directory)
+            self.copy_reviewed_files(files)
+            china = files / 'china_2026.csv'
+            edited = china.read_bytes().replace(b'New Year', b'Changed', 1)
+            china.write_bytes(edited.replace(b'\n', b'\r\n'))
+            with patch('order.scheduling_bootstrap.DATA', files):
+                with self.assertRaisesMessage(CommandError, 'china_2026.csv differs from the reviewed file'):
+                    self.bootstrap(apply=True, publish=True)
+        self.assertEqual(self.counts(), (0, 0, 0, 0, 0, 0, 0))
 
     def test_partial_registry_import_and_policy_resume(self):
         provision_calendars(user=self.user, apply=True)

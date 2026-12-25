@@ -4,7 +4,7 @@
 
 ## PROD-FORECAST-READY-09
 
-**Current checkpoint · 2026-12-25.** The owner requested a single bootstrap for the separate private system. The [installation](README.md#prod-forecast-ready-09--scheduling-installation) uses a clean prod-forecast-ready-09 branch from published mejomba_dev 34c24bf870f00bbbe16fbfdfbc1b7a22572de82c and backup/pre-prod-forecast-ready-09-34c24bf8. Offline validation passed. Owner PostgreSQL tests, private initialization and manual acceptance remain pending. The [operator guide](OPERATIONS.md#prod-forecast-ready-09) supersedes manual initial configuration for an empty installation. The existing production approvals and no-build constraints apply.
+**Current checkpoint · 2026-12-25.** The owner requested a single bootstrap for the separate private system. The [installation](README.md#prod-forecast-ready-09--scheduling-installation) uses a clean prod-forecast-ready-09 branch from published mejomba_dev 34c24bf870f00bbbe16fbfdfbc1b7a22572de82c and backup/pre-prod-forecast-ready-09-34c24bf8. The published 37853473 bootstrap passed 13/13 owner PostgreSQL tests with clean teardown. The Windows checkout then reported a checksum mismatch for china_2026.csv. The compatibility fix passed offline checks. The expanded 15-test run, private retry and manual acceptance remain pending. The [operator guide](OPERATIONS.md#prod-forecast-ready-09) supersedes manual initial configuration for an empty installation. The existing production approvals and no-build constraints apply.
 
 ## PROD-FORECAST-READY-08
 
