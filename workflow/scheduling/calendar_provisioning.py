@@ -13,18 +13,25 @@ DEFAULTS = {
 }
 
 
+def calendar_defaults(*, include_hong_kong=False):
+    definitions = dict(DEFAULTS)
+    if include_hong_kong:
+        definitions['hong_kong_working'] = ('Hong Kong general holidays', 'Asia/Hong_Kong',
+                                             [0, 1, 2, 3, 4, 5], 'official')
+    return definitions
+
+
 @transaction.atomic
 def provision_calendars(*, user, apply=False, include_hong_kong=False):
     _require(user, 'add_calendardefinition')
     _require(user, 'add_calendarversion')
     if type(apply) is not bool:
         raise ValidationError('Invalid apply flag.')
-    definitions = dict(DEFAULTS)
-    if include_hong_kong:
-        definitions['hong_kong_working'] = ('Hong Kong general holidays', 'Asia/Hong_Kong',
-                                             [0, 1, 2, 3, 4, 5], 'official')
-    existing = {d.code: d for d in CalendarDefinition.objects.select_for_update()
-                .filter(code__in=definitions).order_by('code')}
+    definitions = calendar_defaults(include_hong_kong=include_hong_kong)
+    rows = CalendarDefinition.objects.filter(code__in=definitions).order_by('code')
+    if apply:
+        rows = rows.select_for_update()
+    existing = {d.code: d for d in rows}
     plan = []
     for code, (name, tz, weekdays, mode) in sorted(definitions.items()):
         definition = existing.get(code)

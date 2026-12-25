@@ -780,3 +780,15 @@ Owner attempt 01 on the isolated PostgreSQL 19 test target ran 26 tests in 26.46
 ## PROD-FORECAST-READY-08
 
 Owner-reported READY-07 attempt 02 passed the focused 2/2 and full 26/26 clean PostgreSQL 19 suites with zero errors, failures or skips and successful teardown. The six selected v3 upgrades and both audits passed. The [evidence review](PROD-FORECAST-READY-08.md#accepted-technical-evidence) verified the saved results, source hashes and inventories. The approved review tree is fff1c7352a1662e11e37b4b871889c21d264b158. The final checkpoint changes documentation only. No new database or test execution. Owner portal checks and production host verification remain pending.
+
+## PROD-FORECAST-READY-09
+
+Run the focused suite on a dedicated clean PostgreSQL test database with migrations enabled. Use the existing test environment and verify the target first.
+
+```bash
+python manage.py test order.test_scheduling_bootstrap -v 2
+```
+
+The 13 methods cover plan-only with and without --publish, full installation, both audits, draft-only repeat and completion, published calendars with linked drafts, identical published reuse, preserved history and operational records, partial imports, incompatible published policies, custom rules, incompatible imports, overrides, permission failures and rollback on publication or deployment audit failure. Require 13/13, zero skips and clean teardown. The existing coverage audit requires a standalone PostgreSQL transaction. No existing validation phases need repetition.
+
+Local execution passed six pure order.test_scheduling_business_rules tests. Offline checks verified all six hashes, eight import ranges, 213 rows and the final assignments for both routes including missing, unsupported, CHN and HKG inputs. Django and PostgreSQL are pending owner execution. The [manual checks](OPERATIONS.md#ready-09-manual-acceptance) remain open.

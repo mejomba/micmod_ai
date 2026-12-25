@@ -2,9 +2,22 @@
 
 این پوشه نقطه ورود رسمی مستندات موتور زمان‌بندی و مرکز جامع زمان‌بندی پرتال است. برای ادامه توسعه در هر گفتگو، محیط محلی یا دستیار کدنویسی، ابتدا این مرجع و فایل [AGENTS.md](../../AGENTS.md) را بخوانید؛ سپس کد و تست‌های نسخه واقعی مخزن را بررسی کنید.
 
+## PROD-FORECAST-READY-09 | Scheduling installation
+
+On the private system with the approved source already mounted, use the existing Django environment and migrated PostgreSQL database. Replace USERNAME with an active scheduling operator. The first command only previews. The second completes installation in one run.
+
+```bash
+python manage.py bootstrap_workflow_scheduling --username USERNAME
+python manage.py bootstrap_workflow_scheduling --username USERNAME --apply --publish
+```
+
+Expect five calendar definitions and versions, eight imports, 213 holiday rows and both published central-arrival policies. The command reuses compatible records, rejects conflicts, checks calendar coverage and runs both scheduling audits. It leaves automation, queues, documents and forecast history intact. The approved origin default is provisional CHN. The calendar ranges are finite. Review any forecast warning outside them.
+
+Use only --apply for drafts. The linking service requires published calendar versions. Until then, the command stages the calendar data and initial policy drafts and reports deferred links. The [operator instructions](OPERATIONS.md#prod-forecast-ready-09) cover permissions, recovery and the [manual checklist](OPERATIONS.md#ready-09-manual-acceptance). The [test matrix](TEST_MATRIX.md#prod-forecast-ready-09) records the pending owner PostgreSQL check.
+
 ## PROD-FORECAST-READY-08
 
-**Current checkpoint · 2026-12-25.** The supervisor accepted the owner’s READY-07 technical results. The [integration and rollout guide](PROD-FORECAST-READY-08.md) contains the owner publication command, original workspace transition, production preflight and no-build sequence. The approved review is 0bb4a8b153515fa6263c4f86a1bdcbd496149a19. The final checkpoint adds documentation only. Manual portal acceptance, publication and production verification remain open.
+**Previous checkpoint · 2026-12-25.** The supervisor accepted the owner’s READY-07 technical results. The [integration and rollout guide](PROD-FORECAST-READY-08.md) contains the owner publication command, original workspace transition, production preflight and no-build sequence. The approved review is 0bb4a8b153515fa6263c4f86a1bdcbd496149a19. The final checkpoint adds documentation only. Manual portal acceptance, publication and production verification remain open.
 
 ## PROD-FORECAST-READY-07
 

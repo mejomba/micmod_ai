@@ -2,9 +2,13 @@
 
 [Current integration checkpoint](#int-mejomba-01-fix-02) · [Frozen feature](#ph1c-git-checkpoint-01) · [شواهد مالک](ACCEPTANCE_PORTAL_PHASE1B.md#ph1b-closeout-01) · [ماتریس آزمون](TEST_MATRIX.md#ph1c-release-closeout-01) · [پذیرش ۱C](ACCEPTANCE_PORTAL_PHASE1C.md). بخش‌های قبلی سابقهٔ نسخه‌های پیشین هستند.
 
+## PROD-FORECAST-READY-09
+
+**Current checkpoint · 2026-12-25.** The owner requested a single bootstrap for the separate private system. The [installation](README.md#prod-forecast-ready-09--scheduling-installation) uses a clean prod-forecast-ready-09 branch from published mejomba_dev 34c24bf870f00bbbe16fbfdfbc1b7a22572de82c and backup/pre-prod-forecast-ready-09-34c24bf8. Offline validation passed. Owner PostgreSQL tests, private initialization and manual acceptance remain pending. The [operator guide](OPERATIONS.md#prod-forecast-ready-09) supersedes manual initial configuration for an empty installation. The existing production approvals and no-build constraints apply.
+
 ## PROD-FORECAST-READY-08
 
-**Current checkpoint · 2026-12-25.** The supervisor accepted the owner’s READY-07 technical results. The [integration and rollout guide](PROD-FORECAST-READY-08.md) contains the owner publication command, original workspace transition, production preflight and no-build sequence. The approved review is 0bb4a8b153515fa6263c4f86a1bdcbd496149a19. The final checkpoint adds documentation only. Manual portal acceptance, publication and production verification remain open.
+**Previous checkpoint · 2026-12-25.** The supervisor accepted the owner’s READY-07 technical results. The [integration and rollout guide](PROD-FORECAST-READY-08.md) contains the owner publication command, original workspace transition, production preflight and no-build sequence. The approved review is 0bb4a8b153515fa6263c4f86a1bdcbd496149a19. The final checkpoint adds documentation only. Manual portal acceptance, publication and production verification remain open.
 
 ## PROD-FORECAST-READY-07
 
