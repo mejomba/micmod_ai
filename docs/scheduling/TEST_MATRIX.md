@@ -792,3 +792,15 @@ python manage.py test order.test_scheduling_bootstrap -v 2
 The original 13 methods cover plan-only with and without --publish, full installation, both audits, draft-only repeat and completion, published calendars with linked drafts, identical published reuse, preserved history and operational records, partial imports, incompatible published policies, custom rules, incompatible imports, overrides, permission failures and rollback on publication or deployment audit failure. The owner passed 13/13 with clean teardown at 37853473. The Windows fix adds two cases. Compare LF and CRLF inputs, import CRLF, then publish from LF and verify all eight batch IDs and digests are reused. Reject a changed holiday description before any writes. Require 15/15, zero skips and clean teardown for this revision. The existing coverage audit requires a standalone PostgreSQL transaction. No existing validation phases need repetition.
 
 Local execution passed six pure order.test_scheduling_business_rules tests. Offline checks verified all six hashes, eight import ranges, 213 rows and the final assignments for both routes including missing, unsupported, CHN and HKG inputs. For the Windows fix, offline checks confirmed identical payloads, parsed rows and eight import digests. Edited content, lone CR and extra bytes failed verification for all six files. The expanded Django and PostgreSQL run awaits owner execution. The [manual checks](OPERATIONS.md#ready-09-manual-acceptance) remain open.
+
+## INVOICE-PRINT-ACCESS-01
+
+**Owner-approved FIX-02 invoice policy revision · NOT RUN.** See the [print contract, owner command and manual acceptance](../../factor/PRINT_ACCESS.md#invoice-print-access-01). No Django, PostgreSQL, browser or QR result is claimed for this revision.
+
+| Coverage | Expected result |
+| --- | --- |
+| factor.test_modern_print.DocumentPrintAccessTests | Each of the four approved groups sees all 32 cases across eight stages and four financial flag combinations without assignment. Direct and bulk scopes agree. Operational role and list results retain their restrictions. |
+| Invoice routes | Draft and completed invoices print in legacy, modern, permit and mixed bulk. Profile 0, RMB 100, item quantity 2 and unit price 50 agree. QR targets reauthorize. Mixed membership grants printing only. |
+| Denial | Deleted and missing single IDs return 404. Invalid profiles and malformed, duplicate or oversized batches return 400. A mixed denied batch returns 403 before context creation. Anonymous and inactive users receive no content. |
+| Other roles and quotations | Sales object scope, Trade, office, bazar, superuser and restricted roles retain existing behavior. Nonapproved bulk requests still require the list and model intersection. Quotation access, direct quotations and profile tests retain their existing rules. |
+| Operational regression | No new edit, approval, assignment, transition, deletion or submission permission. Existing invoice supply access remains scoped. |
