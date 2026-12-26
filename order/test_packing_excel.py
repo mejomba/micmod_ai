@@ -228,6 +228,16 @@ class PackingExcelTests(SimpleTestCase):
         self.assertIsNone(workbook['PK-009 AIR']['O2'].value)
         self.assertIsNone(workbook['PK-009 AIR']['R2'].value)
 
+    def test_order_prices_do_not_unlock_packing_financial_columns(self):
+        packing, items = sample_data()
+        for item in (items[0], items[2]):
+            item.order_id = item.order.pk
+            item.order_prices = dict(price_mac=10, price_trade=12, final_price=13, currency='USD', total_price=130)
+        workbook = load_workbook(build_packing_workbook(packing, items, include_prices=False))
+        self.assertEqual(list(workbook['Order prices'].values)[1:], [(100, 10, 12, 13, 'USD', 130)])
+        self.assertIsNone(workbook['PK-009 AIR']['O2'].value)
+        self.assertNotIn('UNIT VALUE', [cell.value for cell in workbook['Invoice'][3]])
+
     def test_invoice_financial_columns_are_present_with_permission(self):
         workbook = self.load_export(include_prices=True)
         sheet = workbook['Invoice']

@@ -35,7 +35,7 @@ from factor.forms import FactorItemModelForm, FactorModelForm
 from factor.models import FactorItem, Factor
 from factor.serializers import FactorSerializer
 from order.models import Order
-from order.serializers import OrderSerializer
+from order.serializers import OrderSerializer, visible_api_orders
 from sepidar.api_call import SepidarApiCall
 from sepidar.models import APILogs
 from sepidar.models import Dl, Device
@@ -1951,12 +1951,12 @@ class CustomerViewSet(viewsets.ModelViewSet):
         else:
             customer = None
 
-        queryset = Order.objects.filter(customer_party_id_id=customer, pk=o_id)
+        queryset = visible_api_orders(Order.objects.all(), request.user).filter(customer_party_id_id=customer, pk=o_id)
         page = self.paginate_queryset(queryset)
         if page is not None:
-            serializer = OrderSerializer(page, many=True)
+            serializer = OrderSerializer(page, many=True, context={'request': request})
             return self.get_paginated_response(serializer.data)
-        serializer = OrderSerializer(queryset, many=True)
+        serializer = OrderSerializer(queryset, many=True, context={'request': request})
         return Response(serializer.data)
 
     @action(detail=False, methods=['get'], url_path='(?P<phone>[^/.]+)/order')
@@ -1970,12 +1970,12 @@ class CustomerViewSet(viewsets.ModelViewSet):
         else:
             customer = None
 
-        queryset = Order.objects.filter(customer_party_id_id=customer)
+        queryset = visible_api_orders(Order.objects.all(), request.user).filter(customer_party_id_id=customer)
         page = self.paginate_queryset(queryset)
         if page is not None:
-            serializer = OrderSerializer(page, many=True)
+            serializer = OrderSerializer(page, many=True, context={'request': request})
             return self.get_paginated_response(serializer.data)
-        serializer = OrderSerializer(queryset, many=True)
+        serializer = OrderSerializer(queryset, many=True, context={'request': request})
         return Response(serializer.data)
 
     @action(detail=False, methods=['get'], url_path='(?P<phone>[^/.]+)/customer-request/(?P<request_id>[^/.]+)')

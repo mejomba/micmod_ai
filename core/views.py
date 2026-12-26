@@ -1137,6 +1137,10 @@ class PaymentFormView(View):
         ctt_id = kwargs.get('content_type')
         object_id = kwargs.get('object_id')
         model = apps.get_model(app_label, model_name)
+        if model is Order:
+            from order.order_list_access import can_view_order_payments
+            if not request.user.is_authenticated or not can_view_order_payments(request.user):
+                raise PermissionDenied('Order payment access denied.')
         obj = model.objects.filter(pk=object_id).first()
         # if model.__name__.lower() == 'quotationitem':
         #     obj = model.objects.full_queryset(pk=object_id).first()
@@ -1550,6 +1554,12 @@ class Select2BaseSearch(View):
         ):
             raise PermissionDenied('Use the dedicated Quick Packing portal.')
         view_name = self.request.GET.get('view_name', None)
+        if kwargs.get('app_name', '').lower() == 'order' and kwargs.get('model_name', '').lower() in (
+            'orderpayment', 'orderpaymentitem',
+        ):
+            from order.order_list_access import can_view_order_payments
+            if not request.user.is_authenticated or not can_view_order_payments(request.user):
+                raise PermissionDenied('Order payment access denied.')
         if view_name:
             return self.__class__.get_view(view_name)(self, request, *args, **kwargs)
         return super().dispatch(request, *args, **kwargs)
@@ -1559,24 +1569,25 @@ class Select2BaseSearch(View):
         return getattr(cls, view_name, 'get')
 
     def packing_item_order_select2(self, request, app_name, model_name, title, *args, **kwargs):
-        q = request.GET.get('q', None)
-        obj = {}
-        count = 0
-        from django.apps import apps
-        model = apps.get_model(app_name, model_name)
-        title = title.split('__')
-        if q:
-            qs = model.objects.filter(pk=q)
-            obj['items'] = []
-            for x in qs:
-                item = {}
-                item['id'] = x.pk
-                item['text'] = getattr_recursive(x, title)
-                item['price'] = x.computed_price
-                obj['items'].append(item)
-                count += 1
-        obj['total_count'] = count
-        return JsonResponse(obj, safe=False)
+        from order.gio_planning import scoped_orders
+        from order.order_list_access import is_mac_price_viewer, order_price_text, order_price_values
+
+        if (app_name, model_name, title) != ('order', 'order', 'item__part_number'):
+            raise PermissionDenied('Invalid Packing order lookup.')
+        q = request.GET.get('q', '')
+        items = []
+        if q.isdigit():
+            orders = scoped_orders(request.user).filter(pk=q).select_related('item', 'currency')
+            for order in orders:
+                item = {'id': order.pk, 'text': getattr(order.item, 'part_number', '')}
+                if is_mac_price_viewer(request.user):
+                    item.update(order_price_values(order))
+                    item['order_price_text'] = order_price_text(item)
+                else:
+                    # Preserve the legacy Packing form's price input for existing editors.
+                    item['price'] = order.computed_price
+                items.append(item)
+        return JsonResponse({'items': items, 'total_count': len(items)})
 
     def get(self, request, app_name, model_name, title, *args, **kwargs):
         q = request.GET.get('q', None)
@@ -1585,6 +1596,24 @@ class Select2BaseSearch(View):
         from django.apps import apps
         model = apps.get_model(app_name, model_name)
         title = title.split('__')
+        if model is Order:
+            from order.gio_planning import scoped_orders
+            from order.order_list_access import can_view_order_prices, order_price_values
+
+            if title != ['order_title']:
+                raise PermissionDenied('Use the dedicated Order lookup.')
+            items = []
+            if q and q.isdigit():
+                for order in scoped_orders(request.user).filter(pk=q).select_related('currency'):
+                    item = {'id': order.pk, 'text': order.order_title}
+                    if can_view_order_prices(request.user):
+                        item.update(order_price_values(order))
+                    items.append(item)
+            return JsonResponse({'items': items, 'total_count': len(items)})
+        if model._meta.app_label == 'order' and (len(title) > 1 or title[0] in ('price', 'computed_price', 'computed_amount')):
+            from order.order_list_access import is_mac_price_viewer
+            if is_mac_price_viewer(request.user):
+                raise PermissionDenied('Use the dedicated Order lookup.')
         if q:
             qs = exclude_packing_comment_files(model.objects.filter(pk=q))
             obj['items'] = []
@@ -1599,6 +1628,12 @@ class Select2BaseSearch(View):
         return JsonResponse(obj, safe=False)
 
     def order_in_paymnet_item(self, request, app_name, model_name, title, *args, **kwargs):
+        from order.order_list_access import can_view_order_payments
+
+        if (app_name, model_name, title) != ('order', 'order', 'order_title') or not (
+            request.user.is_authenticated and can_view_order_payments(request.user)
+        ):
+            raise PermissionDenied('Order payment access denied.')
         q = request.GET.get('q', None)
         obj = {}
         count = 0
@@ -1635,7 +1670,9 @@ class Select2BaseSearch(View):
 
     def order_in_gio_item(self, request, app_name, model_name, title, *args, **kwargs):
         from order.gio_planning import scoped_orders
-        from order.order_list_access import can_view_order_payments
+        from order.order_list_access import (
+            can_view_order_payments, can_view_order_prices, is_mac_price_viewer, order_price_text, order_price_values,
+        )
 
         if (app_name, model_name, title) != ('order', 'order', 'order_title'):
             raise PermissionDenied('Invalid GIO order lookup.')
@@ -1648,8 +1685,10 @@ class Select2BaseSearch(View):
             qs = self.smart_search(model, ['id', 'order_title'], q).filter(
                 pk__in=scoped_orders(request.user).order_by().values('pk'),
                 last_work_flow__current_state_name__icontains='gio',
-            )
+            ).select_related('currency')
+            show_prices = can_view_order_prices(request.user)
             show_payments = can_view_order_payments(request.user)
+            mac = is_mac_price_viewer(request.user)
             obj['items'] = []
             for x in qs:
                 item = {}
@@ -1657,12 +1696,16 @@ class Select2BaseSearch(View):
                 item['text'] = x.order_title
                 item['title'] = x.order_title or '-',
                 item['quantity'] = x.final_quantity,
-                if show_payments:
+                if show_prices:
+                    if mac:
+                        item.update(order_price_values(x))
+                        item['order_price_text'] = order_price_text(item)
                     item['total_price'] = round(x.total_price, 2),
+                    item['currency_ref_title'] = x.currency.title if x.currency else 'نامشخص'
+                if show_payments:
                     item['total_paid'] = round(x.total_paid, 2),
                     item['remaining_amount'] = round(x.remaining_amount, 2),
                     item['can_gio'] = item['total_price'] == item['total_paid']
-                    item['currency_ref_title'] = x.currency.title if x.currency else 'نامشخص'
 
                 # item['remained_quantity'] = x.remaining_quantity,
                 # item['other_payments'] = x.where_is_other_payment

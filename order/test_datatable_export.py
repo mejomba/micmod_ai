@@ -238,8 +238,11 @@ class OrderExportFilterTests(TestCase):
                         for raw in (response.content, export.content):
                             self.assertNotIn(b'98,765', raw)
                             self.assertNotIn(b'98765', raw)
-                            self.assertNotIn(b'76,543', raw)
-                            self.assertNotIn(b'76543', raw)
+                            if role == 'mac':
+                                self.assertIn(b'76543', raw)
+                            else:
+                                self.assertNotIn(b'76,543', raw)
+                                self.assertNotIn(b'76543', raw)
                             self.assertNotIn(b'/order/payment/', raw)
                         for forged in ({'q': 'payment_complete'}, {'q': 'payment_incomplete'},
                                        {'payment_filter': 'scheduled'}, {'payment_filter': 'date_range'},
@@ -252,7 +255,67 @@ class OrderExportFilterTests(TestCase):
                         request.user = actor
                         view.setup(request)
                         detail = view.render_row_details(order.pk, request)
-                        self.assertNotIn('76543', detail)
+                        self.assertEqual('76543' in detail, role == 'mac')
+                        self.assertNotIn('98765', detail)
+
+    def test_mac_price_projection_in_table_details_excel_and_csv(self):
+        from micmod_base.base import Currency
+        from order.order_list_access import ORDER_PRICE_COLUMNS
+
+        actor = get_user_model().objects.create_user(username='mac-prices')
+        actor.groups.add(Group.objects.get_or_create(name='mac')[0])
+        self.client.force_login(actor)
+        currency = Currency.objects.create(title='QA dollar', title_en='USD')
+        order = Order.objects.get(order_number='FULL-EXPORT-MATCH-A')
+        Order.objects.filter(pk=order.pk).update(
+            buy_operator='mac', price_trade=7.25, price_mac=8.5, price=9.75, currency=currency,
+            quantity=100, quantity_trade=6, quantity_mac=4, static_price_inquiry_result=712345,
+            has_customer_prepaid=True,
+        )
+        other = Order.objects.get(order_number='FULL-EXPORT-MATCH-B')
+        Order.objects.filter(pk=other.pk).update(price_mac=998877, price_trade=887766)
+        data = request_for('copy', 'mac', start=0).POST.dict()
+        result = self.client.post(reverse('order:order.list.datatable'), data)
+        self.assertEqual(result.status_code, 200)
+        payload = result.json()
+        self.assertEqual(payload['recordsFiltered'], 1)
+        row = payload['data'][0]
+        self.assertEqual([row[key] for key in ORDER_PRICE_COLUMNS], [8.5, 7.25, 9.75, 'USD', 39])
+        self.assertFalse({'payment', 'past_payments', 'future_payments', 'total_paid', 'remaining_amount',
+                          'price', 'price_inquiry_result', 'static_price_inquiry_result'} & row.keys())
+        self.assertNotIn('payment_summary', payload)
+        self.assertNotIn('💴', row['order_status_icon'])
+        url = reverse('order:order.list.datatable')
+        detail = self.client.get(url, {'action': 'details', 'pk': order.pk})
+        self.assertContains(detail, 'USD')
+        self.assertNotContains(detail, '712345')
+        self.assertEqual(self.client.get(url, {'action': 'details', 'pk': other.pk}).status_code, 404)
+        for kind in ('excel', 'csv'):
+            with self.subTest(kind=kind):
+                response = self.client.post(reverse('order:order.list.export'), {
+                    **data, 'export_columns': json.dumps(ORDER_PRICE_COLUMNS), 'export_format': kind,
+                })
+                self.assertEqual(response.status_code, 200)
+                content = b''.join(response.streaming_content)
+                response.close()
+                if kind == 'excel':
+                    with io.BytesIO(content) as stream:
+                        workbook = load_workbook(stream)
+                        values = list(workbook.active.values)
+                        workbook.close()
+                else:
+                    values = list(csv.reader(io.StringIO(content.decode('utf-8-sig'))))
+                self.assertEqual(len(values), 2)
+                self.assertEqual([str(v) for v in values[1][:4]], ['8.5', '7.25', '9.75', 'USD'])
+                self.assertEqual(float(values[1][4]), 39)
+        for column in ('payment', 'remaining_amount', 'total_paid', 'price_inquiry_result', 'price'):
+            denied = self.client.post(reverse('order:order.list.export'), {
+                **data, 'export_columns': json.dumps([column]),
+            })
+            self.assertEqual(denied.status_code, 400)
+            for route in ('order:order.list.datatable', 'order:order.list.export'):
+                denied = self.client.post(reverse(route), {**data, 'columns[0][data]': column})
+                self.assertEqual(denied.status_code, 403)
 
     def test_real_narrow_export_does_not_render_unselected_columns(self):
         req = request_for('copy')

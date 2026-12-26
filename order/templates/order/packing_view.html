@@ -178,6 +178,7 @@
                                     </div>
                                     <div class="col-2 py-2 ">
                                         <span>{{ packing_item.order|default_if_none:"-"  }}</span>
+                                        {% include 'order/partial/order_prices.html' with prices=packing_item.order_prices only %}
                                     </div>
                                     <div class="col-1 py-2 ">
                                         <span>{{ packing_item.wh_receipt_quantity|default_if_none:"-"  }}</span>
