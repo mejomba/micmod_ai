@@ -256,7 +256,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price", "is_safe"
             ],
-            "show": ["delivery_time", "created_date", "need_financial_approval", "wh_user", "checker",
+            "show": ["creator_user", "delivery_time", "created_date", "need_financial_approval", "wh_user", "checker",
                      "accounting_confirm", "file_1", "file_2", "file_3", "file_4",]
         },
         1: {
@@ -269,7 +269,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["delivery_time", "q", "created_date", "need_financial_approval", "wh_user", "checker",
+            "show": ["creator_user", "delivery_time", "q", "created_date", "need_financial_approval", "wh_user", "checker",
                      "accounting_confirm", "file_1", "file_2", "file_3", "file_4"]
         },
         2: {
@@ -282,7 +282,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "delivery_time", "q", "created_date", "need_financial_approval", "wh_user",
+            "show": ["creator_user", "customer_party_id", "delivery_time", "q", "created_date", "need_financial_approval", "wh_user",
                      "checker", "accounting_confirm", "file_1", "file_2", "file_3", "file_4", "q", "to_be_collected",
                      "force_factor", "deliver_method", ]
         },
@@ -296,7 +296,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "delivery_time", "q", "created_date", "need_financial_approval", "wh_user",
+            "show": ["creator_user", "customer_party_id", "delivery_time", "q", "created_date", "need_financial_approval", "wh_user",
                      "checker", "accounting_confirm", "file_1", "file_2", "file_3", "file_4", "q", "to_be_collected",
                      "force_factor", "deliver_method", ]
         },
@@ -310,7 +310,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "delivery_time", "q", "created_date", "need_financial_approval", "wh_user",
+            "show": ["creator_user", "customer_party_id", "delivery_time", "q", "created_date", "need_financial_approval", "wh_user",
                      "checker", "accounting_confirm", "file_1", "file_2", "file_3", "file_4", "q", "to_be_collected",
                      "force_factor", "deliver_method"]
         },
@@ -321,7 +321,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price", "q",
             ],
-            "show": ["customer_party_id", "payment_method", "sale_type", "address", "delivery_time", "description",
+            "show": ["creator_user", "customer_party_id", "payment_method", "sale_type", "address", "delivery_time", "description",
                      "deliver_type", "deliver_method", "self_discount", "is_official", "official_value", "currency_ref",
                      "to_be_collected", "cancel", "require_official_factor_with_delivery", "need_factor_document",
                      "file_2", "currency_amount","delivery_time", "q", "created_date", "need_financial_approval",
@@ -335,7 +335,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price", "q"
             ],
-            "show": ["customer_party_id", "payment_method", "sale_type", "address", "delivery_time", "description",
+            "show": ["creator_user", "customer_party_id", "payment_method", "sale_type", "address", "delivery_time", "description",
                      "deliver_type", "deliver_method", "self_discount", "is_official", "official_value", "currency_ref",
                      "to_be_collected", "cancel", "require_official_factor_with_delivery", "need_factor_document",
                      "file_2", "currency_amount","delivery_time", "q", "created_date", "need_financial_approval",
@@ -349,7 +349,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "payment_method", "sale_type", "address", "delivery_time", "description",
+            "show": ["creator_user", "customer_party_id", "payment_method", "sale_type", "address", "delivery_time", "description",
                      "deliver_type", "deliver_method", "self_discount", "is_official", "official_value", "currency_ref",
                      "to_be_collected", "cancel", "require_official_factor_with_delivery", "need_factor_document",
                      "file_2", "currency_amount","delivery_time", "q", "created_date", "need_financial_approval",
@@ -474,7 +474,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                 "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "delivery_time", "q", "created_date", "need_financial_approval",
+            "show": ["customer_party_id", "creator_user", "delivery_time", "q", "created_date", "need_financial_approval",
                      "checker", "accounting_confirm", "wh_user", "file_1", "file_2", "file_3", "file_4"]
         },
         2: {
@@ -485,7 +485,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "delivery_time", "q", "created_date", "need_financial_approval",
+            "show": ["customer_party_id", "creator_user", "delivery_time", "q", "created_date", "need_financial_approval",
                      "checker", "accounting_confirm", "file_1"]
         },
         3: {
@@ -495,7 +495,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "delivery_time", "q", "created_date", "need_financial_approval", "wh_user",
+            "show": ["customer_party_id", "creator_user", "delivery_time", "q", "created_date", "need_financial_approval", "wh_user",
                      "checker", "accounting_confirm", "file_1", "collecting_start_time"]
         },
         4: {
@@ -505,7 +505,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "delivery_time", "q", "created_date", "need_financial_approval", "wh_user",
+            "show": ["customer_party_id", "creator_user", "delivery_time", "q", "created_date", "need_financial_approval", "wh_user",
                      "checker", "accounting_confirm", "file_1", "collecting_start_time"]
         },
         5: {
@@ -515,7 +515,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "wh_user", "checker", "accounting_confirm", "file_1", "collecting_start_time",
+            "show": ["customer_party_id", "creator_user", "wh_user", "checker", "accounting_confirm", "file_1", "collecting_start_time",
                      "sepidar_number", "sepidar_inventory_delivery_number", "sepidar_voucher_number", ]
         },
         6: {
@@ -525,7 +525,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "wh_user", "checker", "accounting_confirm", "file_1", "collecting_start_time",
+            "show": ["customer_party_id", "creator_user", "wh_user", "checker", "accounting_confirm", "file_1", "collecting_start_time",
                      "sepidar_number", "sepidar_inventory_delivery_number", "sepidar_voucher_number", ]
             },
         7: {
@@ -535,7 +535,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "wh_user", "checker", "accounting_confirm", "file_1", "collecting_start_time",
+            "show": ["customer_party_id", "creator_user", "wh_user", "checker", "accounting_confirm", "file_1", "collecting_start_time",
                      "sepidar_number", "sepidar_inventory_delivery_number", "sepidar_voucher_number", ]
         },
     },
@@ -547,7 +547,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "q", "created_date", "self_discount",
+            "show": ["customer_party_id", "creator_user", "q", "created_date", "self_discount",
                      "file_2", "file_3", "wh_user", "deliver_method", "sale_type",
                      "is_official", "official_value", "payment_method", "currency_ref", "currency_amount",
                      "creator_user", "description"]
@@ -559,7 +559,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "q", "created_date", "self_discount",
+            "show": ["customer_party_id", "creator_user", "q", "created_date", "self_discount",
                      "file_2", "file_3", "wh_user", "deliver_method", "sale_type",
                      "is_official", "official_value", "payment_method", "currency_ref", "currency_amount",
                      "creator_user", "description"]
@@ -571,7 +571,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "q", "created_date", "self_discount",
+            "show": ["customer_party_id", "creator_user", "q", "created_date", "self_discount",
                      "file_2", "file_3", "wh_user", "deliver_method", "sale_type",
                      "is_official", "official_value", "payment_method", "currency_ref", "currency_amount",
                      "creator_user", "description"]
@@ -583,7 +583,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "q", "created_date", "self_discount",
+            "show": ["customer_party_id", "creator_user", "q", "created_date", "self_discount",
                      "file_2", "file_3", "wh_user", "deliver_method", "sale_type",
                      "is_official", "official_value", "payment_method", "currency_ref", "currency_amount",
                      "creator_user", "description",
@@ -596,7 +596,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "q", "created_date", "self_discount",
+            "show": ["customer_party_id", "creator_user", "q", "created_date", "self_discount",
                      "file_2", "file_3", "wh_user", "deliver_method", "sale_type",
                      "is_official", "official_value", "payment_method", "currency_ref", "currency_amount",
                      "creator_user", "description",
@@ -609,7 +609,7 @@ FACTOR_FIELDS_BY_PERMISSION = {
             "hidden": [
                  "addition", "tax", "duty", "total_price",
             ],
-            "show": ["customer_party_id", "q", "created_date", "self_discount",
+            "show": ["customer_party_id", "creator_user", "q", "created_date", "self_discount",
                      "file_2", "file_3", "wh_user", "deliver_method", "sale_type",
                      "is_official", "official_value", "payment_method", "currency_ref", "currency_amount",
                      "creator_user", "description",
