@@ -223,6 +223,7 @@
                           <a class="cursor-pointer" aria-label="تاریخچه ردیف" title="تاریخچه" data-bs-toggle="modal" data-bs-target="#id_kt_empty_modal_lg" data-model_name="{{ gio|model_name }}" data-object_id="{{ gio.pk }}" data-app_name="{{ gio|app_label }}" name="name_change_log"><i class="ki-duotone ki-book-open fs-2 text-primary"><span class="path1"></span><span class="path2"></span><span class="path3"></span><span class="path4"></span></i></a>
                         </div>
                       </div>
+                      {% include 'order/partial/order_prices.html' with prices=gio.order_prices only %}
                       <div class="gio-row-meta">تعداد: <strong>{{ gio.quantity|intcomma }}</strong>
                         {% if gio.description %} · {{ gio.description }}{% endif %}
                       </div>

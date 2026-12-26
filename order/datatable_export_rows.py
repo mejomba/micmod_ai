@@ -58,8 +58,8 @@ class ExportRowMixin:
                     reverse('order:order.view.safe', args=(obj.id,)),
                     obj.order_number if obj.order_number else 'بدون عنوان'
                 )
-        if wants('total_price') and can_view_order_payments(self.request.user):
-            row['total_price'] = f'<span>{parse_number(obj.total_price):,}</span>'
+        if wants('price_mac', 'price_trade', 'final_price', 'currency', 'total_price'):
+            self.customize_price_columns(row, obj)
         if wants('is_kasri'):
             row['is_kasri'] = f'<span class="badge badge-success">بله</span>' if obj.is_kasri else f'<span class="badge badge-danger">خیر</span>'
         if wants('is_force_order'):
@@ -103,7 +103,7 @@ class ExportRowMixin:
                     (partial_arrival, '🟧'),
                     (self._row_related(obj, '_export_packing', lambda: obj.packing_item_order.exists()), '🚢'),
                     (self._row_related(obj, '_export_gio', lambda: obj.gio_items.exists()), '🀄'),
-                    (obj.has_customer_prepaid, '💴'),
+                    (obj.has_customer_prepaid and not self.show_mac_prices, '💴'),
                     (obj.last_work_flow.current_state_name == 'تایید نهایی بازرگانی' if obj.last_work_flow else '-', '🟩'),
                     (obj.last_work_flow.current_state_name == 'تایید تامین کننده' if obj.last_work_flow else '-',  '🟦'),
                     (obj.last_work_flow.current_state_name == 'ارسال به تامین کننده' if obj.last_work_flow else '-', '🤵'),

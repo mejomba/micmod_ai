@@ -69,6 +69,7 @@
 {% block form_content %}
 {% csrf_token %}
 {% arrival_forecast_panel form.instance 'order' %}
+{% include 'order/partial/order_prices.html' with prices=order_prices only %}
 
     <div class="d-flex gap-2">
         {% for warning in o_warning %}
@@ -191,6 +192,7 @@
         </div>
         <div class="{% if request.user.base_group == 'trade' or request.user.is_superuser %} col-2 {% else %} d-none {% endif %}">
             <div class="">
+                {% if can_view_order_payments %}
                 <span>اطلاعات استعلام قیمت</span>
                 <div class="mt-3">
                     <div class="list-group">
@@ -253,6 +255,7 @@
                         <span>برای مشاهده موجودی انبار ها کلیک کنید</span>
                     </div>
 
+                    {% endif %}
                     {% include 'order/partial/order_packaging_counts.html' with packaging_item=form.instance.final_item only %}
 
                     </div>
@@ -262,7 +265,7 @@
 
     <div class="overflow-scroll">
         <div class="position-absolute d-none" id="comment-form-group__{{ form.instance.pk }}"></div>
-        <div class="position-absolute d-none" id="generic-payment-form-group__{{ form.instance.pk }}"></div>
+        {% if can_view_order_payments %}<div class="position-absolute d-none" id="generic-payment-form-group__{{ form.instance.pk }}"></div>{% endif %}
 
         {% if request.user.base_group == 'trade' %}
             {% get_comment_user_list form request.user comment_type='order_error' %}
@@ -293,6 +296,7 @@
         <div class="card-header">
             <div class="card-toolbar">
                 <ul class="nav nav-light-danger nav-bold nav-pills font-size-15">
+                    {% if can_view_order_payments %}
                     <li class="nav-item">
                         <a class="nav-link active bg-light" data-toggle="tab" href="#kt_tab_pane_1">
                             <span class="nav-icon"><i class="flaticon2-chat-1"></i></span>
@@ -307,8 +311,9 @@
                             </span>
                         </a>
                     </li>
+                    {% endif %}
                     <li class="nav-item">
-                        <a class="nav-link bg-light" data-toggle="tab" href="#kt_tab_pane_2">
+                        <a class="nav-link {% if not can_view_order_payments %}active {% endif %}bg-light" data-toggle="tab" href="#kt_tab_pane_2">
                             <span class="nav-icon"><i class="flaticon2-drop"></i></span>
                             <span class="nav-text d-flex gap-2">تحویل در دفتر چین
                             <i class="ki-duotone ki-delivery-geolocation fs-2">
@@ -337,7 +342,7 @@
         </div>
         <div class="card-body">
             <div class="tab-content">
-            {% if request.user.base_group == 'trade' or request.user.is_superuser %}
+            {% if can_view_order_payments %}
             <!-- PAYMENT -->
                 <div class="tab-pane fade show active" id="kt_tab_pane_1" role="tabpanel" aria-labelledby="kt_tab_pane_1">
 {#                {% with order.total_pay_percent as pay_in_percent %}#}
@@ -539,9 +544,9 @@
 
 
                 </div>
-{#            {% endif %}#}
+            {% endif %}
             <!-- GIO -->
-                <div class="tab-pane fade" id="kt_tab_pane_2" role="tabpanel" aria-labelledby="kt_tab_pane_2">
+                <div class="tab-pane fade{% if not can_view_order_payments %} show active{% endif %}" id="kt_tab_pane_2" role="tabpanel" aria-labelledby="kt_tab_pane_2">
                 <div class="d-flex mb-3">
                         <div class="w-20 d-flex p-2 border rounded align-items-center">
                             <div class="progress-circle" data-value="{{ order.gio_info.0 }}">
@@ -692,7 +697,6 @@
         </div>
     </div>
         <div class="mt-20 pt-20"></div>
-        {% endif %}
     {% endif %}
 
     {% include 'core/partial/empty_modal.html' %}

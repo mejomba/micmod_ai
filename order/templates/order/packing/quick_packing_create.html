@@ -3493,6 +3493,7 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
                                                 <div class="pk-row-top">
                                                     <div class="min-w-0">
                                                         <div class="pk-row-title" title="{{ packing_item.order.order_number|default:packing_item.order_id }}"><span class="pk-row-number" aria-label="Row number">{{ forloop.counter }}</span>{{ packing_item.order.order_number|default:packing_item.order_id }}</div>
+                                                        {% include 'order/partial/order_prices.html' with prices=packing_item.order_prices only %}
                                                         {% if packing_item.quick_confirmed_proposal %}
                                                             <span class="badge badge-light-success" data-key="pk_confirmed_actual"
                                                                   title="{{ packing_item.quick_confirmed_proposal.note }}">واقعی · تأیید پیشنهاد</span>
@@ -6724,6 +6725,7 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
             remainingInOrder: String(raw.remaining_quantity_in_order ?? 0),
             otherPending: raw.other_pending,
             unitWeight: toNumber(raw.unit_weight),
+            orderPrices: decodePickerText(raw.order_prices || ''),
             finalPrice: toNumber(raw.final_price),
             currency: String(raw.currency_title ?? ''),
             currencyPk: String(raw.currency_pk ?? ''),
@@ -6895,6 +6897,7 @@ input.pk-carton-size-invalid{border-color:#dc3545!important}
             <div class="pk-row-main">
                 <div class="pk-row-top">
                     <div class="min-w-0">
+                        ${data.orderPrices ? '<div class="order-prices">' + packingDisplayText(data.orderPrices) + '</div>' : ''}
                         <div class="pk-row-title"><span class="pk-row-number" aria-label="Row number">${index}</span>${packingDisplayText(data.orderNumber || ('Order #' + data.orderId))}</div>
                         <span class="badge badge-light-secondary" data-key="pk_actual_row">${tr('pk_actual_row')}</span>
                         <div class="pk-row-part">

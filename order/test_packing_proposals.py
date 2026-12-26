@@ -516,10 +516,13 @@ class PackingProposalTests(ProposalFixtures, TestCase):
         matched = self.unified_grid(draft, search=str(ready.order_number), method='post')['data']
         self.assertIn(ready.pk, {int(row['pk']) for row in matched})
         self.assertTrue(all(ready.order_number in row['order_number'] for row in matched))
-        self.assertEqual(row['final_price'], '')
+        self.assertEqual((row['price_trade'], row['final_price'], row['total_price']), (7654321, 7654321, 765432100))
+        self.assertEqual(row['currency_pk'], '')
+        self.assertNotIn('payment', row)
         details_url = reverse('order:quick_packing.datatable')
         details = {'mode': 'unified', 'packing': draft.pk, 'action': 'details', 'pk': ready.pk}
-        self.assertNotContains(self.client.get(details_url, details), '7654321')
+        self.assertContains(self.client.get(details_url, details), '7654321')
+        self.assertNotContains(self.client.get(details_url, details), 'price_inquiry_result')
         self.assertEqual(self.client.get(details_url, {**details, 'pk': outside.pk}).status_code, 404)
         self.assertEqual(self.unified_grid(draft, column_filter=('sku', 'UX-SALES'))['recordsFiltered'], 1)
         self.assertEqual((OrderAllocationEvent.objects.count(), WorkflowForecastRefresh.objects.count()), before)
@@ -885,6 +888,8 @@ class PackingProposalTests(ProposalFixtures, TestCase):
         self.assertFalse(second['has_next'])
         self.assertEqual(len(first['results']), 20)
         self.assertEqual(first['results'][0]['remaining_quantity_in_order'], '100')
+        self.assertIn('order_prices', first['results'][0])
+        self.assertNotIn('total_paid', first['results'][0]['order_prices'])
         self.assertCountEqual([row['id'] for row in first['results'] + second['results']], [str(o.pk) for o in allowed])
         for order in prohibited + [deleted, outside]:
             with self.subTest(order=order.pk):

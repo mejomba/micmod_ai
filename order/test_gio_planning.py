@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 from unittest.mock import patch
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Permission
+from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase, override_settings
 from django.db import connection
@@ -135,6 +135,59 @@ class GIOPlanningTests(TestCase):
         item = self.client.get(url, params).json()['items'][0]
         self.assertIn('total_paid', item)
         self.assertIn('total_price', item)
+
+    def test_mac_gio_pickers_and_row_dialog_obey_order_scope(self):
+        from micmod_base.base import Currency
+
+        self.viewer.groups.add(Group.objects.get_or_create(name='mac')[0])
+        self.viewer.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label='order', codename__in=('view_order', 'view_gio', 'view_gioitem'),
+        ))
+        self.client.force_login(self.viewer)
+        currency = Currency.objects.create(title='QA dollar', title_en='USD')
+        order = self.order(GIO_STAGE, owner=self.viewer, buy_operator='mac', price_trade=7,
+                           price_mac=8, price=9, currency=currency, quantity_mac=5)
+        outside = self.order(GIO_STAGE, owner=self.viewer, buy_operator='me', price_trade=123456)
+        lookup = reverse('core:select2.base.search', args=['order', 'order', 'order_title'])
+        params = {'view_name': 'order_in_gio_item', 'q': str(order.pk)}
+        item = self.client.get(lookup, params).json()['items'][0]
+        self.assertEqual((item['price_mac'], item['price_trade'], item['final_price'],
+                          item['total_price'], item['currency']), (8, 7, 9, [45], 'USD'))
+        self.assertFalse({'total_paid', 'remaining_amount', 'can_gio', 'payment_info', 'price'} & item.keys())
+        self.assertEqual(self.client.get(lookup, {**params, 'q': str(outside.pk)}).json()['items'], [])
+        self.assertEqual(self.client.get(lookup, {**params, 'view_name': 'order_in_paymnet_item'}).status_code, 403)
+        picker = reverse('order:quick_gio.datatable')
+        columns = self.client.get(picker, {'action': 'initialize'}).json()['columns']
+        data = {'draw': 1, 'length': 10, 'start': 0, 'search[value]': '', 'search[regex]': 'false',
+                'order[0][column]': 0, 'order[0][dir]': 'desc'}
+        for i, col in enumerate(columns):
+            for key in ('name', 'data', 'searchable', 'orderable'):
+                data[f'columns[{i}][{key}]'] = str(col.get(key, col['name'])).lower()
+            data[f'columns[{i}][search][value]'] = ''
+            data[f'columns[{i}][search][regex]'] = 'false'
+        response = self.client.post(picker, data, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['recordsFiltered'], 1)
+        row = response.json()['data'][0]
+        self.assertEqual([row[key] for key in ('price_mac', 'price_trade', 'final_price', 'total_price')],
+                         [8, 7, 9, 45])
+        self.assertIn('USD', row['currency'])
+        self.assertNotContains(response, '123456')
+        self.assertNotIn('total_paid', row)
+        self.assertEqual(self.client.post(picker, {**data, 'columns[0][data]': 'payment_info'}).status_code, 403)
+        self.assertEqual(self.client.get(picker, {'action': 'details', 'pk': outside.pk}).status_code, 404)
+        gio = GIO.objects.create(gio_date=date.today(), creator_user=self.viewer)
+        line = GIOItem.objects.create(order=order, gio=gio, quantity=1)
+        hidden = GIOItem.objects.create(order=outside, gio=gio, quantity=1)
+        for saved in (line, hidden):
+            dialog = self.client.get(reverse('order:gioitem.update', args=[saved.pk]),
+                                     HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+            self.assertEqual(dialog.status_code, 200)
+            html = dialog.json()['res']
+            self.assertEqual('class="order-prices' in html, saved == line)
+            self.assertNotIn('123456', html)
+            self.assertNotIn('total_paid', html)
+        self.assertFalse(self.viewer.has_perm('order.change_order'))
 
     def test_scoped_gio_document_and_body_id_cannot_cross_owners(self):
         self.viewer.user_permissions.add(*Permission.objects.filter(

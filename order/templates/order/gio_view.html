@@ -60,8 +60,8 @@
                     <div class="col-12">
                         <h4 class="position-absolute" style="top: -10px" data-key="gio_items">GIO Items</h4>
                         {% if form.instance.pk %}
-                            {% with form.instance.gioitems.all as gios %}
-                                {% if gios %}
+                            {% with rows=gios %}
+                                {% if rows %}
                                     <div class="row align-items-center pb-2 mb-3 bold">
 {#                                        <div class="col-1 "><span class="ms-6">تعداد کارتن </span></div>#}
                                         <div class="col-1 "><span class="ms-6" data-key="quantity">quantity </span></div>
@@ -73,7 +73,7 @@
                                     </div>
                                 {% endif %}
 
-                            {% for gio in gios %}
+                            {% for gio in rows %}
                                 <div class="row align-items-center {% if not forloop.counter|divisibleby:'2' %} bg-light-active {% endif %}">
                                     <div class="col-1 py-2">
                                         {% if not gio.order and gio.part_number %}
@@ -87,6 +87,7 @@
                                     </div>
                                     <div class="col-2 py-2 s-05">
                                         <span>{{ gio.order|default_if_none:"-" }}</span>
+                                        {% include 'order/partial/order_prices.html' with prices=gio.order_prices only %}
 {#                                        <span class="d-non" id="order_pk-{{ forloop.counter }}">{{ gio.order.pk }}</span>#}
                                     </div>
                                     <div class="col-3 py-2 s-05">
