@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.contrib.auth.models import AnonymousUser
 from django.db.models import QuerySet
@@ -108,7 +108,8 @@ class LegalProfileFactorPrintTests(SimpleTestCase):
 
     def _context_from_view(self, params):
         request = RequestFactory().get('/factor/factor/print/73/', params)
-        request.user = SimpleNamespace(is_authenticated=True, is_active=True)
+        request.user = SimpleNamespace(is_authenticated=True, is_active=True, groups=Mock())
+        request.user.groups.filter.return_value.exists.return_value = False
         factor = SimpleNamespace(
             get_customer_party_id=self.customer,
             created_date=datetime(2026, 11, 14, 12),
@@ -236,7 +237,8 @@ class FactorBulkLegalProfileViewTests(SimpleTestCase):
 
     def _call(self, params):
         request = self.factory.post('/factor/factor/bulk-print/', params)
-        request.user = SimpleNamespace(is_authenticated=True)
+        request.user = SimpleNamespace(is_authenticated=True, is_active=True, groups=Mock())
+        request.user.groups.filter.return_value.exists.return_value = False
         by_id = {101: self.first, 102: self.second}
 
         def document(request, id, context_only=False):
@@ -249,9 +251,13 @@ class FactorBulkLegalProfileViewTests(SimpleTestCase):
             patch('factor.views.print_view', side_effect=document),
             patch('factor.views.render') as render,
         ):
-            table.return_value.get_initial_queryset.return_value.filter.return_value.values_list.return_value.distinct.return_value = [101, 102]
-            get_qs.return_value.filter.return_value.values_list.return_value.distinct.return_value = [101, 102]
+            visible = table.return_value.get_initial_queryset.return_value.order_by.return_value.values
+            scoped = get_qs.return_value.filter.return_value
+            scoped.filter.return_value.values_list.return_value.distinct.return_value = [101, 102]
             response = factor_bulk_print(request)
+            get_qs.assert_called_once_with(request, lst=False)
+            visible.assert_called_once_with('pk')
+            get_qs.return_value.filter.assert_called_once_with(pk__in=visible.return_value)
             if render.called:
                 return render.call_args.args[2]
             return response

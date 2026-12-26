@@ -900,15 +900,34 @@ class FactorListDatatable(AjaxDatatableView):
         self.cols = unique_cols
 
 
+INVOICE_PRINT_GROUPS = ('accounting_user', 'accounting_admin', 'wh_user', 'wh_admin')
+
+
+def invoice_print_queryset(request, *, bulk=False):
+    """Resolve print access independently of workflow assignments for approved groups."""
+    user = request.user
+    if not user.is_authenticated or not user.is_active:
+        raise PermissionDenied
+    # A user can be a member even when another role takes precedence in base_group.
+    if user.groups.filter(name__in=INVOICE_PRINT_GROUPS).exists():
+        return Factor.objects.filter(is_deleted=False)
+
+    if not bulk:
+        return Factor.get_qs(request, lst=False, q='all')
+
+    # Other roles retain the intersection of the current list and model scopes.
+    table_view = FactorListDatatable()
+    table_view.request = request
+    visible = table_view.get_initial_queryset(request).order_by().values('pk')
+    return Factor.get_qs(request, lst=False).filter(pk__in=visible)
+
+
 @login_required
 def print_view(request, id=-1, *, context_only=False):
-    # Apply the existing role scope before reading any document or customer data.
-    # A direct print must not inherit the current list filter.
-    if not request.user.is_active:
-        raise PermissionDenied
-    if not 0 < id <= 2**63 - 1:
+    scope = invoice_print_queryset(request)
+    if type(id) is not int or not 0 < id <= 2**63 - 1:
         raise Http404
-    factor = get_object_or_404(Factor.get_qs(request, lst=False, q='all'), pk=id)
+    factor = get_object_or_404(scope, pk=id)
     action_ = request.GET.get('action')
     if action_ == 'wh_exit_permit':
         template_name = 'factor/wh_exit_permit.html'
@@ -970,35 +989,27 @@ def factor_bulk_print(request):
     values = request.POST.getlist('ids')
     if not values or len(values) > 30:
         return HttpResponseBadRequest('تعداد فاکتورهای انتخاب‌شده نامعتبر است (حداکثر ۳۰).')
-    if any(not val.isascii() or not val.isdigit() or int(val) <= 0
-           for val in values):
+    if any(not val.isascii() or not val.isdigit() or len(val) > 19
+           or not 0 < int(val) <= 2**63 - 1 for val in values):
         return HttpResponseBadRequest('شناسه فاکتور نامعتبر است.')
 
     ids = [int(val) for val in values]
     if len(set(ids)) != len(ids):
         return HttpResponseBadRequest('شناسه فاکتور تکراری است.')
 
-    # Intersect the base role access with the exact current list-query access.
-    # Some legacy list modes expose wider querysets; the intersection matters.
-    table_view = FactorListDatatable()
-    table_view.request = request
-    list_queryset = table_view.get_initial_queryset(request)
-    role_queryset = Factor.get_qs(request, lst=False)
-
-    visible = set(
-        list_queryset.filter(pk__in=ids).values_list('pk', flat=True).distinct()
-    )
-    permitted = set(
-        role_queryset.filter(pk__in=ids).values_list('pk', flat=True).distinct()
-    )
-    if visible != set(ids) or permitted != set(ids):
+    # Validate the entire batch before building any print context.
+    scope = invoice_print_queryset(request, bulk=True)
+    permitted = set(scope.filter(pk__in=ids).values_list('pk', flat=True).distinct())
+    if permitted != set(ids):
         raise PermissionDenied('امکان چاپ یکی از فاکتورهای انتخاب‌شده وجود ندارد.')
 
     # Reuse the exact current single-document context, forms and formsets.
-    documents = [
-        print_view(request, id=factor_id, context_only=True)
-        for factor_id in ids
-    ]
+    documents = []
+    for factor_id in ids:
+        context = print_view(request, id=factor_id, context_only=True)
+        if isinstance(context, HttpResponseBadRequest):
+            return context
+        documents.append(context)
     try:
         customers = apply_bulk_customer_profiles(documents, request.POST)
     except ValueError as exc:
