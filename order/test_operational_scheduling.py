@@ -73,6 +73,22 @@ class OperationalSchedulingTests(TestCase):
         self.assertIsNone(result['complete_arrival'])
         self.assertEqual(result['status'], 'incomplete')
 
+    def test_normal_other_warehouse_is_not_central_even_with_central_header(self):
+        packing = Packing.objects.create(shipment_type='air', wh_destination='2',
+                                        estimated_arrive_to_wh_date=date.today())
+        item = PackingItem.objects.create(packing=packing, order=self.order, quantity=1000,
+                                          wh_destination='73', wh_receipt_quantity=1000, ruined_quantity=0)
+        transfer = PackingSepidarTransfer.objects.create(packing=packing, transfer_type='normal',
+            source_stock_ref=91, destination_stock_ref=73, status='success', receipt_id=123,
+            sent_at=timezone.now())
+        PackingSepidarTransferItem.objects.create(transfer=transfer, packing_item=item, item_ref=1, quantity=1000)
+        result = forecast_order_arrival(self.order)
+        self.assertEqual(result['received_quantity'], 0)
+        self.assertIsNone(result['complete_arrival'])
+        self.assertEqual(result['status'], 'incomplete')
+        item.refresh_from_db()
+        self.assertEqual(item.wh_destination, '73')
+
     def test_cancelled_order(self):
         Order.objects.filter(pk=self.order.pk).update(sales_admin_cancel=True)
         self.order.refresh_from_db()

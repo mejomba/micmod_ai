@@ -1,5 +1,7 @@
 """Persistent refresh queue, independent of the broker and request transaction."""
 from datetime import timedelta
+from itertools import groupby
+from operator import attrgetter
 import logging
 
 from django.conf import settings
@@ -8,9 +10,11 @@ from django.db import transaction
 from django.db.models import Q, Exists, OuterRef
 from django.utils import timezone
 
+from workflow.models import WorkFlow
 from workflow.scheduling.models import WorkflowForecast, WorkflowForecastRefresh
 from .forecast_service import MODELS, recalculate
-from .scheduling_rules import TARGET
+from .scheduling_milestones import ORDER_HISTORY_STAGES
+from .scheduling_rules import TARGET, stage_state
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +42,30 @@ def enqueue(workflow_key, object_id, reason, *, latest_policy=False):
                                 'last_error', 'latest_policy'])
 
 
-def sweep_candidates(workflow_key, *, include_closed_legacy=False):
+def automatic_order_ids(object_ids=None):
+    """Include recognized stages and existing forecasts requiring reconciliation.
+
+    Read visible workflow events in the same order as calculation. A last-row
+    shortcut would misclassify reassignment and legacy events with blank labels.
+    """
+    if object_ids is not None and not object_ids:
+        return set()
+    ct = ContentType.objects.get_for_model(MODELS['order'])
+    events = WorkFlow.objects.filter(content_type=ct, created_date__lte=timezone.now())
+    forecasts = WorkflowForecast.objects.filter(content_type=ct, is_current=True)
+    if object_ids is not None:
+        events = events.filter(object_id__in=object_ids)
+        forecasts = forecasts.filter(object_id__in=object_ids)
+    eligible = set(forecasts.values_list('object_id', flat=True))
+    events = events.only('object_id', 'wf_status', 'state', 'current_state_name', 'created_date')
+    events = events.order_by('object_id', 'created_date', 'pk').iterator(chunk_size=500)
+    for pk, history in groupby(events, key=attrgetter('object_id')):
+        if pk and pk not in eligible and stage_state(history, ORDER_HISTORY_STAGES, 'order').stage:
+            eligible.add(pk)
+    return eligible
+
+
+def sweep_candidates(workflow_key, *, include_closed_legacy=False, automatic=True):
     model = MODELS[workflow_key]
     ct = ContentType.objects.get_for_model(model)
     forecasts = WorkflowForecast.objects.filter(content_type=ct, target_stage=TARGET,
@@ -58,6 +85,8 @@ def sweep_candidates(workflow_key, *, include_closed_legacy=False):
                         sales_admin_cancel=False) & eligible | Q(pk__in=unfinished))
     else:
         qs = qs.filter(Q(is_deleted=False) | Q(pk__in=unfinished))
+    if automatic and workflow_key == 'order' and not include_closed_legacy:
+        qs = qs.filter(pk__in=automatic_order_ids())
     if include_closed_legacy:
         from .shipment_milestones import FIRST_RECEIPT, SHIPPING_ENTRY, FIRST_SHIPPING
         required_targets = [FIRST_RECEIPT, SHIPPING_ENTRY]
@@ -82,7 +111,9 @@ def enqueue_sweep(reason='daily', *, latest_policy=False, workflow_key=None):
     count = 0
     for key in (workflow_key,) if workflow_key else MODELS:
         batch = []
-        for pk in sweep_candidates(key, include_closed_legacy=(reason == 'backfill')).iterator(chunk_size=500):
+        candidates = sweep_candidates(key, include_closed_legacy=reason == 'backfill',
+                                      automatic=reason == 'daily')
+        for pk in candidates.iterator(chunk_size=500):
             batch.append(WorkflowForecastRefresh(workflow_key=key, object_id=pk,
                                                 reason=reason, latest_policy=latest_policy))
             if len(batch) == 500:

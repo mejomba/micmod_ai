@@ -2,6 +2,49 @@
 
 این پوشه نقطه ورود رسمی مستندات موتور زمان‌بندی و مرکز جامع زمان‌بندی پرتال است. برای ادامه توسعه در هر گفتگو، محیط محلی یا دستیار کدنویسی، ابتدا این مرجع و فایل [AGENTS.md](../../AGENTS.md) را بخوانید؛ سپس کد و تست‌های نسخه واقعی مخزن را بررسی کنید.
 
+## PROD-FORECAST-READY-09 | Scheduling installation
+
+On the private system with the approved source already mounted, use the existing Django environment and migrated PostgreSQL database. Replace USERNAME with an active scheduling operator. The first command only previews. The second completes installation in one run.
+
+```bash
+python manage.py bootstrap_workflow_scheduling --username USERNAME
+python manage.py bootstrap_workflow_scheduling --username USERNAME --apply --publish
+```
+
+Expect five calendar definitions and versions, eight imports, 213 holiday rows and both published central-arrival policies. The command reuses compatible records, rejects conflicts, checks calendar coverage and runs both scheduling audits. It leaves automation, queues, documents and forecast history intact. The approved origin default is provisional CHN. The calendar ranges are finite. Review any forecast warning outside them.
+
+Use only --apply for drafts. The linking service requires published calendar versions. Until then, the command stages the calendar data and initial policy drafts and reports deferred links. The [operator instructions](OPERATIONS.md#prod-forecast-ready-09) cover permissions, recovery and the [manual checklist](OPERATIONS.md#ready-09-manual-acceptance). The [test matrix](TEST_MATRIX.md#prod-forecast-ready-09) records the pending owner PostgreSQL check.
+
+## PROD-FORECAST-READY-08
+
+**Previous checkpoint · 2026-12-25.** The supervisor accepted the owner’s READY-07 technical results. The [integration and rollout guide](PROD-FORECAST-READY-08.md) contains the owner publication command, original workspace transition, production preflight and no-build sequence. The approved review is 0bb4a8b153515fa6263c4f86a1bdcbd496149a19. The final checkpoint adds documentation only. Manual portal acceptance, publication and production verification remain open.
+
+## PROD-FORECAST-READY-07
+
+The [final policy](PROD-FORECAST-READY-07.md) uses provisional CHN for missing origins. Attempt 02 passed 2/2 focused, 26/26 targeted, clean teardown, six private v3 upgrades and both audits. Protected inventory, earlier history and actual pins were preserved. Retain the isolated checkout and lab.
+
+## PROD-FORECAST-READY-06
+
+The [accepted validation](PROD-FORECAST-READY-06.md) covers 152 clean PostgreSQL tests, 857 paired previews, six upgrades, both audits and protected history. The automatic sweep included 1,352 Orders including 495 terminal cases. The owner retained the ten-job drain limit. The strict v2 origin settings and private runner steps are historical.
+
+## PROD-FORECAST-READY-05
+
+The [private validation](PROD-FORECAST-READY-05.md) finished with 857 eligible Orders, 10,284 current targets, zero errors and 81 protected fingerprints preserved. Complete arrival is provisional for 327 and incomplete for 530. The 1,558 pre-trade Orders were excluded.
+
+## PROD-FORECAST-READY-04
+
+The [private policy and Order pilot](PROD-FORECAST-READY-04.md) published both initial policies and recorded 240 targets for 20 Orders. The restored copy has no Packing documents.
+
+## PROD-FORECAST-READY-03
+
+**Historical checkpoint** — owner-confirmed READY-02 PostgreSQL 19 results are 11/11 KeepDB and 11/11 CleanDB. The [private restore and coverage runbook](PROD-FORECAST-READY-03.md) includes the approved disabled local postgres_fdw stub and exclusion of production mappings. The supervisor approved a single owner-run restore using the current disk space and a 6 GiB automatic stop. Earlier estimate and preflight-only instructions are superseded. The TAR restore succeeded. The owner reconciled the historical migration records, applied the ten approved steps and ran both audits. The [restore command](PROD-FORECAST-READY-03.md#one-owner-command) is historical.
+
+## PROD-FORECAST-READY-02
+
+**Historical checkpoint** — the owner accepted the integrated baseline for continued development. The isolated backend audit passed both owner test runs. The older PH1C checkpoint and release instructions below are historical. See [coverage and acceptance](PROD-FORECAST-READY-02.md), [current task](ACTIVE_TASK.md#prod-forecast-ready-02), [technical matrix](TEST_MATRIX.md#prod-forecast-ready-02) and [operational inspection](OPERATIONS.md#prod-forecast-ready-02).
+
+The [isolated owner-run test environment](PROD-FORECAST-READY-02.md#owner-technical-gate) replaces the earlier portal-test execution instructions for this checkpoint. The owner reported 11/11 KeepDB and 11/11 clean on PostgreSQL 19.
+
 ## INT-MEJOMBA-01-FIX-13
 
 The supervisor confirmed the technical gates on tested tree `6ca3f489ccdd9a05bb73e4406145c80c9e0aefc3`. The owner accepted the demonstrated behavior and authorized proceeding toward mejomba_dev. Remaining manual checks are **DEFERRED BY OWNER** to a second private system after integration. The FIX-07 pending status is historical. [Integration evidence](INTEGRATION_PORTAL_PHASE1C.md#int-mejomba-01-fix-13) · [Post-merge private acceptance](INT-MEJOMBA-01-PORTAL.md) · [PERF-ORDER-EXPORT-01](../../order/ORDER_LIST_FIX.md#perf-order-export-01)

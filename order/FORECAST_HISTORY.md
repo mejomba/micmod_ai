@@ -33,7 +33,7 @@ variable WORKFLOW_SCHEDULING_AUTO_ENABLED=1 in web, worker and beat processes,
 only after migration and seed. Uses the existing _keenthemes.celery_main app;
 worker and beat must actually be running (or invoke the CLI periodically).
 The daily task queues open documents at 02:00 in Celery's configured timezone;
-the drain runs every 60 seconds, processing up to 200 records per execution.
+the drain runs every 60 seconds with an explicit Beat limit of 10 records per invocation. The task and CLI retain their 200 defaults when called without a limit. The earlier 200-per-tick instruction is superseded. Daily and committed events exclude Orders with neither a recognized stage nor a current forecast. Existing forecasts still reconcile on return. See [READY-06](../docs/scheduling/PROD-FORECAST-READY-06.md).
 If the installation uses the django-celery-beat database scheduler, confirm
 these two periodic tasks are registered and enabled, with no duplicate schedules.
 The repository's Docker Compose uses _keenthemes/.env for web, worker and
@@ -66,3 +66,7 @@ the normal daily sweep remains focused on open/incomplete documents.
 
 ### A1.3c — linked calendar historical provenance
 Linked policies record calculation_version 3; policy_snapshot.central_calendars schema 1 has exact frozen snapshots. Result.calendar_coverage schema 1 contains active exact versions and calculated-only warnings scoped to shipment/route/scenario/component; duration_components[0].central_calendar_versions maps components including overdue; calculation_details.calendar_coverage on warned steps. Actual/declared source priority and first estimate unchanged. Rehydrate saved linked first-event forecast details without recomputation, retaining original timezone-aware predicted instants for day-level fingerprint. Legacy version 2 JSON/fingerprint remains unchanged; do not infer missing provenance on old revisions. No writer change to previous revisions except existing is_current update. Existing policy pin remains ordinary refresh behavior; explicit map validation in preview is not persistent per-order pin. [Acceptance](../docs/scheduling/ACCEPTANCE_A1_3C_PORTAL.md).
+
+## READY-07 · Provisional origin evidence
+
+The [final policy](../docs/scheduling/PROD-FORECAST-READY-07.md) retains the original missing inputs in the document snapshot. A calculated route that uses CHN by default stores its field, USE_DEFAULT mode and value in scenario and revision assumptions. The preview and history show the assumption. A confirmed Hong Kong origin selects the Hong Kong calendar on refresh. Earlier revisions, actual facts and initial dates are retained. The final linked policy adds evidence guards for unsupported labels. Earlier policies keep their historical inputs.
