@@ -9,6 +9,7 @@
     <div class="pk-row-main">
         <div class="pk-row-top">
             <div class="pk-proposal-identity">
+                {% include 'order/partial/order_prices.html' with prices=order.order_prices only %}
                 <span class="pk-row-title"><bdi data-proposal-order title="{{ order.number }}">{{ order.number }}</bdi></span>
                 <span class="pk-row-part">SKU: <b data-proposal-sku title="{{ order.sku }}">{{ order.sku|default:"—" }}</b></span>
                 <bdi class="pk-row-part" data-proposal-part title="{{ order.part }}">{{ order.part|default:"—" }}</bdi>

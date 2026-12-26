@@ -3,6 +3,7 @@
 
 <div class="col-5">
     <div class="d-flex gap-4">
+        {% if can_view_order_payments %}
         <div class="w-35">
             <span>price info</span>
             <div class="">
@@ -23,6 +24,7 @@
             </div>
         </div>
 
+        {% endif %}
         <div class="w-65 p-1" style="border-right: 2px solid grey" dir="ltr">
             <div class="">
                 <ul class="list-group list-group-flush">

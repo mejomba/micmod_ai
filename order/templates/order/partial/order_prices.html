@@ -1,0 +1,9 @@
+{% if prices %}
+<div class="order-prices d-flex flex-wrap gap-3 py-1">
+    <span data-key="price_mac">MAC <b>{{ prices.price_mac|default_if_none:"—" }}</b></span>
+    <span data-key="price_trade">Trade <b>{{ prices.price_trade|default_if_none:"—" }}</b></span>
+    <span data-key="final_price">Final <b>{{ prices.final_price }}</b></span>
+    <span data-key="total_price">Order total <b>{{ prices.total_price }}</b></span>
+    <span data-key="currency">{{ prices.currency|default:"—" }}</span>
+</div>
+{% endif %}

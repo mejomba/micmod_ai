@@ -288,6 +288,12 @@ function packingProposalRows(root, template, translate, refresh) {
         const row = template.content.firstElementChild.cloneNode(true);
         row.dataset.orderId = data.orderId;
         row.dataset.saveRow = 'proposal-new-' + data.orderId;
+        if (data.orderPrices) {
+            const prices = document.createElement('span');
+            prices.className = 'order-prices';
+            prices.textContent = data.orderPrices;
+            row.querySelector('.pk-proposal-identity').appendChild(prices);
+        }
         for (const [key, value] of [
             ['order', data.orderNumber || data.orderId], ['sku', data.sku], ['part', data.partNumber],
         ]) {

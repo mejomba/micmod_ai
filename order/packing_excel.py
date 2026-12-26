@@ -13,6 +13,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 from .packing_volume import resolve_packing_volume
+from .order_list_access import ORDER_PRICE_COLUMNS
 
 
 XLSX_CONTENT_TYPE = (
@@ -980,7 +981,8 @@ def _packing_list_sheet(workbook, rows, cartons):
 
 
 def build_packing_workbook(packing, items, include_prices=False):
-    """Build the approved carton-oriented four-sheet Packing workbook."""
+    """Build the four Packing sheets and any separately authorized Order prices."""
+    items = list(items)
     rows = [_item_data(item) for item in items]
     rows.sort(key=lambda row: (
         _natural_key(row['carton_number']) if row['carton_number'] else ('~',),
@@ -998,6 +1000,16 @@ def build_packing_workbook(packing, items, include_prices=False):
     _summary_sheet(workbook, packing, rows, cartons, fx, include_prices)
     _invoice_sheet(workbook, packing, rows, include_prices)
     _packing_list_sheet(workbook, rows, cartons)
+
+    # Order access is independent of the Packing invoice and FX permissions.
+    prices = {item.order_id: item.order_prices for item in items if getattr(item, 'order_prices', None)}
+    if prices:
+        sheet = workbook.create_sheet('Order prices')
+        sheet.append(['Order ID', *ORDER_PRICE_COLUMNS])
+        for order_id, values in prices.items():
+            sheet.append([order_id, *(values[name] for name in ORDER_PRICE_COLUMNS)])
+            sheet.cell(sheet.max_row, ORDER_PRICE_COLUMNS.index('currency') + 2).data_type = 's'
+        sheet.freeze_panes = 'B2'
 
     output = BytesIO()
     workbook.save(output)

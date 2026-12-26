@@ -16,7 +16,9 @@ from django.views.decorators.http import require_POST
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 
-from .order_list_access import PAYMENT_COLUMNS, can_view_order_payments, restricted_payment_request
+from .order_list_access import (
+    ORDER_PRICE_COLUMNS, PAYMENT_COLUMNS, can_view_order_payments, can_view_order_prices, restricted_payment_request,
+)
 from .datatable_export_rows import ExportRowMixin
 
 logger = logging.getLogger(__name__)
@@ -79,6 +81,7 @@ def export_columns(view, user):
         col for col in view.column_specs
         if col['name'] and col.get('visible')
         and (col['name'] not in PAYMENT_COLUMNS or can_view_order_payments(user))
+        and (col['name'] not in ORDER_PRICE_COLUMNS or can_view_order_prices(user))
     ]
 
 
@@ -176,6 +179,8 @@ def filtered_queryset(view, request, columns):
     for prefix in ('item', 'item_trade', 'customer_party_id', 'last_work_flow', 'creator_user', 'trade_user'):
         if prefix in names or any(name.startswith(prefix + '__') for name in names):
             related.add(prefix)
+    if 'currency' in names:
+        related.add('currency')
     if names & {'item__purchase_group'}:
         related.update(('item__purchase_group', 'item_trade__purchase_group'))
     if names & {'weight', 'item__batch_count'}:
@@ -310,7 +315,7 @@ def file_export(kind, headers, rows):
 def order_datatable_export(request):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'دسترسی مجاز نیست.'}, status=403)
-    if not can_view_order_payments(request.user) and restricted_payment_request(request.POST):
+    if not can_view_order_payments(request.user) and restricted_payment_request(request.POST, request.user):
         return JsonResponse({'error': 'دسترسی مجاز نیست.'}, status=403)
     kind = request.POST.get('export_format')
     if kind not in ('copy', 'excel', 'csv', 'pdf'):

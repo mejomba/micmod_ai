@@ -15,6 +15,7 @@ from core.forms import CustomBaseModelForm, CustomBaseForm, FormMX
 from order.models import Order, OrderOrder, Packing, PackingItem, GIO, GIOItem, OrderPayment, OrderPaymentItem, ACNT, \
     OrderBazar, OrderDelayReason
 from dal import autocomplete
+from .order_list_access import MAC_PRIVATE_FIELDS, is_mac_price_viewer
 
 from django.forms import inlineformset_factory, formset_factory
 
@@ -207,6 +208,9 @@ class OrderForm(CustomBaseModelForm):
 
         if self.instance.cancel:
             self.make_disable(self.fields)
+        if self.request and is_mac_price_viewer(self.request.user):
+            for name in MAC_PRIVATE_FIELDS:
+                self.fields.pop(name, None)
 
 
 class BazarOrderForm(CustomBaseModelForm):
