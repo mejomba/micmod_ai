@@ -1,16 +1,22 @@
 """Regression tests for the independent modern invoice and quotation print paths."""
 from datetime import date
+from itertools import product
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.template.loader import get_template
 from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.urls import resolve, reverse
 
+from factor.models import Factor, FactorItem
+from factor.views import FactorListDatatable, SafeFactorView, factor_bulk_print, invoice_print_queryset, print_view
+from tools import const
+from workflow.models import WorkFlow
 from factor.modern_print import (
     build_document, factor_modern_print, grouped, quotation_modern_print,
 )
@@ -189,7 +195,6 @@ class DocumentPrintAccessTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         from extra_data.models import Customer, Item, PurchaseGroup
-        from factor.models import Factor, FactorItem
         from micmod_base.base import Currency
         from micmod_base.models import Month, Quotation, QuotationItem, SaleType
 
@@ -242,7 +247,6 @@ class DocumentPrintAccessTests(TestCase):
             yield reverse(name, args=[self.quote.pk])
 
     def test_inactive_deleted_and_transient_list_filters(self):
-        from factor.models import Factor
         from factor.views import print_view as invoice_print
         from micmod_base.models import Quotation
         from micmod_base.views import print_view as quote_print
@@ -309,15 +313,14 @@ class DocumentPrintAccessTests(TestCase):
                 self.assertEqual(self.client.get(url, {'legal_profile': '9'}).status_code, 400)
                 self.assertEqual(self.client.get(reverse(legacy, args=[doc.pk]), {'legal_profile': '9'}).status_code, 400)
 
-    def test_warehouse_assignment_and_trade_role_use_invoice_scope(self):
-        from factor.views import print_view
-
+    def test_warehouse_assignment_only_changes_operational_scope(self):
         warehouse = self.actor('print-wh', 'wh_user')
         request = RequestFactory().get('/factor/factor/print/1/', {'action': 'wh_exit_permit', 'legal_profile': '9'})
         request.user = warehouse
-        with self.assertRaises(Http404):
-            print_view(request, id=self.invoice.pk, context_only=True)
+        self.assertFalse(Factor.get_qs(request, lst=False, q='all').filter(pk=self.invoice.pk).exists())
+        self.assertEqual(print_view(request, id=self.invoice.pk, context_only=True)['data'].pk, self.invoice.pk)
         self.invoice.wh_user.add(warehouse)
+        self.assertTrue(Factor.get_qs(request, lst=False, q='all').filter(pk=self.invoice.pk).exists())
         context = print_view(request, id=self.invoice.pk, context_only=True)
         self.assertNotIn('buyer_info', context)
         self.client.force_login(warehouse)
@@ -326,6 +329,206 @@ class DocumentPrintAccessTests(TestCase):
         for actor in (self.actor('print-trade', 'trade_user'), self.actor('print-office', 'office'), self.admin):
             request.user = actor
             self.assertEqual(print_view(request, id=self.invoice.pk, context_only=True)['data'].pk, self.invoice.pk)
+
+    print_groups = ('accounting_user', 'accounting_admin', 'wh_user', 'wh_admin')
+
+    def make_invoice(self, stage, *, approval=False, confirmed=False):
+        invoice = Factor.objects.create(
+            q=self.quote, creator_user=self.owner, editor_user=self.owner, is_safe=True,
+            sale_type=self.quote.sale_type, currency_ref=self.quote.currency_ref,
+            need_financial_approval=approval, accounting_confirm=confirmed,
+        )
+        flow = WorkFlow.objects.create(
+            content_type=ContentType.objects.get_for_model(Factor), object_id=invoice.pk,
+            current_state_name=stage, state=stage, wf_status=3, to_user=self.owner,
+        )
+        Factor.objects.filter(pk=invoice.pk).update(last_work_flow=flow)
+        return invoice
+
+    def test_every_stage_and_approval_combination_without_assignment(self):
+        # The operational configuration contains seven stages. The workflow adds its final step.
+        from django.conf import settings
+        from core.views import Base
+
+        config = Base.get_view_config(settings.BASE_DIR / '_keenthemes/view_config.json', 'Factor')
+        stages = [step['state'] for step in config['workflow']['list']] + ['مرحله نهایی']
+        self.assertEqual(len(stages), 8)
+        cases = {
+            (stage, approval, confirmed): self.make_invoice(stage, approval=approval, confirmed=confirmed).pk
+            for stage, approval, confirmed in product(stages, (False, True), (False, True))
+        }
+        ids = set(cases.values())
+        self.assertEqual(len(ids), 32)
+        self.assertFalse(Factor.objects.filter(pk__in=ids, wh_user__isnull=False).exists())
+        self.assertFalse(Factor.objects.filter(pk__in=ids, checker__isnull=False).exists())
+        for group in self.print_groups:
+            with self.subTest(group=group):
+                request = RequestFactory().post('/', {'q': 'without_accounting_confirm'})
+                request.user = self.actor('stages-' + group, group)
+                request.user.user_permissions.clear()
+                for bulk in (False, True):
+                    scope = invoice_print_queryset(request, bulk=bulk)
+                    self.assertSetEqual(set(scope.filter(pk__in=ids).values_list('pk', flat=True)), ids)
+                for stage in stages:
+                    pk = cases[stage, False, True]
+                    self.assertEqual(print_view(request, id=pk, context_only=True)['data'].pk, pk)
+                operational = Factor.get_qs(request, lst=False, q='all')
+                expected = {
+                    pk for (stage, approval, confirmed), pk in cases.items()
+                    if (stage in const.WH_FACTOR_STATES if group.startswith('wh_')
+                        else approval and stage in const.ACCOUNTING_FACTOR_STATES)
+                }
+                self.assertSetEqual(set(operational.filter(pk__in=ids).values_list('pk', flat=True)), expected)
+                table = FactorListDatatable()
+                table.request = request
+                listed = table.get_initial_queryset(request)
+                self.assertFalse(listed.filter(pk=cases[stages[0], False, True]).exists())
+
+    def test_approved_groups_print_mixed_stages_and_qr_without_edit_access(self):
+        draft = self.make_invoice('پیش‌نویس')
+        completed = self.make_invoice('مرحله نهایی', confirmed=True)
+        line = self.invoice.factoritem_set.get()
+        FactorItem.objects.bulk_create([
+            FactorItem(factor=doc, qi=line.qi, goods_code=line.goods_code, creator_user=self.owner,
+                       quantity=2, price=50) for doc in (draft, completed)
+        ])
+        ids = [completed.pk, draft.pk]
+        bulk = reverse('factor:factor.bulk_print')
+        profile_key = 'legal_profile_' + str(self.quote.customer_party_id.pk)
+        for group in self.print_groups:
+            with self.subTest(group=group):
+                actor = self.actor('print-' + group, group)
+                permissions = actor.get_all_permissions()
+                self.client.force_login(actor)
+                for doc in (draft, completed):
+                    legacy = reverse('factor:factor.print', args=[doc.pk])
+                    modern = reverse('factor:factor.print.modern', args=[doc.pk])
+                    request = RequestFactory().get(legacy, {'action': 'factor_print', 'legal_profile': '0'})
+                    request.user = actor
+                    context = print_view(request, id=doc.pk, context_only=True)
+                    self.assertEqual(context['buyer_info']['name'], 'Synthetic legal name')
+                    self.assertEqual(context['data'].payment[4], 100)
+                    self.assertContains(self.client.get(legacy, {'action': 'factor_print', 'legal_profile': '0'}),
+                                        'Synthetic legal name')
+                    permit = self.client.get(legacy, {'action': 'wh_exit_permit'})
+                    self.assertTemplateUsed(permit, 'factor/wh_exit_permit.html')
+                    self.assertNotContains(permit, 'factor-legal-profile-select')
+                    with patch('factor.modern_print.qr_image', return_value='') as qr:
+                        page = self.client.get(modern, {'legal_profile': '0'})
+                        self.assertEqual(page.status_code, 200)
+                        document = page.context['document']
+                        self.assertEqual(document['buyer'], context['buyer_info'])
+                        self.assertEqual((document['total'], document['currency_label']), ('100', 'RMB'))
+                        self.assertEqual(document['rows'][0]['quantity'], '2')
+                        self.assertEqual(document['rows'][0]['unit_price'], '50')
+                        target = qr.call_args.args[0]
+                        self.assertEqual(target, 'http://testserver' + modern + '?legal_profile=0')
+                        self.assertEqual(self.client.get(target).status_code, 200)
+                    for url in (legacy, modern):
+                        self.assertEqual(self.client.get(url, {'legal_profile': '9'}).status_code, 400)
+                with patch('factor.views.FactorListDatatable.get_initial_queryset') as listed:
+                    response = self.client.post(bulk, {'ids': ids, 'q': 'active', profile_key: '0'})
+                    listed.assert_not_called()
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['ids'], ids)
+                for document in response.context['documents']:
+                    self.assertEqual(document['buyer_info']['name'], 'Synthetic legal name')
+                    self.assertEqual(document['data'].payment[4], 100)
+                self.assertEqual(self.client.post(bulk, {'ids': ids, profile_key: '9'}).status_code, 400)
+                self.assertEqual(self.client.post(bulk + '?legal_profile=9', {'ids': ids}).status_code, 400)
+                self.assertEqual(actor.get_all_permissions(), permissions)
+                self.assertFalse(actor.has_perm('factor.change_factor'))
+                self.assertFalse(actor.has_perm('factor.delete_factor'))
+                editor = SafeFactorView()
+                editor.request = request
+                editor.state_index = 0
+                with self.assertRaises(PermissionDenied):
+                    editor._get_factor_allowed_fields()
+                self.assertEqual(self.client.get(reverse('micmod_base:quotation.print.modern',
+                                                         args=[self.quote.pk])).status_code, 404)
+
+    def test_inactive_anonymous_and_deleted_invoices_for_all_print_groups(self):
+        deleted = self.make_invoice('تایید تحویل')
+        Factor.objects.filter(pk=deleted.pk).update(is_deleted=True)
+        legacy = reverse('factor:factor.print', args=[deleted.pk])
+        modern = reverse('factor:factor.print.modern', args=[deleted.pk])
+        bulk = reverse('factor:factor.bulk_print')
+        ids = [self.invoice.pk, deleted.pk]
+        for group in self.print_groups:
+            with self.subTest(group=group):
+                actor = self.actor('denied-' + group, group)
+                self.client.force_login(actor)
+                with patch('factor.views.print_view') as builder:
+                    self.assertEqual(self.client.post(bulk, {'ids': ids}).status_code, 403)
+                    builder.assert_not_called()
+                for url in (legacy, modern, legacy + '?action=wh_exit_permit'):
+                    self.assertEqual(self.client.get(url).status_code, 404)
+                self.client.logout()
+                self.assertEqual(self.client.post(bulk, {'ids': ids}).status_code, 302)
+                for name in ('factor:factor.print', 'factor:factor.print.modern'):
+                    url = reverse(name, args=[self.invoice.pk])
+                    self.assertEqual(self.client.get(url).status_code, 302)
+                self.assertEqual(self.client.get(reverse('factor:factor.print', args=[self.invoice.pk]),
+                                                 {'action': 'wh_exit_permit'}).status_code, 302)
+                request = RequestFactory().get(legacy)
+                request.user = actor
+                actor.is_active = False
+                with self.assertRaises(PermissionDenied):
+                    print_view(request, id=self.invoice.pk, context_only=True)
+                with self.assertRaises(PermissionDenied):
+                    factor_modern_print(request, id=self.invoice.pk)
+                request = RequestFactory().post(bulk, {'ids': [self.invoice.pk]})
+                request.user = actor
+                with self.assertRaises(PermissionDenied):
+                    factor_bulk_print(request)
+
+    def test_group_membership_takes_precedence_over_base_group_only_for_print(self):
+        actor = self.other
+        actor.groups.add(Group.objects.get_or_create(name='accounting_admin')[0])
+        self.assertEqual(actor.base_group, 'sales')
+        self.client.force_login(actor)
+        url = reverse('factor:factor.print', args=[self.invoice.pk])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        request = RequestFactory().get(url)
+        request.user = actor
+        self.assertFalse(Factor.get_qs(request, lst=False, q='all').filter(pk=self.invoice.pk).exists())
+        self.assertEqual(self.client.get(reverse('micmod_base:print_customer', args=[self.quote.pk])).status_code, 404)
+        actor.groups.remove(Group.objects.get(name='accounting_admin'))
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_nonapproved_roles_retain_list_intersection(self):
+        bulk = reverse('factor:factor.bulk_print')
+        url = reverse('factor:factor.print', args=[self.invoice.pk])
+        for actor in (self.owner, self.admin, self.actor('bulk-trade', 'trade_user'),
+                      self.actor('bulk-office', 'office'), self.actor('bulk-bazar', 'bazar_user')):
+            with self.subTest(role=actor.username):
+                self.client.force_login(actor)
+                self.assertEqual(self.client.get(url).status_code, 200)
+                # The fixture has no bazar lines, so its list excludes the invoice.
+                self.assertEqual(self.client.post(bulk, {'ids': [self.invoice.pk],
+                                                         'q': 'include_bazar'}).status_code, 403)
+        self.client.force_login(self.actor('print-restricted', 'store_user'))
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(bulk, {'ids': [self.invoice.pk], 'q': 'all'}).status_code, 403)
+
+    def test_invalid_invoice_ids_and_batches_fail_before_context(self):
+        actor = self.actor('print-validation', 'wh_admin')
+        self.client.force_login(actor)
+        request = RequestFactory().get('/')
+        request.user = actor
+        for invalid in (None, True, 'invalid', 0, -1, 2**63):
+            with self.subTest(invalid=invalid), self.assertRaises(Http404):
+                print_view(request, id=invalid, context_only=True)
+        bulk = reverse('factor:factor.bulk_print')
+        for ids in ([], ['1', '01'], ['-1'], ['0'], ['abc'], ['۱۲'], [str(2**63)], ['9' * 5000],
+                    [self.invoice.pk] * 31):
+            with self.subTest(count=len(ids)), patch('factor.views.print_view') as builder:
+                self.assertEqual(self.client.post(bulk, {'ids': ids}).status_code, 400)
+                builder.assert_not_called()
+        missing = 2**63 - 1
+        self.assertEqual(self.client.post(bulk, {'ids': [self.invoice.pk, missing]}).status_code, 403)
+        for name in ('factor:factor.print', 'factor:factor.print.modern'):
+            self.assertEqual(self.client.get(reverse(name, args=[missing])).status_code, 404)
 
     def test_bulk_intersection_and_direct_quotation(self):
         from micmod_base.models import Quotation
@@ -352,7 +555,6 @@ class DocumentPrintAccessTests(TestCase):
         self.assertEqual(self.client.get(reverse('micmod_base:quotations.print-view', args=['invalid'])).status_code, 404)
 
     def test_bulk_rejects_mixed_scope_before_context_is_built(self):
-        from factor.models import Factor
         from micmod_base.models import Quotation
 
         self.client.force_login(self.owner)
