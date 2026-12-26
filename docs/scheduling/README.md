@@ -13,6 +13,8 @@ python manage.py bootstrap_workflow_scheduling --username USERNAME --apply --pub
 
 Expect five calendar definitions and versions, eight imports, 213 holiday rows and both published central-arrival policies. The command reuses compatible records, rejects conflicts, checks calendar coverage and runs both scheduling audits. It leaves automation, queues, documents and forecast history intact. The approved origin default is provisional CHN. The calendar ranges are finite. Review any forecast warning outside them.
 
+The bootstrap accepts LF and Windows CRLF in the bundled calendar CSVs. It checks the reviewed SHA-256 after converting CRLF to LF and imports those same bytes. If a file still differs, compare it with the reviewed release before retrying.
+
 Use only --apply for drafts. The linking service requires published calendar versions. Until then, the command stages the calendar data and initial policy drafts and reports deferred links. The [operator instructions](OPERATIONS.md#prod-forecast-ready-09) cover permissions, recovery and the [manual checklist](OPERATIONS.md#ready-09-manual-acceptance). The [test matrix](TEST_MATRIX.md#prod-forecast-ready-09) records the pending owner PostgreSQL check.
 
 ## PROD-FORECAST-READY-08
