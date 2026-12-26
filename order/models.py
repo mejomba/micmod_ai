@@ -909,7 +909,9 @@ class Order(BaseModeWF):
         92: "انبار آقای هادی رفیع اصفهان",
         93: "انبار توليد E -100 شرکت ارميا",
         96: "تولید main ermiya",
-        97: "تولید DEAILER ارمیا"
+        97: "تولید DEAILER ارمیا",
+        98: "انبار پيام پرداز BLUE KEYA 2.5",
+        99: "انبار پيام پرداز Silver Oil Keya 2.5",
     }
 
     @property
@@ -1054,7 +1056,9 @@ class OrderOrder(BaseModel):
         92: "انبار آقای هادی رفیع اصفهان",
         93: "انبار توليد E -100 شرکت ارميا",
         96: "تولید main ermiya",
-        97: "تولید DEAILER ارمیا"
+        97: "تولید DEAILER ارمیا",
+        98: "انبار پيام پرداز BLUE KEYA 2.5",
+        99: "انبار پيام پرداز Silver Oil Keya 2.5",
     }
 
     STATUS_CHOICES = [("-1", _("wh__central__1")), ("-2", _("wh__resalat__1")),
