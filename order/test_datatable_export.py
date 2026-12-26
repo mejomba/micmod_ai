@@ -296,13 +296,19 @@ class OrderExportFilterTests(TestCase):
                     **data, 'export_columns': json.dumps(ORDER_PRICE_COLUMNS), 'export_format': kind,
                 })
                 self.assertEqual(response.status_code, 200)
-                content = b''.join(response.streaming_content)
-                response.close()
+                try:
+                    content = b''.join(response.streaming_content)
+                finally:
+                    with patch('django.http.response.signals.request_finished.send'):
+                        response.close()
+                self.assertTrue(response.closed)
                 if kind == 'excel':
                     with io.BytesIO(content) as stream:
                         workbook = load_workbook(stream)
-                        values = list(workbook.active.values)
-                        workbook.close()
+                        try:
+                            values = list(workbook.active.values)
+                        finally:
+                            workbook.close()
                 else:
                     values = list(csv.reader(io.StringIO(content.decode('utf-8-sig'))))
                 self.assertEqual(len(values), 2)

@@ -1,6 +1,7 @@
 """Integration checks for the shared order-list toolbar and payment columns."""
 from types import SimpleNamespace
 
+from django.http import Http404
 from django.template.loader import render_to_string
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
@@ -103,16 +104,31 @@ class MacPriceAccessTests(TestCase):
         ])
 
     def test_detail_scope_and_existing_field_permissions(self):
-        request = RequestFactory().get('/order/view/')
+        factory = RequestFactory()
+        request = factory.get('/order/view/')
         request.user = self.user
-        for cls in (SafeOrderView, OrderView):
-            view = cls()
-            view.request = request
-            self.assertEqual(list(view.get_queryset().values_list('pk', flat=True)), [self.order.pk])
-            route = 'order:order.view.safe' if cls is SafeOrderView else 'order:order.view'
-            url = reverse(route, args=[self.outside.pk])
-            self.assertEqual(self.client.get(url).status_code, 404)
-            self.assertEqual(self.client.post(url, {'price_mac': 123}).status_code, 404)
+        before = list(Order.objects.order_by('pk').values())
+        for cls, route in ((SafeOrderView, 'order:order.view.safe'), (OrderView, 'order:order.view')):
+            with self.subTest(route=route):
+                view = cls()
+                view.request = request
+                self.assertEqual(list(view.get_queryset().values_list('pk', flat=True)), [self.order.pk])
+                url = reverse(route, args=[self.outside.pk])
+                self.assertEqual(self.client.get(url).status_code, 404)
+
+                # Both views accept POST. The scoped lookup must fail before the save handler.
+                data = {'draft': '', 'last_version': self.outside.version, 'price_mac': 123}
+                post = factory.post(url, data)
+                post.user = self.user
+                with self.assertRaises(Http404):
+                    cls.as_view()(post, pk=self.outside.pk)
+                self.assertEqual(list(Order.objects.order_by('pk').values()), before)
+
+                # The portal's GET-only handler404 renders a POST Http404 as 405.
+                response = self.client.post(url, data)
+                self.assertEqual(response.status_code, 405)
+                self.assertCountEqual(response['Allow'].split(', '), ['GET', 'HEAD', 'OPTIONS'])
+                self.assertEqual(list(Order.objects.order_by('pk').values()), before)
         self.user.user_permissions.add(Permission.objects.get_or_create(
             content_type=ContentType.objects.get_for_model(Order), codename='cp_order_mac',
             defaults={'name': 'MAC test access'},

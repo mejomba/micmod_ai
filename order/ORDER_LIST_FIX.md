@@ -46,3 +46,7 @@ Future work requires separate approval. Attribute repeated queries, batch-load t
 ## MAC-PRICE-ACCESS-01 · 2026-12-26
 
 The [Order price access policy, regression matrix and manual checklist](MAC_PRICE_ACCESS.md) supersede earlier MAC price exclusions. The list, GIO and Packing now project approved Order prices for authorized MAC users. Payment, document and edit permissions remain separate. All 23 database-independent checks passed locally. PostgreSQL and manual portal verification await the owner. Supervisor review is required before integration.
+
+## MAC-PRICE-ACCESS-01-FIX-01 · 2026-12-26
+
+The owner's integrated clean run reached 337 tests with one failure, 12 errors and verified teardown. The [correction matrix and manual checks](MAC_PRICE_ACCESS.md#mac-price-access-01-fix-01--owner-verification-pending) cover test-only response cleanup and the detail views' scoped write denial through the portal error handler. The two focused tests, full suite and manual checks are **NOT RUN** on the correction. The owner runner gates the full suite on focused success and teardown. No application, schema, seed or worker changes.

@@ -79,6 +79,25 @@ python manage.py test -v 2 --noinput \
   order.test_scheduling_portal
 ```
 
+## MAC-PRICE-ACCESS-01-FIX-01 · Owner verification pending
+
+The owner ran the 25 modules on integration commit `80063f6111dd5ae4dda5b8f632c5ee4bbd1ca4b3` with PostgreSQL 19 and a fresh test database. The private `mac-price-access-01-cae_ezp6/clean.log` records 337 tests, one failure, 12 errors and verified teardown. These results belong to the baseline. Both corrected gates and manual acceptance are **NOT RUN**.
+
+| Regression | Diagnosis and required result |
+| --- | --- |
+| [MAC exports](test_datatable_export.py) | Closing the consumed Excel response signaled request completion inside the test transaction. The CSV session lookup, restricted export check and ten subsequent errors all reported a closed connection. Use the existing test-only signal guard during cleanup. Require closed responses, workbook cleanup, matching five price values in both formats, one scoped row, no private fields and the original 400 and 403 denials. |
+| [Detail scope](test_order_list_access_orm.py) | The first failing POST was the safe route. Both detail routes support POST. The scoped lookup raises Http404 during setup. The [global error handler](../_keenthemes/urls.py) uses a [GET-only template view](../_keenthemes/views.py) that returns 405 for POST. Require 404 for unauthorized GET, Http404 at the view boundary for an unauthorized draft POST and HTTP 405 with GET, HEAD and OPTIONS in Allow for each route. Compare all stored Order fields after both write attempts. Keep the existing stage and field assertions. |
+
+Run the owner command above. It streams progress and prints the exact private paths for `focused.log` and `clean.log`. Require two focused passes and verified teardown before the 337-test suite starts on another fresh database. Require zero failures, errors or skips and verified teardown for both. The private runner records separate result files. Code, configuration, migration, seed and worker behavior are unaffected by this test correction.
+
+### FIX-01 manual checks · NOT RUN
+
+There is no new UI. Use the private fixtures and roles below. Record the browser, viewport and actual result for each case. Mark missing fixtures BLOCKED.
+
+1. At http://127.0.0.1:19081/order/list/ sign in as MAC and search for A. Expand the row and select the five price columns in the existing export controls. Download Excel and CSV consecutively. Both must show 8.50, 7.25, 9.75, USD and 39 for A alone. Check that the next search works and that payment and inquiry values stay absent.
+2. Open http://127.0.0.1:19081/order/view/safe/<A>/ and http://127.0.0.1:19081/order/view/<A>/. Compare the read-only strip below the forecast with the downloads. Check the existing stage-specific edit permission. Open both URLs for B and require 404. On the isolated fixture only, use the authenticated browser's Network tools to send a CSRF-valid draft POST with the current version and a different MAC price to each B URL. Expect 405 with GET, HEAD and OPTIONS in Allow. Reload B as an authorized reviewer and verify the original price, version and workflow.
+3. Check the same controls in English LTR at 1440 px and Persian RTL at 375 px. Require readable labels, intact layout and working document links. Record each result separately from the owner test logs.
+
 ## Manual acceptance · NOT RUN
 
 Use the authorized private portal at http://127.0.0.1:19081 with the reviewed source mounted. Use synthetic data and separate MAC, Trade, Sales, administrator and ordinary viewer sessions. Record role, browser, viewport, case and PASS, FAIL, BLOCKED or NOT RUN. Use a MAC user with Order read access and existing GIO and Packing document access, without Packing finance membership. Use an Order A with buy_operator=mac, apply_mac enabled, Trade price 7.25, MAC price 8.50, explicit final 9.75, effective quantity 4 and USD. Include a payment of 12.34 and a distinct private inquiry. Use an outside Order B with no MAC operator or apply_mac. Include an eligible GIO selection and a separate Packing-ready Order with active GIO capacity. Substitute the fixture IDs below. Use an existing saved GIO line and a draft Packing with an actual row and a proposal. Verify the document user can access each document independently.
