@@ -16,6 +16,9 @@
             <div class="d-none" name="order_placeholder">{{ form.instance.order|default_if_none:'' }}</div>
             {% include 'core/partial/select2_field.html' with id="id_order_select2" lable="سفارش" %}
             {% render_field_by_order form form.gio form.order form.part_number form.quantity form.description label='on-border' %}
+            <div class="col-12" id="gio-order-prices">
+                {% include 'order/partial/order_prices.html' with prices=form.instance.order_prices only %}
+            </div>
             <input type="hidden" id="max-valid-quantity">
             <div></div>
         </div>
@@ -39,23 +42,31 @@
             ${repo.id}
         </span>
         <span><span data-key="title">title:</span>
-            ${repo.text}</span>
+            <span class="gio-order-title"></span></span>
         <span>
             <span data-key="quantity">quantity: </span>
             ${repo.quantity}
         </span>
-        ${repo.total_paid === undefined ? '' : `
+        {% if can_view_order_payments %}
+        ${repo.total_price === undefined || repo.order_price_text ? '' : `
         <span>
             <span data-key="total_price">total price: </span>
-            ${repo.total_price} ${repo.currency_ref_title}
-        </span>
+            ${repo.total_price} <span class="gio-currency"></span>
+        </span>`}
+        ${repo.total_paid === undefined ? '' : `
         <span>
             <span>total paid: </span>
             ${repo.total_paid}
         </span>`}
+        {% endif %}
         </div>
     `);
 
+    $container.find('.gio-order-title').text(repo.text);
+    $container.find('.gio-currency').text(repo.currency_ref_title);
+    if (repo.final_price !== undefined) {
+        $('<span>').text(repo.order_price_text).appendTo($container);
+    }
     return ($container)
     }
 
@@ -64,20 +75,14 @@
             const data = e.params.data;
             const max_valid_quantity = document.querySelector('#max-valid-quantity')
             const gio_form = document.querySelector('#gio-item-form')
+            gio_form.querySelector('#gio-order-prices').textContent = data.order_price_text || '';
             const quantity_input = gio_form.querySelector('#id_quantity')
             quantity_input.value = data.quantity
             max_valid_quantity.value =  data.quantity
 
-            //if (!data.can_gio){
-            //    gio_form.querySelector('input[type=submit]').classList.add('disabled')
-            //    gio_form.querySelector('input[type=submit]').value = "سفارش بدون پرداخت نمیتواند gio شود"
-            //} else {
-            //    gio_form.querySelector('input[type=submit]').classList.remove('disabled')
-            //    gio_form.querySelector('input[type=submit]').value = "ثبت"
-            //}
             const element_to_show = "select2-" + target_element.substring(1) + "_select2-container"
             $(document).find(target_element).val(data[id_field])
-            document.querySelector(`[id*=${element_to_show}]`).querySelector('span').innerHTML = data.id + " " + data.text
+            document.querySelector(`[id*=${element_to_show}]`).querySelector('span').textContent = data.id + " " + data.text
         })
     }
     try {

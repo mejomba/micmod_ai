@@ -42,3 +42,11 @@ After the technical gates and fixture approval, use **http://127.0.0.1:19081** i
 **DEFERRED BY OWNER — outside the current integration scope.** The 79-order synthetic lab baseline is 501 queries per full export. FIX-13 direct medians were 772.061 ms for XLSX and 777.597 ms for CSV. The filtered one-order exports used 29 queries. The full exports each included 77 item-weight, 254 group and 157 profile queries. The all-column renderer calls final_total_weight per order, which reaches the effective item's weight lookup. The existing narrower query-growth test omits that field. These measurements do not guarantee production-scale performance.
 
 Future work requires separate approval. Attribute repeated queries, batch-load the necessary related data, preserve authorization and output equivalence, add full-column regression coverage and measure 100, 1,000 and 5,000 orders with comparable filters and formats. Record query growth, latency, memory and output integrity. No optimization, schema, seed or worker change accompanies this registration. [Integration evidence](../docs/scheduling/INTEGRATION_PORTAL_PHASE1C.md#int-mejomba-01-fix-13)
+
+## MAC-PRICE-ACCESS-01 · 2026-12-26
+
+The [Order price access policy, regression matrix and manual checklist](MAC_PRICE_ACCESS.md) supersede earlier MAC price exclusions. The list, GIO and Packing now project approved Order prices for authorized MAC users. Payment, document and edit permissions remain separate. All 23 database-independent checks passed locally. PostgreSQL and manual portal verification await the owner. Supervisor review is required before integration.
+
+## MAC-PRICE-ACCESS-01-FIX-01 · 2026-12-26
+
+The owner's integrated clean run reached 337 tests with one failure, 12 errors and verified teardown. The [correction matrix and manual checks](MAC_PRICE_ACCESS.md#mac-price-access-01-fix-01--owner-verification-pending) cover test-only response cleanup and the detail views' scoped write denial through the portal error handler. The two focused tests, full suite and manual checks are **NOT RUN** on the correction. The owner runner gates the full suite on focused success and teardown. No application, schema, seed or worker changes.

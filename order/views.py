@@ -28,6 +28,7 @@ from django.http import HttpResponse, Http404, JsonResponse, HttpResponseNotAllo
 from django.template.loader import render_to_string
 from django.urls import reverse_lazy, reverse
 from django.utils import timezone
+from django.utils.functional import cached_property
 from django.utils.safestring import mark_safe
 from django.utils.html import escape, format_html
 from django.views import View
@@ -60,7 +61,9 @@ from .trade_payment_schedule import render_payment_links, render_payment_schedul
 from .trade_payment_filters import apply_payment_filter, payment_totals, PAYMENT_FILTERS
 from .trade_order_excel import EXPORT_FIELDS, PAYMENT_KEYS, selected_fields, build_order_export
 from .order_list_access import (
-    PRIVATE_ORDER_FIELDS, can_view_order_payments, restricted_payment_request, visible_order_filters,
+    MAC_PRIVATE_FIELDS, PRIVATE_ORDER_FIELDS, can_view_order_payments, can_view_order_prices,
+    is_mac_price_viewer, mac_order_scope, order_price_columns, order_price_text, order_price_values,
+    restricted_payment_request, visible_order_filters,
 )
 from .order_list_brand_packaging import (
     add_brand_packaging_columns, annotate_brand_packaging, apply_brand_packaging_cells,
@@ -86,7 +89,7 @@ from .packing_proposals import (
 )
 from .packing_comments import attach_packing_comment_counts
 from .packing_proposal_views import other_pending_proposals, selected_proposal_rows
-from .gio_planning import scoped_orders
+from .gio_planning import order_access_scope, scoped_orders
 from .gio_planning import (can_plan, ready_orders, validate_new_allocation,
                            validate_gio_item_change)
 from .scheduling_rules import PACKING_ALLOCATION_STAGE
@@ -105,7 +108,7 @@ from .forms import OrderForm, PackingForm, PackingItemForm, GIOForm, GIOItemForm
 from .models import Order, OrderOrder, Packing, PackingItem, GIO, GIOItem, OrderPayment, OrderPaymentItem, ACNT, \
     SepidarOrderDocument, OrderBazar, WhReserve
 from translator import get_text as _
-from .serializers import OrderSerializer
+from .serializers import OrderSerializer, visible_api_orders
 import json
 from collections import OrderedDict
 import re
@@ -119,7 +122,35 @@ from django.db.models.functions import Cast
 #         order_item = OrderItem.objects.create(order__title=item)
 
 
-class SafeOrderView(LoginRequiredMixin, BaseView):
+def attach_order_prices(user, rows):
+    """Document access alone does not grant access to every linked Order."""
+    if not is_mac_price_viewer(user):
+        return
+    ids = {row.order_id for row in rows if row.order_id}
+    orders = order_access_scope(user).filter(pk__in=ids, is_deleted=False).select_related('currency')
+    prices = {order.pk: order_price_values(order) for order in orders}
+    for row in rows:
+        row.order_prices = prices.get(row.order_id)
+
+
+class OrderDetailAccessMixin:
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        if user.is_authenticated and user.base_group == 'mac' and not user.is_superuser:
+            return qs.filter(self.mac_scope, is_deleted=False)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['can_view_order_payments'] = can_view_order_payments(self.request.user)
+        if self.object and is_mac_price_viewer(self.request.user):
+            context['order_prices'] = order_price_values(self.object)
+        return context
+
+
+class SafeOrderView(OrderDetailAccessMixin, LoginRequiredMixin, BaseView):
+    mac_scope = Q(buy_operator='mac') | Q(pay_operator='mac')
     safe_methods = set()
     template_name = 'order/safe_order.html'
     form_class = OrderSafeForm
@@ -203,6 +234,10 @@ class SafeOrderView(LoginRequiredMixin, BaseView):
             or getattr(self.request.user, 'base_group', None) != 'trade'
         ):
             edit = [field for field in edit if field != 'brand']
+        if is_mac_price_viewer(self.request.user):
+            edit = [field for field in edit if field not in MAC_PRIVATE_FIELDS]
+            hidden = [field for field in hidden if field not in MAC_PRIVATE_FIELDS]
+            show = [field for field in show if field not in MAC_PRIVATE_FIELDS]
         return edit, hidden, show
 
     def get_success_url(self):
@@ -370,17 +405,13 @@ class SafeOrderView(LoginRequiredMixin, BaseView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['o_warning'] = []
-        if self.request.user.base_group == 'mac':
-            if self.object.buy_operator != "mac" and self.object.pay_operator != "mac":
-                raise PermissionDenied()
-
         context['app_name'] = self.request.resolver_match.app_name
-        if self.object:
-            context['trade_price_list'] = self.object.final_item.items.filter(active=True, is_deleted=False) if self.object else self.object.item.items.none()
-            context['trade_parent_price_list'] = self.object.final_item.parent.items.filter(~Q(creator_user__groups__name__in=['bazar_user']), active=True, is_deleted=False) if self.object.final_item.parent else self.object.item.items.none()
+        if self.object and context['can_view_order_payments'] and self.object.final_item:
+            context['trade_price_list'] = self.object.final_item.items.filter(active=True, is_deleted=False)
+            context['trade_parent_price_list'] = self.object.final_item.parent.items.filter(~Q(creator_user__groups__name__in=['bazar_user']), active=True, is_deleted=False) if self.object.final_item.parent else self.object.final_item.items.none()
             order_dates = self.object.workflows.filter(state='تایید مدیر فروش', wf_status=3
                                                       ).values_list('created_date', flat=True)
-            inquiry_date = self.object.final_item.items.filter(active=True, is_deleted=False).order_by('-created_date').values_list('created_date', flat=True).first() if self.object else self.object.item.items.none()
+            inquiry_date = context['trade_price_list'].order_by('-created_date').values_list('created_date', flat=True).first()
             diffs = [
                 (order_date - inquiry_date)
                 for order_date in order_dates
@@ -426,7 +457,7 @@ class SafeOrderView(LoginRequiredMixin, BaseView):
                 instance=self.object,
             )
         else:
-            if self.object:
+            if self.object and context['can_view_order_payments']:
                 context['payment_items'] = OrderPaymentItem.objects.filter(order=self.object).annotate(
                     for_plan=RawSQL(
                         'pay_date > NOW()',
@@ -501,7 +532,8 @@ class SafeOrderView(LoginRequiredMixin, BaseView):
         return res
 
 
-class OrderView(LoginRequiredMixin, BaseView):
+class OrderView(OrderDetailAccessMixin, LoginRequiredMixin, BaseView):
+    mac_scope = Q(apply_mac=True)
     template_name = 'order/view.html'
     form_class = OrderForm
     model = Order
@@ -571,22 +603,17 @@ class OrderView(LoginRequiredMixin, BaseView):
             self.object.save()
         return res
 
-    def get(self, request, *args, **kwargs):
-        get = super().get(request, *args, **kwargs)
-        if self.request.user.base_group == 'mac' and not self.object.apply_mac:
-            raise PermissionDenied()
-        else:
-            return get
-
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['app_name'] = self.request.resolver_match.app_name
-        context['trade_price_list'] = self.object.item.items.filter(active=True) if self.object else []
+        if self.object and context['can_view_order_payments'] and self.object.item:
+            context['trade_price_list'] = self.object.item.items.filter(active=True)
         context['section_id'] = 'order'
         if self.state_index == 7:
             context['packing_items'] = PackingItem.objects.filter(order=self.object).order_by('-id')
             context['gio_items'] = GIOItem.objects.filter(order=self.object).order_by('-id')
-            context['payment_items'] = OrderPaymentItem.objects.filter(order=self.object).order_by('-id')
+            if context['can_view_order_payments']:
+                context['payment_items'] = OrderPaymentItem.objects.filter(order=self.object).order_by('-id')
         return context
 
 
@@ -695,6 +722,12 @@ class OrderListView(LoginRequiredMixin, ListView):
     model = Order
     template_name = 'order/list.html'
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.request.user.base_group == 'mac' and not self.request.user.is_superuser:
+            return mac_order_scope(qs, allow_apply=True)
+        return qs
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['order_list_filters'] = visible_order_filters(self.request.user)
@@ -704,7 +737,14 @@ class OrderListView(LoginRequiredMixin, ListView):
         return context
 
 
-class OrderDataTableListView(AjaxDatatableView):
+class OrderPriceColumnsMixin:
+    @cached_property
+    def show_mac_prices(self):
+        request = getattr(self, 'request', None)
+        return bool(request and is_mac_price_viewer(request.user))
+
+
+class OrderDataTableListView(OrderPriceColumnsMixin, AjaxDatatableView):
     model = Order
     title = 'order_list'
     initial_order = [["created_date", "des"], ]
@@ -741,7 +781,7 @@ class OrderDataTableListView(AjaxDatatableView):
 
     def dispatch(self, request, *args, **kwargs):
         params = request.POST if request.method == 'POST' else request.GET
-        if not can_view_order_payments(request.user) and restricted_payment_request(params):
+        if not can_view_order_payments(request.user) and restricted_payment_request(params, request.user):
             raise PermissionDenied('Order payment access denied.')
         return super().dispatch(request, *args, **kwargs)
 
@@ -750,10 +790,15 @@ class OrderDataTableListView(AjaxDatatableView):
         order = get_object_or_404(self.get_initial_queryset(request), pk=pk)
         if can_view_order_payments(request.user):
             return super().render_row_details(order.pk, request)
+        private = PRIVATE_ORDER_FIELDS | {'price_mac', 'price_trade'}
+        if is_mac_price_viewer(request.user):
+            private.update(MAC_PRIVATE_FIELDS)
         data = {
             _(field.name): getattr(order, field.name)
-            for field in Order._meta.concrete_fields if field.name not in PRIVATE_ORDER_FIELDS
+            for field in Order._meta.concrete_fields if field.name not in private
         }
+        if is_mac_price_viewer(request.user):
+            data.update(order_price_values(order))
         return render_to_string('dw/partial/show_order_list_detail.html', {'data': data}, request=request)
 
     def get_initial_order(self, request):
@@ -847,8 +892,7 @@ class OrderDataTableListView(AjaxDatatableView):
             qs = self.model.objects.filter(is_deleted=False, cancel=False, is_bazar=False).filter(~Q(order_title__icontains='خودکار'))
 
         elif user_group == 'mac':
-            mac_filter = Q(buy_operator='mac') | Q(pay_operator='mac') | Q(apply_mac=True)
-            qs = self.model.objects.filter(mac_filter, is_deleted=False).distinct()
+            qs = mac_order_scope(self.model.objects.all(), allow_apply=True).distinct()
 
         elif user_group == 'trade':
             qs = self.model.objects.filter(is_deleted=False, cancel=False, is_bazar=False).filter(
@@ -1092,6 +1136,8 @@ class OrderDataTableListView(AjaxDatatableView):
                      last_work_flow__created_date__gte=cutoff, then=Value('فردا')),
                 default=Value('-'), output_field=CharField(),
             ))
+        if is_mac_price_viewer(request.user):
+            qs = qs.select_related('currency')
         return annotate_brand_packaging(qs, request.user)
 
     def prepare_results(self, request, page):
@@ -1151,8 +1197,7 @@ class OrderDataTableListView(AjaxDatatableView):
                 obj.order_number if obj.order_number else 'بدون عنوان'
             )
         row['qi'] = f'<span>{escape(customer.title)}</span>' if quotation and customer else ''
-        if can_view_order_payments(self.request.user) and 'total_price' in row:
-            row['total_price'] = f'<span>{parse_number(obj.total_price):,}</span>'
+        self.customize_price_columns(row, obj)
         row['is_kasri'] = f'<span class="badge badge-success">بله</span>' if obj.is_kasri else f'<span class="badge badge-danger">خیر</span>'
         row['is_force_order'] = f'<span class="badge badge-success">بله</span>' if obj.is_force_order else f'<span class="badge badge-danger">خیر</span>'
         row['qi__quotation'] = f'<span>{quotation.id}</span>' if quotation else ""
@@ -1181,7 +1226,7 @@ class OrderDataTableListView(AjaxDatatableView):
                 (obj.is_partial_arrival, '🟧'),
                 (obj.packing_item_order.exists(), '🚢'),
                 (obj.gio_items.exists(), '🀄'),
-                (obj.has_customer_prepaid, '💴'),
+                (obj.has_customer_prepaid and not self.show_mac_prices, '💴'),
                 (obj.last_work_flow.current_state_name == 'تایید نهایی بازرگانی' if obj.last_work_flow else '-', '🟩'),
                 (obj.last_work_flow.current_state_name == 'تایید تامین کننده' if obj.last_work_flow else '-',  '🟦'),
                 (obj.last_work_flow.current_state_name == 'ارسال به تامین کننده' if obj.last_work_flow else '-', '🤵'),
@@ -1215,6 +1260,14 @@ class OrderDataTableListView(AjaxDatatableView):
         #     </i>
         # </a>
         # """)
+
+    def customize_price_columns(self, row, obj):
+        if self.show_mac_prices:
+            for name, value in order_price_values(obj).items():
+                if name in row:
+                    row[name] = escape(value) if name == 'currency' else value
+        elif 'total_price' in row and can_view_order_prices(self.request.user):
+            row['total_price'] = f'<span>{parse_number(obj.total_price):,}</span>'
 
     def customize_payment_columns(self, row, obj):
         items = obj.list_payment_items
@@ -1522,6 +1575,11 @@ class OrderDataTableListView(AjaxDatatableView):
                 {'name':'forecast_status_code','title':'وضعیت پیش‌بینی' if fa else 'Forecast status','visible':True,'orderable':True,'searchable':False},
                 {'name':'forecast_delay','title':'انحراف (روز)' if fa else 'Variance (days)','visible':True,'orderable':True,'searchable':False},
             ])
+        if is_mac_price_viewer(request.user):
+            existing = {column['name'] for column in columns}
+            columns.extend(order_price_columns(fa=fa, existing=existing))
+            # Effective price and total need the underlying price and quantity fields.
+            self.disable_queryset_optimization_only = True
         self.column_defs = add_brand_packaging_columns(columns, request.user, fa)
         # Keep the base group's layout; add financial columns once for non-trade superusers.
         if can_view_order_payments(request.user) and request.user.base_group != 'trade':
@@ -1956,7 +2014,8 @@ class PackingView(LoginRequiredMixin, BaseView):
         context = super().get_context_data(**kwargs)
         context['app_name'] = self.request.resolver_match.app_name
         context['wf_access'] = self.wf_access
-        context['packing_items'] = self.object.packing_item_rel.all().order_by('id') if self.object else None
+        context['packing_items'] = self.object.packing_item_rel.all().order_by('id') if self.object else []
+        attach_order_prices(self.request.user, context['packing_items'])
         context['state_index'] = self.state_index
         return context
 
@@ -2050,11 +2109,12 @@ class packing_list_form(LoginRequiredMixin, BaseView):
     def get_context_data(self, **kwargs):
         context = {'request': self.request}
         # context = super().get_context_data(**kwargs)
-        packing = Packing.objects.filter(pk=self.request.GET.get('pk')).first()
-        packing = packing or (self.object.packing if self.object else None)
+        packing = self.object.packing if self.object else Packing.objects.filter(pk=self.request.GET.get('pk')).first()
 
         if not user_has_packing_workflow_access(self.request, packing):
             raise PermissionDenied('Packing workflow access denied.')
+        if self.object:
+            attach_order_prices(self.request.user, [self.object])
 
         flow_config = Base.get_flow_config(
             settings.BASE_DIR / '_keenthemes/view_config.json',
@@ -2072,6 +2132,8 @@ class packing_list_form(LoginRequiredMixin, BaseView):
             instance=self.object,
         )
         context['app_name'] = self.request.resolver_match.app_name
+        if self.object and is_mac_price_viewer(self.request.user) and not self.object.order_prices:
+            form.fields.pop('price', None)
         context['form'] = form
         return context
 
@@ -2183,6 +2245,8 @@ class GIOView(LoginRequiredMixin, BaseView):
         context['app_name'] = self.request.resolver_match.app_name
         if self.object:
             context['gio_weight_summary'] = self.object.get_weight_summary()
+            context['gios'] = self.object.gioitems.all()
+            attach_order_prices(self.request.user, context['gios'])
         return context
 
 
@@ -2264,8 +2328,11 @@ class GIOItemView(LoginRequiredMixin, BaseView):
 
     def get_context_data(self, **kwargs):
         context = {}
-        parent_id = self.request.GET.get('pk') or getattr(self.object, 'gio_id', None)
+        parent_id = self.object.gio_id if self.object else self.request.GET.get('pk')
         gio = get_object_or_404(gio_documents_for(self.request.user), pk=parent_id)
+        if self.object:
+            attach_order_prices(self.request.user, [self.object])
+        context['can_view_order_payments'] = can_view_order_payments(self.request.user)
         form = self.form_class(initial={'gio': gio}, instance=self.object)
         context['app_name'] = self.request.resolver_match.app_name
         context['form'] = form
@@ -2350,7 +2417,14 @@ class GIODataTableListView(AjaxDatatableView):
         row['total_weight'] = total_weight
 
 
-class PaymentView(LoginRequiredMixin, BaseView):
+class OrderPaymentAccessMixin:
+    def dispatch(self, request, *args, **kwargs):
+        if is_mac_price_viewer(request.user) and not can_view_order_payments(request.user):
+            raise PermissionDenied('Order payment access denied.')
+        return super().dispatch(request, *args, **kwargs)
+
+
+class PaymentView(OrderPaymentAccessMixin, LoginRequiredMixin, BaseView):
     template_name = 'order/payment_view.html'
     form_class = OrderPaymentForm
     model = OrderPayment
@@ -2502,7 +2576,7 @@ class PaymentView(LoginRequiredMixin, BaseView):
         return context
 
 
-class PaymentItemView(LoginRequiredMixin, BaseView):
+class PaymentItemView(OrderPaymentAccessMixin, LoginRequiredMixin, BaseView):
     template_name = 'order/payment_item_view.html'
     form_class = OrderPaymentItemForm
     model = OrderPaymentItem
@@ -2548,7 +2622,7 @@ class PaymentItemView(LoginRequiredMixin, BaseView):
         return context
 
 
-class PaymentListView(LoginRequiredMixin, View):
+class PaymentListView(OrderPaymentAccessMixin, LoginRequiredMixin, View):
     """
     sku list view
     """
@@ -2561,7 +2635,7 @@ class PaymentListView(LoginRequiredMixin, View):
         return render(request, self.template_name, context)
 
 
-class PaymentDataTableListView(AjaxDatatableView):
+class PaymentDataTableListView(OrderPaymentAccessMixin, AjaxDatatableView):
     model = OrderPayment
     title = 'Payment'
     initial_order = [["created_date", "des"], ]
@@ -2619,7 +2693,7 @@ class PaymentDataTableListView(AjaxDatatableView):
             row['orders'] = '-'
 
 
-class PaymentItemListView(LoginRequiredMixin, View):
+class PaymentItemListView(OrderPaymentAccessMixin, LoginRequiredMixin, View):
     """
     sku list view
     """
@@ -2632,7 +2706,7 @@ class PaymentItemListView(LoginRequiredMixin, View):
         return render(request, self.template_name, context)
 
 
-class PaymentItemDataTableListView(AjaxDatatableView):
+class PaymentItemDataTableListView(OrderPaymentAccessMixin, AjaxDatatableView):
     model = OrderPaymentItem
     title = 'PaymentItem'
     initial_order = [["created_date", "des"], ]
@@ -2761,6 +2835,8 @@ class PaymentItemDataTableListView(AjaxDatatableView):
 
 
 def payment_item_from_load(request, vendor, *args, **kwargs):
+    if is_mac_price_viewer(request.user) and not can_view_order_payments(request.user):
+        raise PermissionDenied('Order payment access denied.')
     try:
         s = Supplier.objects.get(title=vendor)
         payer = s.payer_payment_item.filter(payment__isnull=True)
@@ -2785,6 +2861,9 @@ class CustomerRequestOrderViewSet(viewsets.ModelViewSet):
     serializer_class = OrderSerializer
     http_method_names = ['get']
 
+    def get_queryset(self):
+        return visible_api_orders(super().get_queryset(), self.request.user)
+
     @action(detail=False, methods=['get'], url_path='by-request/(?P<customer_request_id>[^/.]+)')
     def list_by_request(self, request, customer_request_id=None):
         queryset = self.get_queryset().filter(customer_request_item_id=customer_request_id)
@@ -2805,6 +2884,9 @@ class OrderAndSepidar(View):
 
     def dispatch(self, request, *args, **kwargs):
         view_name = self.request.GET.get('view_name')
+        if view_name in ('payment_for_order_to_sepidar', 'payment_for_order_to_sepidar_preview'):
+            if is_mac_price_viewer(request.user) and not can_view_order_payments(request.user):
+                raise PermissionDenied('Order payment access denied.')
         if self.request.method != 'POST' and view_name not in self.valid_for_get:
             return HttpResponseNotAllowed(["POST"])
 
@@ -4332,6 +4414,7 @@ class QuickGIOView(LoginRequiredMixin, View):
             'gio_sepidar_response': sepidar_response,
         }
         
+        attach_order_prices(request.user, context['gios'])
         return render(request, self.template_name, KTLayout.init(context))
 
     def get_object(self, pk):
@@ -4349,7 +4432,7 @@ class QuickGIOView(LoginRequiredMixin, View):
         return context
 
 
-class QuickGIODataTableListView(AjaxDatatableView):
+class QuickGIODataTableListView(OrderPriceColumnsMixin, AjaxDatatableView):
     """Order picker. Record metadata lives on the add button, not hidden cells."""
     model = Order
     # customize_row reads final_item, currency and all quantity variants, not
@@ -4376,6 +4459,27 @@ class QuickGIODataTableListView(AjaxDatatableView):
          'visible': True, 'searchable': False, 'className': 'gio-pick-cell'},
     ]
 
+    def dispatch(self, request, *args, **kwargs):
+        params = request.POST if request.method == 'POST' else request.GET
+        if not can_view_order_payments(request.user) and restricted_payment_request(params, request.user):
+            raise PermissionDenied('Restricted GIO order column.')
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_column_defs(self, request):
+        columns = super().get_column_defs(request)
+        if is_mac_price_viewer(request.user):
+            columns = list(columns)
+            columns[-1:-1] = order_price_columns(fa=is_farsi(request), existing=('currency',))
+        return columns
+
+    def render_row_details(self, pk, request=None):
+        request = request or self.request
+        order = get_object_or_404(self.get_initial_queryset(request), pk=pk)
+        data = {'Order': order.order_number}
+        if is_mac_price_viewer(request.user):
+            data.update(order_price_values(order))
+        return render_to_string('dw/partial/show_order_list_detail.html', {'data': data}, request=request)
+
     def get_initial_queryset(self, request=None):
         return ready_orders((request or self.request).user).select_related(
             'item', 'item_trade', 'currency')
@@ -4392,6 +4496,11 @@ class QuickGIODataTableListView(AjaxDatatableView):
             or getattr(obj.currency, 'title', None) or '-'
         ))
         label = '%s / %s' % (obj.order_number or obj.pk, part_number)
+        if self.show_mac_prices:
+            prices = order_price_values(obj)
+            row.update(prices)
+            row['currency'] = escape(prices['currency'] or '-')
+            label += ' · ' + order_price_text(prices)
         row['buy_factor'] = mark_safe(
             '<button type="button" class="btn btn-sm btn-light-primary gio-pick-order" '
             'data-order-id="%s" data-max-qty="%s" data-label="%s" '
@@ -5602,6 +5711,7 @@ class QuickPackingView(LoginRequiredMixin, View):
                 )
                 .order_by('carton_number', 'id')
             )
+            attach_order_prices(request.user, items)
             output = build_packing_workbook(
                 packing_obj,
                 items,
@@ -5712,6 +5822,7 @@ class QuickPackingView(LoginRequiredMixin, View):
 
         price_access = Packing.user_can_view_prices(request.user)
         form = self._build_form(packing_obj=packing_obj)
+        attach_order_prices(request.user, packing_items)
         proposal_rows = selected_proposal_rows(request, packing_obj, packing_items)
         attach_packing_comment_counts(request.user, packing_obj, packing_items, proposal_rows)
         rejected_rows = [row for row in proposal_rows if row[0].status == 'cancelled']
@@ -5790,7 +5901,7 @@ class QuickPackingView(LoginRequiredMixin, View):
         return get_object_or_404(Packing, pk=pk)
 
 
-class QuickPackingDataTableListView(AjaxDatatableView):
+class QuickPackingDataTableListView(OrderPriceColumnsMixin, AjaxDatatableView):
     unified = False
     show_forecast = False
     readiness_filter = None
@@ -5814,6 +5925,9 @@ class QuickPackingDataTableListView(AjaxDatatableView):
             self.proposal_picker = can_edit_proposals(request.user, self.packing_context)
         self.show_forecast = self.unified and can_plan(request.user)
         params = request.POST if request.method == 'POST' else request.GET
+        if (self.show_mac_prices and not can_view_order_payments(request.user)
+                and restricted_payment_request(params, request.user)):
+            raise PermissionDenied('Restricted Packing order column.')
         if self.show_forecast:
             self.picker_today = timezone.localdate()
             try:
@@ -5835,6 +5949,7 @@ class QuickPackingDataTableListView(AjaxDatatableView):
         return super().dispatch(request, *args, **kwargs)
 
     def render_row_details(self, pk, request=None):
+        request = request or self.request
         try:
             row_id = positive_id(pk)
         except ProposalError:
@@ -5842,7 +5957,7 @@ class QuickPackingDataTableListView(AjaxDatatableView):
         order = self.get_initial_queryset(request).filter(pk=row_id).first()
         if order is None:
             raise Http404('Order not found.')
-        if self._row_price_access():
+        if self._row_price_access() and not is_mac_price_viewer(request.user):
             return super().render_row_details(row_id, request)
         fa = is_farsi(request)
         data = {
@@ -5852,10 +5967,19 @@ class QuickPackingDataTableListView(AjaxDatatableView):
             'برند' if fa else 'Brand': order.effective_brand_title,
             'شرح بازرگانی' if fa else 'Trade description': order.description_trade,
         }
+        if is_mac_price_viewer(request.user):
+            data.update(order_price_values(order))
         return render_to_string('dw/partial/show_order_list_detail.html', {'data': data}, request=request)
 
     def get_column_defs(self, request):
         columns = super().get_column_defs(request)
+        if is_mac_price_viewer(request.user):
+            self.disable_queryset_optimization_only = True
+            columns = list(columns)
+            columns.insert(2, {
+                'name': 'order_prices', 'title': 'قیمت سفارش' if is_farsi(request) else 'Order prices',
+                'visible': True, 'searchable': False, 'orderable': False,
+            })
         if not self.unified:
             return columns
         # The unified picker reads metadata from the DataTables JSON, not hidden cells.
@@ -5908,6 +6032,8 @@ class QuickPackingDataTableListView(AjaxDatatableView):
     def render_column(self, row, column):
         if column == 'packing_readiness':
             return readiness_cell(row, is_farsi(self.request))
+        if column == 'order_prices':
+            return ''
         if column == 'final_price':
             # customize_row uses the price annotation and access check. The model
             # property would load three deferred prices for every listed Order.
@@ -6155,6 +6281,8 @@ class QuickPackingDataTableListView(AjaxDatatableView):
             last_work_flow__current_state_name=PACKING_ALLOCATION_STAGE,
             quantity_in_gio__gt=0, available_for_packing__gt=0,
         )
+        if is_mac_price_viewer((request or self.request).user):
+            qs = qs.select_related('currency')
         if not self.unified:
             return qs.filter(actual)
         proposal = Q(pk__in=[])
@@ -6189,6 +6317,11 @@ class QuickPackingDataTableListView(AjaxDatatableView):
             if self._row_price_access() else ''
         )
         row['currency_title'] = obj.effective_currency_title or ''
+        if self.show_mac_prices:
+            prices = order_price_values(obj)
+            row.update(prices)
+            row['currency'] = row['currency_title'] = escape(prices['currency'])
+            row['order_prices'] = escape(order_price_text(prices))
         row['currency_pk'] = (
             str(obj.effective_currency_pk or '')
             if self._row_price_access() else ''

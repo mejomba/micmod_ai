@@ -9,6 +9,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .forecast_presentation import stage_label
 from .models import Packing, PackingProposal
+from .order_list_access import is_mac_price_viewer, order_price_values
 from .packing_planning import packing_capacity_queryset
 from .packing_proposals import (
     ERRORS, ProposalError, actual_unavailable_reason, mutate_proposal, proposal_eligibility_filter,
@@ -44,10 +45,10 @@ def other_pending_proposals(user, order_ids, packing=None):
     return summaries
 
 
-def _order_display(order):
+def _order_display(order, show_prices):
     item = order.final_item
     stage = order.last_work_flow.current_state_name if order.last_work_flow_id else ''
-    return {
+    display = {
         'id': str(order.pk), 'number': order.order_number or str(order.pk),
         'sku': item.sku if item else '', 'part': item.part_number if item else '',
         'stage_fa': stage_label(stage, True), 'stage_en': stage_label(stage, False),
@@ -57,6 +58,9 @@ def _order_display(order):
         'awaiting_gio': order.active_gio <= 0,
         'awaiting_stage': stage != PACKING_ALLOCATION_STAGE,
     }
+    if show_prices and not order.is_deleted:
+        display['order_prices'] = order_price_values(order)
+    return display
 
 
 def selected_proposal_rows(request, packing, items):
@@ -89,8 +93,11 @@ def selected_proposal_rows(request, packing, items):
     ).select_related('item', 'item_trade', 'last_work_flow')
     item_order_ids = {item.order_id for item in items}
     by_id = {}
+    show_prices = is_mac_price_viewer(request.user)
+    if show_prices:
+        orders = orders.select_related('currency')
     for order in orders:
-        display = _order_display(order)
+        display = _order_display(order, show_prices)
         if order.pk in pending:
             display['other_pending'] = pending[order.pk]
         stage = order.last_work_flow.current_state_name if order.last_work_flow_id else ''
@@ -132,12 +139,15 @@ def packing_proposal_search(request, pk=None):
             | (Q(item_trade__isnull=True)
                & (Q(item__sku__icontains=query) | Q(item__part_number__icontains=query)))
         )
+    show_prices = is_mac_price_viewer(request.user)
+    if show_prices:
+        orders = orders.select_related('currency')
     page = Paginator(orders.select_related('item', 'item_trade', 'last_work_flow').order_by('pk'), 20).get_page(
         request.GET.get('page', 1),
     )
     pending = other_pending_proposals(request.user, (order.pk for order in page), packing)
     return JsonResponse({
-        'results': [dict(_order_display(order), other_pending=pending[order.pk]) for order in page],
+        'results': [dict(_order_display(order, show_prices), other_pending=pending[order.pk]) for order in page],
         'page': page.number, 'has_next': page.has_next(),
     })
 

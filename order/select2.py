@@ -1,4 +1,6 @@
+from django.core.exceptions import PermissionDenied
 from django.db.models import Q
+from .order_list_access import is_mac_price_viewer
 from django.http import JsonResponse
 
 from extra_data.models import Customer, Item, Brand
@@ -45,6 +47,8 @@ SELECT2_SOURCES = {
 
 
 def order_select2_search(request, key):
+    if key == 'inquiry' and is_mac_price_viewer(request.user):
+        raise PermissionDenied('Order inquiry access denied.')
     src = SELECT2_SOURCES.get(key)
     if not src:
         return JsonResponse({"results": [], "pagination": {"more": False}})
