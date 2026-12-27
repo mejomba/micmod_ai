@@ -159,7 +159,8 @@ class FactorSaveTests(TestCase):
         self.assertEqual(saved.payment_method, '9,3 Month')
 
     def test_invalid_pricing_code(self):
-        form = FactorEditForm(data={'payment_method': 'Cash'}, allowed_fields=['payment_method'])
+        post = RequestFactory().post('/factor/view/safe/', {'payment_method': 'Cash'}).POST
+        form = FactorEditForm(data=post, allowed_fields=['payment_method'])
         self.assertTrue(form.has_error('payment_method', 'invalid_choice'))
 
     def test_legacy_reopen(self):
