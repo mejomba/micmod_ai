@@ -4,6 +4,8 @@ from datetime import date
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
+from django.http import Http404
 from django.core.exceptions import PermissionDenied
 from django.test import RequestFactory, SimpleTestCase, TestCase
 
@@ -25,7 +27,8 @@ class ImportTests(SimpleTestCase):
                        quotation=NS(all=lambda: [row]))
         request = RequestFactory().get('/factor/prefactor/1/json/')
         request.user = NS(is_authenticated=True)
-        with patch('factor.views.get_object_or_404', return_value=quotation):
+        with patch.object(Quotation.objects, 'get_access_object'), patch(
+                'factor.views.get_object_or_404', return_value=quotation):
             return json.loads(prefactor_json(request, 1).content)
 
     def test_official(self):
@@ -84,12 +87,13 @@ class FactorSaveTests(TestCase):
         self.assertFalse(self.save_form(True, instance=obj, only_show=['is_official']).is_official)
 
     def test_linked_selection_reload_and_manual_override(self):
+        owner = get_user_model().objects.create_user(username='hf-owner')
         for official in (True, False):
             source = Quotation.objects.create(
                 customer_party_id=self.customer, currency_ref=self.currency, sale_type=self.sale,
-                is_official=official, request_date=date(2026, 1, 1))
+                creator_user=owner, is_official=official, request_date=date(2026, 1, 1))
             request = RequestFactory().get(f'/factor/prefactor/{source.pk}/json/')
-            request.user = NS(is_authenticated=True)
+            request.user = owner
             selected = json.loads(prefactor_json(request, source.pk).content)['is_official']
             self.assertIs(selected, official)
             for checked in (selected, not selected):
@@ -118,3 +122,14 @@ class FactorSaveTests(TestCase):
         self.assertIn('type="checkbox"', str(form['is_official']))
         self.assertIn('data-on-select="prefactorSelected"', str(form['q']))
         self.assertTrue(form['tax'].is_hidden)
+
+    def test_out_of_scope_quotation_does_not_disclose_status(self):
+        owner = get_user_model().objects.create_user(username='hf-source')
+        outsider = get_user_model().objects.create_user(username='hf-other')
+        source = Quotation.objects.create(
+            creator_user=owner, customer_party_id=self.customer, currency_ref=self.currency,
+            sale_type=self.sale, is_official=True, request_date=date(2026, 1, 1))
+        request = RequestFactory().get(f'/factor/prefactor/{source.pk}/json/')
+        request.user = outsider
+        with self.assertRaises(Http404):
+            prefactor_json(request, source.pk)

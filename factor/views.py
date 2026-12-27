@@ -1987,7 +1987,8 @@ from django.contrib.auth.decorators import login_required
 @login_required
 def prefactor_json(request, pk):
     quotation = get_object_or_404(
-        Quotation.objects.prefetch_related('q'), pk=pk
+        Quotation.objects.get_access_object(request.user, q='all', lst=False).prefetch_related('q'),
+        pk=pk,
     )
 
     def num(v):
