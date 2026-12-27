@@ -159,3 +159,7 @@ Rana requested moving the multi-condition sale editor above the item rows in the
 - For the old quotation-selection/create branch, keep one persistent editor in factor.html before ajax_quotation_items. The existing AJAX get_quotation_items_for_factor renders factor_item.html without the flag, so it cannot produce a duplicate editor. No AJAX, permissions, form fields, rate services, JS, CSS or payment logic changes. New factor and quotation templates unchanged.
 - Added Python/Django source-placement regression in factor.test_sale_document_rmb; checked equivalent structural assertions against the proposed source, including single include per template, opt-in and before item header/rows. Full Django/browser execution not performed in this environment. No Node.js required for this regression.
 - Local acceptance: open old saved factor (normal and warehouse views), confirm editor after header controls and before column headings/rows, expand/collapse, check cheque rates and save behavior; select a quotation in the old create path and check there is exactly one sac-root; verify new factor and quotation pages unchanged. Run python manage.py test factor.test_sale_document_rmb factor.test_cheque_rmb -v 2. No migration or merge.
+
+## Related Factor fixes
+
+- [HOTFIX-001 — New Factor official status, tests and portal acceptance](HOTFIX-001.md)

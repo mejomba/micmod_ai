@@ -1482,6 +1482,15 @@ function renumberRows() {
             });
         };
 
+        function refreshOfficialPrices() {
+          if (typeof factor_calculate_price_all_rows === 'function') {
+            factor_calculate_price_all_rows();
+          }
+        }
+
+        document.querySelector('input[type="checkbox"][name="is_official"]')
+          ?.addEventListener('change', refreshOfficialPrices);
+
         function fillFactorFromPrefactor(pre) {
             console.log("fillFactorFromPrefactor", pre)
             debugger
@@ -1498,6 +1507,7 @@ function renumberRows() {
           clearExistingRows();
           (pre.rows || []).forEach(addFactorRowFromData);
           if (typeof renumberRows === 'function') renumberRows();
+          refreshOfficialPrices();
           // The factor payment editor listens for this event and copies the
           // quotation's schedule without replacing other factor fields.
           if (Array.isArray(pre.sale_type_multi_condition)) {
@@ -1509,7 +1519,14 @@ function renumberRows() {
 
         function setSimple(name, value) {
           var el = document.querySelector('[name="' + name + '"]');
-          if (el) el.value = (value == null ? '' : value);
+          if (!el) return;
+          if (name === 'is_official') {
+            if (el.type === 'checkbox' && !el.disabled && typeof value === 'boolean') {
+              el.checked = value;
+            }
+            return;
+          }
+          el.value = (value == null ? '' : value);
         }
 
         // ست فیلد Select2 + ساخت option انتخاب‌شده تا برچسب خالی نماند

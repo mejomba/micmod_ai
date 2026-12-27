@@ -1,0 +1,120 @@
+"""HOTFIX-001: quotation import and the safe Factor form boundary."""
+import json
+from datetime import date
+from types import SimpleNamespace as NS
+from unittest.mock import patch
+
+from django.core.exceptions import PermissionDenied
+from django.test import RequestFactory, SimpleTestCase, TestCase
+
+from extra_data.models import Customer
+from micmod_base.base import Currency
+from micmod_base.models import Month, Quotation, SaleType
+from .forms import FactorEditForm, FactorModelForm
+from .models import Factor
+from .views import SafeFactorView, prefactor_json
+
+
+class ImportTests(SimpleTestCase):
+    def payload(self, official):
+        row = NS(pk=8, goods_code_fk=NS(pk=9, part_number='HF'), quantity=2,
+                 final_price=1000, discount_per_item=50)
+        quotation = NS(pk=1, description='HF', is_official=official, self_discount=5,
+                       customer_party_id=NS(sepidar_party_id=7), currency_ref=NS(pk=1),
+                       sale_type=NS(pk=53), sale_type_multi_condition=[{'type': 'cash'}],
+                       quotation=NS(all=lambda: [row]))
+        request = RequestFactory().get('/factor/prefactor/1/json/')
+        request.user = NS(is_authenticated=True)
+        with patch('factor.views.get_object_or_404', return_value=quotation):
+            return json.loads(prefactor_json(request, 1).content)
+
+    def test_official(self):
+        self.assertIs(self.payload(True).get('is_official'), True)
+
+    def test_unofficial(self):
+        self.assertIs(self.payload(False).get('is_official'), False)
+
+    def test_other_fields(self):
+        data = self.payload(True)
+        self.assertEqual(data['rows'], [dict(goods_id=9, part_number_show='HF',
+                                             quantity=2, price=1000, discount_per_item=50, qi=8)])
+        self.assertEqual(data['sale_type_multi_condition'], [{'type': 'cash'}])
+        self.assertEqual([data[k] for k in ('customer_party_id', 'currency_ref',
+                         'sale_type', 'description', 'self_discount')], [7, 1, 53, 'HF', 5])
+
+    def test_anonymous_redirect(self):
+        request = RequestFactory().get('/factor/prefactor/1/json/', HTTP_HOST='localhost')
+        request.user = NS(is_authenticated=False)
+        self.assertEqual(prefactor_json(request, 1).status_code, 302)
+
+    def test_no_role(self):
+        view = SafeFactorView()
+        view.request = NS(user=NS(get_all_permissions=lambda: set()))
+        with self.assertRaises(PermissionDenied):
+            view._get_factor_allowed_fields()
+
+
+class FactorSaveTests(TestCase):
+    def setUp(self):
+        self.customer = Customer.objects.create(title='HF001', sepidar_party_id=77)
+
+        self.currency = Currency.objects.create(title='HF', title_en='HF')
+        self.sale = SaleType.objects.create(number=1, title='HF', currency=self.currency,
+                                            month=Month.objects.create(title='HF'))
+
+    def save_form(self, checked, quotation=None, **kwargs):
+        data = {'customer_party_id': '77', 'sale_type': self.sale.pk,
+                'currency_ref': self.currency.pk, 'q': quotation.pk if quotation else ''}
+        if checked:
+            data['is_official'] = 'on'
+        post = RequestFactory().post('/factor/view/safe/', data).POST
+        form = FactorEditForm(data=post, allowed_fields=[
+            'customer_party_id', 'is_official', 'q', 'sale_type', 'currency_ref'], **kwargs)
+        self.assertTrue(form.is_valid(), form.errors)
+        return Factor.objects.get(pk=form.save().pk)
+
+    def test_checked(self):
+        self.assertTrue(self.save_form(True).is_official)
+
+    def test_unchecked_without_quotation(self):
+        self.assertFalse(self.save_form(False).is_official)
+
+    def test_display_only_ignores_forged_change(self):
+        obj = self.save_form(False)
+        self.assertFalse(self.save_form(True, instance=obj, only_show=['is_official']).is_official)
+
+    def test_linked_selection_reload_and_manual_override(self):
+        for official in (True, False):
+            source = Quotation.objects.create(
+                customer_party_id=self.customer, currency_ref=self.currency, sale_type=self.sale,
+                is_official=official, request_date=date(2026, 1, 1))
+            request = RequestFactory().get(f'/factor/prefactor/{source.pk}/json/')
+            request.user = NS(is_authenticated=True)
+            selected = json.loads(prefactor_json(request, source.pk).content)['is_official']
+            self.assertIs(selected, official)
+            for checked in (selected, not selected):
+                saved = self.save_form(checked, source)
+                self.assertEqual(saved.q_id, source.pk)
+                self.assertIs(saved.is_official, checked)
+                reopened = FactorEditForm(instance=saved, allowed_fields=['is_official', 'q'])
+                self.assertIs(reopened['is_official'].value(), checked)
+                self.assertNotIn('q', reopened.fields)
+            source.refresh_from_db()
+            self.assertIs(source.is_official, official)
+
+    def test_legacy_reopen(self):
+        saved = self.save_form(True)
+        legacy = FactorModelForm(instance=saved)
+        self.assertIs(legacy['is_official'].value(), True)
+        self.assertEqual(legacy.fields['is_official'].widget.attrs['onchange'],
+                         'factor_calculate_price_all_rows()')
+
+    def test_sales_create_widget(self):
+        view = SafeFactorView()
+        view.request = NS(user=NS(get_all_permissions=lambda: {'factor.cp_factor_sales'}))
+        view.state_index = 0
+        edit, hidden, show = view._get_factor_allowed_fields()
+        form = FactorEditForm(allowed_fields=edit, allowed_hidden=hidden, only_show=show)
+        self.assertIn('type="checkbox"', str(form['is_official']))
+        self.assertIn('data-on-select="prefactorSelected"', str(form['q']))
+        self.assertTrue(form['tax'].is_hidden)
