@@ -1,5 +1,13 @@
 # HOTFIX-001 | New Factor Type 1 inheritance
 
+## Development log | HOTFIX-001-FIX-02 | 2026-12-27
+
+Use the [current owner runbook and acceptance matrix](HOTFIX-001-FIX-02.md). The commands and draft IDs below FIX-01 describe earlier work only. The local backup `backup/pre-hotfix-001-fix-02-b74a8b81` preserves b74a8b81552e5cdf870fe212d3f97875083620d3.
+
+**Owner evidence on b74a8b81 only.** Clean Django/PostgreSQL 221/221, JavaScript 5/5, Chrome component 1/1, integrated Chrome 6/6 and four saved draft checks passed. Manual results were 10 PASS, 1 FAIL (MAN-05) and 1 NOT RUN (MAN-06). The owner saw an empty description on selection and stale manual text after replacement. Type 1 changed correctly. The previous browser check inspected JSON but missed the visible description.
+
+**FIX-02.** Scope the create setter to the form and protect noneditable descriptions. Confirm row replacement before the quotation ID changes. Extend form and Chrome coverage and add opt-in synthetic samples. No server, schema, authorization, dependency, legacy or deployment changes. Technical verification **NOT RUN — OWNER EXECUTION REQUIRED**. Manual acceptance **NOT RUN**. Integration **PENDING**.
+
 ## HOTFIX-001-FIX-01 | Baseline correction, 2026-12-27
 
 The original guide and release recommendation in be89cde1f3a537137557cd653a74116f139406f7 used the incorrect main baseline 3d1db3d52241aa089761ddb5ed74b7f052a11b49. This guide supersedes them. All hotfixes start from the latest verified origin/mejomba_dev. The sole integration target here is mejomba_dev.
@@ -35,7 +43,7 @@ The cherry-pick is d1fd62baf9e2719974b90ceb0e02919b852763af. Use the branch tip 
 | Legacy and unlinked Factor | Existing form, no-quotation creation and owner regression checks |
 | No scheduling, print or payment regression | Target suite and review of all changed paths |
 
-## Local verification log, 2026-12-27
+## Historical Codex verification log, 2026-12-27
 
 The corrected runtime consists of the cherry-pick above plus the scope guard in the commit containing this record. Resolve the exact guard revision with `git log -1 --format=%H -- factor/views.py`. The no-build web container mounts /tmp/hf001fix at /app. No application changes were made between the clean suite, integrated browser run and the guard commit.
 
@@ -71,9 +79,9 @@ git diff --check origin/mejomba_dev HEAD
 2. Opening a safe draft without a legacy order link through /factor/view/2/ returned HTTP 500 in both versions. The target legacy template reverses order.view with an empty key. A separate local Django client check mounted both original runtime files from a2904325 and reproduced the error. Legacy control 7 with its order and workflow returned 200 on both. Use the safe URL for safe drafts.
 3. Browser console reported a null classList access and dueDate.flatpickr initialization error. Wider screen checks also recorded missing element and module globals. These did not stop the verified interactions. No unrelated frontend bundles were changed. No claim of an error-free console or complete legacy workflow certification.
 
-## Owner portal acceptance | pending for every step
+## Historical FIX-01 portal checklist
 
-Use only http://127.0.0.1:11001 on the owner host. Sign in at http://127.0.0.1:11001/account/login/ with hf001sales or hf001denied using the private, mode-0600 /tmp/hf001lab/credentials.json file. Do not copy passwords into evidence. The first is a non-superuser in sales_user with factor.cp_factor_sales, factor.cp_factor_item_sales, Factor and FactorItem add/change/view and quotation view. The second has no Factor grants. The lab remains active. Synthetic records are separate from the Django test database. Reuse the fixtures without editing the sources. The setup helper creates missing samples only. Keep drafts inside this project.
+Use only http://127.0.0.1:11001 on the owner host. Sign in at http://127.0.0.1:11001/account/login/ with hf001sales or hf001denied using the private, mode-0600 /tmp/hf001lab/credentials.json file. Do not copy passwords into evidence. The first is a non-superuser in sales_user with factor.cp_factor_sales, factor.cp_factor_item_sales, Factor and FactorItem add/change/view and quotation view. The second has no Factor grants. Verify current lab availability before use. Synthetic records are separate from the Django test database. Reuse the fixtures without editing the sources. The setup helper creates missing samples only. Keep drafts inside this project.
 
 1. As sales, open http://127.0.0.1:11001/micmod_base/quotation/view/8101 and http://127.0.0.1:11001/micmod_base/quotation/view/8102. A is official and B is non-official. Check http://127.0.0.1:11001/factor/prefactor/8101/json/ and http://127.0.0.1:11001/factor/prefactor/8102/json/ for true and false Boolean values. Expect HF001 Demo, Rial, multi-condition sale 53, distinct HF001-8101 or HF001-8102 descriptions and one HF001-PN line.
 2. Open http://127.0.0.1:11001/factor/view/safe/. In the top Factor header search the Quotation field for 8101 and select the result. Accept replacement if prompted. Type 1 in the header checkbox section must check without manual input. Confirm customer, description, currency, sale type and 5% document discount. Leave official_value, additional charges and extra tax at zero. Below the payment section verify the item code, part number, quantity 2, unit price 1000, per-unit discount 50, row total and usable supply selector. The footer total is 1980 including 180 tax on 1800. Expand payment terms. Manual cash is 25% or 495 with receipt date 2027-01-15, system cash 1485.
@@ -81,7 +89,7 @@ Use only http://127.0.0.1:11001 on the owner host. Sign in at http://127.0.0.1:1
 4. Save A and B separately using Save Draft in the fixed footer. No allocation is required for these test drafts. Do not send to the next stage or Sepidar. Follow each redirect and refresh. Compare with http://127.0.0.1:11001/factor/view/safe/8/ and http://127.0.0.1:11001/factor/view/safe/9/. Verify source, tick, item, payment and totals. Reverse each tick manually before saving two more drafts. Compare with http://127.0.0.1:11001/factor/view/safe/10/ and http://127.0.0.1:11001/factor/view/safe/11/. Manual changes must persist and leave both quotations intact.
 5. Check the no-quotation form, Add Row and manual tick. Open http://127.0.0.1:11001/factor/list/ and check search, paging and existing rows. Open http://127.0.0.1:11001/factor/view/ and http://127.0.0.1:11001/factor/view/7/ for the legacy control. Confirm the editor remains above the lines and existing data is unchanged. Do not save the control.
 6. Sales must get 404 at http://127.0.0.1:11001/factor/prefactor/8103/json/. In a private window signed out, JSON must redirect to login. Sign in as hf001denied. Expect 403 at safe creation, 404 for 8101 JSON and no unauthorized save.
-7. Test desktop and mobile in RTL and LTR. Verify readable labels, Tab and Space, no new overlap or clipping, accessible Save Draft and footer total. Record PASS, FAIL or BLOCKED per step with date, role, screen, draft ID and sanitized evidence. Any discrepancy needs review. No owner result is recorded yet.
+7. Test desktop and mobile in RTL and LTR. Verify readable labels, Tab and Space, no new overlap or clipping, accessible Save Draft and footer total. Record PASS, FAIL or BLOCKED per step with date, role, screen, draft ID and sanitized evidence. Any discrepancy needs review. See the FIX-02 log for subsequent owner results.
 
 ## Release and rollback
 

@@ -15,7 +15,8 @@ jquery = (root.parent / 'assets/libs/jquery/dist/jquery.min.js').read_text()
 select2 = (root.parent / 'assets/libs/select2/dist/js/select2.min.js').read_text()
 init = create[create.index('function initSelect2(scope)'):create.index('$(function () { initSelect2(document);')]
 payments = (root / 'static/factor/js/sale_conditions.js').read_text()
-html = """<!doctype html><form>
+html = """<!doctype html><meta name="description" content="metadata">
+<form id="main-form"><textarea name="description" id="id_description"></textarea>
 <input type="hidden" name="sale_type_multi_condition">
 <section id="sac-root" data-editable="1" data-document-type="factor">
 <div id="sac-error"></div><div id="sac-rows"></div><div id="sac-summary"></div>
@@ -41,6 +42,7 @@ window.confirm=()=>true;
 let schedule;
 window.addEventListener('sac:prefactor-loaded',e=>schedule=e.detail.conditions);
 window.fetch=async url=>({ok:true,json:async()=>({
+ description:url.includes('/1/')?'Alpha':'',
  is_official:url.includes('/1/'),customer_party_id:7,currency_ref:1,sale_type:53,sale_type_name:'چندشرطی',
  self_discount:5,sale_type_multi_condition:[{type:'cash',amount:'0.25',input_mode:'percent',input_value:'25','Receipt Date':'2027-01-15T00:00:00Z'}],
  rows:[{quantity:2,price:1000,discount_per_item:50}]
@@ -53,6 +55,11 @@ document.addEventListener('DOMContentLoaded',()=>{(async()=>{
    await new Promise(resolve=>setTimeout(resolve,10));
    const official=id==='1', box=document.querySelector('#id_is_official');
    const check=(ok,name)=>{if(!ok)throw Error(name+' '+id)};
+   const description=document.querySelector('#id_description');
+   const expected=official?'Alpha':'';
+   check(description.value===expected && description.offsetWidth>0,'visible description');
+   check(new FormData(document.forms[0]).get('description')===expected,'description POST');
+   description.value='manual';
    check(box.checked===official,'checked');
    check(new FormData(document.forms[0]).get('is_official')===(official?'on':null),'POST');
    check(document.querySelector('#id_total_price').value===(official?'1980':'1800'),'tax');
@@ -69,6 +76,13 @@ document.addEventListener('DOMContentLoaded',()=>{(async()=>{
  box.disabled=true;
  setSimple('is_official',true);
  if(box.checked) throw Error('disabled');
+ const field=document.querySelector('#id_description');
+ for(const prop of ['readOnly','disabled']){
+   field[prop]=true;
+   setSimple('description','forbidden');
+   if(field.value!=='manual') throw Error(prop);
+   field[prop]=false;
+ }
  document.title='PASS';
 })().catch(error=>document.title=String(error));});
 </script>"""

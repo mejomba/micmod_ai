@@ -1048,6 +1048,9 @@ document.addEventListener("click", e => {
         try {
           $el.select2(opts);
           var onSelect = $el.data("on-select");
+          if (onSelect === 'prefactorSelected') {
+            $el.on('select2:selecting', confirmPrefactorReplacement);
+          }
           if (onSelect) {
             $el.on("select2:select", function (e) {
               var fn = window.select2Handlers && window.select2Handlers[onSelect];
@@ -1455,16 +1458,18 @@ function renumberRows() {
         };
         /* ============================================================ */
 
-        window.select2Handlers = window.select2Handlers || {};
-        window.select2Handlers.prefactorSelected = function (data, $el) {
-            debugger
+        // Cancel before Select2 changes the quotation submitted with the draft.
+        function confirmPrefactorReplacement(event) {
           var hasRows = document.querySelectorAll(
             PF.rowsSelector + ' .' + PF.rowClass
           ).length > 0;
           if (hasRows && !confirm('ردیف‌های فعلی با اطلاعات پیش‌فاکتور جایگزین شوند؟')) {
-            return;
+            event.preventDefault();
           }
+        }
 
+        window.select2Handlers = window.select2Handlers || {};
+        window.select2Handlers.prefactorSelected = function (data, $el) {
           // /prefactor/0/json/  →  /prefactor/<id>/json/
           var url = $el.data('detail-url').replace(/\/0\//, '/' + data.id + '/');
 
@@ -1518,8 +1523,10 @@ function renumberRows() {
         }
 
         function setSimple(name, value) {
-          var el = document.querySelector('[name="' + name + '"]');
+          // The layout also has a meta tag named description.
+          var el = document.querySelector('#main-form [name="' + name + '"]');
           if (!el) return;
+          if (name === 'description' && !el.matches('textarea:enabled:not([readonly])')) return;
           if (name === 'is_official') {
             if (el.type === 'checkbox' && !el.disabled && typeof value === 'boolean') {
               el.checked = value;

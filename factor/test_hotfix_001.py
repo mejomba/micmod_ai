@@ -18,10 +18,10 @@ from .views import SafeFactorView, prefactor_json
 
 
 class ImportTests(SimpleTestCase):
-    def payload(self, official):
+    def payload(self, official, description='HF'):
         row = NS(pk=8, goods_code_fk=NS(pk=9, part_number='HF'), quantity=2,
                  final_price=1000, discount_per_item=50)
-        quotation = NS(pk=1, description='HF', is_official=official, self_discount=5,
+        quotation = NS(pk=1, description=description, is_official=official, self_discount=5,
                        customer_party_id=NS(sepidar_party_id=7), currency_ref=NS(pk=1),
                        sale_type=NS(pk=53), sale_type_multi_condition=[{'type': 'cash'}],
                        quotation=NS(all=lambda: [row]))
@@ -36,6 +36,10 @@ class ImportTests(SimpleTestCase):
 
     def test_unofficial(self):
         self.assertIs(self.payload(False).get('is_official'), False)
+
+    def test_empty_description(self):
+        for value in (None, ''):
+            self.assertEqual(self.payload(False, value)['description'], '')
 
     def test_other_fields(self):
         data = self.payload(True)
@@ -65,14 +69,14 @@ class FactorSaveTests(TestCase):
         self.sale = SaleType.objects.create(number=1, title='HF', currency=self.currency,
                                             month=Month.objects.create(title='HF'))
 
-    def save_form(self, checked, quotation=None, **kwargs):
-        data = {'customer_party_id': '77', 'sale_type': self.sale.pk,
+    def save_form(self, checked, quotation=None, description="", **kwargs):
+        data = {'description': description, 'customer_party_id': '77', 'sale_type': self.sale.pk,
                 'currency_ref': self.currency.pk, 'q': quotation.pk if quotation else ''}
         if checked:
             data['is_official'] = 'on'
         post = RequestFactory().post('/factor/view/safe/', data).POST
         form = FactorEditForm(data=post, allowed_fields=[
-            'customer_party_id', 'is_official', 'q', 'sale_type', 'currency_ref'], **kwargs)
+            'customer_party_id', 'is_official', 'description', 'q', 'sale_type', 'currency_ref'], **kwargs)
         self.assertTrue(form.is_valid(), form.errors)
         return Factor.objects.get(pk=form.save().pk)
 
@@ -106,6 +110,24 @@ class FactorSaveTests(TestCase):
             source.refresh_from_db()
             self.assertIs(source.is_official, official)
 
+    def test_linked_description_round_trip(self):
+        owner = get_user_model().objects.create_user(username='hf-description')
+        source = Quotation.objects.create(
+            creator_user=owner, customer_party_id=self.customer, currency_ref=self.currency,
+            sale_type=self.sale, description='Alpha', request_date=date(2026, 1, 1))
+        for value in (source.description, 'manual', ''):
+            saved = self.save_form(False, source, description=value)
+            self.assertEqual(saved.description or '', value)
+            reopened = FactorEditForm(instance=saved, allowed_fields=['description'])
+            self.assertEqual(reopened['description'].value() or '', value)
+        source.refresh_from_db()
+        self.assertEqual(source.description, 'Alpha')
+
+    def test_display_only_description_rejects_forged_edit(self):
+        saved = self.save_form(False, description='original')
+        result = self.save_form(False, instance=saved, description='forged', only_show=['description'])
+        self.assertEqual(result.description, 'original')
+
     def test_legacy_reopen(self):
         saved = self.save_form(True)
         legacy = FactorModelForm(instance=saved)
@@ -121,6 +143,8 @@ class FactorSaveTests(TestCase):
         form = FactorEditForm(allowed_fields=edit, allowed_hidden=hidden, only_show=show)
         self.assertIn('type="checkbox"', str(form['is_official']))
         self.assertIn('data-on-select="prefactorSelected"', str(form['q']))
+        self.assertIn('<textarea', str(form['description']))
+        self.assertEqual(form['description'].auto_id, 'id_description')
         self.assertTrue(form['tax'].is_hidden)
 
     def test_out_of_scope_quotation_does_not_disclose_status(self):

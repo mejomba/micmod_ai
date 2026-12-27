@@ -1,4 +1,4 @@
-// Run only against the isolated HOTFIX-001 portal. Creates four synthetic drafts. See docs/HOTFIX-001.md.
+// Run only against the isolated HOTFIX-001 portal. Creates five synthetic drafts. See docs/HOTFIX-001.md.
 const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,12 +11,19 @@ async function main() {
     args: ['--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']
   });
   const errors = new Set();
+  let cancelNext = false;
   try {
     async function login(user) {
       const page = await browser.newPage({baseURL, viewport: {width: 1440, height: 1000}});
       page.setDefaultTimeout(12000);
       page.on('pageerror', error => errors.add(error.message));
-      page.on('dialog', dialog => dialog.accept());
+      page.on('dialog', dialog => {
+        if (cancelNext && dialog.type() === 'confirm') {
+          cancelNext = false;
+          return dialog.dismiss();
+        }
+        return dialog.accept();
+      });
       const response = await page.goto('/account/login/');
       assert.equal(response.status(), 200);
       await page.fill('[name=login]', user);
@@ -32,57 +39,106 @@ async function main() {
     const status = async (client, path) => (await client.request.get(path, {maxRedirects:0})).status();
     assert.equal(await status(page, quotation(8103)), 404);
     console.log('PASS out-of-scope detail');
-    async function check(official) {
+    const original = {part:'HF001-PN', qty:2, price:1000, unit:50, discount:5, fraction:0.25, date:'2027-01-15'};
+    const samples = {
+      8101: {...original, text:'HF001-8101', official:true},
+      8102: {...original, text:'HF001-8102', official:false},
+      8201: {part:'HF02-A', qty:3, price:2000, unit:100, discount:10, fraction:0.4, date:'2027-02-01',
+             text:'HF02 Alpha', official:true, total:5610},
+      8202: {part:'HF02-B', qty:4, price:1500, unit:60, discount:2, fraction:0.3, date:'2027-02-02',
+             text:'HF02 Beta', official:false, total:5640},
+      8203: {part:'HF02-C', qty:5, price:800, unit:20, discount:5, fraction:0.2, date:'2027-02-03',
+             text:'', official:false, total:3700}
+    };
+    const description = page.locator('#main-form textarea[name=description]');
+    async function checkDescription(text) {
+      assert.equal(await description.count(), 1);
+      assert(await description.isVisible());
+      assert(await description.isEditable());
+      assert.equal(await description.inputValue(), text);
+      assert.deepEqual(await description.evaluate(el => new FormData(el.form).getAll('description')), [text]);
+    }
+    async function check(official, sample) {
       assert.equal(await box.isChecked(), official);
-      const total = official ? 1980 : 1800;
+      const total = sample.total ?? (official ? 1980 : 1800);
       await page.waitForFunction(n => document.querySelector('#id_total_price')?.value === String(n), total);
       const summary = await page.locator('.factor_total_price').first().textContent();
       assert.equal(summary.trim().replaceAll(',', ''), String(total));
+      await page.waitForFunction(n => +JSON.parse(
+        document.querySelector('[name=sale_type_multi_condition]').value
+      )[0]?.base_total === n, total);
       const terms = JSON.parse(await page.locator('[name=sale_type_multi_condition]').first().inputValue());
       assert.equal(terms.length, 2);
       assert.equal(+terms[0].base_total, total);
-      assert.equal(+terms[1].amount, 0.25);
-      assert.equal(+terms[1].payment_amount, total / 4);
-      assert.equal(terms[1]['Receipt Date'], '2027-01-15T00:00:00Z');
+      assert.equal(+terms[1].amount, sample.fraction);
+      assert.equal(+terms[1].payment_amount, total * sample.fraction);
+      assert.equal(terms[1]['Receipt Date'], sample.date + 'T00:00:00Z');
     }
-    async function select(id) {
+    async function search(id) {
       await page.locator('#id_q + .select2 .select2-selection').click();
       await page.locator('.select2-container--open .select2-search__field').last().fill(String(id));
+      return page.locator('.select2-results__option').filter({hasText:String(id)}).last();
+    }
+    async function select(id) {
+      const sample = samples[id];
+      const option = await search(id);
       const [data, supply] = await Promise.all([
         page.waitForResponse(r => r.url().endsWith(quotation(id))),
         page.waitForResponse(r => r.url().includes('/factor/supply-fragment/')),
-        page.locator('.select2-results__option').filter({hasText:String(id)}).last().click()
+        option.click()
       ]);
       assert.equal(data.status(), 200);
       assert.equal(supply.status(), 200);
       const json = await data.json();
-      assert.equal(json.is_official, id === 8101);
-      assert.equal(json.description, 'HF001-' + id);
+      assert.equal(json.is_official, sample.official);
+      assert.equal(json.description, sample.text);
       assert.equal(json.customer_party_id, 77001);
-      assert.equal(json.rows[0].part_number_show, 'HF001-PN');
+      assert.equal(json.rows[0].part_number_show, sample.part);
       assert.equal(json.sale_type, 53);
       assert.equal(json.rows.length, 1);
       await page.locator('.sp-data').first().waitFor({state:'attached'});
-      await page.waitForFunction(n => +JSON.parse(document.querySelector('[name=sale_type_multi_condition]').value)[0]?.base_total === n, id === 8101 ? 1980 : 1800);
-      await check(id === 8101);
+      await check(sample.official, sample);
+      await checkDescription(sample.text);
       for (const [name, value] of Object.entries({
-        currency_ref:json.currency_ref, customer_party_id:77001, sale_type:53, self_discount:5,
-        'factoritem_set-TOTAL_FORMS':1, 'factoritem_set-0-price':1000, 'factoritem_set-0-quantity':2,
-        'factoritem_set-0-discount_per_item':50, 'factoritem_set-0-part_number_show':'HF001-PN'
+        q:id, currency_ref:json.currency_ref, customer_party_id:77001, sale_type:53, self_discount:sample.discount,
+        'factoritem_set-TOTAL_FORMS':1, 'factoritem_set-0-price':sample.price, 'factoritem_set-0-quantity':sample.qty,
+        'factoritem_set-0-discount_per_item':sample.unit, 'factoritem_set-0-part_number_show':sample.part,
+        'factoritem_set-0-qi':json.rows[0].qi, 'factoritem_set-0-goods_code':json.rows[0].goods_id
       })) assert.equal(await page.locator('[name="' + name + '"]').first().inputValue(), String(value));
     }
-    for (const [ids, manual] of [[[8101,8102,8101],false], [[8102],false], [[8101],true], [[8102],true]]) {
+    const snapshot = () => page.locator('#main-form').evaluate(form =>
+      Array.from(new FormData(form)).filter(([key]) => key !== 'csrfmiddlewaretoken')
+    );
+    for (const [ids, manual] of [
+      [[8101,8102,8101],false], [[8102],false], [[8101],true], [[8102],true],
+      [[8201,8202,8201,8203],false]
+    ]) {
       assert.equal((await page.goto(draft)).status(), 200);
       await box.waitFor();
-      for (const id of ids) await select(id);
-      const expected = (ids.at(-1) === 8101) !== manual;
-      if (manual) {
-        await box.click();
-        await page.waitForFunction(n => +JSON.parse(
-          document.querySelector('[name=sale_type_multi_condition]').value
-        )[0]?.base_total === n, expected ? 1980 : 1800);
-        await check(expected);
+      for (const id of ids) {
+        if (id === 8202) {
+          await description.fill('Keep until confirmed');
+          const before = await snapshot();
+          const option = await search(id);
+          cancelNext = true;
+          await option.click();
+          assert(!cancelNext);
+          await page.keyboard.press('Escape');
+          assert.deepEqual(await snapshot(), before);
+          await checkDescription('Keep until confirmed');
+          await check(true, samples[8201]);
+        }
+        await select(id);
       }
+      const sample = samples[ids.at(-1)];
+      const expected = sample.official !== manual;
+      const text = manual ? 'Manual ' + sample.text : sample.text;
+      if (manual) {
+        await description.fill(text);
+        await box.click();
+        await check(expected, sample);
+      }
+      await checkDescription(text);
       assert.equal(await page.evaluate(() => new FormData(document.querySelector('#main-form')).get('is_official')), expected ? 'on' : null);
       const [post] = await Promise.all([
         page.waitForResponse(r => r.request().method()==='POST' && r.url().endsWith(draft)),
@@ -91,7 +147,8 @@ async function main() {
       assert.equal(post.status(), 302);
       await page.waitForURL(/safe\/\d+\/$/);
       assert.equal((await page.reload()).status(), 200);
-      await check(expected);
+      await check(expected, sample);
+      await checkDescription(text);
       console.log('PASS selection, draft, reload', ids, manual, new URL(page.url()).pathname);
     }
     const denied = await login('hf001denied');
