@@ -1996,6 +1996,7 @@ def prefactor_json(request, pk):
 
     return JsonResponse({
         "id": quotation.pk,
+        "payment_method": quotation.payment_method or "",
         "is_official": quotation.is_official,
         # ── فیلدهای ساده‌ی فاکتور ──
         "description": quotation.description or "",

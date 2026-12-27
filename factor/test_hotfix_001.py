@@ -18,10 +18,11 @@ from .views import SafeFactorView, prefactor_json
 
 
 class ImportTests(SimpleTestCase):
-    def payload(self, official, description='HF'):
+    def payload(self, official, description='HF', payment_method='6,2 Month'):
         row = NS(pk=8, goods_code_fk=NS(pk=9, part_number='HF'), quantity=2,
                  final_price=1000, discount_per_item=50)
-        quotation = NS(pk=1, description=description, is_official=official, self_discount=5,
+        quotation = NS(pk=1, payment_method=payment_method, description=description,
+                       is_official=official, self_discount=5,
                        customer_party_id=NS(sepidar_party_id=7), currency_ref=NS(pk=1),
                        sale_type=NS(pk=53), sale_type_multi_condition=[{'type': 'cash'}],
                        quotation=NS(all=lambda: [row]))
@@ -40,6 +41,11 @@ class ImportTests(SimpleTestCase):
     def test_empty_description(self):
         for value in (None, ''):
             self.assertEqual(self.payload(False, value)['description'], '')
+
+    def test_pricing_choice_json(self):
+        for value in ('0,Cash', '3,1 Month', '6,2 Month', '9,3 Month', '12,4 Month', '', None):
+            with self.subTest(value=value):
+                self.assertEqual(self.payload(True, payment_method=value)['payment_method'], value or '')
 
     def test_other_fields(self):
         data = self.payload(True)
@@ -69,14 +75,16 @@ class FactorSaveTests(TestCase):
         self.sale = SaleType.objects.create(number=1, title='HF', currency=self.currency,
                                             month=Month.objects.create(title='HF'))
 
-    def save_form(self, checked, quotation=None, description="", **kwargs):
+    def save_form(self, checked, quotation=None, description="", payment_method=None, **kwargs):
         data = {'description': description, 'customer_party_id': '77', 'sale_type': self.sale.pk,
                 'currency_ref': self.currency.pk, 'q': quotation.pk if quotation else ''}
+        if payment_method is not None:
+            data['payment_method'] = payment_method
         if checked:
             data['is_official'] = 'on'
         post = RequestFactory().post('/factor/view/safe/', data).POST
         form = FactorEditForm(data=post, allowed_fields=[
-            'customer_party_id', 'is_official', 'description', 'q', 'sale_type', 'currency_ref'], **kwargs)
+            'customer_party_id', 'is_official', 'description', 'payment_method', 'q', 'sale_type', 'currency_ref'], **kwargs)
         self.assertTrue(form.is_valid(), form.errors)
         return Factor.objects.get(pk=form.save().pk)
 
@@ -128,6 +136,32 @@ class FactorSaveTests(TestCase):
         result = self.save_form(False, instance=saved, description='forged', only_show=['description'])
         self.assertEqual(result.description, 'original')
 
+    def test_linked_pricing_round_trip(self):
+        owner = get_user_model().objects.create_user(username='hf-pricing')
+        source = Quotation.objects.create(
+            creator_user=owner, customer_party_id=self.customer, currency_ref=self.currency,
+            sale_type=self.sale, payment_method='0,Cash', request_date=date(2026, 1, 1))
+        request = RequestFactory().get(f'/factor/prefactor/{source.pk}/json/')
+        request.user = owner
+        imported = json.loads(prefactor_json(request, source.pk).content)['payment_method']
+        self.assertEqual(imported, '0,Cash')
+        for value in (imported, '12,4 Month', ''):
+            saved = self.save_form(False, source, payment_method=value)
+            self.assertEqual(saved.payment_method or '', value)
+            reopened = FactorEditForm(instance=saved, allowed_fields=['payment_method'])
+            self.assertEqual(reopened['payment_method'].value() or '', value)
+        source.refresh_from_db()
+        self.assertEqual(source.payment_method, imported)
+
+    def test_display_only_pricing_ignores_forgery(self):
+        obj = self.save_form(False, payment_method='9,3 Month')
+        saved = self.save_form(False, instance=obj, payment_method='0,Cash', only_show=['payment_method'])
+        self.assertEqual(saved.payment_method, '9,3 Month')
+
+    def test_invalid_pricing_code(self):
+        form = FactorEditForm(data={'payment_method': 'Cash'}, allowed_fields=['payment_method'])
+        self.assertTrue(form.has_error('payment_method', 'invalid_choice'))
+
     def test_legacy_reopen(self):
         saved = self.save_form(True)
         legacy = FactorModelForm(instance=saved)
@@ -143,6 +177,12 @@ class FactorSaveTests(TestCase):
         form = FactorEditForm(allowed_fields=edit, allowed_hidden=hidden, only_show=show)
         self.assertIn('type="checkbox"', str(form['is_official']))
         self.assertIn('data-on-select="prefactorSelected"', str(form['q']))
+        self.assertIn('<select', str(form['payment_method']))
+        self.assertEqual(form['payment_method'].value(), '6,2 Month')
+        self.assertFalse(form.fields['payment_method'].required)
+        unlinked = self.save_form(False, payment_method=form['payment_method'].value())
+        self.assertIsNone(unlinked.q_id)
+        self.assertEqual(unlinked.payment_method, '6,2 Month')
         self.assertIn('<textarea', str(form['description']))
         self.assertEqual(form['description'].auto_id, 'id_description')
         self.assertTrue(form['tax'].is_hidden)

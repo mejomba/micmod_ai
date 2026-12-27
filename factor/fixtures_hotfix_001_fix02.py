@@ -9,8 +9,9 @@ from extra_data.models import Item, PurchaseGroup
 from micmod_base.models import Quotation, QuotationItem
 
 
-def prepare():
-    if (os.getenv('HF001_FIX02') != 'hf001fix' or os.getenv('DJANGO_SETTINGS_MODULE') != 'portal_settings'
+def prepare(*, pricing=False):
+    guard = 'HF001_FIX03' if pricing else 'HF001_FIX02'
+    if (os.getenv(guard) != 'hf001fix' or os.getenv('DJANGO_SETTINGS_MODULE') != 'portal_settings'
             or connection.vendor != 'postgresql' or connection.settings_dict['HOST'] != 'db'
             or connection.settings_dict['NAME'] != 'portal_test'
             or connections['sepidar'].settings_dict['HOST'] != 'db'
@@ -32,9 +33,13 @@ def prepare():
                           **{'Receipt Date': f'2027-02-{day}T00:00:00Z'})]
             product = dict(sku=sku, part_number=part, title=part, purchase_group=group,
                            sepidar_id_0=int(sku), creator_user=base.creator_user)
+            if pricing:
+                pk += 100
             header = dict(pk=pk, customer_party_id=base.customer_party_id, sale_type=base.sale_type,
                           currency_ref=base.currency_ref, creator_user=base.creator_user, description=text,
                           is_official=official, self_discount=discount, sale_type_multi_condition=terms)
+            if pricing:
+                header['payment_method'] = {8301: '0,Cash', 8302: '9,3 Month', 8303: None}[pk]
             line = dict(goods_code=sku, quantity=qty, final_price=price, discount_per_item=unit,
                         creator_user=base.creator_user)
             if Quotation.objects.full_queryset(pk=pk).exists():
@@ -46,14 +51,18 @@ def prepare():
                         getattr(existing_line, key) != value for key, value in line.items()):
                     raise RuntimeError(f'Unexpected line for {pk}')
                 continue
-            if Item.objects.full_queryset().filter(Q(sku=sku) | Q(part_number=part) | Q(sepidar_id_0=int(sku))).exists():
+            if pricing:
+                # Reuse the verified FIX-02 products unchanged.
+                item = Item.objects.get(**product)
+            elif Item.objects.full_queryset().filter(Q(sku=sku) | Q(part_number=part) | Q(sepidar_id_0=int(sku))).exists():
                 raise RuntimeError(f'Item collision for {pk}')
-            item = Item(**product)
-            Item.objects.bulk_create([item])
+            else:
+                item = Item(**product)
+                Item.objects.bulk_create([item])
             source = Quotation(request_date=timezone.localdate(), **header)
             Quotation.objects.bulk_create([source])
             QuotationItem.objects.bulk_create([QuotationItem(quotation=source, goods_code_fk=item, **line)])
-    print('FIX-02 samples ready: 8201 8202 8203')
+    print('FIX-03 samples ready: 8301 8302 8303' if pricing else 'FIX-02 samples ready: 8201 8202 8203')
 
 
 if __name__ == '__main__':

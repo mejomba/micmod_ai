@@ -1445,6 +1445,7 @@ function renumberRows() {
           // نگاشت فیلدهای ساده‌ی فاکتور: نام فیلد فرم → کلید JSON
           factorFields: {
               description: 'description', date: 'date' , self_discount: 'self_discount',
+              payment_method: 'payment_method',
               is_official: 'is_official',
           },
           // نگاشت فیلدهای Select2 فاکتور: نام فیلد → [کلید id, کلید name]
@@ -1526,6 +1527,7 @@ function renumberRows() {
           // The layout also has a meta tag named description.
           var el = document.querySelector('#main-form [name="' + name + '"]');
           if (!el) return;
+          if (name === 'payment_method' && !el.matches('select:enabled')) return;
           if (name === 'description' && !el.matches('textarea:enabled:not([readonly])')) return;
           if (name === 'is_official') {
             if (el.type === 'checkbox' && !el.disabled && typeof value === 'boolean') {

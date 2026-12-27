@@ -25,6 +25,8 @@ html = """<!doctype html><meta name="description" content="metadata">
 </section>
 <script id="sac-initial-data" type="application/json">[]</script>
 <select name="q" class="select2" data-on-select="prefactorSelected" data-detail-url="/factor/prefactor/0/json/"><option></option><option>1</option><option>2</option></select>
+<select name="payment_method"><option value=""></option><option>0,Cash</option>
+<option selected>6,2 Month</option><option>9,3 Month</option></select>
 <input name="is_official" id="id_is_official" type="checkbox">
 <input name="official_value" value="0"><input name="self_discount">
 <select name="currency_ref" id="id_currency_ref"></select>
@@ -42,6 +44,7 @@ window.confirm=()=>true;
 let schedule;
 window.addEventListener('sac:prefactor-loaded',e=>schedule=e.detail.conditions);
 window.fetch=async url=>({ok:true,json:async()=>({
+ payment_method:url.includes('/1/')?'0,Cash':'9,3 Month',
  description:url.includes('/1/')?'Alpha':'',
  is_official:url.includes('/1/'),customer_party_id:7,currency_ref:1,sale_type:53,sale_type_name:'چندشرطی',
  self_discount:5,sale_type_multi_condition:[{type:'cash',amount:'0.25',input_mode:'percent',input_value:'25','Receipt Date':'2027-01-15T00:00:00Z'}],
@@ -60,6 +63,9 @@ document.addEventListener('DOMContentLoaded',()=>{(async()=>{
    check(description.value===expected && description.offsetWidth>0,'visible description');
    check(new FormData(document.forms[0]).get('description')===expected,'description POST');
    description.value='manual';
+   const pricing=official?'0,Cash':'9,3 Month';
+   check(document.forms[0].elements.payment_method.value===pricing,'pricing');
+   check(new FormData(document.forms[0]).get('payment_method')===pricing,'pricing POST');
    check(box.checked===official,'checked');
    check(new FormData(document.forms[0]).get('is_official')===(official?'on':null),'POST');
    check(document.querySelector('#id_total_price').value===(official?'1980':'1800'),'tax');
@@ -83,6 +89,13 @@ document.addEventListener('DOMContentLoaded',()=>{(async()=>{
    if(field.value!=='manual') throw Error(prop);
    field[prop]=false;
  }
+ const pricing=document.forms[0].elements.payment_method;
+ pricing.disabled=true;
+ setSimple('payment_method','9,3 Month');
+ if(pricing.value!=='0,Cash') throw Error('disabled pricing');
+ pricing.disabled=false;
+ setSimple('payment_method','');
+ if(pricing.value!=='' || pricing.selectedIndex!==0) throw Error('empty pricing');
  document.title='PASS';
 })().catch(error=>document.title=String(error));});
 </script>"""

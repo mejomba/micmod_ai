@@ -1,6 +1,6 @@
 # HOTFIX-001-FIX-02 | Owner verification and acceptance
 
-[Module history and separate known issues](HOTFIX-001.md) records the previous owner gate and historical Codex runs. PH1B-UX-04 applies. **NOT RUN — OWNER EXECUTION REQUIRED** for all current technical checks. Manual acceptance **NOT RUN**. Integration **PENDING**.
+[Module history and separate known issues](HOTFIX-001.md) records the previous owner gate and historical Codex runs. The owner subsequently reported FIX-02 passing after a web restart. See the [FIX-03 handoff](HOTFIX-001-FIX-03.md) for the current gate. Only the shared isolation checks below carry forward. Historical suite counts and draft commands apply to fe9174f8 only.
 
 ## Static finding and scope
 
@@ -8,7 +8,7 @@ The safe create template inherits partials/base_level2.html through layout/defau
 
 Only factor/templates/factor/safe_factor_create.html changes application behavior. The setter now searches #main-form and requires an enabled, writable textarea for description. The row confirmation moves to the cancellable Select2 selecting event because select already committed the new ID. The separate payment replacement prompt retains its existing meaning. Accept both prompts for full replacement. No changes to the Type 1 Boolean, price handler, schedule editor, quotation access check or existing draft page.
 
-## Owner commands in order
+## Historical FIX-02 preflight
 
 Run in a dedicated Bash shell on the original lab host. Stop on any failed command, unexpected result, new skip, drift, wrong service or missing prerequisite. Preserve sanitized logs and all previous drafts. Never reset a volume, run the old seed, print credentials, touch port 1000 or use a production service. Use the existing private wrappers, local image, Chrome, Python 3, Node, Playwright Core and running isolated project only. Compare HEAD with the FIX-02 commit supplied in the handoff.
 
@@ -28,6 +28,13 @@ test "$(git ls-remote origin refs/heads/mejomba_dev | cut -f1)" = "$target"
 test -z "$(git status --porcelain)"
 git log -1 --format='%H %s'
 git diff --check "$old" HEAD
+```
+
+## Shared isolation checks
+
+Continue in the same shell with the verified checkout and lab variable. Stop after the next two command blocks when following FIX-03.
+
+```bash
 test -x "$l/dc" && test -x "$l/portal" || exit 1
 test -r "$l/credentials.json"
 test "$(stat -c %a "$l/credentials.json")" = 600
@@ -60,6 +67,8 @@ absent
 "$l/portal" exec -T web python manage.py migrate --check
 curl -fsS -o /dev/null http://127.0.0.1:11001/account/login/
 ```
+
+## Historical FIX-02 test commands
 
 Run the mandatory clean suite once with migrations enabled. No concurrent runner, --keepdb, deletion confirmation or migration bypass. If interrupted or a test DB already exists, stop for review. The suite includes factor.test_hotfix_001 (15 expected). For a separate clean diagnostic only, use `absent && runweb test factor.test_hotfix_001 -v 2`. Any disagreement blocks release.
 

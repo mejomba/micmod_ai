@@ -1,12 +1,20 @@
 # HOTFIX-001 | New Factor Type 1 inheritance
 
+## Development log | HOTFIX-001-FIX-03 | 2026-12-27
+
+Use the [current audit, verification and acceptance runbook](HOTFIX-001-FIX-03.md). GitHub mejomba and live origin/mejomba_dev a29043257b93d84afe45676f36166bd3a1b64b92 verified. The local backup `backup/pre-hotfix-001-fix-03-fe9174f8` matches fe9174f8a9b2756cc9a6b3c4b0bcee8517a0d904.
+
+**Owner report on fe9174f8.** All FIX-02 tests passed after restarting the isolated web service. The earlier integrated failure occurred with stale served code. The owner confirmed description import, replacement, cancellation and clearing. No fresh count breakdown or separate integration approval was supplied. This supersedes the earlier pending test status for FIX-02. Historical Codex results remain separate.
+
+**FIX-03.** Safe selection omitted the stored Customer Pricing Type from both prefactor_json and the template map. Return the optional choice code and assign it to the enabled select. Extend existing tests, guarded fixture preparation and authenticated runtime checks. Only the view and create template change application behavior. No data migration or build. Technical checks **NOT RUN — OWNER EXECUTION REQUIRED**. Manual acceptance **NOT RUN**. Integration **PENDING**.
+
 ## Development log | HOTFIX-001-FIX-02 | 2026-12-27
 
-Use the [current owner runbook and acceptance matrix](HOTFIX-001-FIX-02.md). The commands and draft IDs below FIX-01 describe earlier work only. The local backup `backup/pre-hotfix-001-fix-02-b74a8b81` preserves b74a8b81552e5cdf870fe212d3f97875083620d3.
+See the [FIX-02 owner runbook and acceptance matrix](HOTFIX-001-FIX-02.md). The commands and draft IDs below FIX-01 describe earlier work only. The local backup `backup/pre-hotfix-001-fix-02-b74a8b81` preserves b74a8b81552e5cdf870fe212d3f97875083620d3.
 
 **Owner evidence on b74a8b81 only.** Clean Django/PostgreSQL 221/221, JavaScript 5/5, Chrome component 1/1, integrated Chrome 6/6 and four saved draft checks passed. Manual results were 10 PASS, 1 FAIL (MAN-05) and 1 NOT RUN (MAN-06). The owner saw an empty description on selection and stale manual text after replacement. Type 1 changed correctly. The previous browser check inspected JSON but missed the visible description.
 
-**FIX-02.** Scope the create setter to the form and protect noneditable descriptions. Confirm row replacement before the quotation ID changes. Extend form and Chrome coverage and add opt-in synthetic samples. No server, schema, authorization, dependency, legacy or deployment changes. Technical verification **NOT RUN — OWNER EXECUTION REQUIRED**. Manual acceptance **NOT RUN**. Integration **PENDING**.
+**FIX-02 at handoff.** Scope the create setter to the form and protect noneditable descriptions. Confirm row replacement before the quotation ID changes. Extend form and Chrome coverage and add opt-in synthetic samples. No server, schema, authorization, dependency, legacy or deployment changes. Technical verification **NOT RUN — OWNER EXECUTION REQUIRED**. Manual acceptance **NOT RUN**. Integration **PENDING**.
 
 ## HOTFIX-001-FIX-01 | Baseline correction, 2026-12-27
 
