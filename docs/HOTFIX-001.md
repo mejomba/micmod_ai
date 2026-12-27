@@ -86,3 +86,7 @@ Use only http://127.0.0.1:11001 on the owner host. Sign in at http://127.0.0.1:1
 ## Release and rollback
 
 No migration, production seed, worker, dependency or frontend build is required. Playwright is a lab-only tool. After owner acceptance, recheck the remote head and review the entire range from a2904325 including the access correction. Retest any changed baseline. Integration into mejomba_dev requires explicit authorization. Do not ship the original branch, cherry-pick alone or the scheduling branch. Main and production remain separate owner decisions. If rollback is authorized, restore the previous application and template together, retaining document scope protection. No data reversal or volume deletion.
+
+## Revision ledger
+
+Verified application, scope guard, browser regression and acceptance evidence commit 2c486bee5ec7e988025cf960955a175d40b269ee follows the corrected cherry-pick d1fd62baf9e2719974b90ceb0e02919b852763af. The final ledger commit changes this document only. Identify the active checkout with `git -C /tmp/hf001fix rev-parse HEAD`. The branch must include both application commits. No push, merge, production deployment or owner acceptance has occurred.
