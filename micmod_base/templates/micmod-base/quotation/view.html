@@ -29,7 +29,7 @@
                     خروجی اکسل
                 </button>
                 <a href="{% url 'micmod_base:quotations.list' %}?q=active" class="cursor-pointer border border-primary rounded text-black p-2 bg-light-primary">بازگشت به لیست</a>
-                <a class="border border-primary rounded text-black p-2 bg-light-primary cursor-pointer" href="{% url 'factor:factor.view' %}?q_id={{ form.instance.pk }}" target="_blank">ایجاد فاکتور</a>
+                <a class="border border-primary rounded text-black p-2 bg-light-primary cursor-pointer" href="{% url 'factor:safe.factor.view' %}?q_id={{ form.instance.pk }}" target="_blank">ایجاد فاکتور</a>
                 <span class="tooltip_">
                     <a class="fw-bold" href="{% url 'micmod_base:quotations.create' %}" target="_blank">
                         <i class="ki-duotone ki-plus-circle fs-2x">
@@ -83,7 +83,7 @@
     {% endfor %}
     </div>
     {% else %}
-    <a class="fw-bold border border-primary bg-light-primary rounded p-1 m-10 d-none" href="{% url 'factor:factor.view' %}?q_id={{ form.instance.pk }}" target="_blank">ایجاد فاکتور</a>
+    <a class="fw-bold border border-primary bg-light-primary rounded p-1 m-10 d-none" href="{% url 'factor:safe.factor.view' %}?q_id={{ form.instance.pk }}" target="_blank">ایجاد فاکتور</a>
     {% endif %}
 
                         <div class="mt-5 mb-2">
