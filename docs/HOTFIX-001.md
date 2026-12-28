@@ -2,7 +2,22 @@
 
 ## Development log and acceptance | Quotation navigation | 2026-12-28
 
-**NOT RUN — OWNER EXECUTION REQUIRED. Manual acceptance NOT RUN. Integration pending.** Earlier acceptance below covers HOTFIX-001 only. This section supersedes earlier browser counts and navigation instructions for this branch. Start from `origin/mejomba_dev` at `7fc30d936fcc564b89b7bd24ca8935ca17a5c37d`, preserved as `backup/pre-quotation-to-safe-factor-7fc30d93`.
+**Owner accepted all 270 checks on 2026-12-28 and authorized publication only to `mejomba_dev`.** Tested implementation `72c94ac711b8542f6d1dbaf6a5120d315b919778` descends directly from `7fc30d936fcc564b89b7bd24ca8935ca17a5c37d`, preserved as `backup/pre-quotation-to-safe-factor-7fc30d93`. The publication follow-up changes this document only. Earlier HOTFIX-001 acceptance and deferred findings below remain historical records.
+
+### Accepted evidence
+
+The owner ran verification in the isolated lab. Codex inspected the three logs below without repeating any runtime checks. The revision attribution comes from the owner handoff.
+
+| Evidence | Outcome |
+| --- | --- |
+| `/tmp/hf001lab/quotation-django-cjemFc` | Clean Django suite 234/234 passed. Creation and teardown of test_portal_test logged. Six system check issues reported. |
+| `/tmp/hf001lab/navigation-oKp6TT` | Authenticated runtime check and 13/13 integrated Chrome groups passed, including authorization denials, failed import recovery and ten save/reload flows. |
+| `/tmp/hf001lab/navigation-final-orm.log` | 10/10 ORM checks passed for synthetic drafts 43–52 in portal_test. |
+| Owner report | JavaScript 5/5, Chrome component 1/1 and manual MAN-01–MAN-07 7/7 passed. |
+
+Drafts 43–50 cover manual selection flows. The Quotation detail Create Factor button for 8301 produced draft 51. The list plus action for 8302 produced draft 52. Both opened `/factor/view/safe/?q_id=<id>` in a new tab. Opening the form imports the authorized source without creating a Factor or reserving inventory. Explicit Save Draft persists the selected link and imported or edited values.
+
+The browser log still reports null `classList` access, `dueDate.flatpickr is not a function` and `module is not defined`. These known errors did not block the accepted scenarios. Their wider impact remains unverified. Production behavior, live Sepidar connectivity and cold-cache ERP interoperability remain unverified. No production rollout is authorized.
 
 The detail action, hidden fallback and datatable plus used legacy creation. Changing the links alone would miss the safe form's Select2 quotation control. The older q_id helper expects an input and the payment editor previously fetched just the terms. Both links now open the same safe create URL in a new tab. Existing Factor links, list configuration, queries, legacy routes and deferred AUD findings remain unchanged.
 
