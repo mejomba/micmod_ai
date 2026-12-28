@@ -468,7 +468,7 @@ class MarketTests(TransactionTestCase):
         listing.user = self.actor
         with patch('order.views.render') as render:
             resolve(listing.path).func(listing)
-            routing = render.call_args.args[2]['buy_factor_id_dict']
+            routing = render.call_args.kwargs['context']['buy_factor_id_dict']
         self.assertEqual(routing[(902, 123)], [legacy.pk, 0])
         self.assertEqual(routing[(901, 123)], [self.b.pk, 1])
         with patch.object(SepidarApiCall, 'wh_receipt_from_bazar', return_value={'bazar': {'sepidar': []}}) as receipt:

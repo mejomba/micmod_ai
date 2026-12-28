@@ -4,11 +4,15 @@
 
 2026-12-28. Stage A prepared locally on `hotfix/002-market-order-quantity` from `770df61aa6764a7740464b2fa7d290e21c894583`. Recovery reference `backup/pre-hotfix-002-770df61a`. This identifier now refers to market orders. The earlier legacy routing issue in [HOTFIX-001](HOTFIX-001.md) remains deferred.
 
-**A technical and manual checks NOT RUN — OWNER EXECUTION REQUIRED. B and C blocked pending explicit acceptance.** No independent publication, deployment or production activity for any stage. Record full revision, environment, counts, failures, skips, attempt and document IDs and sanitized manual observations for each gate. The 270 accepted navigation checks concern the parent revision.
+**Corrected Stage A candidate technical and manual checks NOT RUN — OWNER EXECUTION REQUIRED. B and C blocked pending explicit acceptance.** No independent publication, deployment or production activity for any stage. Record full revision, environment, counts, failures, skips, attempt and document IDs and sanitized manual observations for each gate. The 270 accepted navigation checks concern the parent revision.
 
 ### Mandatory compatibility gate | 2026-12-28
 
-Compared Stage A `65a095c132e0e3b9d0d24a7ac8e8fca38db52b66` against the development baseline above. Static inspection identified no change to legacy submission behavior. This increment changes only `order/test_market_purchase.py`, `tools/hf002_lab.py` and this document. The compatibility tests and simulated portal checks remain **NOT RUN — OWNER EXECUTION REQUIRED**.
+Compared Stage A `65a095c132e0e3b9d0d24a7ac8e8fca38db52b66` against the development baseline above. Static inspection identified no change to legacy submission behavior. This increment changes only `order/test_market_purchase.py`, `tools/hf002_lab.py` and this document.
+
+**Owner PostgreSQL run on `9d5d7465ab3e8a36ace6bf3ee7d1a0af8696d5c9`** (backup `backup/pre-hf002-a-render-9d5d7465`). Of 28 tests, 27 passed and one errored. Test database teardown completed.
+
+**Test-only correction.** In `MarketTests.test_same_pk_warehouse_routing_and_receipts`, the mock read a third positional argument. The view passes `context=context`, so the test now reads `render.call_args.kwargs['context']`. The owner must rerun all 28 checks. Both routing markers, both receipt paths and same-PK isolation must pass before acceptance.
 
 | Step | Legacy purchase | Coordinated purchase |
 | --- | --- | --- |
@@ -65,9 +69,11 @@ umask 077
 cd /tmp/hf002-market
 test "$(git branch --show-current)" = hotfix/002-market-order-quantity
 base=770df61aa6764a7740464b2fa7d290e21c894583
-test "$(git rev-parse HEAD^)" = 65a095c132e0e3b9d0d24a7ac8e8fca38db52b66
-test "$(git rev-parse HEAD^^)" = "$base"
-git diff --exit-code HEAD^ HEAD -- . ':(exclude)docs/HOTFIX-002.md' ':(exclude)tools/hf002_lab.py' ':(exclude)order/test_market_purchase.py'
+test "$(git rev-parse HEAD^)" = 9d5d7465ab3e8a36ace6bf3ee7d1a0af8696d5c9
+test "$(git rev-parse HEAD^^)" = 65a095c132e0e3b9d0d24a7ac8e8fca38db52b66
+test "$(git rev-parse HEAD^^^)" = "$base"
+git diff --exit-code HEAD^ HEAD -- . ':(exclude)docs/HOTFIX-002.md' ':(exclude)order/test_market_purchase.py'
+git diff --exit-code HEAD^^ HEAD^ -- . ':(exclude)docs/HOTFIX-002.md' ':(exclude)tools/hf002_lab.py' ':(exclude)order/test_market_purchase.py'
 test -z "$(git status --porcelain)"
 git rev-parse HEAD
 l=/tmp/hf001lab
