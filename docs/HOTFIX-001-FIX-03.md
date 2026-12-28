@@ -2,7 +2,7 @@
 
 [History and previous evidence](HOTFIX-001.md) · [Shared lab checks](HOTFIX-001-FIX-02.md#shared-isolation-checks)
 
-PH1B-UX-04 applies. Current technical checks **NOT RUN — OWNER EXECUTION REQUIRED**. Manual acceptance **NOT RUN**. Integration **PENDING**.
+**Owner accepted the production RC on 2026-12-28.** See the [final HOTFIX-001 record](HOTFIX-001.md#final-owner-acceptance--2026-12-28) for the tested revisions, owner evidence, lab exceptions and outstanding production checks. The original FIX-03 commands use the earlier development parent and lab setup. Do not use them as release preflight or as evidence that the tracked browser driver ran unchanged.
 
 ## Trace and decision
 
@@ -53,7 +53,7 @@ Scope is interactive safe creation with sequential successful requests. CORRECT 
 - **Medium, pricing presentation.** Factor list data in factor/views.py uses q.get_payment_method_display() for q__payment_method. A manual Factor override can differ. Confirm whether that column should show source or Factor pricing. Use safe detail and ORM for acceptance.
 - **Financial decisions.** Direct initialization includes official_value while interactive selection omits it. Factor.payment uses q.addition while the browser uses the Factor adjustment. Confirm discount, delivery, exchange, request links and charge ownership before aligning paths. Keep the existing nullable total_price, console and legacy route findings in the module history separate.
 
-## Owner execution in order
+## Historical FIX-03 development execution
 
 Use a dedicated Bash session on the existing lab host. Stop on any drift, missing prerequisite, wrong project, new warning requiring investigation, error, skip or count mismatch. Preserve previous drafts and logs. No port 1000 operations, rebuild, base seed, volume deletion or production services.
 

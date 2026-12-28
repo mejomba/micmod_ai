@@ -1,8 +1,69 @@
-# HOTFIX-001 | New Factor Type 1 inheritance
+# HOTFIX-001 | Safe Factor quotation inheritance
+
+## Final owner acceptance | 2026-12-28
+
+**Accepted by the owner. Publication, main integration and production deployment remain pending separate approval.** This record supersedes the earlier pending gates and release recommendations below. The original implementation, test-only correction and test history remain available. No successful test was rerun for documentation.
+
+| Tested tree | Preserved local reference | Base |
+| --- | --- | --- |
+| Development `023fd64693733daffb2e49d46e62a503afe5cbaf` | `backup/hf001-accepted-dev-023fd646` | `a29043257b93d84afe45676f36166bd3a1b64b92` |
+| Production RC `86e7e945696ced81a398e854373666dd09a0e7b5` | `backup/hf001-accepted-rc-86e7e945` | `0852bae51958cc3cf474658c61e899e946441dc1` |
+
+Local mejomba_dev fast-forwarded to the development candidate. The separate release/hotfix-001-0852bae5 branch carries six equivalent patches over all 37 production-specific commits. Warehouse reservation and production rendering changes remain intact. Each publication tip adds only HOTFIX documentation to its respective tested parent. Record the full tip separately with `git rev-parse` before publication.
+
+### Approved runtime delta
+
+- `factor/views.py` scopes prefactor_json to the existing quotation access queryset before returning any payload. It includes the Boolean is_official and the stored payment_method code or a blank string.
+- `factor/templates/factor/safe_factor_create.html` confirms replacement before the quotation ID changes, scopes simple assignments to the Factor form, updates the writable description and enabled pricing select, sets checkbox checked state and invokes the existing calculator after import and manual Type 1 changes. The independent payment confirmation, editable overrides, no-quotation default, saved documents and legacy routes retain their existing rules.
+
+### Evidence and verification corrections
+
+The following private lab evidence was inspected under /tmp/hf001lab. Only sanitized outcomes are recorded here. These are owner executions under PH1B-UX-04.
+
+| Evidence | Result |
+| --- | --- |
+| fix03-final-django-xB89tK | Development Django 228/228 OK, test_portal_test teardown logged |
+| production-rc-django-mFW5tG | RC Django 33/33 OK including 19 hotfix and 14 warehouse tests, teardown logged |
+| final-browser-c1gjFu7O/browser.log | Authenticated HTML, loaded handler, default and JSON verified. Integrated Chrome 10/10 including both access denials and eight save/reload scenarios |
+| final-browser-c1gjFu7O/orm.log | All eight saved synthetic drafts 25 through 32 passed ORM assertions |
+| final-browser-c1gjFu7O/test-only.diff | External script used the RC template path and opened Select2 only when aria-expanded was false. Existing scenarios and assertions retained |
+
+**Owner-reported separately.** Development JavaScript 5/5, Chrome component passed and manual acceptance approved. RC JavaScript 5/5, Chrome component 1/1 and manual Select2 5/5 passed. The owner explicitly approved the RC on 2026-12-28. These results belong to the tested revisions above. Draft IDs are lab-only.
+
+1. FIX-02 served an older cached template. Restarting the isolated web process resolved it. Verify the running JSON and authenticated inline JavaScript as well as the mounted files.
+2. FIX-03's invalid-choice test originally passed a plain dictionary without getlist. Development 023fd646 and RC 86e7e945 use RequestFactory POST data with the same invalid choice and assertion.
+3. For RC verification use the private portal wrapper with the verified RC source override for both test and web operations. The dc wrapper alone omitted the isolated Sepidar settings. Check the project, /app mount, portal_settings, db/portal_test, test_portal_test and hf001_stock before use.
+4. Production's unified stock reader requires a shared snapshot. The isolated lab had no real ERP access. A temporary synthetic empty Redis snapshot allowed the lab workflow. Never inject this into production. Live Sepidar, cold-cache interoperability and live reservation writes were outside this evidence.
+5. The tracked browser driver could close an already-open dropdown after cancellation. Manual acceptance confirmed application behavior. The final run used the external state-aware driver described above. No tracked script or running application was changed. The browser log still records the known classList and dueDate.flatpickr errors.
+
+### Deferred AUD findings and HOTFIX-002
+
+The [original audit](HOTFIX-001-FIX-03.md#separate-findings-unchanged) retains its severity and scope. No deferred issue was fixed in this release.
+
+- **High — authorization.** Unscoped quotation selector and direct initialization, inconsistent customer/currency aliases and submitted quotation relationship validation review. Detail endpoint protection does not certify these other paths.
+- **High — replacement consistency.** Out-of-order responses and failed loads may leave selected ID and imported values inconsistent.
+- **Medium — incomplete sources.** Missing customer, currency or product relationships may fail serialization.
+- **Medium — pricing presentation.** The list may show source pricing despite a saved Factor override.
+- **Business decisions pending.** Official adjustment, delivery timing, exchange rate, request links, extra charges and differences between quotation and Factor calculations. Retain the historical nullable total_price and console findings separately.
+- **HOTFIX-002 deferred.** Safe drafts without legacy order links can fail on the legacy route. Use the safe detail URL.
+
+## Publication, deployment and recovery
+
+Owner-only procedure, not executed. Recheck authenticated account, repository, both remote bases and absence of an unexpected release ref. Confirm both parent SHAs, clean trees, only HOTFIX documentation changes and no whitespace errors. Publish mejomba_dev and the isolated release branch by normal non-force pushes. Only release/hotfix-001-0852bae5 may be proposed for main. Recheck the PR head, base and required approvals immediately before integration. Stop on drift. Verify the resulting main tree equals the approved release tree before delivery.
+
+Use the [existing production preflight](scheduling/PROD-FORECAST-READY-08.md#read-only-production-preflight) and [source and image checks](scheduling/PROD-FORECAST-READY-06.md#3--verify-production-image-and-source) with the actual production Compose options. Only web delivery applies here. No scheduling activation, worker changes, migration, seed, dependency, build or image pull.
+
+1. Confirm the deployed SHA is the protected production base, a clean source, correct mounts and matching image IDs for every serving replica. Record the current source, image digests, static assets and service definitions privately. Quiesce traffic and verify restorable database and media backups with checksums.
+2. Mount the approved main revision through the existing delivery path. Verify the exact tree and both changed runtime files. Recreate only active affected web services using the same images and `up -d --no-deps --no-build --pull never --force-recreate`. Confirm image IDs and served sources again. Run Django check and inspect the migration plan. Stop on unexpected changes.
+3. On the real origin sign in at /account/login/ as authorized sales. Open /factor/view/safe/ in a fresh session. Inspect the authenticated HTML and active PF mapping, replacement handler and form-scoped setter. Compare /factor/prefactor/<authorized-id>/json/ with the source. Use approved existing official and non-official quotations with distinct text and pricing codes. Check Type 1, description, pricing, items, terms, tax and total. Cancel then confirm a switch. Verify manual editability and a previously saved safe detail without saving. Confirm a known out-of-scope detail returns 404. No production draft, allocation, workflow advance or ERP submission.
+4. Check /extra_data/item/list/ and the Factor supply panel for the same SKU and warehouse, including existing reservations and another SKU. Verify normal free quantities and isolation. Observe a successful real Sepidar refresh through existing telemetry after normal snapshot expiry (120 seconds). A cache hit alone is insufficient. A refresh can update stock summaries. Do not flush, prime or fabricate production cache entries. Keep live ERP verification pending until observed.
+5. On mismatched code or image, failed authorization, incorrect inheritance, supply regression or ERP failure, hold traffic and restore the previous source and assets through the same delivery path. Use `backup/pre-hf001-production-0852bae5` as the immutable revision reference. Recreate the same web services with prior images, verify SHA, mounts and health, then repeat baseline checks. The old source lacks the new quotation detail guard. Keep that exposure restricted pending security review. Preserve records and volumes. No database reversal.
+
+## Historical implementation ledger
 
 ## Development log | HOTFIX-001-FIX-03 | 2026-12-27
 
-Use the [current audit, verification and acceptance runbook](HOTFIX-001-FIX-03.md). GitHub mejomba and live origin/mejomba_dev a29043257b93d84afe45676f36166bd3a1b64b92 verified. The local backup `backup/pre-hotfix-001-fix-03-fe9174f8` matches fe9174f8a9b2756cc9a6b3c4b0bcee8517a0d904.
+See the [FIX-03 audit and historical execution runbook](HOTFIX-001-FIX-03.md). GitHub mejomba and live origin/mejomba_dev a29043257b93d84afe45676f36166bd3a1b64b92 verified. The local backup `backup/pre-hotfix-001-fix-03-fe9174f8` matches fe9174f8a9b2756cc9a6b3c4b0bcee8517a0d904.
 
 **Owner report on fe9174f8.** All FIX-02 tests passed after restarting the isolated web service. The earlier integrated failure occurred with stale served code. The owner confirmed description import, replacement, cancellation and clearing. No fresh count breakdown or separate integration approval was supplied. This supersedes the earlier pending test status for FIX-02. Historical Codex results remain separate.
 
@@ -99,10 +160,10 @@ Use only http://127.0.0.1:11001 on the owner host. Sign in at http://127.0.0.1:1
 6. Sales must get 404 at http://127.0.0.1:11001/factor/prefactor/8103/json/. In a private window signed out, JSON must redirect to login. Sign in as hf001denied. Expect 403 at safe creation, 404 for 8101 JSON and no unauthorized save.
 7. Test desktop and mobile in RTL and LTR. Verify readable labels, Tab and Space, no new overlap or clipping, accessible Save Draft and footer total. Record PASS, FAIL or BLOCKED per step with date, role, screen, draft ID and sanitized evidence. Any discrepancy needs review. See the FIX-02 log for subsequent owner results.
 
-## Release and rollback
+## Historical FIX-01 release and rollback
 
 No migration, production seed, worker, dependency or frontend build is required. Playwright is a lab-only tool. After owner acceptance, recheck the remote head and review the entire range from a2904325 including the access correction. Retest any changed baseline. Integration into mejomba_dev requires explicit authorization. Do not ship the original branch, cherry-pick alone or the scheduling branch. Main and production remain separate owner decisions. If rollback is authorized, restore the previous application and template together, retaining document scope protection. No data reversal or volume deletion.
 
-## Revision ledger
+## Historical FIX-01 revision ledger
 
 Verified application, scope guard, browser regression and acceptance evidence commit 2c486bee5ec7e988025cf960955a175d40b269ee follows the corrected cherry-pick d1fd62baf9e2719974b90ceb0e02919b852763af. The final ledger commit changes this document only. Identify the active checkout with `git -C /tmp/hf001fix rev-parse HEAD`. The branch must include both application commits. No push, merge, production deployment or owner acceptance has occurred.
