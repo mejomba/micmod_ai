@@ -1,5 +1,121 @@
 # HOTFIX-001 | Safe Factor quotation inheritance
 
+## Development log and acceptance | Quotation navigation | 2026-12-28
+
+**Owner accepted all 270 checks on 2026-12-28 and authorized publication only to `mejomba_dev`.** Tested implementation `72c94ac711b8542f6d1dbaf6a5120d315b919778` descends directly from `7fc30d936fcc564b89b7bd24ca8935ca17a5c37d`, preserved as `backup/pre-quotation-to-safe-factor-7fc30d93`. The publication follow-up changes this document only. Earlier HOTFIX-001 acceptance and deferred findings below remain historical records.
+
+### Accepted evidence
+
+The owner ran verification in the isolated lab. Codex inspected the three logs below without repeating any runtime checks. The revision attribution comes from the owner handoff.
+
+| Evidence | Outcome |
+| --- | --- |
+| `/tmp/hf001lab/quotation-django-cjemFc` | Clean Django suite 234/234 passed. Creation and teardown of test_portal_test logged. Six system check issues reported. |
+| `/tmp/hf001lab/navigation-oKp6TT` | Authenticated runtime check and 13/13 integrated Chrome groups passed, including authorization denials, failed import recovery and ten save/reload flows. |
+| `/tmp/hf001lab/navigation-final-orm.log` | 10/10 ORM checks passed for synthetic drafts 43–52 in portal_test. |
+| Owner report | JavaScript 5/5, Chrome component 1/1 and manual MAN-01–MAN-07 7/7 passed. |
+
+Drafts 43–50 cover manual selection flows. The Quotation detail Create Factor button for 8301 produced draft 51. The list plus action for 8302 produced draft 52. Both opened `/factor/view/safe/?q_id=<id>` in a new tab. Opening the form imports the authorized source without creating a Factor or reserving inventory. Explicit Save Draft persists the selected link and imported or edited values.
+
+The browser log still reports null `classList` access, `dueDate.flatpickr is not a function` and `module is not defined`. These known errors did not block the accepted scenarios. Their wider impact remains unverified. Production behavior, live Sepidar connectivity and cold-cache ERP interoperability remain unverified. No production rollout is authorized.
+
+The detail action, hidden fallback and datatable plus used legacy creation. Changing the links alone would miss the safe form's Select2 quotation control. The older q_id helper expects an input and the payment editor previously fetched just the terms. Both links now open the same safe create URL in a new tab. Existing Factor links, list configuration, queries, legacy routes and deferred AUD findings remain unchanged.
+
+On fresh GET, SafeFactorView requires an editable quotation field and a single canonical positive ID in the existing quotation access scope. Mixed legacy parameters are rejected. After Select2 initialization the form calls the existing HOTFIX-001 handler once. The payment editor uses its normal event instead of making another request. The form stays inert until supply fragments load. Only then is the initial quotation linked. A failed navigation import alerts and returns to blank creation, discarding unsaved edits. A draft POST on this URL checks the original and selected quotation, allowing authorized replacements. Bound forms do not auto-import. No new fields, financial rules, migrations, seeds, dependencies, workers or builds. Serve the changed payment script with the templates. Roll back together to the backup revision in isolation, preserving all drafts and source records.
+
+### Owner verification in the existing isolated lab
+
+Use Bash in one session with exclusive access to hf001fix. Stop on any mismatch, failure, skip, unexpected DB prompt or absent prerequisite. Preserve prior evidence and drafts. No production, port 1000, external ERP, reseeding or concurrent tests. Require existing 8101–8103, 8201–8203 and 8301–8303 fixtures. Record the current web mount and media before changing the isolated web service. The existing portal wrapper supplies isolated Sepidar settings. Both wrappers need a final Compose override because their default source is the previous worktree.
+
+```bash
+set -euo pipefail
+cd /tmp/hf-quotation-safe
+l=/tmp/hf001lab
+test "$(git branch --show-current)" = hotfix/quotation-to-safe-factor
+test "$(git rev-parse HEAD^)" = 7fc30d936fcc564b89b7bd24ca8935ca17a5c37d
+test -z "$(git status --porcelain)"
+git rev-parse HEAD
+test -x "$l/dc" && test -x "$l/portal" || exit 1
+test "$(stat -c %a "$l/credentials.json")" = 600
+test -d "$l/node_modules/playwright-core"
+test -x /usr/bin/google-chrome
+"$l/portal" ps
+test "$(docker port hf001fix-nginx-1 8000/tcp)" = 127.0.0.1:11001
+test "$(docker network inspect hf001fix_live --format '{{.Internal}}')" = true
+for svc in web db redis nginx; do
+  cid=$("$l/portal" ps -q "$svc")
+  test "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$cid")" = hf001fix
+  docker inspect -f '{{.Name}} {{.State.Status}} {{range .Mounts}}{{.Source}} -> {{.Destination}} {{end}}{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$cid"
+done
+```
+
+Require running services, healthy DB and Redis, private hf001fix_postgres_data, only hf001fix_live for web/db/redis and only the lab frontend additionally for nginx. Confirm the lab can be temporarily repointed and compare HEAD with the handoff. Keep the override path for repeat commands.
+
+```bash
+override=$(mktemp "$l/quotation-XXXXXX.yml")
+media=$(mktemp -d "$l/media-XXXXXX")
+printf 'services:\n  web:\n    volumes:\n      - %s:/app\n      - %s:/app/media\n' "$PWD" "$media" > "$override"
+echo "$override"
+nav() { "$l/portal" -f "$override" "$@"; }
+runweb() { "$l/dc" -f "$override" run --rm --no-deps --pull never -T web python manage.py "$@"; }
+guard="from django.db import connection as c; assert (c.vendor,c.settings_dict['HOST'],c.settings_dict['NAME'],c.creation._get_test_db_name())==('postgresql','db','portal_test','test_portal_test') and c.settings_dict['TEST'].get('MIGRATE', True)"
+runweb shell -c "$guard"
+dbread() { nav exec -T db psql -X -v ON_ERROR_STOP=1 -U portal_test -d portal_test -Atc "$1"; }
+test "$(dbread 'SELECT current_database()')" = portal_test
+absent() { test "$(dbread "SELECT count(*) FROM pg_database WHERE datname='test_portal_test'")" = 0; }
+absent
+runweb test factor micmod_base payment inquiry order.test_trade_payment_filters order.test_trade_payment_schedule order.test_trade_payment_schedule_orm -v 2
+absent
+node --test factor/tests_js/*.cjs inquiry/tests_js/*.cjs tools/test_trade_payment_calendar.js
+python3 factor/browser_hotfix_001.py
+```
+
+Expect 234 clean Django tests including 25 in factor.test_hotfix_001 (six new), five JavaScript checks and one Chrome component check. The Django context tests isolate form construction. Verify actual GET behavior below. Optional targeted diagnosis only with `absent && runweb test factor.test_hotfix_001 -v 2 && absent`.
+
+```bash
+nav up -d --no-deps --no-build --pull never --force-recreate web
+nav restart nginx
+for f in factor/views.py factor/templates/factor/safe_factor_create.html factor/static/factor/js/sale_conditions.js micmod_base/views.py micmod_base/templates/micmod-base/quotation/view.html factor/templates/factor/partial/sale_conditions_editor.html; do
+  nav exec -T web cat "/app/$f" | cmp - "$f"
+done
+webmanage() { nav exec -T web python manage.py "$@"; }
+webmanage shell -c "$guard; from django.db import connections; s=connections['sepidar'].settings_dict; assert (s['HOST'],s['NAME'])==('db','hf001_stock')"
+webmanage migrate --check
+curl --retry 10 --retry-connrefused --retry-delay 2 -fsS -o /dev/null http://127.0.0.1:11001/account/login/
+portal_check() { NODE_PATH="$l/node_modules" HF001_CREDENTIALS="$l/credentials.json" node factor/browser_hotfix_001_portal.cjs "$@"; }
+counts="from factor.models import Factor, FactorItem, FactorItemSupplyLocation; print([m.objects.count() for m in (Factor,FactorItem,FactorItemSupplyLocation)])"
+before=$(webmanage shell -c "$counts" | tail -1)
+portal_check --verify-runtime
+after=$(webmanage shell -c "$counts" | tail -1)
+test "$before" = "$after"
+log=$(mktemp "$l/navigation-XXXXXX")
+portal_check | tee "$log"
+test "$(grep -c '^PASS ' "$log")" = 13
+ids=$(sed -nE 's|^PASS quotation navigation [0-9]+ /factor/view/safe/([0-9]+)/$|\1|p' "$log" | paste -sd, -)
+nav exec -T -e NAV_IDS="$ids" web python manage.py shell -c "
+import os
+from factor.models import Factor
+ids = list(map(int, os.environ['NAV_IDS'].split(',')))
+assert len(ids) == len(set(ids)) == 2
+for pk, q, tax, total in zip(ids, [8301,8302], [510,0], [5610,5640]):
+    f = Factor.objects.get(pk=pk, q_id=q, creator_user__username='hf001sales')
+    assert f.payment[-2:] == (tax,total)
+    assert (f.is_official,f.description,f.payment_method) == (f.q.is_official,f.q.description,f.q.payment_method)
+    assert f.factoritem_set.get().qi_id == f.q.quotation.get().pk
+    print('PASS navigation draft', pk)"
+```
+
+Require authenticated HTML, actual versioned payment script, default, JSON and 8301 import with unchanged counts before the full run. Expect 13 integrated groups including the previous ten, two real link popups and a rejection group with one deliberate supply abort. Ten new drafts total. The driver opens Select2 only when closed after cancellation. Check both new ORM passes and use the existing [FIX-03 saved row checks](HOTFIX-001-FIX-03.md#5-additive-pricing-samples-integrated-suite-and-saved-rows) for the eight selection IDs from this log, starting at the selection ID extraction only. Do not repeat fixtures or browser commands. Record revision, counts, new IDs, unexpected console errors and manual results separately.
+
+### Manual acceptance matrix
+
+Use http://127.0.0.1:11001/account/login/ as hf001sales (sales_user, quotation view, Factor and item add/change/view with cp_factor_sales and cp_factor_item_sales). Use hf001denied in private browsing. Use the same host for each path. Keep tax adjustments and additions zero.
+
+1. On /micmod_base/quotation/view/8301 click Create Factor beside the return link. Expect a new tab at /factor/view/safe/?q_id=8301, one GET to /factor/prefactor/8301/json/, no draft POST or advance. Check selected ID, customer 77001, Rial, sale type 53, Cash, HF02 Alpha and checked Type 1. Check HF02-A, 3 × 2000, unit discount 100, document 10%, supply choices, tax 510 and footer 5610. Expand terms for 2244 and 3366 due 2027-02-01.
+2. On /micmod_base/quotations/list?q=sales_user check search, filters, pagination, other actions and existing Factor links. Click the unchanged plus in row 8302. Expect /factor/view/safe/?q_id=8302 in a new tab with one corresponding JSON GET, same customer/currency/sale type, Three Months, HF02 Beta, unchecked, HF02-B, 4 × 1500, 60 and 2%, tax 0, total 5640, terms 1692 and 3948 due 2027-02-02. Repeat both paths for the opposite ID. Check RTL and narrow layout with no clipped controls.
+3. On 8301 edit description, choose 8302 and cancel before replacement. Verify all edits and 8301 remain. Retry, confirm both prompts, then return to 8301. Replace with 8303 to verify blank pricing and description, unchecked, HF02-C, 5 × 800, 20 and 5%, total 3700. Check no stale rows or terms. Save Draft explicitly after a confirmed replacement. Refresh /factor/view/safe/<new-id>/ and verify the replacement and schedule. Never advance, allocate or submit to Sepidar.
+4. Open /factor/view/safe/ without parameters. Expect blank quotation and Two Months. Confirm manual selection works. As sales use q_id=invalid, 999999999 and 8103 on the creation URL. Require 404 without details. As hf001denied require 403 for creation with 8301. A blocked supply request must alert and return to blank creation. Any duplicate import, stale link, unexpected write or permission disclosure blocks acceptance.
+
 ## Final owner acceptance | 2026-12-28
 
 **Accepted by the owner. Publication, main integration and production deployment remain pending separate approval.** This record supersedes the earlier pending gates and release recommendations below. The original implementation, test-only correction and test history remain available. No successful test was rerun for documentation.

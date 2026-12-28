@@ -1,19 +1,21 @@
 """HOTFIX-001: quotation import and the safe Factor form boundary."""
 import json
 from datetime import date
+from pathlib import Path
 from types import SimpleNamespace as NS
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.http import Http404
 from django.core.exceptions import PermissionDenied
 from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.urls import reverse
 
 from extra_data.models import Customer
 from micmod_base.base import Currency
 from micmod_base.models import Month, Quotation, SaleType
 from .forms import FactorEditForm, FactorModelForm
-from .models import Factor
+from .models import Factor, FactorItem, FactorItemSupplyLocation
 from .views import SafeFactorView, prefactor_json
 
 
@@ -59,6 +61,24 @@ class ImportTests(SimpleTestCase):
         request = RequestFactory().get('/factor/prefactor/1/json/', HTTP_HOST='localhost')
         request.user = NS(is_authenticated=False)
         self.assertEqual(prefactor_json(request, 1).status_code, 302)
+
+    def test_detail_and_fallback_create_links(self):
+        template = Path(__file__).resolve().parents[1] / 'micmod_base/templates/micmod-base/quotation/view.html'
+        html = template.read_text()
+        link = '''href="{% url 'factor:safe.factor.view' %}?q_id={{ form.instance.pk }}" target="_blank"'''
+        self.assertEqual(html.count(link), 2)
+        self.assertIn("{% url 'factor:factor.view' factor.pk %}", html)
+
+    def test_datatable_create_links(self):
+        from micmod_base.views import QuotationListDatatable
+
+        for pk in (8301, 8302):
+            row = {}
+            source = MagicMock(pk=pk, id=pk, last_work_flow=None, customer_party_id=None, cancel=False)
+            with patch('micmod_base.views.render_quotation_inquiry_timing'), patch('micmod_base.views.to_jalali_date'):
+                QuotationListDatatable().customize_row(row, source)
+            self.assertIn(f'href="/factor/view/safe/?q_id={pk}" target="_blank"', row['factor_create'])
+            self.assertIn('ki-plus-circle', row['factor_create'])
 
     def test_no_role(self):
         view = SafeFactorView()
@@ -198,3 +218,66 @@ class FactorSaveTests(TestCase):
         request.user = outsider
         with self.assertRaises(Http404):
             prefactor_json(request, source.pk)
+
+
+class QuotationNavigationTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username='navigation-sales')
+        currency = Currency.objects.create(title='HF', title_en='HF')
+        customer = Customer.objects.create(title='Navigation', sepidar_party_id=77)
+        self.source = Quotation.objects.create(
+            currency_ref=currency, customer_party_id=customer,
+            creator_user=self.user, request_date=date(2026, 1, 1),
+            sale_type=SaleType.objects.create(
+                number=1, title='Navigation', currency=currency, month=Month.objects.create(title='HF')))
+        self.url = reverse('factor:safe.factor.view')
+        self.view = SafeFactorView()
+        self.view.object = None
+
+    def context(self, params, allowed=('q',)):
+        from core.views import BaseView
+
+        self.view.request = RequestFactory().get(self.url, params)
+        self.view.request.user = self.user
+        form = FactorEditForm(allowed_fields=allowed)
+        with patch.object(BaseView, 'get_context_data', return_value={'form': form}), patch.object(
+                self.view, '_build_item_formset'):
+            return self.view.get_context_data()
+
+    def test_initial_get_marks_only_authorized_source_without_writes(self):
+        models = (Factor, FactorItem, FactorItemSupplyLocation)
+        before = [model.objects.count() for model in models]
+        self.assertNotIn('data-initial-quotation', str(self.context({})['form']['q']))
+        context = self.context({'q_id': self.source.pk})
+        self.assertIn(f'data-initial-quotation="{self.source.pk}"', str(context['form']['q']))
+        self.assertFalse(context['form']['q'].value())
+        self.assertFalse(context['allow_next'])
+        self.assertEqual([model.objects.count() for model in models], before)
+
+    def test_invalid_missing_record_and_out_of_scope(self):
+        for value in ('', 'invalid', '0', '-1', '9' * 40, [1, 2], self.source.pk + 100):
+            with self.subTest(value=value), self.assertRaises(Http404):
+                self.context({'q_id': value})
+        with self.assertRaises(PermissionDenied):
+            self.context({'q_id': self.source.pk}, allowed=())
+        self.user = get_user_model().objects.create_user(username='navigation-outsider')
+        with self.assertRaises(Http404):
+            self.context({'q_id': self.source.pk})
+
+    def test_mixed_navigation_does_not_run_legacy_lookup(self):
+        for key in ('pk', 'from', 'view_name'):
+            request = RequestFactory().get(self.url, {'q_id': self.source.pk, key: '1'})
+            with self.assertRaises(Http404):
+                self.view.dispatch(request)
+
+    def test_navigation_requires_explicit_draft_and_authorized_selection(self):
+        url = f'{self.url}?q_id={self.source.pk}'
+        for data, error in (({}, PermissionDenied), ({'next': '1'}, PermissionDenied),
+                            ({'draft': '1', 'send_factor_to_sepidar': '1'}, PermissionDenied),
+                            ({'draft': '1', 'q': self.source.pk + 100}, Http404)):
+            request = RequestFactory().post(url, data)
+            request.user = self.user
+            self.view.request = request
+            with self.assertRaises(error):
+                self.view.post(request)
+        self.assertFalse(Factor.objects.exists())

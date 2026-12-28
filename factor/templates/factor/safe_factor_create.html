@@ -1067,6 +1067,11 @@ document.addEventListener("click", e => {
         }
 
         $(function () { initSelect2(document); });
+        $(function () {
+          const source = document.querySelector('#main-form select[name="q"][data-initial-quotation]');
+          if (!source) return;
+          window.select2Handlers.prefactorSelected({id: source.dataset.initialQuotation}, $(source));
+        });
 
 })
 
@@ -1474,20 +1479,37 @@ function renumberRows() {
 
         window.select2Handlers = window.select2Handlers || {};
         window.select2Handlers.prefactorSelected = function (data, $el) {
+          const source = $el[0];
+          const navigation = source.hasAttribute('data-initial-quotation');
+          if (navigation) source.form.inert = true;
           // /prefactor/0/json/  →  /prefactor/<id>/json/
           var url = $el.data('detail-url').replace(/\/0\//, '/' + data.id + '/');
 
-          debugger;
-            console.log("debugger")
-          fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+          return fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (r) {
               if (!r.ok) throw new Error('HTTP ' + r.status);
               return r.json();
             })
-            .then(fillFactorFromPrefactor)
+            .then(async function (pre) {
+              if (navigation && (String(pre.id) !== String(data.id) || !Array.isArray(pre.rows) ||
+                  !Array.isArray(pre.sale_type_multi_condition))) throw new Error('Invalid quotation');
+              const editor = document.getElementById('sac-root');
+              if (navigation && editor && editor.dataset.sacInit !== '1') throw new Error('Payment editor unavailable');
+              const supplies = await fillFactorFromPrefactor(pre);
+              if (navigation) {
+                if (supplies.includes(false)) throw new Error('Supply unavailable');
+                if (!$el.hasClass('select2-hidden-accessible')) throw new Error('Quotation selector unavailable');
+                // A change updates Select2 without triggering a second select/import.
+                if (!source.value) $el.append(new Option(data.id, data.id, true, true)).trigger('change');
+                if (source.value !== String(data.id)) throw new Error('Quotation mismatch');
+                source.form.inert = false;
+              }
+            })
             .catch(function (e) {
               console.error('prefactor fetch failed', e);
               alert('خطا در دریافت اطلاعات پیش‌فاکتور');
+              // Discard any partial rows and terms before allowing another selection.
+              if (navigation) window.location.replace(window.location.pathname);
             });
         };
 
@@ -1514,7 +1536,7 @@ function renumberRows() {
           });
           // ردیف‌ها
           clearExistingRows();
-          (pre.rows || []).forEach(addFactorRowFromData);
+          const supplies = (pre.rows || []).map(addFactorRowFromData);
           if (typeof renumberRows === 'function') renumberRows();
           refreshOfficialPrices();
           // The factor payment editor listens for this event and copies the
@@ -1524,6 +1546,7 @@ function renumberRows() {
               detail: {conditions: pre.sale_type_multi_condition}
             }));
           }
+          return Promise.all(supplies);
         }
 
         function setSimple(name, value) {
@@ -1607,23 +1630,21 @@ function renumberRows() {
           });
 
         // لود ویجت محل تامین برای این ردیف بر اساس کالا و تعداد
-          loadSupplyFragment(row, rowData.goods_id, rowData.quantity, idx);
-
-          return row;
+          return loadSupplyFragment(row, rowData.goods_id, rowData.quantity, idx);
         }
 
         var SUPPLY_FRAGMENT_URL = '/factor/supply-fragment/';
         var SP_PANEL_SELECTOR = '.sp-panel-body';   // ← کانتینر بدنه‌ی پنل را با نام واقعی خودت عوض کن
 
         function loadSupplyFragment(row, goodsId, quantity, idx) {
-          if (!goodsId) return;
+          if (!goodsId) return false;
           var cell = row.querySelector('.sp-cell');
-          if (!cell) return;
+          if (!cell) return false;
           var panel = cell.querySelector(SP_PANEL_SELECTOR) || cell;
 
           var params = new URLSearchParams({ sku: goodsId, quantity: quantity || 0 , form_index: idx});
 
-          fetch(SUPPLY_FRAGMENT_URL + '?' + params.toString(),
+          return fetch(SUPPLY_FRAGMENT_URL + '?' + params.toString(),
                 { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (r) {
               if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -1632,8 +1653,9 @@ function renumberRows() {
             .then(function (html) {
               panel.innerHTML = html;                          // فقط بدنه‌ی پنل
               if (typeof updateCell === 'function') updateCell(cell);   // sync چیپ‌ها و footer
+              return !!panel.querySelector('.sp-data');
             })
-            .catch(function (e) { console.error('supply fragment failed', e); });
+            .catch(function (e) { console.error('supply fragment failed', e); return false; });
         }
         //=================================================================
     </script>

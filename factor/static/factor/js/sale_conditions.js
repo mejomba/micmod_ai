@@ -482,7 +482,9 @@
     }
     // Handles create links (?q_id, ?pk or ?from) that pre-select a quotation
     // without emitting a Select2 event, and keeps saved factors untouched.
-    if(documentType==='factor' && !documentId && initialManual.length===0){
+    // Safe create imports the whole document and emits sac:prefactor-loaded once.
+    if(documentType==='factor' && !documentId && initialManual.length===0 &&
+       root.dataset.safeQuotation!=='1'){
       const params=new URLSearchParams(window.location.search);
       const initialPk=params.get('q_id')||params.get('from')||params.get('pk');
       if(initialPk && /^\d+$/.test(initialPk)){
