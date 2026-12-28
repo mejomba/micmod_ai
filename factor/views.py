@@ -1383,16 +1383,46 @@ class SafeFactorView(LoginRequiredMixin, BaseView):
     def get_success_url(self):
         return reverse_lazy('factor:safe.factor.view', kwargs={'pk': self.object.pk})
 
+    @staticmethod
+    def _navigation_field(form):
+        field = form.fields.get('q')
+        if not field or field.disabled or field.widget.is_hidden:
+            raise PermissionDenied
+        return field
+
+    def _navigation_quotation(self, values):
+        if len(values) != 1:
+            raise Http404
+        value = values[0]
+        if (not value.isascii() or not value.isdecimal() or value.startswith('0')
+                or len(value) > 19 or int(value) > 2**63 - 1):
+            raise Http404
+        scope = Quotation.objects.get_access_object(self.request.user, q='all', lst=False)
+        if not scope.filter(pk=int(value)).exists():
+            raise Http404
+        return value
+
     def post(self, request, *args, **kwargs):
         if self.object is None:
             is_new = True
         else:
             is_new = False
 
+        if is_new and 'q_id' in request.GET:
+            if 'draft' not in request.POST or any(key in request.POST for key in (
+                    'next', 'back', 'change_user', 'send_factor_to_sepidar')):
+                raise PermissionDenied
+            # A confirmed replacement may differ from the original link.
+            original = self._navigation_quotation(request.GET.getlist('q_id'))
+            if request.POST.getlist('q') != [original]:
+                self._navigation_quotation(request.POST.getlist('q'))
+
         self.get_form_kwargs()
 
         self.object = self.get_object()
         form = self.get_form()
+        if is_new and 'q_id' in request.GET:
+            self._navigation_field(form)
         if not form.is_valid():
             return self.render_to_response(self.get_context_data(form=form))
         form.instance.extra_data.request = self.request
@@ -1646,6 +1676,7 @@ class SafeFactorView(LoginRequiredMixin, BaseView):
         print('get context data')
         context = super().get_context_data(**kwargs)
         context['f_warning'] = []
+        context['safe_quotation_navigation'] = not self.object and 'q_id' in self.request.GET
 
         if self.request.method == "POST":
             for f in context['form_s'].forms:
@@ -1709,6 +1740,10 @@ class SafeFactorView(LoginRequiredMixin, BaseView):
             )
             if not self.object:
                 self.template_name = 'factor/safe_factor_create.html'
+                if 'q_id' in self.request.GET:
+                    field = self._navigation_field(context['form'])
+                    field.widget.attrs['data-initial-quotation'] = self._navigation_quotation(
+                        self.request.GET.getlist('q_id'))
 
         context["factor"] = self.object
         context["object"] = self.object
@@ -1719,6 +1754,10 @@ class SafeFactorView(LoginRequiredMixin, BaseView):
 
     @timer
     def dispatch(self, request, *args, **kwargs):
+        # Never combine safe navigation with a legacy lookup or method dispatch.
+        if 'pk' not in kwargs and 'q_id' in request.GET and any(
+                key in request.GET for key in ('pk', 'from', 'view_name')):
+            raise Http404
         view_name = self.request.GET.get('view_name', None)
         if view_name in self.__class__.safe_methods and hasattr(self, view_name):
             method = getattr(self, view_name)

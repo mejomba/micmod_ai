@@ -2,6 +2,7 @@
 {# The JSONField is rendered as a hidden ModelForm field elsewhere in the form. #}
 {% if form.sale_type_multi_condition or form.instance.sale_type_multi_condition %}
 <section class="card shadow-sm sac-card" id="sac-root" dir="rtl" data-document-type="{{ sac_document_type|default:'factor' }}"
+         {% if safe_quotation_navigation %}data-safe-quotation="1"{% endif %}
          data-editable="{% if form.sale_type_multi_condition and not form.sale_type_multi_condition.field.disabled %}1{% else %}0{% endif %}"
          data-document-id="{{ form.instance.pk|default:'' }}"
          data-initial-multi="{% if form.instance.sale_type_id == 53 %}1{% else %}0{% endif %}"
@@ -60,7 +61,7 @@
 {% sale_cheque_rmb_config form sac_document_type|default:"factor" as sac_cheque_config %}
 {{ sac_cheque_config|json_script:"sac-cheque-rmb-config" }}
 <link rel="stylesheet" href="{% static 'factor/css/sale_conditions.css' %}?v=rmb3">
-<script defer src="{% static 'factor/js/sale_conditions.js' %}"></script>
+<script defer src="{% static 'factor/js/sale_conditions.js' %}{% if safe_quotation_navigation %}?v=safe-quotation-1{% endif %}"></script>
 <script defer src="{% static 'factor/js/sale_rmb_display.js' %}"></script>
 <script defer src="{% static 'factor/js/sale_cheque_rmb.js' %}?v=1"></script>
 {% endif %}
