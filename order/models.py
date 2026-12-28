@@ -2132,3 +2132,42 @@ class InventoryPurchaseInvoiceItem(models.Model):
     tracingref = models.IntegerField(_("tracingref"), null=True, blank=True)
     pruchaseorderitemref = models.IntegerField(_("pruchaseorderitemref"), null=True, blank=True)
     netprice = models.DecimalField(_("netprice"), max_digits=19, decimal_places=4, null=True, blank=True)
+
+
+class MarketPurchaseAttempt(models.Model):
+    class State(models.TextChoices):
+        SENDING = 'sending'
+        SUCCESS = 'success'
+        REJECTED = 'rejected'
+        UNKNOWN = 'unknown'
+        RECONCILED = 'reconciled_success'
+        ABSENT = 'confirmed_absent'
+
+    submission_id = models.UUIDField(primary_key=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    fingerprint = models.CharField(max_length=64)
+    supplier_ref = models.PositiveBigIntegerField()
+    state = models.CharField(max_length=20, choices=State.choices, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    invoice_id = models.PositiveBigIntegerField(unique=True, null=True)
+    invoice_number = models.CharField(max_length=64, blank=True)
+    outcome = models.JSONField(default=dict)
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name='+')
+    reviewed_at = models.DateTimeField(null=True)
+    evidence = models.JSONField(default=dict)
+    justification = models.TextField(blank=True)
+
+
+class MarketPurchaseAttemptLine(models.Model):
+    attempt = models.ForeignKey(MarketPurchaseAttempt, related_name='lines', on_delete=models.PROTECT)
+    order = models.ForeignKey(OrderBazar, related_name='purchase_attempt_lines', on_delete=models.PROTECT)
+    item_ref = models.PositiveBigIntegerField()
+    quantity = models.PositiveBigIntegerField()
+    snapshot = models.JSONField()
+    invoice_line_id = models.PositiveBigIntegerField(unique=True, null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=('attempt', 'order'), name='unique_market_attempt_order'),
+        ]
