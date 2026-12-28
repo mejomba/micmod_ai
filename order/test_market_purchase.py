@@ -5,25 +5,26 @@ from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Event
+from threading import Barrier, Event
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied
 from django.core.management import call_command, CommandError
 from django.db import connection, connections, transaction
 from django.test import RequestFactory, TransactionTestCase, override_settings
-from django.urls import reverse
+from django.urls import resolve, reverse
 from requests import Timeout
 
 from extra_data.models import Item, PurchaseGroup
 from sepidar.api_call import SepidarApiCall
 from .market_purchase import Attempt, Line, PurchaseError, State, reconcile, stamp, submit, unresolved
-from .models import OrderBazar
-from .views import OrderAndSepidar
+from .models import Order, OrderBazar, SepidarOrderDocument
+from .views import BazarOrderForBuyFactorDataTableListView, NewBazarOrderDataTableListView, OrderAndSepidar
 
 
 def invoice(*pairs, invoice_id=901):
@@ -51,6 +52,9 @@ class MarketTests(TransactionTestCase):
         Item.objects.bulk_create(items)
         self.a, self.b = [OrderBazar.objects.create(item=i, quantity=1000.0, creator_user=self.actor)
                           for i in items]
+        offline = patch('requests.sessions.Session.request', side_effect=AssertionError('Outbound HTTP disabled'))
+        offline.start()
+        self.addCleanup(offline.stop)
         self.transport_method = SepidarApiCall.send_market_purchase
         transport = patch.object(SepidarApiCall, 'send_market_purchase', return_value=reply((71, 1000)))
         self.send = transport.start()
@@ -310,3 +314,206 @@ class MarketTests(TransactionTestCase):
             reconcile(attempt.pk, self.admin, dict(proof, decision='success', invoice=invoice((71, 1000))), 'wrong')
         self.assertTrue(unresolved([self.a.pk]))
         self.send.assert_called_once()
+
+    def same_pk_legacy(self):
+        # The second market PK avoids the existing warehouse list's 0/1 route markers.
+        return Order.objects.bulk_create([Order(
+            pk=self.b.pk, item=self.a.item, is_bazar=True, quantity=400,
+            creator_user=self.admin, final_quantity_db=400,
+        )])[0]
+
+    def legacy_form(self):
+        return {'supplier': '81', 'currency': '1', 'rate': 1, 'tax': 0, 'discount': 0,
+                'total_price': 800, 'form-0-quantity': 0, 'form-1-portal_order_id': self.b.pk,
+                'form-1-itemref': 71, 'form-1-quantity': 400, 'form-1-price': 2}
+
+    def purchase(self, data, handler=None):
+        url = reverse('order:order_and_sepidar')
+        if handler:
+            url += '?view_name=' + handler
+        req = RequestFactory().post(url, data, content_type='application/json')
+        req.user = self.actor
+        response = resolve(req.path).func(req)
+        self.assertEqual(response.status_code, 201, response.content)
+        return response
+
+    def legacy_purchase(self):
+        # Keep the actual Sepidar login, payload builder and response adapter in the path.
+        login = SimpleNamespace(ok=True, json=lambda: {'access': 'synthetic-market-token'})
+        result = SimpleNamespace(ok=True, json=lambda: invoice((71, 400), invoice_id=902))
+        with patch.object(SepidarApiCall, 'token', ''), patch.object(SepidarApiCall, 'headers', {}), \
+                patch('django.core.cache.cache.get', return_value=None), patch('django.core.cache.cache.set'), \
+                patch('sepidar.api_call.requests.post', side_effect=[login, result]) as post:
+            self.purchase(self.legacy_form())
+        endpoints = SepidarApiCall.endpoints[settings.SEPIDAR_CUSTOM_API_VERSION]
+        auth, purchase = post.call_args_list
+        self.assertEqual(auth.args[0], endpoints['login'])
+        self.assertEqual(set(auth.kwargs), {'data'})
+        self.assertEqual(purchase.args[0], endpoints['inventory_purchase_invoice'])
+        self.assertEqual(set(purchase.kwargs), {'headers', 'json'})
+        self.assertEqual(purchase.kwargs['headers']['Authorization'], 'Bearer synthetic-market-token')
+        payload = purchase.kwargs['json']
+        self.assertEqual(int(payload['vendordlref']), 81)
+        row, = payload['inventorypurchaseinvoice_item']
+        self.assertEqual((row['itemref'], row['quantity'], row['fee']), (71, 400, 2))
+
+    def assert_independent(self, legacy):
+        legacy.refresh_from_db()
+        self.b.refresh_from_db()
+        self.assertEqual(legacy.pk, self.b.pk)
+        self.assertEqual((legacy.quantity, legacy.buy_factor_quantity_in_sepidar), (400, 400))
+        self.assertEqual(legacy.buy_factors, [{'(902, 123)': [9020, 400]}])
+        self.assertEqual((self.b.quantity, self.b.buy_factor_quantity_in_sepidar), (1000, 1000))
+        self.assertEqual(self.b.buy_factors, [{'(901, 123)': [9010, 1000]}])
+        self.assertEqual(Attempt.objects.get().invoice_id, 901)
+        self.assertEqual(Line.objects.get().order, self.b)
+        self.assertEqual(Line.objects.get().invoice_line_id, 9010)
+        self.send.assert_called_once()
+
+    def test_purchase_page_and_table_pairing(self):
+        legacy = self.same_pk_legacy()
+        for name, template, table, source, selector in (
+            ('bazar_buyfactor.view', 'bazar_view.html', BazarOrderForBuyFactorDataTableListView,
+             legacy, 'order:bazar.order.for.buyfactor.list.datatable'),
+            ('new_bazar_buyfactor.view', 'new_bazar_view.html', NewBazarOrderDataTableListView,
+             self.b, 'order:new_bazar_order.list.datatable'),
+        ):
+            page = resolve(reverse('order:' + name)).func.view_class
+            self.assertEqual(page.template_name, 'order/' + template)
+            self.assertIs(resolve(reverse(selector)).func.view_class, table)
+            self.assertIsInstance(table().get_initial_queryset().get(pk=source.pk), type(source))
+            html = (Path(__file__).parent / 'templates' / 'order' / template).read_text()
+            self.assertIn(selector, html)
+            self.assertIn('form.bazar_supplier', html)
+            if source is legacy:
+                self.assertIn("'/order/ajax/order_and_sepidar/'", html)
+                self.assertNotIn('submission_id', html)
+                self.assertNotIn('market_snapshot_', html)
+            else:
+                self.assertIn('view_name=bazar_buy_factor', html)
+                self.assertIn('data.submission_id', html)
+                self.assertIn('market_snapshot_', html)
+
+    def test_legacy_tokenless_purchase_preserves_same_pk_market(self):
+        legacy = self.same_pk_legacy()
+        before = OrderBazar.objects.values().get(pk=legacy.pk)
+        self.legacy_purchase()
+        legacy.refresh_from_db()
+        self.assertEqual(legacy.buy_factor_quantity_in_sepidar, 400)
+        self.assertEqual(legacy.buy_factors, [{'(902, 123)': [9020, 400]}])
+        self.assertEqual(legacy.editor_user, self.actor)
+        self.assertTrue(legacy.change_logs.filter(action=2).exists())
+        self.assertEqual(OrderBazar.objects.values().get(pk=legacy.pk), before)
+        self.assertFalse(Attempt.objects.exists())
+        self.assertFalse(Line.objects.exists())
+        self.send.assert_not_called()
+
+    def test_legacy_cached_auth_appends_to_existing_invoice_history(self):
+        legacy = self.same_pk_legacy()
+        prior = {'(880, 122)': [8800, 100]}
+        Order.objects.filter(pk=legacy.pk).update(quantity=500, buy_factors=[prior],
+                                                 buy_factor_quantity_in_sepidar=100)
+        result = SimpleNamespace(ok=True, json=lambda: invoice((71, 400), invoice_id=902))
+        with patch.object(SepidarApiCall, 'token', ''), patch.object(SepidarApiCall, 'headers', {}), \
+                patch('django.core.cache.cache.get', return_value='lab-cached'), \
+                patch('sepidar.api_call.requests.post', return_value=result) as post:
+            self.purchase(self.legacy_form())
+        post.assert_called_once()
+        self.assertEqual(post.call_args.kwargs['headers']['Authorization'], 'Bearer lab-cached')
+        legacy.refresh_from_db()
+        self.assertEqual(legacy.buy_factors, [prior, {'(902, 123)': [9020, 400]}])
+        self.assertEqual(legacy.buy_factor_quantity_in_sepidar, 500)
+        self.assertFalse(Attempt.objects.exists())
+        self.send.assert_not_called()
+
+    def test_coordinated_purchase_preserves_same_pk_legacy(self):
+        legacy = self.same_pk_legacy()
+        before = Order.objects.values().get(pk=legacy.pk)
+        self.send.return_value = reply((72, 1000))
+        with patch.object(SepidarApiCall, 'buy_factor_to_sepidar') as old:
+            self.purchase(self.form((self.b, 1000)), 'bazar_buy_factor')
+            old.assert_not_called()
+        self.assertEqual(Order.objects.values().get(pk=legacy.pk), before)
+        self.assertEqual(Line.objects.get().order, self.b)
+        self.assertEqual(Attempt.objects.get().state, State.SUCCESS)
+        self.legacy_purchase()
+        self.assert_independent(legacy)
+
+    def test_bazar_admin_can_purchase_both_structures(self):
+        legacy = self.same_pk_legacy()
+        self.actor.groups.set([Group.objects.get_or_create(name='bazar_admin')[0]])
+        self.legacy_purchase()
+        self.send.return_value = reply((72, 1000))
+        self.purchase(self.form((self.b, 1000)), 'new_bazar_buy_factor')
+        self.assert_independent(legacy)
+
+    def test_active_superuser_with_creator_code_can_purchase_both(self):
+        self.actor = self.admin
+        self.actor.sepidar_code = 56
+        self.actor.save(update_fields=['sepidar_code'])
+        legacy = self.same_pk_legacy()
+        self.legacy_purchase()
+        self.send.return_value = reply((72, 1000))
+        self.purchase(self.form((self.b, 1000)), 'bazar_buy_factor')
+        self.assert_independent(legacy)
+        self.assertEqual(Attempt.objects.get().actor, self.admin)
+
+    def test_same_pk_warehouse_routing_and_receipts(self):
+        legacy = self.same_pk_legacy()
+        self.legacy_purchase()
+        self.send.return_value = reply((72, 1000))
+        self.purchase(self.form((self.b, 1000)), 'bazar_buy_factor')
+        factory = RequestFactory()
+        listing = factory.get(reverse('order:wh_packing_view'))
+        listing.user = self.actor
+        with patch('order.views.render') as render:
+            resolve(listing.path).func(listing)
+            routing = render.call_args.args[2]['buy_factor_id_dict']
+        self.assertEqual(routing[(902, 123)], [legacy.pk, 0])
+        self.assertEqual(routing[(901, 123)], [self.b.pk, 1])
+        with patch.object(SepidarApiCall, 'wh_receipt_from_bazar', return_value={'bazar': {'sepidar': []}}) as receipt:
+            for name, invoice_id, quantity in [('wh_packing_view', 902, 400), ('wh_packing_view.new', 901, 1000)]:
+                path = reverse('order:' + name, args=[invoice_id])
+                req = factory.post(path + f'?order_ids={legacy.pk}', {str(invoice_id * 10): quantity},
+                                   content_type='application/json')
+                req.user = self.actor
+                match = resolve(path)
+                response = match.func(req, **match.kwargs)
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertEqual(receipt.call_args.args[0]['sepidar_buy_factor_id'], invoice_id)
+                legacy.refresh_from_db()
+                self.b.refresh_from_db()
+                self.assertTrue(legacy.is_wh and legacy.receipt_in_wh)
+                self.assertEqual(self.b.receipt_in_wh, invoice_id == 901)
+                self.assertEqual(SepidarOrderDocument.objects.get().order, legacy)
+        self.assert_independent(legacy)
+
+    def test_overlapping_same_pk_legacy_and_coordinated_submissions(self):
+        legacy = self.same_pk_legacy()
+        payload = self.form((self.b, 1000))
+        rendezvous = Barrier(2)
+        recorded = Event()
+
+        def wait_for_legacy(*args):
+            rendezvous.wait(timeout=10)
+            if not recorded.wait(timeout=10):
+                raise Timeout()
+            return reply((72, 1000))
+
+        def legacy_worker():
+            try:
+                rendezvous.wait(timeout=10)
+                self.assertEqual(Attempt.objects.get().state, State.SENDING)
+                self.legacy_purchase()
+                self.assertEqual(Order.objects.get(pk=self.b.pk).buy_factor_quantity_in_sepidar, 400)
+                self.assertEqual(Attempt.objects.get().state, State.SENDING)
+                recorded.set()
+            finally:
+                connections.close_all()
+
+        self.send.side_effect = wait_for_legacy
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(legacy_worker)
+            self.purchase(payload, 'bazar_buy_factor')
+            future.result(timeout=15)
+        self.assert_independent(legacy)
