@@ -2,9 +2,15 @@
 
 ## Development log and gates
 
-2026-12-28. Stage A prepared locally on `hotfix/002-market-order-quantity` from `770df61aa6764a7740464b2fa7d290e21c894583`. Recovery reference `backup/pre-hotfix-002-770df61a`. This identifier now refers to market orders. The earlier legacy routing issue in [HOTFIX-001](HOTFIX-001.md) remains deferred.
+2026-12-28. Stage A prepared locally on `hotfix/002-market-order-quantity` from `770df61aa6764a7740464b2fa7d290e21c894583`. Recovery reference `backup/pre-hotfix-002-770df61a`. This identifier now refers to market orders. The 270 accepted navigation checks concern that development baseline. The earlier legacy routing issue in [HOTFIX-001](HOTFIX-001.md) remains deferred.
 
-**Corrected Stage A candidate technical and manual checks NOT RUN — OWNER EXECUTION REQUIRED. B and C blocked pending explicit acceptance.** No independent publication, deployment or production activity for any stage. Record full revision, environment, counts, failures, skips, attempt and document IDs and sanitized manual observations for each gate. The 270 accepted navigation checks concern the parent revision.
+### Conditional Stage A acceptance for owner testing | 2026-12-29
+
+The owner reported **276 Django, 5 JavaScript and 1 Chrome component checks passed** on `72e63bccf12e2756fda8f3fe336c548cd6559206` (282 total). This supersedes the pending automated status and the earlier test error below. No tests were rerun for publication. The local recovery reference is `backup/pre-hf002-a-publication-72e63bcc`. Only this document changes for publication.
+
+The owner conditionally accepted Stage A with an exception for manual Sepidar interoperability because the development environment cannot adequately verify the real connection. **Manual portal checks COMP-01–03 and A-MAN-01–07 remain outstanding. Real Sepidar interoperability remains unverified.** Simulated responses do not establish live authentication, invoice recording or refusal semantics. Record sanitized observations and attempt and document IDs for outstanding checks.
+
+The owner authorized publication of `hotfix/002-market-order-quantity` only for personal testing. No integration, deployment, production migration or live purchase is authorized. Stages B and C have not started. The 1000 → 500 order reduction remains unimplemented.
 
 ### Mandatory compatibility gate | 2026-12-28
 
@@ -12,7 +18,7 @@ Compared Stage A `65a095c132e0e3b9d0d24a7ac8e8fca38db52b66` against the developm
 
 **Owner PostgreSQL run on `9d5d7465ab3e8a36ace6bf3ee7d1a0af8696d5c9`** (backup `backup/pre-hf002-a-render-9d5d7465`). Of 28 tests, 27 passed and one errored. Test database teardown completed.
 
-**Test-only correction.** In `MarketTests.test_same_pk_warehouse_routing_and_receipts`, the mock read a third positional argument. The view passes `context=context`, so the test now reads `render.call_args.kwargs['context']`. The owner must rerun all 28 checks. Both routing markers, both receipt paths and same-PK isolation must pass before acceptance.
+**Test-only correction.** In `MarketTests.test_same_pk_warehouse_routing_and_receipts`, the mock read a third positional argument. The view passes `context=context`, so the test now reads `render.call_args.kwargs['context']`. The subsequent 276-test Django suite includes all 28 focused checks, including both routing markers, both receipt paths and same-PK isolation.
 
 | Step | Legacy purchase | Coordinated purchase |
 | --- | --- | --- |
@@ -69,11 +75,14 @@ umask 077
 cd /tmp/hf002-market
 test "$(git branch --show-current)" = hotfix/002-market-order-quantity
 base=770df61aa6764a7740464b2fa7d290e21c894583
-test "$(git rev-parse HEAD^)" = 9d5d7465ab3e8a36ace6bf3ee7d1a0af8696d5c9
-test "$(git rev-parse HEAD^^)" = 65a095c132e0e3b9d0d24a7ac8e8fca38db52b66
-test "$(git rev-parse HEAD^^^)" = "$base"
-git diff --exit-code HEAD^ HEAD -- . ':(exclude)docs/HOTFIX-002.md' ':(exclude)order/test_market_purchase.py'
-git diff --exit-code HEAD^^ HEAD^ -- . ':(exclude)docs/HOTFIX-002.md' ':(exclude)tools/hf002_lab.py' ':(exclude)order/test_market_purchase.py'
+tested=72e63bccf12e2756fda8f3fe336c548cd6559206
+test "$(git rev-parse HEAD^)" = "$tested"
+git diff --exit-code "$tested" HEAD -- . ':(exclude)docs/HOTFIX-002.md'
+test "$(git rev-parse "$tested^")" = 9d5d7465ab3e8a36ace6bf3ee7d1a0af8696d5c9
+test "$(git rev-parse "$tested^^")" = 65a095c132e0e3b9d0d24a7ac8e8fca38db52b66
+test "$(git rev-parse "$tested^^^")" = "$base"
+git diff --exit-code "$tested^" "$tested" -- . ':(exclude)docs/HOTFIX-002.md' ':(exclude)order/test_market_purchase.py'
+git diff --exit-code "$tested^^" "$tested^" -- . ':(exclude)docs/HOTFIX-002.md' ':(exclude)tools/hf002_lab.py' ':(exclude)order/test_market_purchase.py'
 test -z "$(git status --porcelain)"
 git rev-parse HEAD
 l=/tmp/hf001lab
