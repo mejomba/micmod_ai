@@ -1,5 +1,7 @@
 # services/supply.py
 from collections import defaultdict
+from math import isfinite
+from types import SimpleNamespace
 
 from django.conf import settings
 from django.core.exceptions import ValidationError, PermissionDenied
@@ -7,8 +9,8 @@ from django.db import transaction
 from django.db.models import Sum, Value, ExpressionWrapper, FloatField, F, Q
 from django.db.models.functions import Coalesce
 
-from factor.models import FactorItem, FactorItemSupplyLocation
-from order.models import Order, OrderBazar, WhReserve
+from factor.models import Factor, FactorItem, FactorItemSupplyLocation
+from order.models import MarketPurchaseAttempt, Order, OrderBazar, WhReserve
 from sepidar.models import SepidarItemStock  # متصل با using='sepidar'
 from notifications.models import SupplyNotification
 from extra_data.models import ItemStockSummary
@@ -456,6 +458,11 @@ class SupplyLocationService:
         delta = new_qty - sl.quantity
         if delta > 0:
             self._grow_sl(sl, delta, user)
+        elif sl.order_bazar_id and (order := self._market_order_for_reduction(sl, new_qty, user)) is not None:
+            order.extra_data.request = sl.extra_data.request = SimpleNamespace(user=user)
+            order.quantity = sl.quantity = new_qty
+            order.save()
+            sl.save(update_fields=['quantity'])
         else:
             self._shrink_sl(sl, -delta)
         return sl
@@ -505,6 +512,54 @@ class SupplyLocationService:
                 sl.wh_reserve.quantity += delta
                 sl.wh_reserve.save(update_fields=['quantity'])
             self._notify_taken(src, user, delta)
+
+    def _market_order_for_reduction(self, sl, new_qty, user):
+        # sync_factor_item locks market orders in PK order before _index_current
+        # reloads them. Stage A must take that same lock before recording sending.
+        if (sl.order_id or sl.wh_reserve_id or sl.taken_from_id or sl.original_source_type
+                or isinstance(new_qty, bool)
+                or not 0 < new_qty < sl.quantity or not isfinite(sl.quantity)
+                or not user.has_perm('factor.cp_factor_item_sales')):
+            return None
+
+        order = sl.order_bazar
+        if (order.quantity != sl.quantity or order.is_deleted or order.cancel or order.is_over
+                or order.receipt_in_wh or order.sepidar_wh_code is not None
+                or order.buy_factors != [] or order.buy_factor_quantity_in_sepidar not in (None, 0)
+                or order.supplier or order.last_work_flow_id or order.workflows.exists() or order.payments.exists()):
+            return None
+
+        # Include detached, transferred, zero and soft-deleted evidence. An
+        # unrecognized original source cannot prove exclusive market ownership.
+        history = FactorItemSupplyLocation.objects.full_queryset().exclude(pk=sl.pk)
+        if history.filter(
+            Q(order_bazar_id=order.pk) | Q(taken_from_id=sl.pk)
+            | (Q(original_source_id=order.pk) & ~Q(original_source_type__in=('foreign', 'order', 'warehouse')))
+        ).exists():
+            return None
+
+        # Only definitive non-purchases can be ignored, even if a local invoice
+        # link has gone missing. Never expire sending or unknown by age.
+        state = MarketPurchaseAttempt.State
+        if order.purchase_attempt_lines.exclude(
+            attempt__state__in=(state.REJECTED, state.ABSENT),
+            attempt__invoice_id__isnull=True, attempt__invoice_number='', invoice_line_id__isnull=True,
+        ).exists():
+            return None
+
+        factor = (Factor.objects.get_access_object(user, lst=False)
+                  .select_for_update(of=('self',)).filter(pk=sl.fi.factor_id, is_safe=True, cancel=False).first())
+        if factor is None:
+            return None
+        self._ensure_editable(factor)
+        allocation = FactorItemSupplyLocation.objects.select_for_update(of=('self',)).filter(
+            pk=sl.pk, fi_id=sl.fi_id, fi__factor=factor, fi__is_deleted=False, fi__sepidar_id__isnull=True,
+            fi__goods_code_id=order.item_id, fi__goods_code__is_deleted=False,
+            order_bazar=order, quantity=order.quantity, order__isnull=True, wh_reserve__isnull=True,
+            taken_from__isnull=True, wh_code__isnull=True, wh_receipt_quantity__isnull=True,
+            original_source_type=sl.original_source_type, original_source_id__isnull=True,
+        ).only('pk').first()
+        return order if allocation is not None else None
 
     def _shrink_sl(self, sl, delta):
         """کاهش تعداد یک SL — مازاد به منشأ بازمی‌گردد یا به free pool می‌رود."""
