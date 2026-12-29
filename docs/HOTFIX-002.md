@@ -4,7 +4,54 @@
 
 2026-12-28. Stage A prepared locally on `hotfix/002-market-order-quantity` from `770df61aa6764a7740464b2fa7d290e21c894583`. Recovery reference `backup/pre-hotfix-002-770df61a`. HOTFIX-002 now refers to market orders. The 270 accepted navigation checks concern that development baseline. The earlier legacy routing issue in [HOTFIX-001](HOTFIX-001.md) remains deferred.
 
-## Stage B | 2026-12-29 | automated checks passed, manual acceptance pending
+## Stage C | 2026-12-29 | Stage B accepted, local release review complete
+
+**334 successful checks.** The owner accepted MAN-01 through MAN-10 on the replacement fixtures. This closes the Stage B manual gate and supersedes the earlier pending status. Stage C is a documentation-only review. Integration, publication and production activation each require separate owner authorization. No new UI or manual replay is required for this documentation change.
+
+| Evidence | Passed | Basis |
+| --- | ---: | --- |
+| Django on PostgreSQL | 300 | Inspected `django.log`, including 27 purchase checks, 24 reductions and one migration round trip within the 300. The run ended OK and reported teardown of `test_portal_test` |
+| JavaScript | 5 | Inspected `javascript.log`, zero failed or skipped |
+| Chrome component | 1 | Inspected `chrome.log` |
+| Integrated browser | 13 | Inspected `navigation.log` with 13 PASS groups and drafts 54–63. Authenticated delivery in `runtime.log` is supporting evidence only |
+| Manual portal | 10 | Owner-reported PASS for all ten cases, including the exclusive reduction, shared and protected orders, reload and independent line edit. No individual browser captures were independently reviewed |
+| Saved drafts | 5 | Inspected the owner's final read-only ORM output. No fresh database queries or tests during C |
+
+The 319 automated and browser checks are from `f8f94946ce1bd031f09e924535c942f169792b7d` under `/tmp/hf001lab/hf002-wDg6Sc/stage-b-z0xehTSF/`. The accepted fixture revision is `aed2b52949da564572e3c53575024a0113ba550c` under `/tmp/hf001lab/hf002-wDg6Sc/stage-b2-eRZRHete/`. Both revision files and all eight recorded source hashes per directory match the corresponding Git blobs. Both mount records show the isolated source read-only and the same lab media mount. The fixture commit changes only this guide and `tools/hf002b_lab.py`. No application, migration or automated test differs between these revisions. Earlier A results and intermediate B runs are excluded from the total.
+
+### Final saved records
+
+The replacement `prepare.log` records product PK and SKU 778251, synthetic Sepidar reference 778291, and order IDs 11–14. The following identities and values match `/tmp/hf001lab/hf002-wDg6Sc/stage-b2-eRZRHete/final-orm-xE366cYh` row by row.
+
+| Quotation | Factor | FactorItem | Reservation ID | OrderBazar | Order number | Line quantity | Reserved | Order quantity |
+| ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| 8501 | 65 | 64 | 3 | 15 | B05-15 | 1100 | 500 | 500 |
+| 8502 | 66 | 65 | 4 | 11 | B05-11 | 1200 | 500 | 1000 |
+| 8503 | 67 | 66 | 5 | 11 | B05-11 | 1200 | 200 | 1000 |
+| 8504 | 68 | 67 | 6 | 12 | B05-12 | 1200 | 500 | 1000 |
+| 8505 | 69 | 68 | 7 | 13 | B05-13 | 1200 | 500 | 1000 |
+
+The exclusive order followed the allocation and remained 500 after the independent line edit. Quotations 8502 and 8503 share **order 11** through separate reservations. Their combined 700 leaves 300 free. Order 12 retained pre-existing free capacity and order 13 retained its synthetic partial purchase. The helper also checks received sample 14 and the preserved original Factor 64 / order 10. These supporting assertions are excluded from the draft count.
+
+### C static integrity review and complete A/B inventory
+
+The verified development base is `770df61aa6764a7740464b2fa7d290e21c894583`. The published hotfix tip at review was Stage A `240ec3a50cb679540b8a90418f26a5eb6fb08d3e`. Both are ancestors of the accepted candidate on `hotfix/002-market-order-quantity`. Local recovery reference `backup/pre-hf002-c-aed2b529` pins the accepted candidate. The C commit is its direct child and changes only this document.
+
+| Stage | Files relative to the development base | Reviewed responsibility |
+| --- | --- | --- |
+| A | `order/models.py`, `order/migrations/0152_market_purchase_coordination.py` | Attempt and line models, protected references and uniqueness. Two additive CreateModel operations after 0151, no historical updates |
+| A | `order/market_purchase.py`, `order/management/commands/reconcile_market_purchase.py` | Commit sending before HTTP, reject stale or conflicting submissions, validate one-to-one invoice lines and record atomically. Authenticated, audited offline resolution |
+| A | `order/views.py`, `order/templates/order/new_bazar_view.html`, `sepidar/api_call.py` | UUID, remaining quantity and signed snapshots on the new page. Both named handlers coordinate OrderBazar. Only the market client opts into bounded request options |
+| A | `order/test_market_purchase.py`, `order/test_inherited_migration_drift.py`, `tools/hf002_lab.py` | Synthetic purchasing and legacy compatibility, clean test database migration round trip and isolated lab support |
+| B | `factor/services/supply.py` | Conditional reduction in the existing atomic synchronization path with model saves and actor attribution |
+| B | `factor/test_market_reduction.py`, `tools/hf002b_lab.py` | Persisted quantities, rollback, independent PostgreSQL races, additive replacement samples and saved-record assertions |
+| A/B/C | `docs/HOTFIX-002.md` | Development log, evidence, acceptance, release and recovery |
+
+The legacy plain POST continues to use `Order` and the existing invoice adapter without an attempt, UUID or snapshot. The legacy template, receipt handlers and warehouse routing remain unchanged. The named handlers now explicitly require the purchasing role or active superuser plus Sepidar code as described below. The signed market form and its purchase guards are unchanged since published A. Stage B retains the existing Safe Factor edit boundary and additionally checks sales item permission and Factor scope before changing an order. It uses the same market row lock as purchase reservation. Shared, free-capacity, committed, received, protected, ambiguous or unresolved orders retain their quantities. The existing reservation path applies where permitted. Foreign, warehouse, growth, zero, release and cancellation paths are unchanged. The PostgreSQL evidence covers both race orders, rollback and audit behavior under the tested conditions.
+
+**Limits and deferred findings.** The owner accepted A after personal browser use with an exception for real Sepidar interoperability. No individual live transaction evidence was supplied. The synthetic and browser results cannot establish external exactly-once processing or live refusal semantics. Retain the PK/SKU assumption below and the existing console diagnostics involving null `classList`, `dueDate.flatpickr` and undefined `module`. Existing legacy purchase, warehouse marker and historical evidence limitations remain open. Prior [HOTFIX-001 audit findings](HOTFIX-001.md), including authorization concerns, retain their recorded severity and disposition. No unrelated correction or production inspection was performed.
+
+## Stage B | 2026-12-29 | automated and manual acceptance complete
 
 **Stage A acceptance update.** The owner subsequently reported successful personal browser testing of published `240ec3a50cb679540b8a90418f26a5eb6fb08d3e` with no unexpected behavior. This supersedes the earlier pending browser status. The owner did not supply individual manual case results or independent evidence of a live Sepidar transaction. The real interoperability exception remains. Separately, inspected summaries under `/tmp/hf001lab/hf002-wDg6Sc/full-regression-jZkR6N/` show 276 Django tests OK with test DB teardown (including the corrected warehouse routing check), five JS passes and one Chrome component pass. The tested Stage A application is unchanged between `72e63bcc` and publication.
 
@@ -14,7 +61,7 @@
 
 - **Owner observation.** The first draft saved on quotation 8401. Editing Factor 64 failed validation on FactorItem 63 before reduction. The owner confirmed that the goods choice accepts PK 2 and rejects SKU 778201. Market order 10 and its reservation both remained 1000. Preserve this draft, item, order, original 8401–8405 quotations, Stage A samples, accounts and evidence. Do not retry the edit on Factor 64.
 - **Deferred finding.** The existing edit input in `factor/templates/factor/partial/_factor_item_row.html` submits `Item.sku`. The ModelChoiceField in `FactorItemForm` resolves the PK. Normal `Item.save()` sets the SKU from the new PK. The prior bulk-inserted HF02-A lacks that invariant. Other mismatched products may also fail on resave. Existing product identities, forms, templates and validation remain unchanged.
-- **Fixture-only change.** The recovery reference `backup/pre-hf002-b-fixture-f8f94946` points to the tested revision. Only `tools/hf002b_lab.py` and this document change. All application, test and migration files remain identical. Keep the 319 results without rerunning them. **Replacement fixture preparation and manual acceptance NOT RUN — OWNER EXECUTION REQUIRED.** Stage C, publication and deployment remain blocked.
+- **Fixture-only change.** The recovery reference `backup/pre-hf002-b-fixture-f8f94946` points to the tested revision. Only `tools/hf002b_lab.py` and this document change. All application, test and migration files remain identical. Keep the 319 results without rerunning them. The subsequent replacement preparation and owner manual acceptance are recorded in Stage C above. The original failed edit remains part of the evidence.
 - The replacement product HF002-B2-PN has numeric PK and SKU 778251 and a separate synthetic Sepidar reference 778291. The helper checks all item identities including deleted rows, fresh quotation IDs and market sample titles before inserting. A collision stops preparation. It checks the guarded `hf001_stock` alias for a conflicting reference and leaves the synthetic stock table untouched. The explicit product insert avoids the sequence reset in `Item.save()`. Product lookup by SKU and PK, the real goods choice, all five quotation lines and the actual supply selector are checked before commit. Expect three selectable market orders and no warehouse or foreign stock. The received sample stays hidden. No external API or account creation is needed.
 
 ### Original Stage B implementation scope and safety
@@ -36,7 +83,9 @@
 | Rollback, full release, cancellation/deletion, legacy/foreign/warehouse, access and Sepidar | 6 | Existing behavior and transaction boundaries |
 | Two independent PostgreSQL purchase races | 2 | Committed sending protects the order. `pg_blocking_pids` shows the stale purchaser waiting on the other connection |
 
-### B owner runbook for replacement fixtures only
+### Archived B owner runbook for replacement fixtures only
+
+Completed on the accepted fixture revision. The following instructions record the procedure used at that revision. Do not source this block from the C commit, recreate the samples or replay successful checks.
 
 Use one dedicated Bash session in the existing isolated lab. Verify HEAD against the handoff. Require exclusive use with no active jobs or submissions. This block supersedes the original B setup commands. It checks the verified mounts, internal network, loopback endpoint, simulator, settings, test database absence, existing user roles and preserved records. No restart, migration, test rerun or password input. A fresh private directory receives only new evidence. Stop on any failure. Do not rerun preparation on an existing fixture set.
 
@@ -111,6 +160,8 @@ Record the printed lab directory and new order IDs. To resume in a fresh shell, 
 
 ### Stage B manual acceptance and direct ORM checks
 
+Owner result for each of MAN-01 through MAN-10 is **PASS**. The steps below are retained for traceability. The saved results are recorded above.
+
 No new UI. Login at http://127.0.0.1:11001/account/login/ in separate sessions. Use `hf001sales` for Safe Factor edits, `hf002bbuyer` (bazar_user) to inspect the new market table, `hf002badmin` (active superuser) for independent read-only confirmation and `hf001denied` for the negative check. Never click a purchase, receipt, cancellation, Next or Sepidar action. Stop if simulation is missing. For every draft check the item row, supply summary, market checkbox and adjacent quantity, tag, status, calculated totals and Save Draft. Confirm unchanged RTL layout, keyboard access, narrow-screen usability, search and pagination. Keep order IDs from the helper. Record the `IDENTITY` lines (quotation, Factor, item, location, order and number) and compare before and after each edit. Any unexpected ID or quantity change fails acceptance. Use the printed order PK in the table (the ID column).
 
 1. **MAN-01** Open http://127.0.0.1:11001/factor/view/safe/?q_id=8501 as sales. Require customer 77001, Cash, unofficial, HF002-B2-8501, HF002-B2-PN (PK and SKU 778251), 1200 units at 1000 with zero discounts. Click the row supply summary and choose New Market Order, quantity 1000. Save Draft once. Record the resulting `/factor/view/safe/<id>/` URL. Run `hf002_check 8501 1000 1000`. As buyer locate the printed order ID in http://127.0.0.1:11001/order/new_bazar/buy_factor/view/ and check quantity 1000 and the linked Factor ID.
@@ -129,13 +180,13 @@ awk '/^IDENTITY / {key=$2; if (key in seen && seen[key]!=$0) exit 1; seen[key]=$
 git status --short --branch
 ```
 
-Record PASS/FAIL/BLOCKED for each case, revision, environments, IDs, counts, errors and sanitized evidence. Any failure blocks C. For fixture recovery stop edits and keep the new samples and evidence isolated. The pre-correction reference restores only the previous helper and instructions. Do not rerun its setup or reverse business changes. Never reverse 0152 or rewrite saved records. No release before complete A/B/C acceptance.
+The original gate required a result for each case before C. See the accepted evidence above. For fixture recovery stop edits and keep the new samples and evidence isolated. The pre-correction reference restores only the previous helper and instructions. Do not rerun its setup or reverse business changes. Never reverse 0152 or rewrite saved records. No release before complete A/B/C acceptance.
 
 ### Conditional Stage A acceptance for owner testing | 2026-12-29
 
 The owner reported **276 Django, 5 JavaScript and 1 Chrome component checks passed** on `72e63bccf12e2756fda8f3fe336c548cd6559206` (282 total). This supersedes the pending automated status and the earlier test error below. No tests were rerun for publication. The local recovery reference is `backup/pre-hf002-a-publication-72e63bcc`. Only this document changes for publication.
 
-The owner conditionally accepted Stage A with an exception for manual Sepidar interoperability because the development environment cannot adequately verify the real connection. **Manual portal checks COMP-01–03 and A-MAN-01–07 remain outstanding. Real Sepidar interoperability remains unverified.** Simulated responses do not establish live authentication, invoice recording or refusal semantics. Record sanitized observations and attempt and document IDs for outstanding checks.
+The owner conditionally accepted Stage A with an exception for manual Sepidar interoperability because the development environment cannot adequately verify the real connection. At publication COMP-01–03 and A-MAN-01–07 were outstanding. The later owner browser acceptance is recorded in Stage B without individual case results. **Real Sepidar interoperability remains unverified.** Simulated responses do not establish live authentication, invoice recording or refusal semantics. Record sanitized observations and attempt and document IDs for outstanding checks.
 
 The owner authorized publication of `hotfix/002-market-order-quantity` only for personal testing. No integration, deployment, production migration or live purchase is authorized. At A publication, B and C had not started and the 1000 → 500 order reduction was still unimplemented.
 
@@ -367,10 +418,20 @@ dc restart nginx
 git status --short --branch
 ```
 
-### Recovery, release and future gates
+## Reconciliation, release and recovery
 
 Only an authenticated active superuser may list, inspect or resolve. Evidence is supplied by the reviewer and must be independently verified against authoritative records. The command performs no remote lookup. Quiesce every sender and exclude delayed requests before resolving even an old sending attempt. An advisory lock alone cannot prove absence after session loss. Never resolve based on age, missing local records or a timeout. Store only sanitized evidence. For confirmed success use the same commands with decision `success`, a traceable reference and an `invoice` object containing positive inventorypurchaseinvoiceid, number, vendordlref and inventorypurchaseinvoice_item entries with itemref, quantity and inventorypurchaseinvoiceitemid. Verify every line and order. The service uses the same atomic recorder, retains the original actor, records the reviewer as editor and never resends. Conflicts stay blocked for escalation.
 
-**Original A planning record, superseded by Stage B above.** MAN-01–04 create an exclusive 1000 allocation, reduce to 500, inspect the same order and reload both IDs. MAN-05–07 preserve shared, free-capacity, purchased, received, historical, protected and unresolved order quantities. MAN-08 decouple FactorItem quantity. MAN-09 preserve warehouse, foreign, growth, cancellation and release. MAN-10 preserve Safe Factor and quotation conversion. Include two-way purchase/reduction races, repeated reductions, unchanged saves, edit denials and rollback in PostgreSQL. Stage A acceptance cannot certify any of these changes.
+### Development integration and publication | proposed only
 
-Before any future complete A/B/C release reconcile outstanding and historical unrecorded submissions, drain old sessions, disable old senders, preserve backups, verify additive migration readiness, session pinning, roles, external refusal semantics, request/response identifiers, mounts and all active processes. Confirm there is no mixed old/new purchasing window before enabling traffic. Never infer historical safety from empty new tables. No production inspection or release is authorized. For pre-activation source recovery use the verified backup in isolation. After activation retain both tables and all history, freeze purchasing and reductions, and restore only a compatible guard-aware revision. Never enable old unguarded senders or reverse the migration to roll back. No live Sepidar interoperability or external exactly-once guarantee. Unrelated legacy routing, historical discrepancies, console and other HOTFIX-001 findings remain deferred.
+1. Obtain explicit owner authorization for each target. In `/tmp/hf002-market` verify the exact C SHA from the handoff, its accepted parent, matching recovery reference, clean tree and a zero diff outside this guide. Recheck account, remote URL, live hotfix and development refs. Stop on drift or any unrelated changes.
+2. In the existing `/tmp/hf001-publication-dev` worktree require a clean `mejomba_dev` at the verified development base, matching the remote. Preserve a matching local recovery reference and verify ancestry. Fast-forward only to the pinned C commit. Confirm identical trees, clean status and a clean cumulative whitespace check. Never reset, rebase or resolve conflicts automatically.
+3. Publish only explicitly approved refs using separate non-force pushes. Check each resulting SHA independently on GitHub. Do not merge development wholesale into main. Any production candidate needs its own authorized review against the then-current release baseline, preserving independent production changes. Release the compatible A/B/C set together.
+
+### Future operational gates | separate release authorization required
+
+1. **Before activation** verify actual buyer and reviewer roles, active accounts, creator codes, Factor scope, session-pinned PostgreSQL, READ COMMITTED and the independent autocommit submission boundary. Validate the installed API's identifiers, line matching, redirects and refusal semantics. Require proof that a 401/403 invoice response cannot follow acceptance. If this is uncertain, block activation and escalate. Timeouts and ambiguous responses must remain protected.
+2. **Reconcile and freeze** outstanding operations. Pause purchasing and quantity edits, drain in-flight requests and old sessions, and exclude delayed submissions. Compare historical local commitments with authoritative external evidence, including potentially unrecorded successes. Review every sending or unknown attempt using the restricted procedure above. Resolve only with evidence and explicit approval. Block activation on unresolved discrepancies. Empty new tables cannot prove historical safety.
+3. **Back up and install** only under an approved release. Verify a recoverable database backup, application revision, process inventory and migration plan. Apply additive order migration 0152 normally after its dependencies and before any new code accepts traffic. Verify both tables and constraints. No fake migrations, backfill, laboratory data, build or dependency changes. The test-only reversal on an empty test database is never an operational rollback.
+4. **Activate together** while writes remain frozen. Retire every old sender and stale purchase form. Verify that every relevant process serves the same reviewed revision and that both named handlers use coordination. Confirm the separate legacy page and plain POST still route to Order. Check authenticated form delivery, authorization, read-only order and warehouse visibility and unresolved protections before reopening. Never run old and new OrderBazar senders concurrently. Any real transaction requires separate authorization.
+5. **Monitor and recover** on wrong routing, mixed revisions, missing audit entries, unexpected quantity changes, stale submissions accepted, migration drift or unresolved external outcomes. Freeze affected writes immediately. Preserve both attempt tables, evidence, history, reservations and recorded invoices. Reconcile external outcomes before resuming. Restore only an approved compatible revision that continues to enforce unresolved-attempt protection. If none is available, keep purchasing and reductions offline. Never reverse 0152, restore unguarded purchasing while reductions are enabled, blindly resend invoices or assume that a source rollback undoes a purchase.
