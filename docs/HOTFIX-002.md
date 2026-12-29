@@ -4,13 +4,20 @@
 
 2026-12-28. Stage A prepared locally on `hotfix/002-market-order-quantity` from `770df61aa6764a7740464b2fa7d290e21c894583`. Recovery reference `backup/pre-hotfix-002-770df61a`. HOTFIX-002 now refers to market orders. The 270 accepted navigation checks concern that development baseline. The earlier legacy routing issue in [HOTFIX-001](HOTFIX-001.md) remains deferred.
 
-## Stage B | 2026-12-29 | local implementation, owner verification pending
+## Stage B | 2026-12-29 | automated checks passed, manual acceptance pending
 
 **Stage A acceptance update.** The owner subsequently reported successful personal browser testing of published `240ec3a50cb679540b8a90418f26a5eb6fb08d3e` with no unexpected behavior. This supersedes the earlier pending browser status. The owner did not supply individual manual case results or independent evidence of a live Sepidar transaction. The real interoperability exception remains. Separately, inspected summaries under `/tmp/hf001lab/hf002-wDg6Sc/full-regression-jZkR6N/` show 276 Django tests OK with test DB teardown (including the corrected warehouse routing check), five JS passes and one Chrome component pass. The tested Stage A application is unchanged between `72e63bcc` and publication.
 
-**B technical, concurrency and manual verification NOT RUN — OWNER EXECUTION REQUIRED.** Parent and recovery reference `backup/pre-hf002-b-240ec3a5` both point to the published Stage A SHA above. Local and remote `mejomba_dev` match `770df61aa6764a7740464b2fa7d290e21c894583`. Stage C, publication, integration and deployment remain blocked.
+**B automated evidence.** The owner reported 319 passes on `f8f94946ce1bd031f09e924535c942f169792b7d`. Inspected `revision`, source checksums and logs under `/tmp/hf001lab/hf002-wDg6Sc/stage-b-z0xehTSF/` match the tested candidate. Django reported 300 OK including the 24 reduction checks and test database teardown. JavaScript reported five passes, the Chrome component one pass and integrated navigation 13 PASS groups. The authenticated runtime check is recorded separately. Existing browser console diagnostics remain deferred. The Stage B implementation parent and `backup/pre-hf002-b-240ec3a5` point to Stage A. Local and remote `mejomba_dev` remain at `770df61aa6764a7740464b2fa7d290e21c894583`.
 
-### Scope and safety
+### Stage B fixture correction | 2026-12-29
+
+- **Owner observation.** The first draft saved on quotation 8401. Editing Factor 64 failed validation on FactorItem 63 before reduction. The owner confirmed that the goods choice accepts PK 2 and rejects SKU 778201. Market order 10 and its reservation both remained 1000. Preserve this draft, item, order, original 8401–8405 quotations, Stage A samples, accounts and evidence. Do not retry the edit on Factor 64.
+- **Deferred finding.** The existing edit input in `factor/templates/factor/partial/_factor_item_row.html` submits `Item.sku`. The ModelChoiceField in `FactorItemForm` resolves the PK. Normal `Item.save()` sets the SKU from the new PK. The prior bulk-inserted HF02-A lacks that invariant. Other mismatched products may also fail on resave. Existing product identities, forms, templates and validation remain unchanged.
+- **Fixture-only change.** The recovery reference `backup/pre-hf002-b-fixture-f8f94946` points to the tested revision. Only `tools/hf002b_lab.py` and this document change. All application, test and migration files remain identical. Keep the 319 results without rerunning them. **Replacement fixture preparation and manual acceptance NOT RUN — OWNER EXECUTION REQUIRED.** Stage C, publication and deployment remain blocked.
+- The replacement product HF002-B2-PN has numeric PK and SKU 778251 and a separate synthetic Sepidar reference 778291. The helper checks all item identities including deleted rows, fresh quotation IDs and market sample titles before inserting. A collision stops preparation. It checks the guarded `hf001_stock` alias for a conflicting reference and leaves the synthetic stock table untouched. The explicit product insert avoids the sequence reset in `Item.save()`. Product lookup by SKU and PK, the real goods choice, all five quotation lines and the actual supply selector are checked before commit. Expect three selectable market orders and no warehouse or foreign stock. The received sample stays hidden. No external API or account creation is needed.
+
+### Original Stage B implementation scope and safety
 
 - `factor/services/supply.py` is the only application change. Previously `_adjust_quantity` always sent positive reductions to `_shrink_sl`, which returns capacity but never adjusts the market order. The new eligible branch assigns the exact requested positive quantity to the existing order and location. The existing model saves, order number, IDs, timestamps and ChangeLog path are retained. The actor is passed to the audit mechanism. OrderBazar has no persisted version column on this baseline. Its existing save hook is unchanged.
 - The Safe Factor view keeps its form, workflow (item synchronization only below state index 2) and edit gates. Require the existing sales item edit permission, an accessible active Safe Factor, no cancellation or Sepidar ID, a matching live item and a direct, unsent allocation. A stale cached Factor cannot authorize a reduction after Sepidar submission. The FactorItem quantity remains the validation ceiling and never sets the market quantity.
@@ -29,30 +36,28 @@
 | Rollback, full release, cancellation/deletion, legacy/foreign/warehouse, access and Sepidar | 6 | Existing behavior and transaction boundaries |
 | Two independent PostgreSQL purchase races | 2 | Committed sending protects the order. `pg_blocking_pids` shows the stale purchaser waiting on the other connection |
 
-### B owner runbook
+### B owner runbook for replacement fixtures only
 
-Use the following blocks in order in one dedicated Bash shell. Do not run the archived A setup or seed commands. Require exclusive use of the existing synthetic lab, no pending jobs or submissions, and no other test process. Compare HEAD with the handoff SHA before continuing. Stop at any mismatch, operational data, failing command, skip, unexpected count, recreation prompt or missing dependency. Preserve all logs and volumes. No live ERP, purchase submission, warehouse receipt or port 1000 operation is required.
+Use one dedicated Bash session in the existing isolated lab. Verify HEAD against the handoff. Require exclusive use with no active jobs or submissions. This block supersedes the original B setup commands. It checks the verified mounts, internal network, loopback endpoint, simulator, settings, test database absence, existing user roles and preserved records. No restart, migration, test rerun or password input. A fresh private directory receives only new evidence. Stop on any failure. Do not rerun preparation on an existing fixture set.
 
-<!-- B-preflight -->
+<!-- B2-prepare -->
 ```bash
 set -euo pipefail
 umask 077
 cd /tmp/hf002-market
-a=240ec3a50cb679540b8a90418f26a5eb6fb08d3e
+tested=f8f94946ce1bd031f09e924535c942f169792b7d
 test "$(git branch --show-current)" = hotfix/002-market-order-quantity
-test "$(git rev-parse HEAD^)" = "$a"
-test "$(git rev-parse backup/pre-hf002-b-240ec3a5)" = "$a"
+test "$(git rev-parse HEAD^)" = "$tested"
+test "$(git rev-parse backup/pre-hf002-b-fixture-f8f94946)" = "$tested"
 test -z "$(git status --porcelain)"
-git diff --exit-code "$a" HEAD -- . ':(exclude)docs/HOTFIX-002.md' ':(exclude)factor/services/supply.py' ':(exclude)factor/test_market_reduction.py' ':(exclude)tools/hf002b_lab.py'
+git diff --exit-code "$tested" HEAD -- . ':(exclude)docs/HOTFIX-002.md' ':(exclude)tools/hf002b_lab.py'
 git rev-parse HEAD
 l=/tmp/hf001lab
 prior="$l/hf002-wDg6Sc"
 test -x "$l/portal" && test -r "$prior/source.yml" || exit 1
 test -d "$prior/media"
-test -d "$l/node_modules/playwright-core"
-test -x /usr/bin/google-chrome
-test "$(stat -c %a "$l/credentials.json")" = 600
-lab=$(mktemp -d "$prior/stage-b-XXXXXXXX")
+test "$(cat "$prior/stage-b-z0xehTSF/revision")" = "$tested"
+lab=$(mktemp -d "$prior/stage-b2-XXXXXXXX")
 echo "$lab"
 git rev-parse HEAD > "$lab/revision"
 hf002_compose() { "$l/portal" -f "$prior/source.yml" "$@"; }
@@ -92,79 +97,39 @@ hf002_dbread() { hf002_compose exec -T db psql -X -v ON_ERROR_STOP=1 -U portal_t
 test "$(hf002_dbread 'SELECT current_database()')" = portal_test
 hf002_test_db_absent() { test "$(hf002_dbread "SELECT count(*) FROM pg_database WHERE datname='test_portal_test'")" = 0; }
 hf002_test_db_absent
-hf002_manage migrate --check
-```
-
-Require only the expected three web mounts, internal app services, synthetic stock database `db/hf001_stock` and migrations enabled. The last check reads the migration plan only. Missing Stage A installation is a stop condition. No Stage B migration exists. Use the complete clean run for acceptance. The optional focused run is for diagnosis only. Do not rerun it after a successful complete run.
-
-<!-- B-tests -->
-```bash
-hf002_clean_suite() {
-  local label=$1 count=$2
-  shift 2
-  hf002_test_db_absent
-  test ! -e "$lab/$label.log"
-  hf002_manage test "$@" -v 2 2>&1 | tee "$lab/$label.log"
-  grep -E "^Ran $count tests? in " "$lab/$label.log"
-  grep -Fx OK "$lab/$label.log"
-  hf002_test_db_absent
-}
-# Optional instead of the full run during diagnosis
-# hf002_clean_suite focused 24 factor.test_market_reduction
-hf002_clean_suite django 300 order.test_market_purchase order.test_inherited_migration_drift factor micmod_base payment inquiry order.test_trade_payment_filters order.test_trade_payment_schedule order.test_trade_payment_schedule_orm api.supply_tracking.tests.test_services
-node --test factor/tests_js/*.cjs inquiry/tests_js/*.cjs tools/test_trade_payment_calendar.js 2>&1 | tee "$lab/javascript.log"
-python3 factor/browser_hotfix_001.py 2>&1 | tee "$lab/chrome.log"
-```
-
-Require 300 Django passes (276 A including legacy, migration round trip, supply, HOTFIX-001 and navigation, plus 24 B), 5 JS and 1 Chrome component. All must have zero failures, errors and skips. The isolated test DB must be destroyed. Record actual counts. No `--keepdb` for acceptance.
-
-Refresh only the existing isolated web process after the technical gate. Verify source, process start, simulator log and authenticated template delivery separately. The browser runtime check covers navigation. The persisted reduction below proves which backend behavior actually ran.
-
-<!-- B-portal -->
-```bash
-test "$(git rev-parse HEAD)" = "$(cat "$lab/revision")"
-test -z "$(git status --porcelain)"
-hf002_compose restart web
-test "$(hf002_compose ps -q web)" = "$wid"
 started=$(docker inspect -f '{{.State.StartedAt}}' "$wid")
-curl --retry 15 --retry-connrefused --retry-delay 2 -fsS -o /dev/null http://127.0.0.1:11001/account/login/
 docker logs --since "$started" "$wid" 2>&1 | grep -F 'HF002 SIMULATION ONLY - legacy and coordinated'
-hf002_compose exec -T web sha256sum $files | cmp - "$lab/source.sha"
-hf002_manage shell -c 'from tools.hf002_lab import guard; guard()'
-hf002_browser() { NODE_PATH="$l/node_modules" HF001_CREDENTIALS="$l/credentials.json" node factor/browser_hotfix_001_portal.cjs "$@"; }
-hf002_browser --verify-runtime 2>&1 | tee "$lab/runtime.log"
-hf002_browser 2>&1 | tee "$lab/navigation.log"
-test "$(grep -c '^PASS ' "$lab/navigation.log")" = 13
-hf002_compose exec web python manage.py shell -c 'from tools.hf002b_lab import prepare; prepare()'
+hf002_manage shell -c 'from tools.hf002b_lab import prepare; prepare()' 2>&1 | tee "$lab/prepare.log"
+grep -F 'Stage B2 fixtures committed 778251 778251 778291 [8501, 8502, 8503, 8504, 8505]' "$lab/prepare.log"
 hf002_check() {
-  [[ $1 =~ ^840[1-5]$ && $2 =~ ^[0-9]+$ && $3 =~ ^[0-9]+$ && ${4:-1200} =~ ^[0-9]+$ ]] || return 1
+  [[ $1 =~ ^850[1-5]$ && $2 =~ ^[0-9]+$ && $3 =~ ^[0-9]+$ && ${4:-1200} =~ ^[0-9]+$ ]] || return 1
   hf002_manage shell -c "from tools.hf002b_lab import check; check($1, $2, $3, ${4:-1200})" | tee -a "$lab/manual.log"
 }
 ```
 
-The integrated run expects 13 groups and ten new synthetic drafts. Record their IDs separately. The one-time helper requires the original synthetic sales and denied accounts and quotation 8301. It inserts only new B records and prompts privately for two distinct passwords. A collision stops preparation. Never reset, replace or replay prior fixtures. On resumption use the recorded IDs and credentials and omit completed operations.
+Record the printed lab directory and new order IDs. To resume in a fresh shell, run the preflight through the simulation log check, point `lab` back to your recorded Stage B2 directory, then define `hf002_check` without executing preparation again. The helper checks the original Factor 64 allocation on every invocation. It does not update old records. Use a new draft for each new quotation. No need to rerun the 319 checks. The archived technical commands are available in the tested revision via `git show f8f94946ce1bd031f09e924535c942f169792b7d:docs/HOTFIX-002.md`.
 
 ### Stage B manual acceptance and direct ORM checks
 
 No new UI. Login at http://127.0.0.1:11001/account/login/ in separate sessions. Use `hf001sales` for Safe Factor edits, `hf002bbuyer` (bazar_user) to inspect the new market table, `hf002badmin` (active superuser) for independent read-only confirmation and `hf001denied` for the negative check. Never click a purchase, receipt, cancellation, Next or Sepidar action. Stop if simulation is missing. For every draft check the item row, supply summary, market checkbox and adjacent quantity, tag, status, calculated totals and Save Draft. Confirm unchanged RTL layout, keyboard access, narrow-screen usability, search and pagination. Keep order IDs from the helper. Record the `IDENTITY` lines (quotation, Factor, item, location, order and number) and compare before and after each edit. Any unexpected ID or quantity change fails acceptance. Use the printed order PK in the table (the ID column).
 
-1. **MAN-01** Open http://127.0.0.1:11001/factor/view/safe/?q_id=8401 as sales. Require customer 77001, Cash, unofficial, HF002-B-8401, HF02-A (778201), 1200 units at 1000 with zero discounts. Click the row supply summary and choose New Market Order, quantity 1000. Save Draft once. Record the resulting `/factor/view/safe/<id>/` URL. Run `hf002_check 8401 1000 1000`. As buyer locate the printed order ID in http://127.0.0.1:11001/order/new_bazar/buy_factor/view/ and check quantity 1000 and the linked Factor ID.
-2. **MAN-02** On that saved draft keep line quantity 1200. Change the already selected market source to 500. Leave the checkbox checked. Save Draft. Expect 500 supplied, 700 short, unchanged financial totals. Run `hf002_check 8401 500 500`.
+1. **MAN-01** Open http://127.0.0.1:11001/factor/view/safe/?q_id=8501 as sales. Require customer 77001, Cash, unofficial, HF002-B2-8501, HF002-B2-PN (PK and SKU 778251), 1200 units at 1000 with zero discounts. Click the row supply summary and choose New Market Order, quantity 1000. Save Draft once. Record the resulting `/factor/view/safe/<id>/` URL. Run `hf002_check 8501 1000 1000`. As buyer locate the printed order ID in http://127.0.0.1:11001/order/new_bazar/buy_factor/view/ and check quantity 1000 and the linked Factor ID.
+2. **MAN-02** On that saved draft keep line quantity 1200. Change the already selected market source to 500. Leave the checkbox checked. Before saving, confirm the product input is 778251. Save Draft and require a successful redirect without an invalid goods_code choice. Expect 500 supplied, 700 short, unchanged financial totals. Run `hf002_check 8501 500 500`.
 3. **MAN-03** Refresh the buyer table. Expect the same order ID and Factor link, quantity 500, no purchased units. As admin inspect the same row. The ORM check also requires the sales actor's 1000 → 500 audit entry.
-4. **MAN-04** Reload both pages, save the unchanged draft once, repeat `hf002_check 8401 500 500`. Expect identical IDs, order number and quantities. Compare the identity log below.
-5. **MAN-05** Open http://127.0.0.1:11001/factor/view/safe/?q_id=8402 and then http://127.0.0.1:11001/factor/view/safe/?q_id=8403. Save separate drafts selecting the **existing** HF002-B-shared source at 800 and 200 respectively. Run `hf002_check 8402 800 1000` and `hf002_check 8403 200 1000`. Reduce the first to 500 and save. Require `hf002_check 8402 500 1000` and `hf002_check 8403 200 1000`. Both must show the same order PK.
-6. **MAN-06** At http://127.0.0.1:11001/factor/view/safe/?q_id=8404 choose HF002-B-free at 800. Save, run `hf002_check 8404 800 1000`, reduce to 500, save and run `hf002_check 8404 500 1000`. Capacity remains 1000.
-7. **MAN-07** At http://127.0.0.1:11001/factor/view/safe/?q_id=8405 choose HF002-B-paid at 1000. Save and run `hf002_check 8405 1000 1000`. Reduce to 500 and require `hf002_check 8405 500 1000`. Synthetic purchased units stay 200 and invoice links stay intact. HF002-B-received must be absent from the Factor market choices. Each check verifies its unchanged quantity and lack of claims. The protected-row tests exercise existing allocations directly.
-8. **MAN-08** Change only 8401's saved FactorItem quantity to 1100, verify the existing 500 selection before saving and run `hf002_check 8401 500 500 1100`. No change to either supply quantity.
-9. **MAN-09** Check existing warehouse options against available synthetic stock. Foreign supply is hidden in the current template. Do not unhide it or force a warehouse operation. Require `test_same_key_legacy_foreign_and_warehouse` to pass with warehouse location/reserve 100/100, foreign location/order 100/200 and legacy order 400.
-10. **MAN-10** As sales open http://127.0.0.1:11001/factor/view/safe/ with no source. Check normal defaults. Use the detail button at http://127.0.0.1:11001/micmod_base/quotation/view/8301 and the 8302 plus at http://127.0.0.1:11001/micmod_base/quotations/list?q=sales_user. Require one new tab per action, matching quotation and supply controls, official/Cash/Alpha/5610 and unofficial/Three Months/Beta/5640 respectively, with no automatic save. As denied user require 403 on blank creation and 8401 navigation. Verify no new market purchase attempts for these samples.
+4. **MAN-04** Reload both pages, save the unchanged draft once, repeat `hf002_check 8501 500 500`. Expect identical IDs, order number and quantities. Compare the identity log below.
+5. **MAN-05** Open http://127.0.0.1:11001/factor/view/safe/?q_id=8502 and then http://127.0.0.1:11001/factor/view/safe/?q_id=8503. Save separate drafts selecting the **existing** HF002-B2-shared source at 800 and 200 respectively. Run `hf002_check 8502 800 1000` and `hf002_check 8503 200 1000`. Reduce the first to 500 and save. Require `hf002_check 8502 500 1000` and `hf002_check 8503 200 1000`. Both must show the same order PK.
+6. **MAN-06** At http://127.0.0.1:11001/factor/view/safe/?q_id=8504 choose HF002-B2-free at 800. Save, run `hf002_check 8504 800 1000`, reduce to 500, save and run `hf002_check 8504 500 1000`. Capacity remains 1000.
+7. **MAN-07** At http://127.0.0.1:11001/factor/view/safe/?q_id=8505 choose HF002-B2-paid at 1000. Save and run `hf002_check 8505 1000 1000`. Reduce to 500 and require `hf002_check 8505 500 1000`. Synthetic purchased units stay 200 and invoice 990295, number 99295 and line 9902951 stay intact. HF002-B2-received must be absent from the Factor market choices. Each check verifies its unchanged quantity and lack of claims. The protected-row tests exercise existing allocations directly.
+8. **MAN-08** Change only 8501's saved FactorItem quantity to 1100, verify the existing 500 selection before saving and run `hf002_check 8501 500 500 1100`. No change to either supply quantity.
+9. **MAN-09** Confirm that the new product has no warehouse stock in the synthetic selector. Foreign supply is hidden in the current template. Do not unhide it or force a warehouse operation. Use the existing passing `test_same_key_legacy_foreign_and_warehouse` evidence with warehouse location/reserve 100/100, foreign location/order 100/200 and legacy order 400.
+10. **MAN-10** Use the recorded 13 navigation groups for blank creation and the existing 8301 detail and 8302 list actions. Do not rerun them. Confirm the new 8501 import matches MAN-01 and the denied account receives 403 at http://127.0.0.1:11001/factor/view/safe/?q_id=8501. Confirm no new purchase attempts for these samples.
 
 ```bash
 awk '/^IDENTITY / {key=$2; if (key in seen && seen[key]!=$0) exit 1; seen[key]=$0} END {if (length(seen)!=5) exit 1}' "$lab/manual.log"
 git status --short --branch
 ```
 
-Record PASS/FAIL/BLOCKED for each case, revision, environments, IDs, counts, errors and sanitized evidence. Any failure blocks C. For lab recovery stop edits, preserve all attempts, drafts, evidence and media, and use the verified Stage A recovery reference in an isolated checkout with the same database guards. Recheck mounts and restart only the isolated web process after owner approval. Reverting code cannot restore business quantities. Never reverse 0152 or rewrite saved records. No release before complete A/B/C acceptance.
+Record PASS/FAIL/BLOCKED for each case, revision, environments, IDs, counts, errors and sanitized evidence. Any failure blocks C. For fixture recovery stop edits and keep the new samples and evidence isolated. The pre-correction reference restores only the previous helper and instructions. Do not rerun its setup or reverse business changes. Never reverse 0152 or rewrite saved records. No release before complete A/B/C acceptance.
 
 ### Conditional Stage A acceptance for owner testing | 2026-12-29
 
