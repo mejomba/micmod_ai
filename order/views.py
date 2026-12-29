@@ -1773,7 +1773,9 @@ class NewBazarBuyFactorView(LoginRequiredMixin, View):
         invoice_form = BazarBuyFactorForm()
         item_formset = BazarPurchaseItemFormSet()
 
+        from uuid import uuid4
         context = {
+            'market_submission_id': uuid4(),
             'form': invoice_form,
             'formset': item_formset,
             'old_count': Order.objects.filter(is_bazar=True, is_deleted=False, is_wh=False).filter(
@@ -1833,7 +1835,13 @@ class NewBazarOrderDataTableListView(AjaxDatatableView):
         row['item__sepidar_id_0'] = obj.item.sepidar_id_0
         row['item__part_number'] = f'<span>{obj.item.part_number}</span>' if obj.item else ""
         row['order_bazar_fis__fi__factor__id'] = f'<span>{", ".join([str(x.fi.factor.pk) for x in obj.order_bazar_fis.all()])}</span>'
-        row['buy_factor'] = '<span class="fw-bold p-3 cursor-pointer font-size-20 action" onclick="bazar_buy_factor(event);calculate_price()" >➕</span>'
+        from .market_purchase import stamp
+        remaining = obj.quantity - (obj.buy_factor_quantity_in_sepidar or 0)
+        row['buy_factor'] = (
+            f'<span data-snapshot="{stamp(obj)}" data-remaining="{remaining}" '
+            'class="fw-bold p-3 cursor-pointer font-size-20 action" '
+            'onclick="bazar_buy_factor(event);calculate_price()" >➕</span>'
+        )
 
 
 class TradeOrderDataTableListView(AjaxDatatableView):
@@ -3071,90 +3079,27 @@ class OrderAndSepidar(View):
         })
 
     def bazar_buy_factor(self, request, *args, **kwargs):
-        from tools import utils
+        from .market_purchase import PurchaseError, State, submit
         try:
-            body = self.request.body or '{}'
-            data = json.loads(body)
-            grouped = utils.grouped_value(data, target_suffixes=('portal_order_id', '-quantity', '-itemref'))
-            res = SepidarApiCall.buy_factor_to_sepidar(obj=data, request=self.request)
-            if hasattr(res, 'errors'):
-                # messages.error(self.request, res.get('errors'))
-                return JsonResponse({'res': 'fail'})
-
-            elif res and res.get('valid'):
-                buy_factor_number = res.get('number')
-                buy_factor_id = res.get('buy_factor_id')
-                lookup = {(x[1].get('itemref'), x[1].get('quantity')): x[1] for x in grouped.items() if x[0] != '0'}
-                """
-                lookup output like this:
-                lookup = {
-                    (itemref, quantity): {itemref:'x', 'portal_order_id': 'y', 'quantity': 'z'}
-                }
-                """
-                buy_factor_items = {key: value for x in res.get('buy_factor_items') for key, value in x.items()}
-                for key, value in lookup.items():
-                    buy_factor_item = buy_factor_items.get(key)
-                    inventory_purchase_invoice_item_id = buy_factor_item.get('inventory_purchase_invoice_item_id')
-                    order_pk = value.get('portal_order_id')
-                    o = OrderBazar.objects.filter(pk=order_pk).first()
-                    o.buy_factors.append(
-                        {str((buy_factor_id, buy_factor_number)): (inventory_purchase_invoice_item_id, key[1])})
-                    o.buy_factor_quantity_in_sepidar = (o.buy_factor_quantity_in_sepidar or 0) + int(key[1])
-                    o.editor_user = self.request.user
-                    # Persist the acting user in the order ChangeLog for reporting.
-                    o.extra_data.request = self.request
-                    o.save()
-
-                return JsonResponse({
-                                        'res': f'<span class="ms-3"><span class="bg-success text-white rounded p-2">فاکتور خرید به سپیدار ارسال شد، کد: {buy_factor_number}</span></span> <a href="/order/bazar/buy_factor/view/?" class="btn btn-sm">جدید</a>'},
-                                    status=201)
-            else:
-                return JsonResponse({'res': res}, status=400)
-        except Exception as e:
-            return JsonResponse({'res': {"error": e.args[0]}}, status=400)
+            data = json.loads(request.body)
+            if not isinstance(data, dict):
+                raise ValueError
+            attempt = submit(request, data)
+        except PurchaseError as exc:
+            return JsonResponse({'res': {'error': str(exc)}}, status=409)
+        except (ValueError, TypeError):
+            return JsonResponse({'res': {'error': 'Invalid market purchase form. Reload before submitting.'}},
+                                status=400)
+        if attempt.state not in (State.SUCCESS, State.RECONCILED):
+            return JsonResponse({'res': {'error': f'Purchase {attempt.pk}: {attempt.state}. Check before retrying.'}},
+                                status=409)
+        buy_factor_number = attempt.invoice_number
+        return JsonResponse({
+            'res': f'<span class="ms-3"><span class="bg-success text-white rounded p-2">فاکتور خرید به سپیدار ارسال شد، کد: {buy_factor_number}</span></span> <a href="/order/bazar/buy_factor/view/?" class="btn btn-sm">جدید</a>'},
+            status=201)
 
     def new_bazar_buy_factor(self, request, *args, **kwargs):
-        from tools import utils
-        try:
-            body = self.request.body or '{}'
-            data = json.loads(body)
-            grouped = utils.grouped_value(data, target_suffixes=('portal_order_id', '-quantity', '-itemref'))
-            res = SepidarApiCall.buy_factor_to_sepidar(obj=data, request=self.request)
-            if hasattr(res, 'errors'):
-                # messages.error(self.request, res.get('errors'))
-                return JsonResponse({'res': 'fail'})
-
-            elif res and res.get('valid'):
-                buy_factor_number = res.get('number')
-                buy_factor_id = res.get('buy_factor_id')
-                lookup = {(x[1].get('itemref'), x[1].get('quantity')): x[1] for x in grouped.items() if x[0] != '0'}
-                """
-                lookup output like this:
-                lookup = {
-                    (itemref, quantity): {itemref:'x', 'portal_order_id': 'y', 'quantity': 'z'}
-                }
-                """
-                buy_factor_items = {key: value for x in res.get('buy_factor_items') for key, value in x.items()}
-                for key, value in lookup.items():
-                    buy_factor_item = buy_factor_items.get(key)
-                    inventory_purchase_invoice_item_id = buy_factor_item.get('inventory_purchase_invoice_item_id')
-                    order_pk = value.get('portal_order_id')
-                    o = OrderBazar.objects.filter(pk=order_pk).first()
-                    o.buy_factors.append(
-                        {str((buy_factor_id, buy_factor_number)): (inventory_purchase_invoice_item_id, key[1])})
-                    o.buy_factor_quantity_in_sepidar = (o.buy_factor_quantity_in_sepidar or 0) + int(key[1])
-                    o.editor_user = self.request.user
-                    # Persist the acting user in the order ChangeLog for reporting.
-                    o.extra_data.request = self.request
-                    o.save()
-
-                return JsonResponse({
-                                        'res': f'<span class="ms-3"><span class="bg-success text-white rounded p-2">فاکتور خرید به سپیدار ارسال شد، کد: {buy_factor_number}</span></span> <a href="/order/bazar/buy_factor/view/?" class="btn btn-sm btn-primary">جدید</a>'},
-                                    status=201)
-            else:
-                return JsonResponse({'res': res}, status=400)
-        except Exception as e:
-            return JsonResponse({'res': {"error": e.args[0]}}, status=400)
+        return self.bazar_buy_factor(request, *args, **kwargs)
 
     def payment_for_order_to_sepidar_preview(self, request, *args, **kwargs):
         context = dict()
