@@ -1,10 +1,10 @@
 # HOTFIX-004 — Safe Factor warehouse selection
 
-**Local implementation. Runtime verification and manual acceptance are NOT RUN — OWNER EXECUTION REQUIRED.** Integration, publication and deployment are pending separate approval.
+**Owner accepted HOTFIX-004 on 2026-12-30.** All 369 automated checks passed. The owner approved all seven manual scenarios, including a replacement for MAN-05. The supplemental read-only ORM check passed. Authorization covers fast-forward integration and publication to `mejomba_dev` only. Production remains outside this approval.
 
 ## Development log and references
 
-On 2026-12-30 the authenticated GitHub account was `mejomba`. The fetched [development baseline](https://github.com/mejomba/micmod_ai/commit/4dcf22e4b57637903b3b30317440a2972e66454a) on `origin/mejomba_dev` was `4dcf22e4b57637903b3b30317440a2972e66454a`, including accepted HOTFIX-003. The local recovery branch `backup/pre-hotfix-004-4dcf22e4` points there. Work is isolated on `hotfix/004-sample-warehouse` in `/tmp/hf004-sample-warehouse`.
+On 2026-12-30 the authenticated GitHub account was `mejomba`. The fetched [development baseline](https://github.com/mejomba/micmod_ai/commit/4dcf22e4b57637903b3b30317440a2972e66454a) on `origin/mejomba_dev` was `4dcf22e4b57637903b3b30317440a2972e66454a`, including accepted HOTFIX-003. The local recovery branch `backup/pre-hotfix-004-4dcf22e4` points there. The tested implementation on `hotfix/004-sample-warehouse` in `/tmp/hf004-sample-warehouse` is `223643d568ff4a5ef65e30b7cf825fecc5c6160c`. Its sole parent is the development baseline. The verified pre-integration reference `backup/pre-hf004-integration-4dcf22e4` also points to that baseline. This acceptance update changes only this guide.
 
 Read-only comparison verified [production main](https://github.com/mejomba/micmod_metronic/commit/d1cc6a1331dbb8c8857650444386c4b0eb3178ec) at `d1cc6a1331dbb8c8857650444386c4b0eb3178ec` and both ancestors below. These are repository references. They do not establish which code is deployed.
 
@@ -23,6 +23,41 @@ Only the relevant selector pattern was applied. No production commits were impor
 
 Static Python compilation without imports, Bash syntax and Git whitespace checks passed. Static comparison confirmed all 14 original warehouse test methods are unchanged. The six lab wrapper, settings, Compose and simulator file hashes matched the previous runbook. Live mount, database and process checks belong to the owner.
 
+## Final acceptance evidence
+
+The owner ran the checks in the isolated `hf001fix` laboratory. The acceptance review inspected the existing files under `/tmp/hf001lab/hf004-i58ZVfss` without executing any tests or querying the databases. The `revision` file identifies the tested implementation above. All 14 entries in `source.sha` matched the archived source, the worktree and the accepted Git blobs. The `verified` marker covers the automated stage only.
+
+| Owner-executed suite | Passed | Inspected evidence |
+| --- | ---: | --- |
+| Clean Django/PostgreSQL | 350 | `django.log` records 350 discovered and run in 192.139 seconds, OK and teardown of `test_portal_test`. Includes 24 warehouse methods |
+| JavaScript | 5 | `javascript.log` records zero failures, cancellations or skips |
+| Chrome component | 1 | `chrome.log` confirms official status switching, POST, totals, rows and schedule |
+| Integrated Chrome | 13 | `navigation.log` includes drafts 100–109, both quotation entry points, failed import recovery and access denials |
+| **Automated total** | **369** | **No suite failures, errors or skips reported** |
+
+`runtime.log` confirms authenticated HTML, the loaded import handler, default, payment script and navigation. The browser logs retain the known null `classList` access, `dueDate.flatpickr is not a function` and `module is not defined` diagnostics. The Django log also contains handled missing-request user diagnostics during synthetic saves. These messages did not fail the recorded checks. Their wider impact remains unverified.
+
+### Owner manual decision and MAN-05 replacement
+
+The owner approved **7/7** portal scenarios. MAN-01–03 covered access, warehouse choices, limits and draft persistence. MAN-04 covered growth, reduction and removal on Factor 111. MAN-06 covered the intended cancellation of Factor 113. MAN-07 covered the denied account and blank form. The accepted MAN-05 used the replacement below. Manual results are owner-confirmed and separate from the automated count.
+
+1. `before.log` recorded six allocations across Factors 110–113. For quotation 8703, Factor 112 originally had line 113, allocation 22 and reserve 5 for 10 units of SKU 778453 at Resalat. `release-diagnostic-V5L9pU57` shows that initial allocation. The earlier `failed-final-DsKtepIy/final.log` could not find an expected detached allocation.
+2. Factor 112 was accidentally cancelled. The cancellation released its allocation before row deletion could be tested. `cancellation-diagnostic-deucAfal` shows cancellation and no active allocations for 112, as well as the expected cancellation of 113. The cancellation assertion failed in `failed-final-17AvB0fj/final.log` and `final.log`. **The original unmodified final verifier did not pass.** Factor 112 and the failed evidence were preserved.
+3. `replacement-prepare-ehQNBaqv` records quotation 8705. `replacement-before.log` independently captures `8705-778453` as Factor 114, FactorItem 115, allocation 24 and warehouse reserve 7. The owner confirmed the starting allocation of 10 at warehouse 73 and removal through the row trash action and Save Draft on [Factor 114](http://127.0.0.1:11001/factor/view/safe/114/), leaving the Factor uncancelled.
+4. The owner reports that the supplemental read-only verifier replaced only the MAN-05 quotation and its captured identity, retaining every other condition. The inspected output `replacement-final-t8HjSJFA` confirms preservation of the accidental cancellation, the independent legacy and new market purchase pair, the invoice lines and **HF004 REPLACEMENT FINAL PASS**. The supplemental verifier source was not included in the evidence directory. The tracked verifier remains unchanged.
+
+### Saved warehouse and invoice results
+
+The final totals below reflect the owner's read-only verification and the stock in `prepare.log`. Factor 110 from quotation 8701 retained all three 100-unit reservations. Free quantity is synthetic stock less the final reserved quantity.
+
+| SKU | Warehouse | Stock | Reserved | Free | Invoice line (itemref, stockref, quantity) |
+| --- | --- | ---: | ---: | ---: | --- |
+| 778451 | Central (2) | 200 | 100 | 100 | `(778491, 2, 100)` |
+| 778452 | Sample (61) | 150 | 100 | 50 | `(778492, 61, 100)` |
+| 778453 | Resalat (73) | 120 | 100 | 20 | `(778493, 73, 100)` |
+
+Both `before.log` and the successful replacement output show these synthetic invoice lines. The invoice payload was built locally. No real Sepidar submission occurred.
+
 ## Regression matrix
 
 The [HOTFIX-003 evidence](HOTFIX-003.md) records 340 clean Django tests, 5 JavaScript, 1 Chrome component and 13 integrated checks on the previous application. The same selection with ten additions gives **350 Django and 369 automated checks total**. The warehouse module grows from 14 to 24 within that total. The authenticated runtime probe, manual scenarios and ORM snapshots are separate gates.
@@ -34,9 +69,11 @@ The [HOTFIX-003 evidence](HOTFIX-003.md) records 340 clean Django tests, 5 JavaS
 | 7–8 | Three rows on one reloaded Factor with correct invoice line stockrefs, release on row deletion and cancellation |
 | 9–10 | Transfer policy denial, cross-item, same-Factor and submitted-Factor restrictions, successful same-item transfers with stable warehouse totals |
 
-Existing HOTFIX-001 navigation, HOTFIX-002 purchasing and reduction, HOTFIX-003 full release, and other accepted regression assertions remain in the clean suite. All counts above are expectations for this revision. Record actual pass/failure/error/skip counts, revision, evidence path and manual decision separately. No current runtime result is inferred from previous evidence.
+Existing HOTFIX-001 navigation, HOTFIX-002 purchasing and reduction, HOTFIX-003 full release, and other accepted regression assertions remain in the clean suite. The recorded results above supersede the implementation-stage estimates and pending acceptance status.
 
-## Owner execution
+## Historical owner procedure for the tested implementation
+
+These are the original commands and acceptance criteria for `223643d568ff4a5ef65e30b7cf825fecc5c6160c`. The runner checks that commit’s parent and the original lab mount. Preserve this completed run and its fixtures. Do not repeat these commands on the documentation commit or the populated lab. The replacement record above supersedes the original MAN-05 input and final success criterion for this run.
 
 Use exclusive access to the existing synthetic lab. Run each block once, in order. Compare the printed HEAD with the delivered local SHA before proceeding. Stop on any drift, unexpected mount or target, collision, active test database, unexpected prompt, skip, failed assertion, missing control or evidence mismatch. Preserve the printed private evidence directory and any partial state. Do not retry a partially completed phase blindly.
 
@@ -99,7 +136,7 @@ Require `HF004 BEFORE` and six identity tuples containing Factor, line, allocati
 ### 4. Manual edits and final read-only verification
 
 4. **MAN-04** Search the three SKUs at http://127.0.0.1:11001/extra_data/item/list/ and compare free quantities with the reopened supply panels. Expect A Central 50, B Sample 30 and C Resalat 10. Other warehouses stay independent. The product list can show additional warehouses. On the saved 8702 draft increase 20 to 40, save and reload, then reduce to 10 and repeat. B Sample free must become 10 then 40. Uncheck and save. Expect no chip and 50 free.
-5. **MAN-05** On the saved 8703 draft use the red trash action at the row end. Check strike-through and undo, then Save Draft. Reload and verify no active line and C Resalat 20 free.
+5. **MAN-05** The original plan used 8703. The accepted run used 8705. With an active 10-unit Resalat allocation and no cancellation request, use the red trash action at the row end. Check strike-through and undo, then Save Draft. Reload and verify no active line and C Resalat 20 free.
 6. **MAN-06** On the saved 8704 draft verify assignment and the cancellation request, then use the authorized red Cancel Factor action. It posts to `/factor/view/cancel/<Factor ID>/`. Never bypass a missing button. Confirm cancellation, A Central 100 free and all three untouched 8701 allocations after reload.
 7. **MAN-07** As `hf001denied`, opening http://127.0.0.1:11001/factor/view/safe/?q_id=8701 must return 403. As sales, check http://127.0.0.1:11001/factor/view/safe/ still opens without an imported quotation. Do not save an extra draft. Record each result with IDs and sanitized screenshots.
 
@@ -108,10 +145,10 @@ cd /tmp/hf004-sample-warehouse &&
 bash tools/hf004_verify.sh final "$(git rev-parse HEAD)"
 ```
 
-Require `HF004 FINAL PASS`. Both reads use read-only transactions, block outbound HTTP, build the local invoice payload and compare stock and reservation totals. The final read requires unchanged identities for 8701, released allocations detached and inactive for 8702–8704, no active backing reserves for those releases, the deleted row and cancelled Factor.
+The original success marker was `HF004 FINAL PASS`. The actual accepted marker was `HF004 REPLACEMENT FINAL PASS`. Both original reads use read-only transactions, block outbound HTTP, build the local invoice payload and compare stock and reservation totals. The accepted check retained the identities for 8701 and required detached, inactive allocations with no active backing reserves for 8702, 8705 and 8704. It covered row deletion on Factor 114 and intended cancellation on Factor 113. The accidental cancellation of 112 was checked separately.
 
 ## Release and rollback limits
 
 Static review found no additional application change required for these flows. No migration, dependency, worker, build or production seed is required. No runtime, Docker or database operations were executed by Codex. Synthetic stock does not verify live Sepidar stock availability, names, API acceptance or SQL Server behavior. Existing browser diagnostics and deferred findings from HOTFIX-001 through HOTFIX-003 remain open.
 
-Require successful owner technical results and manual acceptance before separately authorizing integration. Recheck production divergence and real warehouse references before any future release. Do not replace production with the development baseline. If selection, quantity or invoice mapping fails, suspend affected writes and retain evidence. The development recovery reference restores Central-only new selections. For a future production rollback preserve the prior production selector including Resalat. Code rollback does not unwind saved reservations or posted invoices. Review affected records with authorized operators. No automatic data repair or deletion.
+The owner accepted the technical and manual evidence and authorized publication exclusively to `mejomba_dev`. Recheck production divergence and real warehouse references before any future release. Do not replace production with the development baseline. If selection, quantity or invoice mapping fails, suspend affected writes and retain evidence. The development recovery reference restores Central-only new selections. For a future production rollback preserve the prior production selector including Resalat. Code rollback does not unwind saved reservations or posted invoices. Review affected records with authorized operators. No automatic data repair or deletion.
