@@ -1455,32 +1455,24 @@ class SafeFactorView(LoginRequiredMixin, BaseView):
                     f_s.instance.extra_data.request = self.request
                 instances = form_set.save(commit=False)  # حذف‌ها را خودمان مدیریت می‌کنیم
 
-                # ۱) ردیف‌های حذف‌شده: آزادسازی SL + اعتبارسنجی قفل + حذف ردیف
-                for obj in form_set.deleted_objects:
-                    service.delete_factor_item(obj, request.user)
-
-                # ۲) ذخیره‌ی ردیف‌های باقی‌مانده
-                for instance in instances:
-                    instance.extra_data.request = self.request
-                    instance.save()
-                for fi in self.object.factoritem_set.all():
-                    fi.save_comment(self.request, CommentsForm)
-
-                # ۳) save_m2m امن — فقط فرم‌هایی که این متد را دارند
-                for form in form_set.saved_forms:
-                    if hasattr(form, 'save_m2m'):
-                        form.save_m2m()
-
-                # ۳) sync محل تامین فقط برای ردیف‌های غیرحذفی
+                edits = []
                 if self.state_index < 2:
                     for idx, form in enumerate(form_set.forms):
-                        if form.instance.pk and not form.cleaned_data.get('DELETE'):
+                        if not form.cleaned_data.get('DELETE') and (form.instance.pk or form.has_changed()):
                             raw = request.POST.get(f'factoritem_set-{idx}-supply_locations')
-                            selections = json.loads(raw or '[]')
-                            service.sync_factor_item(
-                                form.instance, selections, request.user,
-                                item_changed='goods_code' in form.changed_data,
-                            )
+                            edits.append((form.instance, json.loads(raw or '[]'), 'goods_code' in form.changed_data))
+
+                with service.save_factor_items(self.object, form_set.deleted_objects, edits, request.user):
+                    for instance in instances:
+                        instance.extra_data.request = self.request
+                        instance.save()
+                    for fi in self.object.factoritem_set.all():
+                        fi.save_comment(self.request, CommentsForm)
+
+                    # ۳) save_m2m امن — فقط فرم‌هایی که این متد را دارند
+                    for form in form_set.saved_forms:
+                        if hasattr(form, 'save_m2m'):
+                            form.save_m2m()
 
                 wf_obj = self.submit_flow(is_new=is_new)
                 self.object.last_work_flow = wf_obj

@@ -181,7 +181,7 @@
         const formsetContainer = document.getElementById('formset-container');
         const totalFormsInput = document.getElementById('id_form-TOTAL_FORMS');
         const order_id = row.querySelector('.id').innerHTML
-        const quantity = row.querySelector('.quantity').innerHTML
+        const quantity = target.dataset.remaining
         const itemref = row.querySelector('.itemref').innerHTML
         const item = row.querySelector('.item').innerHTML
         const partnumber = row.querySelector('.partnumber').innerText
@@ -190,6 +190,7 @@
         const firstForm = formsetContainer.querySelector('.item-form');
         const newForm = firstForm.cloneNode(true); // کل فرم را کپی می‌کنیم
         newForm.classList.remove('d-none')
+        newForm.dataset.snapshot = target.dataset.snapshot
         newForm.querySelector('.show_partnumber').innerHTML = partnumber
 
         // پاک ‌کردن مقدار فیلدها و تغییر نام و id
@@ -296,6 +297,11 @@
                 value = value ? parseFloat(value) : 0; // اگر خالی بود، صفر بگذار
             }
             data[input.name] = value;
+        });
+        data.submission_id = '{{ market_submission_id }}';
+        container.querySelectorAll('.item-form[data-snapshot]').forEach(row => {
+            const index = row.querySelector('[name$="-portal_order_id"]').name.split('-')[1];
+            data['market_snapshot_' + index] = row.dataset.snapshot;
         });
         data['currency'] = currency
         data['supplier'] = supplier

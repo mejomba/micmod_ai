@@ -96,7 +96,7 @@ class SepidarApiCall:
     def login(cls, username='ali', password='123456'):
         url = cls.endpoints.get(settings.SEPIDAR_CUSTOM_API_VERSION).get('login')
         data = {'username': username, 'password': password}
-        res = requests.post(url, data=data)
+        res = requests.post(url, data=data, **getattr(cls, 'login_options', {}))
         if res.ok:
             res = res.json()
             return res
@@ -377,6 +377,18 @@ class SepidarApiCall:
                 return out
             else:
                 return res.json()
+
+    @classmethod
+    def send_market_purchase(cls, payload):
+        """One bounded market POST. Keep the original invoice format and all response lines."""
+        from django.core.cache import cache
+        token = cache.get('sepidarx_jwt_access_token')
+        if not token:
+            token = _MarketLogin.login()['access']
+            cache.set('sepidarx_jwt_access_token', token, 9000)
+        url = cls.endpoints[settings.SEPIDAR_CUSTOM_API_VERSION]['inventory_purchase_invoice']
+        return requests.post(url, json=payload, headers={'Authorization': f'Bearer {token}'},
+                             timeout=(10, 90), allow_redirects=False)
 
     @classmethod
     def buy_factor_to_sepidar(cls, obj, request=None, update=False):
@@ -995,3 +1007,7 @@ class SepidarApiCall:
         res = requests.get(endpoint, headers=cls.headers)
 
         return res
+
+
+class _MarketLogin(SepidarApiCall):
+    login_options = {'timeout': (10, 30), 'allow_redirects': False}

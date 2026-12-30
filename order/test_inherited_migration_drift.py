@@ -36,6 +36,17 @@ class InheritedMigrationDriftTests(TransactionTestCase):
     def test_metadata_only_round_trip_preserves_existing_values(self):
         self.assertEqual(connection.vendor, 'postgresql')
         executor = MigrationExecutor(connection)
+        # Isolate the original metadata round trip from the new additive successor.
+        successor = ('order', '0152_market_purchase_coordination')
+        self.assertEqual([(m.app_label, m.name, reverse)
+                          for m, reverse in executor.migration_plan(self.corrections)],
+                         [(*successor, True)])
+        leaves = executor.loader.graph.leaf_nodes()
+        self.addCleanup(self.restore_market_tables, leaves)
+        executor.migrate(self.corrections)
+        self.assertNotIn('order_marketpurchaseattempt', connection.introspection.table_names())
+        self.assertNotIn('order_marketpurchaseattemptline', connection.introspection.table_names())
+        executor = MigrationExecutor(connection)
         self.assertEqual(executor.migration_plan(self.corrections), [])
         leaves = executor.loader.graph.leaf_nodes()
         self.assertEqual(
@@ -103,3 +114,8 @@ class InheritedMigrationDriftTests(TransactionTestCase):
         self.assertEqual(Packing().transportation_method, 'air')
         for model, name in ((Packing, 'transportation_method'), (TransportationCalender, 'shipment_type')):
             self.assertEqual(dict(model._meta.get_field(name).choices)['train'], 'حمل زمینی')
+
+    def restore_market_tables(self, leaves):
+        MigrationExecutor(connection).migrate(leaves)
+        self.assertIn('order_marketpurchaseattempt', connection.introspection.table_names())
+        self.assertIn('order_marketpurchaseattemptline', connection.introspection.table_names())

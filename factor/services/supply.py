@@ -1,6 +1,9 @@
 # services/supply.py
 from collections import defaultdict
+from contextlib import contextmanager
 from math import isfinite
+
+from types import SimpleNamespace
 
 from django.conf import settings
 from django.core.exceptions import ValidationError, PermissionDenied
@@ -8,8 +11,8 @@ from django.db import transaction
 from django.db.models import Sum, Value, ExpressionWrapper, FloatField, F, Q
 from django.db.models.functions import Coalesce
 
-from factor.models import FactorItem, FactorItemSupplyLocation
-from order.models import Order, OrderBazar, WhReserve
+from factor.models import Factor, FactorItem, FactorItemSupplyLocation
+from order.models import MarketPurchaseAttempt, Order, OrderBazar, WhReserve
 from sepidar.models import SepidarItemStock  # متصل با using='sepidar'
 from notifications.models import SupplyNotification
 from extra_data.models import Item, ItemStockSummary
@@ -430,7 +433,7 @@ class SupplyLocationService:
     #     if wh_to_delete:
     #         wh_to_delete.delete()
 
-    def _release(self, sl):
+    def _release(self, sl, released):
         """
         آزادسازی نرم یک SupplyLocation:
           ۱) فرزندان زنجیره‌ی taken_from به جدِ این SL منتقل می‌شوند
@@ -462,6 +465,7 @@ class SupplyLocationService:
             sl.original_source_type = 'foreign' if sl.order_id else 'bazar'
             sl.original_source_id = order_obj.pk
 
+        released.add(sl.pk)
         sl.delete()
         # sl.is_deleted = True
         # sl.fi = None
@@ -473,7 +477,7 @@ class SupplyLocationService:
     # ─── سطح بالا (فاز ۳) ──────────────────────────────
 
     # ─── تنظیم تعداد یک SL موجود ────────────────────────
-    def _adjust_quantity(self, sl, new_qty, user):
+    def _adjust_quantity(self, sl, new_qty, user, released):
         """
         تعداد یک SL موجود را تنظیم می‌کند بدون حذف‌و‌ساخت مجدد.
         رشد یا کاهش، با حفظ شناسه (و در نتیجه حفظ taken_from فرزندان).
@@ -484,12 +488,17 @@ class SupplyLocationService:
         if new_qty == sl.quantity:
             return sl
         if new_qty == 0:
-            self._release(sl)
+            self._release(sl, released)
             return None
 
         delta = new_qty - sl.quantity
         if delta > 0:
             self._grow_sl(sl, delta, user)
+        elif sl.order_bazar_id and (order := self._market_order_for_reduction(sl, new_qty, user)) is not None:
+            order.extra_data.request = sl.extra_data.request = SimpleNamespace(user=user)
+            order.quantity = sl.quantity = new_qty
+            order.save()
+            sl.save(update_fields=['quantity'])
         else:
             self._shrink_sl(sl, -delta)
         return sl
@@ -544,6 +553,59 @@ class SupplyLocationService:
                 sl.wh_reserve.save(update_fields=['quantity'])
             self._notify_taken(src, user, delta)
 
+    @staticmethod
+    def _market_protected(order, allocation_id, *, released=False):
+        if (order.is_deleted or order.cancel or order.is_over
+                or order.receipt_in_wh or order.sepidar_wh_code is not None
+                or order.buy_factors != [] or order.buy_factor_quantity_in_sepidar not in (None, 0)
+                or order.supplier or order.last_work_flow_id or order.workflows.exists() or order.payments.exists()):
+            return True
+
+        # Include detached, transferred, zero and soft-deleted evidence. An
+        # unrecognized original source cannot prove exclusive market ownership.
+        history = FactorItemSupplyLocation.objects.full_queryset()
+        if not released:
+            history = history.exclude(pk=allocation_id)
+        if history.filter(
+            Q(order_bazar_id=order.pk) | Q(taken_from_id=allocation_id)
+            | (Q(original_source_id=order.pk) & ~Q(original_source_type__in=('foreign', 'order', 'warehouse')))
+        ).exists():
+            return True
+
+        # Only definitive non-purchases can be ignored, even if a local invoice
+        # link has gone missing. Never expire sending or unknown by age.
+        state = MarketPurchaseAttempt.State
+        return order.purchase_attempt_lines.exclude(
+            attempt__state__in=(state.REJECTED, state.ABSENT),
+            attempt__invoice_id__isnull=True, attempt__invoice_number='', invoice_line_id__isnull=True,
+        ).exists()
+
+    def _market_order_for_reduction(self, sl, new_qty, user):
+        # Both operations inspect a direct, full allocation under the purchase lock.
+        if (sl.order_id or sl.wh_reserve_id or sl.taken_from_id or sl.original_source_type
+                or isinstance(new_qty, bool)
+                or not 0 <= new_qty < sl.quantity or not isfinite(sl.quantity)
+                or not user.has_perm('factor.cp_factor_item_sales')):
+            return None
+
+        order = sl.order_bazar
+        if order.quantity != sl.quantity or self._market_protected(order, sl.pk):
+            return None
+
+        factor = (Factor.objects.get_access_object(user, lst=False)
+                  .select_for_update(of=('self',)).filter(pk=sl.fi.factor_id, is_safe=True, cancel=False).first())
+        if factor is None:
+            return None
+        self._ensure_editable(factor)
+        allocation = FactorItemSupplyLocation.objects.select_for_update(of=('self',)).filter(
+            pk=sl.pk, fi_id=sl.fi_id, fi__factor=factor, fi__is_deleted=False, fi__sepidar_id__isnull=True,
+            fi__goods_code_id=order.item_id, fi__goods_code__is_deleted=False,
+            order_bazar=order, quantity=order.quantity, order__isnull=True, wh_reserve__isnull=True,
+            taken_from__isnull=True, wh_code__isnull=True, wh_receipt_quantity__isnull=True,
+            original_source_type=sl.original_source_type, original_source_id__isnull=True,
+        ).only('pk').first()
+        return order if allocation is not None else None
+
     def _shrink_sl(self, sl, delta):
         """کاهش تعداد یک SL — مازاد به منشأ بازمی‌گردد یا به free pool می‌رود."""
         if sl.taken_from_id is not None:
@@ -580,16 +642,109 @@ class SupplyLocationService:
 
     # ─── سطح بالا: sync_factor_item ──────────────────────
 
-    @transaction.atomic
+    @contextmanager
+    def save_factor_items(self, factor, deleted, edits, user):
+        """Keep old orders live until all surviving rows have synchronized."""
+        changes = [(item, None) for item in deleted]
+        changes.extend((item, selections) for item, selections, _ in edits)
+        if not changes:
+            yield
+            return
+        with self._market_release_batch(factor, changes, user) as (_, released):
+            for item in deleted:
+                self._delete_factor_item(item, released)
+            yield
+            for item, selections, item_changed in edits:
+                if item.pk:
+                    self._sync_factor_item(item, selections, user, item_changed, released)
+
+    @contextmanager
+    def _market_release_batch(self, factor, changes, user, *, cancelling=False):
+        """One atomic supply pass. A None selection means deletion of the line."""
+        with transaction.atomic():
+            locked = Factor.objects.select_for_update(of=('self',)).filter(pk=factor.pk).first()
+            if locked is None:
+                raise ValidationError("Factor unavailable. Reload the Factor.")
+            self._ensure_editable(locked)
+            rows = FactorItem.objects.filter(factor=locked).order_by('pk').select_for_update(of=('self',))
+            if cancelling:
+                changes = [(item, None) for item in rows]
+            else:
+                ids = {item.pk for item, _ in changes if item.pk}
+                if set(rows.filter(pk__in=ids).values_list('pk', flat=True)) != ids:
+                    raise ValidationError("Factor items changed. Reload the Factor.")
+
+            self._lock_relevant_rows(changes)
+            # Snapshot before ANY deletion can erase a competing or zero-quantity claim.
+            planned = {}
+            for item, selections in changes:
+                if selections is not None:
+                    self._validate(item, selections)
+                if item.pk:
+                    planned[item.pk] = None if selections is None else self._index_new(selections)[0]
+            candidates = {}
+            locations = FactorItemSupplyLocation.objects.filter(
+                fi_id__in=planned, order_bazar_id__isnull=False,
+            ).select_related('fi', 'order_bazar').order_by('pk')
+            for sl in locations:
+                keep = planned[sl.fi_id]
+                if keep is not None and ('market', sl.order_bazar_id, sl.taken_from_id) in keep:
+                    continue
+                order = self._market_order_for_reduction(sl, 0, user)
+                if order is not None:
+                    operation = 'cancel_factor' if cancelling else (
+                        'delete_factor_item' if keep is None else 'release_allocation')
+                    candidates[sl.pk] = (order.pk, order.item_id, sl.quantity, sl.fi_id, operation)
+
+            if candidates and not self._sales_edit_window(locked):
+                candidates.clear()
+            released = set()
+            yield changes, released
+
+            # Still inside the same transaction, after all replacement allocations.
+            for location_id in sorted(released.intersection(candidates)):
+                pk, item_id, quantity, line_id, operation = candidates[location_id]
+                order = OrderBazar.objects.filter(pk=pk, item_id=item_id, quantity=quantity).first()
+                if order is None or self._market_protected(order, location_id, released=True):
+                    continue
+                previous_log = order.change_logs.order_by('-pk').values_list('pk', flat=True).first()
+                order.is_deleted = True
+                order.editor_user = user
+                # Preserve even a null historical creator. Attribute the newly generated
+                # ChangeLog explicitly and add the origin to that single event.
+                order.save()
+                log = order.change_logs.get(pk__gt=previous_log or 0, action=2)
+                if log.diff_json['fields'].get('is_deleted') != [True, False]:
+                    raise ValidationError("Missing market release audit entry.")
+                log.extra_data.request = SimpleNamespace(user=user)
+                log.diff_json['market_release'] = dict(factor=locked.pk, factor_item=line_id,
+                                                       allocation=location_id, operation=operation)
+                log.save()
+
+    @staticmethod
+    def _sales_edit_window(factor):
+        # Cancellation and line removal can bypass the view's state_index < 2 loop.
+        latest = factor.get_flow().last()
+        if latest is None:
+            return factor.last_work_flow_id is None
+        if (latest.pk != factor.last_work_flow_id or not latest.state
+                or latest.wf_status not in (1, 2, 3, 4, 5)):
+            return False
+        factor.flow_config = factor.get_flow_config(settings.BASE_DIR / '_keenthemes/view_config.json', 'Factor')
+        if latest.state not in factor.flow_config['flow_state_list']:
+            return False
+        return 0 <= factor.get_flow_index() < 2
+
     def sync_factor_item(self, factor_item, new_selections, user, *, item_changed=False):
         """
         نقطه‌ی ورودی اصلی برای ذخیره از فرم.
         new_selections: لیست JSON پارس‌شده از فیلد supply_locations.
         """
         self._ensure_editable(factor_item.factor)
-        self._lock_relevant_rows(factor_item, new_selections)
-        self._validate(factor_item, new_selections)
+        with self._market_release_batch(factor_item.factor, [(factor_item, new_selections)], user) as (_, released):
+            self._sync_factor_item(factor_item, new_selections, user, item_changed, released)
 
+    def _sync_factor_item(self, factor_item, new_selections, user, item_changed, released):
         current = self._index_current(factor_item)
         new_index, new_orders = self._index_new(new_selections)
         obsolete = []
@@ -603,21 +758,25 @@ class SupplyLocationService:
                 del current[key]
         plan = obsolete + self._diff(current, new_index)
 
-        self._apply_plan(factor_item, plan, new_orders, user)
+        self._apply_plan(factor_item, plan, new_orders, user, released)
 
-    def _lock_relevant_rows(self, factor_item, new_selections):
-        """قفل‌گذاری روی همه‌ی منابع درگیر به ترتیب pk صعودی برای جلوگیری از deadlock."""
-        # خود ردیف فاکتور
-        FactorItem.objects.select_for_update(of=('self', )).filter(pk=factor_item.pk).first()
-
+    def _lock_relevant_rows(self, changes):
+        """Acquire each resource class in PK order across the whole formset."""
+        synced = {item.pk for item, selections in changes if selections is not None}
+        new_selections = [entry for _, selections in changes for entry in (selections or [])]
         wh_stockrefs = set()
-        warehouse_item_ids = {factor_item.goods_code_id}
+        warehouse_item_ids = {item.goods_code_id for item, selections in changes if selections is not None}
         order_ids = set()
         bazar_ids = set()
         src_sl_ids = set()
 
         # از وضعیت فعلی
-        for sl in factor_item.factoritemsupplylocation_set.select_related('wh_reserve').all():
+        for sl in FactorItemSupplyLocation.objects.filter(
+                fi_id__in=[item.pk for item, _ in changes if item.pk]).select_related('wh_reserve'):
+            if sl.order_bazar_id:
+                bazar_ids.add(sl.order_bazar_id)
+            if sl.fi_id not in synced:
+                continue
             if sl.wh_reserve_id:
                 wh_stockrefs.add(sl.wh_reserve.sepidar_wh_code)
                 warehouse_item_ids.add(sl.wh_reserve.item_id)
@@ -625,8 +784,6 @@ class SupplyLocationService:
                 src_sl_ids.add(sl.taken_from_id)
             if sl.order_id:
                 order_ids.add(sl.order_id)
-            if sl.order_bazar_id:
-                bazar_ids.add(sl.order_bazar_id)
 
         # از انتخاب‌های جدید
         for e in new_selections:
@@ -655,7 +812,8 @@ class SupplyLocationService:
         if order_ids:
             list(Order.objects.select_for_update().filter(pk__in=order_ids).order_by('pk'))
         if bazar_ids:
-            list(OrderBazar.objects.select_for_update().filter(pk__in=bazar_ids).order_by('pk'))
+            list(OrderBazar.objects.full_queryset().select_for_update(of=('self',))
+                 .filter(pk__in=bazar_ids).order_by('pk'))
         if src_sl_ids:
             list(FactorItemSupplyLocation.objects.select_for_update()
                  .filter(pk__in=src_sl_ids).order_by('pk'))
@@ -752,17 +910,17 @@ class SupplyLocationService:
                 plan.append(('create', key, qty))
         return plan
 
-    def _apply_plan(self, factor_item, plan, new_orders, user):
+    def _apply_plan(self, factor_item, plan, new_orders, user, released):
         """اعمال plan در ترتیب: release → shrink → grow → create → new_orders."""
         for op in plan:
             if op[0] == 'release':
-                self._release(op[1])
+                self._release(op[1], released)
         for op in plan:
             if op[0] == 'shrink':
-                self._adjust_quantity(op[1], op[2], user)
+                self._adjust_quantity(op[1], op[2], user, released)
         for op in plan:
             if op[0] == 'grow':
-                self._adjust_quantity(op[1], op[2], user)
+                self._adjust_quantity(op[1], op[2], user, released)
         for op in plan:
             if op[0] == 'create':
                 self._create_from_key(factor_item, op[1], op[2], user)
@@ -779,7 +937,9 @@ class SupplyLocationService:
                 order = Order.objects.get(pk=source_id)
                 return self._reserve_from_order_free(factor_item, order, qty)
             elif group == 'market':
-                order = OrderBazar.objects.get(pk=source_id)
+                order = OrderBazar.objects.filter(pk=source_id).first()
+                if order is None:
+                    raise ValidationError("Market order unavailable. Reload the Factor.")
                 return self._reserve_from_order_free(factor_item, order, qty)
         else:
             source_sl = FactorItemSupplyLocation.objects.filter(pk=taken_from_id).first()
@@ -856,21 +1016,20 @@ class SupplyLocationService:
     def cancel_factor(self, factor, user):
         """آزادسازی همه‌ی محل تامین‌های فاکتور و علامت‌گذاری به‌عنوان لغوشده."""
         self._ensure_editable(factor)
-        FactorItem.objects.select_for_update().filter(factor=factor)  # eval برای lock
-
-        for fi in factor.factoritem_set.all():
-            sls = list(
-                fi.factoritemsupplylocation_set.select_for_update().all()
-            )
-            for sl in sls:
-                self._release(sl)
+        with self._market_release_batch(factor, [], user, cancelling=True) as (changes, released):
+            for fi, _ in changes:
+                for sl in fi.factoritemsupplylocation_set.select_for_update().order_by('pk'):
+                    self._release(sl, released)
 
         factor.cancel = True
         factor.save(update_fields=['cancel'])
 
-    @transaction.atomic
     def delete_factor_item(self, factor_item, user):
         self._ensure_editable(factor_item.factor)
+        with self._market_release_batch(factor_item.factor, [(factor_item, None)], user) as (_, released):
+            self._delete_factor_item(factor_item, released)
+
+    def _delete_factor_item(self, factor_item, released):
         self._ensure_item_deletable(factor_item)
 
         sls = list(
@@ -879,7 +1038,7 @@ class SupplyLocationService:
             .filter(is_deleted=False)
         )
         for sl in sls:
-            self._release(sl)  # اول محل تامین‌ها آزاد/جدا می‌شوند
+            self._release(sl, released)  # اول محل تامین‌ها آزاد/جدا می‌شوند
 
         # factor_item.delete()  # حالا ردیف بدون cascade روی SLها حذف می‌شود
         factor_item.is_deleted = True
