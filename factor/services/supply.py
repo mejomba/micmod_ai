@@ -1213,13 +1213,13 @@ def attach_supply(factor_items):
     own_item_ids = [fi.pk for fi in items if fi.pk]
     stock_snapshot = Item.stock_quantity_snapshot() if portal_item_ids else {}
 
-    # Keep the existing new-factor policy: central warehouse (2), plus
-    # warehouses of existing allocations so editing cannot release them silently.
+    # Aggregate existing warehouses too, but offer them only on their own rows.
+    selectable_warehouse_codes = {2, 61, 73}
     own_locs_by_row = {
         fi.pk: list(fi.factoritemsupplylocation_set.all())
         for fi in items if fi.pk
     }
-    warehouse_codes = {2}
+    warehouse_codes = set(selectable_warehouse_codes)
     for locs in own_locs_by_row.values():
         warehouse_codes.update(
             loc.wh_reserve.sepidar_wh_code for loc in locs
@@ -1356,7 +1356,7 @@ def attach_supply(factor_items):
                 for code_name, qty in stocks.items()
             }
             own_codes = {code for code, _ in own_wh_qty}
-            for stockref in sorted({2} | own_codes):
+            for stockref in sorted(selectable_warehouse_codes | own_codes):
                 name, quantity = stocks_by_code.get(
                     stockref, (Order.sepidar_wh_map.get(stockref, str(stockref)), 0)
                 )

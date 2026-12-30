@@ -6,7 +6,8 @@ Run in the portal test environment:
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from django.core.exceptions import ValidationError
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import SimpleTestCase, TestCase
 
 from extra_data.models import Item, ItemStockSummary, PurchaseGroup
@@ -15,6 +16,7 @@ from factor.services.supply import SupplyLocationService, _wh_entry, attach_supp
 from micmod_base.base import Currency
 from micmod_base.models import Month, SaleType
 from order.models import Order, OrderOrder, WhReserve
+from sepidar.data import SepidarDataFactory
 
 
 class WarehouseSupplyUnitTests(SimpleTestCase):
@@ -251,3 +253,184 @@ class WarehouseReservationORMTests(TestCase):
         self.assertEqual(wh['free_qty'], -20)
         self.assertEqual(wh['max_free_qty'], 20)
         self.assertEqual(wh['preselected_qty_free'], 20)
+
+    # HOTFIX-004. Exercise the normal supply service with synthetic stock only.
+    @staticmethod
+    def selection(code, qty):
+        return dict(group='warehouse', source_id=code, is_new=False,
+                    qty_free=qty, from_reserves=[])
+
+    def test_selectable_names_and_per_product_legacy_and_safe_totals(self):
+        names = {2: 'Central', 61: 'Sample', 73: 'Resalat'}
+        stock = {item.sku: {f'{code}__{name}': 100 for code, name in names.items()}
+                 for item in (self.item_a, self.item_b)}
+        stock[self.item_a.sku]['5__Unrelated'] = 900
+        for i, code in enumerate(names, start=1):
+            legacy = self.fi(self.item_a, self.factor(is_safe=False))
+            self.insert(OrderOrder, fi=legacy, item=self.item_a, quantity=i, sepidar_wh_code=code)
+            self.allocation(self.fi(self.item_a), i * 10, warehouse=code)
+        self.allocation(self.fi(self.item_b), 9, warehouse=61)
+        a, b = self.fi(self.item_a), self.fi(self.item_b)
+        with patch.object(Item, 'stock_quantity_snapshot', return_value=stock):
+            attach_supply([a, b])
+        cards = a.supply['warehouses']
+        self.assertEqual([(w['id'], w['name']) for w in cards], list(names.items()))
+        self.assertEqual([w['free_qty'] for w in cards], [89, 78, 67])
+        self.assertEqual([w['other_reserves_total'] for w in cards], [10, 20, 30])
+        self.assertEqual([w['free_qty'] for w in b.supply['warehouses']], [100, 91, 100])
+
+    def test_unlisted_warehouse_stays_on_its_own_row_only(self):
+        saved = self.fi(self.item_a)
+        fresh = FactorItem(goods_code=self.item_a, quantity=100)
+        loc = self.allocation(saved, 8, warehouse=5)
+        stock = {self.item_a.sku: {'5__Other': 30, '61__Sample': 40}}
+        with patch.object(Item, 'stock_quantity_snapshot', return_value=stock):
+            attach_supply([saved, fresh])
+        self.assertEqual([w['id'] for w in fresh.supply['warehouses']], [61])
+        card, sample = saved.supply['warehouses']
+        self.assertEqual((card['id'], card['free_qty'], card['preselected_qty_free']), (5, 22, 8))
+        self.assertEqual(sample['id'], 61)
+        with patch.object(Item, 'stock_quantity_snapshot', return_value={}):
+            attach_supply([saved, fresh])
+        self.assertEqual(fresh.supply['warehouses'], [])
+        retained, = saved.supply['warehouses']
+        self.assertEqual((retained['id'], retained['preselected_qty_free']), (5, 8))
+        SupplyLocationService().sync_factor_item(saved, [self.selection(5, 8)], None)
+        self.assertEqual(FactorItemSupplyLocation.objects.get(fi=saved).pk, loc.pk)
+
+    def test_zero_and_missing_stock_retain_only_selected_cards(self):
+        stock = {self.item_a.sku: {'2__Central': 0, '61__Sample': 0}}
+        rows = [self.fi(self.item_a) for _ in range(3)]
+        self.allocation(rows[0], 7, warehouse=61)
+        self.allocation(rows[1], 9, warehouse=73)
+        with patch.object(Item, 'stock_quantity_snapshot', return_value=stock):
+            attach_supply(rows)
+        self.assertEqual(rows[2].supply['warehouses'], [])
+        for row, code, name, qty in [(rows[0], 61, 'Sample', 7), (rows[1], 73, Order.sepidar_wh_map[73], 9)]:
+            card, = row.supply['warehouses']
+            self.assertEqual((card['id'], card['name'], card['max_free_qty']), (code, name, qty))
+            self.assertEqual(card['free_qty'], -qty)
+
+    def test_create_grow_reduce_and_remove_refresh_the_selected_stock(self):
+        service = SupplyLocationService()
+        user = get_user_model().objects.create_user(username='warehouse-editor')
+        for code in (2, 61, 73):
+            row = self.fi(self.item_a, creator_user=user)
+            with self.subTest(code=code), patch('factor.services.supply.SepidarItemStock.objects.using') as db:
+                query = db.return_value.filter
+                query.return_value.aggregate.return_value = {'total': 60}
+                for qty in (20, 60, 12):
+                    service.sync_factor_item(row, [self.selection(code, qty)], user)
+                    loc = FactorItemSupplyLocation.objects.get(fi=row)
+                    if qty == 20:
+                        ids = loc.pk, loc.wh_reserve_id
+                    self.assertEqual((loc.pk, loc.wh_reserve_id), ids)
+                    self.assertEqual((loc.quantity, loc.wh_reserve.quantity), (qty, qty))
+                    self.assertEqual(loc.wh_reserve.sepidar_wh_code, code)
+                    self.assertEqual(self.item_a.reserved_count_in_portal(code), qty)
+                service.sync_factor_item(row, [], user)
+                self.assertEqual(self.item_a.reserved_count_in_portal(code), 0)
+                self.assertFalse(WhReserve.objects.filter(pk=ids[1]).exists())
+                self.assertFalse(FactorItemSupplyLocation.objects.filter(pk=ids[0]).exists())
+                self.assertEqual(db.call_count, 2)
+                db.assert_called_with('sepidar')
+                self.assertEqual(query.call_count, 2)
+                for call in query.call_args_list:
+                    self.assertEqual(call.kwargs, dict(itemref_id=90101, stockref=code,
+                                                       fiscalyearref=service.fiscalyearref))
+
+    def test_insufficient_fresh_inventory_rejects_create_and_growth(self):
+        service = SupplyLocationService()
+        for code in (61, 73):
+            row = self.fi(self.item_a)
+            self.allocation(self.fi(self.item_a), 8, warehouse=code)
+            with patch.object(service, '_refresh_stock', return_value=10):
+                with self.assertRaises(ValidationError):
+                    service.sync_factor_item(row, [self.selection(code, 3)], None)
+                self.assertFalse(FactorItemSupplyLocation.objects.filter(fi=row).exists())
+                loc = self.allocation(row, 2, warehouse=code)
+                with self.assertRaises(ValidationError):
+                    service.sync_factor_item(row, [self.selection(code, 3)], None)
+                loc.refresh_from_db()
+                self.assertEqual((loc.quantity, loc.wh_reserve.quantity), (2, 2))
+
+    def test_mixed_warehouses_on_one_row_rejected_before_writing(self):
+        row = self.fi(self.item_a)
+        loc = self.allocation(row, 20, warehouse=61)
+        with self.assertRaises(ValidationError):
+            SupplyLocationService().sync_factor_item(
+                row, [self.selection(61, 10), self.selection(73, 10)], None)
+        saved = FactorItemSupplyLocation.objects.get(fi=row)
+        self.assertEqual((saved.pk, saved.quantity, saved.wh_reserve.quantity), (loc.pk, 20, 20))
+
+    def test_independent_rows_reopen_and_invoice_stockrefs_without_submission(self):
+        service = SupplyLocationService()
+        factor = self.factor(self_discount=0, is_official=False)
+        user = get_user_model().objects.create_user(username='warehouse-sales')
+        codes = [2, 61, 73]
+        stock = {self.item_a.sku: {f'{c}__{Order.sepidar_wh_map[c]}': 150 for c in codes}}
+        with patch.object(service, '_refresh_stock', return_value=150):
+            for code in codes:
+                row = self.fi(self.item_a, factor, price=1000, creator_user=user)
+                service.sync_factor_item(row, [self.selection(code, 100)], user)
+        saved = Factor.objects.get(pk=factor.pk)
+        rows = list(saved.factoritem_set.order_by('pk'))
+        with patch.object(Item, 'stock_quantity_snapshot', return_value=stock):
+            attach_supply(rows)
+        for row, code in zip(rows, codes):
+            selected, = [w for w in row.supply['warehouses'] if w['preselected_qty_free']]
+            self.assertEqual((selected['id'], selected['preselected_qty_free']), (code, 100))
+            self.assertEqual(selected['name'], Order.sepidar_wh_map[code])
+        with patch('requests.sessions.Session.request', side_effect=AssertionError('No HTTP')):
+            lines = SepidarDataFactory._get_invoice_item_data(saved)
+        self.assertEqual([(line['itemref'], line['stockref']) for line in lines],
+                         [(90101, code) for code in codes])
+
+    def test_line_delete_and_cancellation_release_warehouse_stock(self):
+        service = SupplyLocationService()
+        for code in (61, 73):
+            row = self.fi(self.item_a, self.factor(tracking_code=f'WH-{code}'))
+            loc = self.allocation(row, 25, warehouse=code)
+            if code == 61:
+                service.delete_factor_item(row, None)
+                self.assertFalse(FactorItem.objects.filter(pk=row.pk).exists())
+            else:
+                service.cancel_factor(row.factor, None)
+                self.assertTrue(Factor.objects.get(pk=row.factor_id).cancel)
+            self.assertFalse(WhReserve.objects.filter(pk=loc.wh_reserve_id).exists())
+            self.assertFalse(FactorItemSupplyLocation.objects.filter(pk=loc.pk).exists())
+            self.assertEqual(self.item_a.reserved_count_in_portal(code), 0)
+
+    def test_transfer_policy_source_isolation_and_submitted_factor_guard(self):
+        service = SupplyLocationService()
+        dest = self.fi(self.item_a)
+        for code in (61, 73):
+            source = self.allocation(self.fi(self.item_a), 20, warehouse=code)
+            take = dict(self.selection(code, 0), from_reserves=[dict(reserve_id=source.pk, qty=4)])
+            with patch.object(service, '_can_take_from_others', return_value=False):
+                with self.assertRaises(PermissionDenied):
+                    service.sync_factor_item(dest, [take], None)
+            for invalid in (self.fi(self.item_b), self.fi(self.item_a, source.fi.factor),
+                            self.fi(self.item_a, self.factor(sepidar_id=code))):
+                with self.assertRaises(ValidationError):
+                    service.sync_factor_item(invalid, [take], None)
+            source.refresh_from_db()
+            self.assertEqual((source.quantity, source.wh_reserve.quantity), (20, 20))
+            self.assertFalse(FactorItemSupplyLocation.objects.filter(fi=dest).exists())
+
+    def test_allowed_transfer_preserves_item_and_warehouse_totals(self):
+        service = SupplyLocationService()
+        user = get_user_model().objects.create_user(username='warehouse-transfer')
+        for code in (61, 73):
+            source = self.allocation(self.fi(self.item_a, self.factor(creator_user=user)),
+                                     20, warehouse=code)
+            dest = self.fi(self.item_a, self.factor(creator_user=user))
+            take = dict(self.selection(code, 0), from_reserves=[dict(reserve_id=source.pk, qty=4)])
+            service.sync_factor_item(dest, [take], user)
+            source.refresh_from_db()
+            moved = FactorItemSupplyLocation.objects.get(fi=dest)
+            self.assertEqual((source.quantity, source.wh_reserve.quantity), (16, 16))
+            self.assertEqual((moved.quantity, moved.wh_reserve.quantity), (4, 4))
+            self.assertEqual((moved.wh_reserve.item_id, moved.wh_reserve.sepidar_wh_code),
+                             (self.item_a.pk, code))
+            self.assertEqual(self.item_a.reserved_count_in_portal(code), 20)
