@@ -2,9 +2,9 @@
 
 ## Development log and decision
 
-2026-12-30. Local implementation on `hotfix/003-market-order-full-release` in `/tmp/hf003-market-release`. Verified upstream `origin/mejomba_dev` and recovery branch `backup/pre-hotfix-003-714b7646` both identify `714b76466147d94819abc98f201bfa826145fcac`. Record the local commit from the handoff in the new evidence directory. No integration, publication or deployment.
+**2026-12-30 — Final owner acceptance APPROVED.** The owner approved the manual portal results and authorized fast-forward integration and publication exclusively to `mejomba_dev`. No production release or deployment is authorized. This entry supersedes the initial pending-verification status.
 
-**NOT RUN — OWNER EXECUTION REQUIRED** for all runtime checks. Static Python compilation, Bash syntax review and Git whitespace checks passed. Technical and manual acceptance remain pending. Preserve the existing [HOTFIX-002 evidence](HOTFIX-002.md) and [unified warehouse rules](unified-warehouse-reservations.md).
+The tested implementation is `495cb6047cde7ada0df5aa3a0cf2df196fa06618` on `hotfix/003-market-order-full-release` in `/tmp/hf003-market-release`. Its parent and the verified upstream development baseline are `714b76466147d94819abc98f201bfa826145fcac`. The implementation recovery reference is `backup/pre-hotfix-003-714b7646`. The pre-integration reference `backup/pre-hf003-integration-714b7646` pins the same baseline. The acceptance commit changes only this guide. Static Python compilation, Bash syntax and whitespace checks passed during implementation. Preserve the existing [HOTFIX-002 evidence](HOTFIX-002.md) and [unified warehouse rules](unified-warehouse-reservations.md).
 
 The original allocation release removed the order allocation via `sl.delete()` while leaving its uncommitted OrderBazar available for purchasing. The release comment described a soft deletion, but the order allocation actually goes through Django deletion. Eligibility cannot be reconstructed from a later empty order. HOTFIX-002 deliberately preserved orders on complete release. This increment supersedes only that expectation for eligible orders.
 
@@ -35,29 +35,55 @@ The original allocation release removed the order allocation via `sl.delete()` w
 2. Before deleting any row, inspect persisted allocations under those locks, including all historical claims. Lock an eligible direct allocation. Remember its identity, order, product, quantity, line and trigger. This prevents a second release in the same cancellation from gaining eligibility when an earlier zero or shared claim disappears.
 3. The formset still handles deleted rows before saving survivors, comments and many-to-many fields. Sync surviving rows in the existing form order. Only actual releases reach the final check. Re-read the active order and check identity, quantity, all claims and commitments again before saving. Any replacement allocation keeps it live. A destination that requests unavailable capacity before the source releases it still encounters the existing validation. No deferred cleanup or after-commit deletion.
 4. The outer transaction covers allocation edits, order updates and audit writes. Cancellation also includes the Factor cancellation flag. The existing header form save precedes the formset transaction and retains its previous scope. Failure inside the supply operation rolls back the supply changes. Ordinary reservation-only fallback remains available when the order is protected.
-5. Under PostgreSQL READ COMMITTED, if the purchase reserves first, its committed sending record protects the order. If deletion wins, the active-order lookup after waiting cannot reserve it. A competing allocation has to re-read the order. No purchase HTTP call was added or moved into a lock. These are static expectations pending the independent-connection tests. They rely on compliant writers, durable attempts and the existing session requirements. Direct writes, missing historical evidence and previously unrecorded external activity remain outside the guarantee.
+5. Under PostgreSQL READ COMMITTED, if the purchase reserves first, its committed sending record protects the order. If deletion wins, the active-order lookup after waiting cannot reserve it. A competing allocation has to re-read the order. No purchase HTTP call was added or moved into a lock. The owner’s PostgreSQL run passed the independent-connection tests for both purchase race orders and the competing allocation, plus transactional rollback. They rely on compliant writers, durable attempts and the existing session requirements. Direct writes, missing historical evidence and previously unrecorded external activity remain outside the guarantee.
 
 ## Acceptance matrix
 
 The historical merged baseline in `/tmp/hf001lab/hf002-merged-MKdhJ6DW` records 314 Django tests OK with teardown, five JavaScript checks, one Chrome component check and independent legacy/new synthetic purchases. The owner's 13 integrated groups span the original log and a resumed run after quotation 8302 moved off the first page. These are previous-revision results only.
 
-| Owner gate | Expected | Required observations |
-| --- | ---: | --- |
-| Market suite | 50 | 24 previous methods including amended zero/full release and cancellation/line removal, plus 26 new methods |
-| Full Django suite, including those 50 | 340 | 314 + 26. Includes 14 unified warehouse checks, HOTFIX-001, navigation, payments, both purchasing models and existing migration round trip. Clean teardown |
-| JavaScript | 5 | Display, currency history, quotation refresh and trade calendar |
-| Chrome component | 1 | Original import, pricing and schedule assertions |
-| Authenticated integrated Chrome | 13 | All original groups including ten **new** synthetic drafts, search for 8302 and denied access |
-| Manual and ORM | Below | Eight fresh drafts, seven distinct market orders, four logical deletions and three protected orders |
+### Inspected owner-executed evidence
 
-The expected automated total is **359**. Count the focused suite only once. Require zero failures, errors and skips. The authenticated runtime gate and manual evidence are separate.
+The private directory `/tmp/hf001lab/hf003-ZyPqJcsS` contains the owner’s evidence. The `revision` file matches the tested commit. All ten entries in `source.sha` match both the archived source and that commit’s Git blobs. The `verified` completion marker is present. No tests were repeated or databases queried for the documentation update.
+
+| Automated suite | Passed | Evidence inspected |
+| --- | ---: | --- |
+| Clean Django/PostgreSQL | 340 | `django.log` reports 340 discovered and run, OK in 174.064 seconds, and teardown of `test_portal_test`. Includes the 50 market reduction and release tests, unified warehouse checks, migration round trip, both purchasing models, HOTFIX-001 and quotation navigation |
+| JavaScript | 5 | `javascript.log` records five passes and zero failures, cancellations or skips |
+| Chrome component | 1 | `chrome.log` confirms official status switching, POST, totals, rows and schedule |
+| Integrated Chrome | 13 | `navigation.log` contains 13 PASS groups including ten synthetic drafts (82–91), both quotation entry points, failed import recovery and denied access |
+| **Automated total** | **359** | **340 + 5 + 1 + 13** |
+
+The 50 market methods include 24 retained methods (two revised release expectations) and 26 additions. They count once within Django. The authenticated HTML, loaded import handler, default, payment script and navigation check in `runtime.log` is supporting evidence. The browser logs retain diagnostics for null `classList`, `dueDate.flatpickr is not a function` and `module is not defined`. The Django log also includes model diagnostic output during passing cases. These findings remain separate from the successful assertions.
+
+### Saved records and manual decision
+
+The inspected read-only ORM snapshots in `before.log` and `final.log` match eight draft identities across seven distinct market orders. The final output ends with **HF003 FINAL PASS**. All seven started active at 1,000 units. The allocation IDs below identify the original reservations.
+
+| Quotation | Factor | Line ID | Allocation ID | Order | Final quantity | Final state |
+| --- | ---: | ---: | ---: | --- | ---: | --- |
+| 8601 | 92 | 91 | 10 | B05-21 | 500 | Logically deleted after positive reduction and release |
+| 8602 | 93 | 92 | 11 | B05-22 | 1000 | Logically deleted after zero allocation |
+| 8603 | 94 | 93 | 12 | B05-23 | 1000 | Logically deleted with the FactorItem |
+| 8604 | 95 | 94 | 13 | B05-24 | 1000 | Logically deleted on Factor cancellation |
+| 8605 | 96 | 95 | 14 | B05-18 | 1000 | Preserved with pre-existing free capacity |
+| 8606 | 97 | 96 | 15 | B05-19 | 1000 | Preserved with 200 purchased units and unchanged synthetic invoice and line links |
+| 8607 | 98 | 97 | 16 | B05-20 | 1000 | Shared order preserved after releasing 800 |
+| 8608 | 99 | 98 | 17 | B05-20 | 1000 | Same shared order, original 200-unit allocation retained |
+
+The verified helper checks one sales-actor ChangeLog per deletion with the original Factor, line, allocation and operation, the 1000 → 500 change on B05-21, and no deletion event on protected orders. The snapshots preserve order IDs and numbers. The separate next-number regression passed after deletion of the highest numbered order. Both snapshots also confirm independent legacy `Order` and coordinated `OrderBazar` purchases sharing PK 902002, with 400 and 600 purchased units respectively. The legacy path remains independent of purchase attempts. All financial evidence here is synthetic.
+
+**Manual acceptance** was confirmed by the owner for the portal workflow below. The decision is recorded separately from the automated total and the ORM evidence. The evidence review did not independently repeat the manual interactions.
+
+### Regression coverage
 
 - Positive cases cover all four triggers, positive reduction followed by release, repeat saves, actor and operation evidence, creator/number preservation and next numbering.
 - Negative cases cover sharing, zero/free/nonfinite allocations, original sources, transfer and detached claims, purchase links, partial purchase, receipt, cancellation, deletion, completion, workflow, supplier, payment, missing sales permission, out-of-scope user, stale Sepidar state and later Factor stages.
 - Synthetic purchase cases cover sending, unknown, success with lost links, rejection, confirmed absence and retained evidence. Independent PostgreSQL connections cover both reservation race orders and a competing allocation. The waiting cases check PostgreSQL blocking PIDs. No external financial call is required.
-- The POST transaction test supplies already-valid forms for the existing-row reassignment. The service test inserts a replacement line during the same batch. Also require rollback of the order, allocation, line and audit, same-PK legacy isolation, foreign and warehouse compatibility, active selector exclusion and stale purchase refusal.
+- The POST transaction test supplies already-valid forms for the existing-row reassignment. The service test inserts a replacement line during the same batch. The suite also verified rollback of the order, allocation, line and audit, same-PK legacy isolation, foreign and warehouse compatibility, active selector exclusion and stale purchase refusal.
 
-## Owner runbook
+## Archived owner runbook
+
+The following procedure and MAN-01–09 checklist document the accepted run on `495cb604`. The helper checks the implementation parent and original lab mount. Do not execute this sequence from the documentation commit, recreate the fixtures or replay the accepted checks.
 
 Use the existing synthetic `hf001fix` laboratory exclusively. Stop on any unexpected reference, missing old sample, collision, active work, incorrect mount, test database recreation prompt, simulator mismatch, failure or skip. Do not retry a partially completed write. Preserve the printed evidence directory, record the failure and review the exact state first. No operational customer data or real Sepidar access. Leave scheduling on port 1000 alone.
 
@@ -136,12 +162,12 @@ cd /tmp/hf003-market-release
 bash tools/hf003_verify.sh final "$(git rev-parse HEAD)"
 ```
 
-Require eight matching identity rows and `HF003 FINAL PASS`. The helper uses a read-only PostgreSQL transaction, the captured identities and the unfiltered order manager. It verifies original numbers, expected quantities, four actor-attributed events, cancelled Factor, deleted line, protected invoices and surviving shared allocation. Retain the evidence securely outside Git. Owner confirmation is mandatory.
+Require eight matching identity rows and `HF003 FINAL PASS`. The helper uses a read-only PostgreSQL transaction, the captured identities and the unfiltered order manager. It verifies original numbers, expected quantities, four actor-attributed events, cancelled Factor, deleted line, protected invoices and surviving shared allocation. Retain the evidence securely outside Git. The owner supplied final confirmation on 2026-12-30.
 
 ## Release limits and recovery
 
-- Separate approval is required for integration, publication and deployment. Keep HOTFIX-002 migration 0152, purchase coordination and reconciliation safeguards. Never mix old and new purchasing processes. Live Sepidar interoperability and historical external outcomes remain unverified. No synthetic simulator or cache setup belongs in production.
+- Authorization covers only local integration and publication to `mejomba_dev`. Any production action requires separate approval. Keep HOTFIX-002 migration 0152, purchase coordination and reconciliation safeguards. Never mix old and new purchasing processes. Live Sepidar interoperability and historical external outcomes remain unverified. No synthetic simulator or cache setup belongs in production.
 - Before any future rollout reconcile outstanding purchases, verify purchasing roles, back up data and code, and review prior deleted numbers. Stop affected writes on unexpected deletion, duplicate number, lost evidence or inconsistent quantities. Preserve attempt and audit history. Source recovery before activation uses `backup/pre-hotfix-003-714b7646` in isolation. After activation use only a separately approved compatible revision with purchasing protections and deleted-number awareness. The original maximum-number lookup can reuse deleted numbers. Freeze new order creation until that risk is addressed.
 - **Rolling back code does not restore logically deleted orders or released allocations.** No automatic undelete, historical cleanup, migration reversal or blind invoice resubmission. Preserve lab evidence on failure. Only the owner may restore the previous isolated web mount using the prior source and runtime overrides, with writes paused.
-- Deferred findings include the existing non-serialized maximum-number allocation, unrecoverable hard-deleted allocation history, PK/SKU edit assumption and previous browser console diagnostics. The existing cancellation handler loads an unscoped Factor and does not itself enforce the UI's cancellation conditions or a POST-only method. This independent authorization concern warrants separate review. Its behavior was left unchanged. Automatic order deletion separately enforces the sales permission, scope and edit window.
-- [BACKLOG-TRADE-001](BACKLOG.md#backlog-trade-001) must be reviewed and accepted before enabling commercial supply. No changes to scheduling, GIO, Packing, commercial order handling or warehouse business rules.
+- Prior [HOTFIX-001 audit findings](HOTFIX-001.md), including authorization concerns, retain their recorded severity and disposition. Deferred findings include the existing non-serialized maximum-number allocation, unrecoverable hard-deleted allocation history, PK/SKU edit assumption and previous browser console diagnostics. The existing cancellation handler loads an unscoped Factor and does not itself enforce the UI's cancellation conditions or a POST-only method. This independent authorization concern warrants separate review. Its behavior was left unchanged. Automatic order deletion separately enforces the sales permission, scope and edit window.
+- [BACKLOG-TRADE-001](BACKLOG.md#backlog-trade-001) remains open and deferred. Review and acceptance are mandatory before enabling commercial supply. No changes to scheduling, GIO, Packing, commercial order handling or warehouse business rules.
