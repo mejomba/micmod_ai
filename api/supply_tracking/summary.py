@@ -1,13 +1,15 @@
 from collections import defaultdict
 
-from django.db.models import Q, Sum
+from django.db.models import Min, Q, Sum
 from django.urls import reverse
 
-from factor.models import FactorItem, FactorItemSupplyLocation
-from micmod_base.models import CustomerRequestItem, QuotationItem
-from order.models import GIOItem, Order, OrderOrder, PackingItem
+from order.models import GIOItem, Order, PackingItem
 
-from .constants import STATUS_TITLES
+from . import scope
+from .availability import availability
+from .forecast_evidence import Evidence
+from .reconciliation import ZERO, metrics, quantity as quantity_of, reconcile, source_type
+from .constants import PACKING_CUSTOMS_STATES, PACKING_SHIPPED_STATES, STATUS_TITLES
 from .services import DeliveryEstimator, TrackingStatusResolver, iso, status
 
 
@@ -20,11 +22,12 @@ class TrackingSummaryQueryService:
     rows in the requested page.
     """
 
-    def __init__(self, status_resolver=None, delivery_estimator=None):
+    def __init__(self, customer_ids, status_resolver=None, delivery_estimator=None):
+        self.ids = customer_ids
         self.status = status_resolver or TrackingStatusResolver()
         self.delivery = delivery_estimator or DeliveryEstimator()
 
-    def build(self, candidates):
+    def build(self, candidates, *, detail=False, retain_context=False, with_timing=True, trace=False):
         candidates = list(candidates)
         if not candidates:
             return []
@@ -35,7 +38,7 @@ class TrackingSummaryQueryService:
 
         cris = {
             obj.pk: obj
-            for obj in CustomerRequestItem.objects.filter(pk__in=root_ids["cri"])
+            for obj in scope.requests(self.ids).filter(pk__in=root_ids["cri"])
             .select_related("cr__customer")
         }
 
@@ -82,59 +85,13 @@ class TrackingSummaryQueryService:
             elif fi.customer_request_item_id:
                 fis_by_cri[fi.customer_request_item_id].append(fi)
 
-        fi_ids = set(fis)
-        safe_fi_ids = {
-            fi.pk for fi in fis.values()
-            if bool(fi.factor.is_safe)
-        }
-        legacy_fi_ids = fi_ids - safe_fi_ids
-
-        locations = list(
-            FactorItemSupplyLocation.objects
-            .filter(fi_id__in=safe_fi_ids)
-            .select_related(
-                "order",
-                "order__last_work_flow",
-                "order__item",
-                "order__item_trade",
-                "order_bazar",
-                "order_bazar__item",
-                "wh_reserve",
-                "wh_reserve__item",
-            )
-        )
-        locations_by_fi = defaultdict(list)
-        linked_order_ids = set()
-        for location in locations:
-            locations_by_fi[location.fi_id].append(location)
-            if location.order_id:
-                linked_order_ids.add(location.order_id)
-
-        legacy_order_ids = {
-            fi.supply_locations_id
-            for fi in fis.values()
-            if fi.pk in legacy_fi_ids and fi.supply_locations_id
-        }
-        linked_order_ids.update(legacy_order_ids)
-
-        factor_qi_ids = {fi.qi_id for fi in fis.values() if fi.qi_id}
-        factor_cri_ids = {
-            fi.customer_request_item_id
-            for fi in fis.values()
-            if fi.customer_request_item_id and not fi.qi_id
-        }
-
-        direct_order_rows = list(
-            self._order_queryset().filter(
-                (
-                    Q(qi_id__in=(qi_ids - factor_qi_ids))
-                    | Q(
-                        customer_request_item_id__in=(cri_ids - factor_cri_ids),
-                        qi__isnull=True,
-                    )
-                )
-            ).exclude(pk__in=linked_order_ids).distinct()
-        )
+        # Detail may start at an allocated Order. Resolve the demand first.
+        if detail and root_ids["order"]:
+            linked = scope.linked_invoices(self.ids, root_ids["order"])
+            fis.update((fi.pk, fi) for fi in self._fi_queryset().filter(pk__in=linked))
+        portions, problems, invoice_evidence = reconcile(fis.values())
+        direct_order_rows = list(self._order_queryset().filter(
+            Q(qi_id__in=qi_ids) | Q(customer_request_item_id__in=cri_ids, qi=None)))
         direct_orders_by_qi = defaultdict(list)
         direct_orders_by_cri = defaultdict(list)
         for order in direct_order_rows:
@@ -143,57 +100,31 @@ class TrackingSummaryQueryService:
             elif order.customer_request_item_id:
                 direct_orders_by_cri[order.customer_request_item_id].append(order)
 
-        all_orders = {**root_orders}
-        for location in locations:
-            if location.order_id:
-                all_orders[location.order_id] = location.order
-        for fi in fis.values():
-            if fi.supply_locations_id:
-                all_orders[fi.supply_locations_id] = fi.supply_locations
-        for order in direct_order_rows:
-            all_orders[order.pk] = order
-
-        order_ids = set(all_orders)
-
-        # Legacy supply allocation uses a technical canceled Order as order_base
-        # and connects it to the actual supply Order through OrderOrder.order_rel.
-        order_links = list(
-            OrderOrder.objects.filter(
-                Q(fi_id__in=legacy_fi_ids)
-                | Q(order_base_id__in=legacy_order_ids)
-            )
-            .select_related(
-                "order_rel",
-                "order_rel__last_work_flow",
-                "order_rel__item",
-                "order_rel__item_trade",
-            )
-        )
-        order_links_by_base = defaultdict(list)
-        order_links_by_fi = defaultdict(list)
-        for link in order_links:
-            order_links_by_base[link.order_base_id].append(link)
-            if link.fi_id:
-                order_links_by_fi[link.fi_id].append(link)
-            if link.order_rel_id:
-                all_orders[link.order_rel_id] = link.order_rel
-
-        order_ids = set(all_orders)
-        gio_qty = {
-            row["order_id"]: row["total"]
-            for row in (
-                GIOItem.objects.filter(order_id__in=order_ids)
-                .values("order_id")
-                .annotate(total=Sum("quantity"))
-            )
-        }
+        all_orders = {**root_orders, **{o.pk: o for o in direct_order_rows}}
+        order_parts = defaultdict(list)
+        for parts in portions.values():
+            for part in parts:
+                if isinstance(part.record, Order):
+                    order = part.record
+                    order_parts[order.pk].append(part)
+                    if not part.restricted or order.pk in root_ids["order"]:
+                        all_orders[order.pk] = order
+        order_ids = {pk for pk in all_orders if not any(p.restricted for p in order_parts[pk])}
+        gio_qty = {}
+        conflicts = set()
+        for row in GIOItem.objects.filter(order_id__in=order_ids, gio__is_deleted=False).order_by().values(
+                "order_id").annotate(total=Sum("quantity"), smallest=Min("quantity")):
+            oid = row["order_id"]
+            gio_qty[oid] = row["total"]
+            if row["smallest"] < 0:
+                conflicts.add(oid)
 
         packing_rows = list(
-            PackingItem.objects.filter(order_id__in=order_ids)
+            PackingItem.objects.filter(order_id__in=order_ids, packing__is_deleted=False).order_by("packing_id", "pk")
             .values(
                 "order_id",
                 "quantity",
-                "packing_id",
+                "pk", "wh_destination", "packing_id",
                 "packing__departure_date",
                 "packing__last_work_flow__current_state_name",
             )
@@ -202,7 +133,22 @@ class TrackingSummaryQueryService:
         for row in packing_rows:
             packing_by_order[row["order_id"]].append(row)
 
+        for oid in order_ids:
+            try:
+                required = quantity_of(all_orders[oid].final_quantity)
+                packed = sum((quantity_of(r["quantity"] or 0) for r in packing_by_order[oid]), ZERO)
+                if packed > required or quantity_of(gio_qty.get(oid, 0)) > required:
+                    conflicts.add(oid)
+            except ValueError:
+                conflicts.add(oid)
+
         context = {
+            "evidence": Evidence(
+                {pk for pk in order_ids if source_type(all_orders[pk]) == "FOREIGN"},
+                {r["pk"]: r["wh_destination"] for r in packing_rows}) if with_timing else None,
+            "part_keys": {} if trace else None,
+            "invoice_evidence": invoice_evidence,
+            "conflicts": conflicts,
             "cris": cris,
             "qis": qis,
             "fis": fis,
@@ -210,50 +156,46 @@ class TrackingSummaryQueryService:
             "qis_by_cri": qis_by_cri,
             "fis_by_qi": fis_by_qi,
             "fis_by_cri": fis_by_cri,
-            "locations_by_fi": locations_by_fi,
+            "portions": portions, "problems": problems, "order_parts": order_parts,
             "direct_orders_by_qi": direct_orders_by_qi,
             "direct_orders_by_cri": direct_orders_by_cri,
             "gio_qty": gio_qty,
             "packing_by_order": packing_by_order,
-            "order_links_by_base": order_links_by_base,
-            "order_links_by_fi": order_links_by_fi,
         }
-
+        if detail or retain_context:
+            self.context = context
         return [self._build_candidate(candidate, context) for candidate in candidates]
 
-    @staticmethod
-    def _qi_queryset():
-        return QuotationItem.objects.select_related(
+    def _qi_queryset(self):
+        return scope.quotations(self.ids).select_related(
             "quotation",
             "quotation__customer_party_id",
             "quotation__last_work_flow",
             "goods_code_fk",
         )
 
-    @staticmethod
-    def _fi_queryset():
-        return FactorItem.objects.select_related(
+    def _fi_queryset(self):
+        return scope.invoices(self.ids).select_related(
             "factor",
             "factor__customer_party_id",
             "factor__q",
             "factor__q__customer_party_id",
             "factor__last_work_flow",
             "goods_code",
-            "qi",
+            "qi__quotation",
             "supply_locations",
             "supply_locations__last_work_flow",
             "supply_locations__item",
             "supply_locations__item_trade",
         )
 
-    @staticmethod
-    def _order_queryset():
-        return Order.objects.select_related(
+    def _order_queryset(self):
+        return scope.independent_orders(self.ids).select_related(
             "customer_party_id",
             "last_work_flow",
             "item",
             "item_trade",
-            "qi",
+            "qi__quotation",
         )
 
     def _build_candidate(self, candidate, ctx):
@@ -364,10 +306,20 @@ class TrackingSummaryQueryService:
         )
 
     def _summary_for_order(self, order, ctx):
-        breakdown = self._order_breakdown(order, order.final_quantity, ctx)
+        parts = ctx["order_parts"][order.pk]
+        restricted = any(p.restricted for p in parts)
+        try:
+            required = quantity_of(order.final_quantity)
+        except ValueError:
+            required = ZERO
+        amount = sum((p.amount for p in parts), ZERO) if parts else required
+        if amount > required:
+            return None
+        breakdown = self._order_breakdown(order, amount, ctx, restricted=restricted,
+                                          received=sum((p.received for p in parts), ZERO))
         return {
             "tracking_id": f"order:{order.pk}",
-            "customer": self._customer(order.customer_party_id),
+            "customer": None if restricted else self._customer(order.customer_party_id),
             "origin": {
                 "type": "ORDER",
                 "id": order.pk,
@@ -375,26 +327,31 @@ class TrackingSummaryQueryService:
                 "number": order.order_number or order.pk,
             },
             "item": self._item(order.final_item),
-            "quantity": order.final_quantity,
+            "quantity": float(amount),
             "pricing": self._empty_pricing(),
-            "delivery": self.delivery.estimate(order.commitment_date_to_customer),
+            "delivery": self.delivery.estimate(None if restricted else order.commitment_date_to_customer),
             "supply": {
+                "availability": availability(
+                    f"order:{order.pk}", amount, parts, ctx["evidence"],
+                    discrepancy=order.pk in ctx["conflicts"],
+                    informational=order if not parts else None) if ctx["evidence"] else None,
+                "reconciliation": metrics(amount, parts, "discrepancy" if order.pk in ctx["conflicts"] else None),
                 "types": [{
                     "type": self._supply_type(order),
-                    "quantity": float(order.final_quantity or 0),
+                    "quantity": float(amount),
                 }]
             },
             "transportation": {
-                "methods": [order.transportation_method] if order.transportation_method else []
+                "methods": [order.transportation_method] if not restricted and order.transportation_method else []
             },
             "documents": {
                 "request": (
                     {"id": order.customer_request_item_id}
-                    if order.customer_request_item_id else None
+                    if not restricted and order.customer_request_item_id else None
                 ),
                 "quotation": (
                     self._quotation_document(order.qi)
-                    if order.qi_id else None
+                    if not restricted and order.qi_id else None
                 ),
                 "factors": [],
             },
@@ -425,13 +382,21 @@ class TrackingSummaryQueryService:
         statuses = []
         supply = defaultdict(float)
         methods = set()
-        has_supply_children = False
+        all_parts = []
+        discrepancy = False
         factor_branches = []
 
         for fi in self._unique(fis):
             factor_status = self.status.factor(fi.factor)
             supply_statuses = []
             branch_supply = defaultdict(float)
+            parts = ctx["portions"][fi.pk]
+            issue = ctx["problems"].get(fi.pk)
+            try:
+                line_qty = quantity_of(fi.quantity or 0)
+            except ValueError:
+                line_qty = ZERO
+                issue = "discrepancy"
 
             if fi.factor.cancel:
                 latest_statuses = [{
@@ -439,62 +404,19 @@ class TrackingSummaryQueryService:
                     "quantity": float(fi.quantity or 0),
                 }]
             else:
-                locations = (
-                    ctx["locations_by_fi"].get(fi.pk, [])
-                    if bool(fi.factor.is_safe)
-                    else []
-                )
-                if bool(fi.factor.is_safe) and locations:
-                    has_supply_children = True
-                    for location in locations:
-                        if location.wh_reserve_id:
-                            qty = float(location.quantity or 0)
-                            supply_statuses.append({
-                                **status("WAREHOUSE_STOCK"),
-                                "quantity": qty,
-                            })
-                            supply["WAREHOUSE"] += qty
-                            branch_supply["WAREHOUSE"] += qty
-                        elif location.order_bazar_id:
-                            qty = float(location.quantity or 0)
-                            code = (
-                                "AVAILABLE"
-                                if location.order_bazar.receipt_in_wh
-                                else "DOMESTIC_SUPPLY"
-                            )
-                            supply_statuses.append({
-                                **status(code),
-                                "quantity": qty,
-                            })
-                            supply["DOMESTIC"] += qty
-                            branch_supply["DOMESTIC"] += qty
-                        elif location.order_id:
-                            actual_order = location.order
-                            qty = float(location.quantity or 0)
-                            order_rows = self._order_breakdown(
-                                actual_order,
-                                qty,
-                                ctx,
-                            )
-                            supply_statuses.extend(order_rows)
-                            supply_type = self._supply_type(actual_order)
-                            supply[supply_type] += qty
-                            branch_supply[supply_type] += qty
-                            if actual_order.transportation_method:
-                                methods.add(actual_order.transportation_method)
-                elif (not bool(fi.factor.is_safe)) and fi.supply_locations_id:
-                    has_supply_children = True
-                    for actual_order, qty in self._resolve_legacy_allocations(
-                        fi,
-                        ctx,
-                    ):
-                        order_rows = self._order_breakdown(actual_order, qty, ctx)
-                        supply_statuses.extend(order_rows)
-                        supply_type = self._supply_type(actual_order)
-                        supply[supply_type] += qty
-                        branch_supply[supply_type] += qty
-                        if actual_order.transportation_method:
-                            methods.add(actual_order.transportation_method)
+                all_parts.extend(parts)
+                for part in parts:
+                    if isinstance(part.record, Order) and part.record.pk in ctx["conflicts"]:
+                        issue = "discrepancy"
+                    qty = float(part.amount)
+                    supply[part.source] += qty
+                    branch_supply[part.source] += qty
+                    supply_statuses.extend(self.part_statuses(part, ctx))
+                    if not part.restricted and getattr(part.record, "transportation_method", None):
+                        methods.add(part.record.transportation_method)
+                remainder = float(line_qty - sum((p.amount for p in parts), ZERO))
+                if remainder > 0 and (parts or fi.pk in ctx["problems"]):
+                    supply_statuses.append({**status("UNDER_REVIEW"), "quantity": remainder})
 
                 # "statuses" means the latest customer-facing status for this
                 # quantity. Once the Factor lifecycle has progressed beyond
@@ -519,6 +441,7 @@ class TrackingSummaryQueryService:
                         "quantity": float(fi.quantity or 0),
                     }]
 
+            discrepancy |= issue == "discrepancy"
             statuses.extend(latest_statuses)
             factor_branches.append(
                 self._factor_branch(
@@ -526,34 +449,63 @@ class TrackingSummaryQueryService:
                     latest_statuses,
                     supply_statuses,
                     branch_supply,
+                    metrics(line_qty, parts, issue),
+                    availability(f"fi:{fi.pk}", line_qty, parts, ctx["evidence"],
+                                 discrepancy=issue == "discrepancy", part_keys=ctx["part_keys"])
+                    if ctx["evidence"] else None,
                 )
             )
 
-        for order in self._unique(direct_orders):
-            has_supply_children = True
-            qty = float(order.final_quantity or 0)
-            statuses.extend(self._order_breakdown(order, qty, ctx))
-            supply[self._supply_type(order)] += qty
-            if order.transportation_method:
-                methods.add(order.transportation_method)
-
-        factor = factor_item.factor if factor_item else None
-
-        # Preserve the state of quantities that have not moved to the next level.
-        covered_quantity = min(
-            sum(float(fi.quantity or 0) for fi in self._unique(fis))
-            + sum(float(order.final_quantity or 0) for order in self._unique(direct_orders)),
-            float(quantity or 0),
-        )
-        remaining_at_root = max(float(quantity or 0) - covered_quantity, 0.0)
-
-        has_downstream_children = bool(fis or direct_orders)
-        if not has_downstream_children:
-            statuses = [{**root_status, "quantity": float(quantity or 0)}]
-        elif remaining_at_root:
-            statuses.append({**root_status, "quantity": remaining_at_root})
-
+        # Direct associations are visible, but are not invoice allocations.
+        try:
+            demand = quantity_of(quantity or 0)
+            covered = sum((quantity_of(fi.quantity or 0) for fi in self._unique(fis)), ZERO)
+        except ValueError:
+            discrepancy = True
+            demand = covered = ZERO
+            statuses.clear()
+            supply.clear()
+        remaining_at_root = max(ZERO, demand - covered)
+        if covered > demand:
+            discrepancy = True
+            statuses = [{**status("UNDER_REVIEW"), "quantity": float(demand)}]
+            supply.clear()
+        elif remaining_at_root or not fis:
+            statuses.append({**root_status, "quantity": float(remaining_at_root)})
         grouped_statuses = self._group_statuses(statuses)
+        reconciliation = metrics(demand, all_parts, "discrepancy" if discrepancy else None)
+
+        # Do not project competing quotation branches onto one request.
+        # Keep each invoice branch independently accessible.
+        if ctx["evidence"] is None:
+            timeline = None
+        elif origin_type == "FACTOR" and factor_branches:
+            timeline = factor_branches[0]["supply"]["availability"]
+        else:
+            active = [fi for fi in self._unique(fis) if not fi.factor.cancel
+                      and not (fi.qi_id and fi.qi.quotation.cancel)]
+            alternatives = (origin_type == "REQUEST" and
+                            len({fi.qi.quotation_id for fi in active if fi.qi_id}) > 1)
+            if alternatives:
+                active = [fi for fi in active if not fi.qi_id]
+            selected = [p for fi in active for p in ctx["portions"][fi.pk]]
+            invoices = [(fi.quantity, ctx["invoice_evidence"].get(fi.pk, {"result": None}))
+                        for fi in active]
+            remainders = []
+            try:
+                remainders = [(fi.pk, quantity_of(fi.quantity) -
+                               sum((p.amount for p in ctx["portions"][fi.pk]), ZERO))
+                              for fi in active]
+                invalid = (sum((quantity_of(fi.quantity) for fi in active), ZERO) > demand or
+                           any(ctx["problems"].get(fi.pk) == "discrepancy" for fi in active) or
+                           any(isinstance(p.record, Order) and p.record.pk in ctx["conflicts"]
+                               for p in selected))
+            except ValueError:
+                invalid = True
+            timeline = availability(tracking_id, demand, selected, ctx["evidence"],
+                                    discrepancy=invalid, alternatives=alternatives,
+                                    line_remainders=remainders,
+                                    quotation_lines=invoices if origin_type == "QUOTATION" else None)
 
         # Header fields belong to the current level, not to an arbitrary child.
         pricing = (
@@ -581,6 +533,8 @@ class TrackingSummaryQueryService:
             "pricing": pricing,
             "delivery": delivery,
             "supply": {
+                "reconciliation": reconciliation,
+                "availability": timeline,
                 "types": [
                     {"type": key, "quantity": value}
                     for key, value in sorted(supply.items())
@@ -604,7 +558,7 @@ class TrackingSummaryQueryService:
                     for o in self._unique(direct_orders)
                 ],
             },
-            "remaining_at_origin": remaining_at_root,
+            "remaining_at_origin": float(remaining_at_root),
             "statuses": grouped_statuses,
             "is_partial": len(grouped_statuses) > 1,
         }
@@ -615,6 +569,8 @@ class TrackingSummaryQueryService:
         latest_statuses,
         supply_statuses,
         branch_supply,
+        reconciliation,
+        timeline,
     ):
         factor = fi.factor
         factor_status = self.status.factor(factor)
@@ -627,6 +583,8 @@ class TrackingSummaryQueryService:
             "statuses": self._group_statuses(latest_statuses),
             "supply_statuses": self._group_statuses(supply_statuses),
             "supply": {
+                "reconciliation": reconciliation,
+                "availability": timeline,
                 "types": [
                     {"type": key, "quantity": value}
                     for key, value in sorted(branch_supply.items())
@@ -634,101 +592,59 @@ class TrackingSummaryQueryService:
             },
         }
 
-    def _resolve_legacy_allocations(self, fi, ctx):
-        """
-        Legacy Factor allocation source of truth.
+    def part_statuses(self, part, ctx):
+        if part.source == "WAREHOUSE" and hasattr(part.record, "wh_reserve_id"):
+            return [{**status("WAREHOUSE_STOCK"), "quantity": float(part.amount)}]
+        if hasattr(part.record, "order_bazar_id"):
+            rows = []
+            if part.received:
+                rows.append({**status("AVAILABLE"), "quantity": float(part.received)})
+            if part.amount > part.received:
+                rows.append({**status("DOMESTIC_SUPPLY"), "quantity": float(part.amount - part.received)})
+            return rows
+        return self._order_breakdown(part.record, part.amount, ctx, restricted=part.restricted,
+                                     received=part.received)
 
-        - FactorItem.supply_locations points at an Order.
-        - Warehouse/existing-order reservations are quantified by OrderOrder.
-        - The canceled order_base is a technical wrapper, not a business
-          cancellation.
-        - Direct domestic allocations do not use OrderOrder.
-        """
-        order = fi.supply_locations
-        quantity = float(fi.quantity or 0)
-        if not order:
-            return []
-
-        links = ctx["order_links_by_fi"].get(fi.pk, [])
-        if not links:
-            links = ctx["order_links_by_base"].get(order.pk, [])
-
-        if links:
-            remaining = quantity
-            resolved = []
-            for link in links:
-                if not link.order_rel_id or remaining <= 0:
-                    continue
-                link_qty = min(float(link.quantity or 0), remaining)
-                if link_qty <= 0:
-                    continue
-                resolved.append((link.order_rel, link_qty))
-                remaining -= link_qty
-            if resolved:
-                return resolved
-
-        # Legacy domestic allocations are linked directly to FactorItem.
-        return [(order, quantity)]
-
-    def _order_breakdown(self, order, quantity, ctx):
+    def _order_breakdown(self, order, quantity, ctx, *, restricted=False, received=ZERO):
         total = float(quantity or 0)
         if total <= 0:
             return []
 
         if order.cancel or order.sales_admin_cancel:
             return [{**status("CANCELED"), "quantity": total}]
-        if order.receipt_in_wh:
-            return [{**status("AVAILABLE"), "quantity": total}]
-        if order.is_wh:
-            return [{**status("WAREHOUSE_STOCK"), "quantity": total}]
-        if order.is_bazar:
-            return [{**status("DOMESTIC_SUPPLY"), "quantity": total}]
-
-        packed = defaultdict(float)
-        packed_total = 0.0
-        remaining_for_packings = total
-        for row in ctx["packing_by_order"].get(order.pk, []):
+        if order.pk in ctx["conflicts"]:
+            return [{**status("UNDER_REVIEW"), "quantity": total}]
+        if received or restricted or order.receipt_in_wh or order.is_over:
+            rows = []
+            if received:
+                rows.append({**status("AVAILABLE"), "quantity": float(received)})
+            if total > received:
+                rows.append({**status("UNDER_REVIEW"), "quantity": total - float(received)})
+            return rows
+        records = ctx["packing_by_order"].get(order.pk, [])
+        # GIO is not additive to Packing. Without item links, preserve the
+        # documents in detail but do not assign their overlap a second stage.
+        packed = []
+        for row in records:
             code = self._packing_code(row)
-            if not code:
-                continue
-            qty = min(float(row["quantity"] or 0), remaining_for_packings)
-            if qty <= 0:
-                continue
-            packed[code] += qty
-            packed_total += qty
-            remaining_for_packings -= qty
-
-        remaining_after_packing = max(total - packed_total, 0.0)
-        gio_total = min(
-            float(ctx["gio_qty"].get(order.pk) or 0),
-            remaining_after_packing,
-        )
-        remaining = max(total - packed_total - gio_total, 0.0)
-
-        rows = [
-            {**status(code), "quantity": qty}
-            for code, qty in packed.items()
-            if qty
-        ]
-        if gio_total:
-            rows.append({**status("CHINA_WAREHOUSE"), "quantity": gio_total})
-        if remaining:
-            base = self.status.order(order, packing_nodes=[], has_gio=False)
-            rows.append({
-                "code": base["code"],
-                "title": base["title"],
-                "quantity": remaining,
-            })
-        return self._group_statuses(rows)
+            if code:
+                packed.append({"quantity": row["quantity"],
+                               "status": status("UNDER_REVIEW" if code == "AVAILABLE" else code)})
+        gios = [] if records else [{"quantity": ctx["gio_qty"].get(order.pk, 0)}]
+        if records and not (order.is_wh or order.is_bazar):
+            unresolved = total - sum(float(p["quantity"] or 0) for p in packed)
+            if unresolved > 0:
+                packed.append({"quantity": unresolved, "status": status("UNDER_REVIEW")})
+        return self._group_statuses(self.status.breakdown(order, total, gios, packed))
 
     @staticmethod
     def _packing_code(row):
         state_name = row["packing__last_work_flow__current_state_name"]
         if state_name == "انبار":
             return "AVAILABLE"
-        if state_name in {"اظهار گمرکی", "ترخیص گمرک"}:
+        if state_name in PACKING_CUSTOMS_STATES:
             return "CUSTOMS"
-        if state_name in {"DEP", "arrive", "10%", "تحویل اسناد"} or row["packing__departure_date"]:
+        if state_name in PACKING_SHIPPED_STATES or row["packing__departure_date"]:
             return "SHIPPED"
         return None
 
@@ -836,13 +752,7 @@ class TrackingSummaryQueryService:
             "part_number": getattr(item, "part_number", fallback_part),
         }
 
-    @staticmethod
-    def _supply_type(order):
-        if order.is_wh:
-            return "WAREHOUSE"
-        if order.is_bazar:
-            return "DOMESTIC"
-        return "FOREIGN"
+    _supply_type = staticmethod(source_type)
 
     @staticmethod
     def _empty_pricing():

@@ -14,10 +14,24 @@ from .policy_calendars import validate_materialized_calendar
 from .models import WorkflowForecast, WorkflowForecastStep, WorkflowForecastAnchor
 
 
+TRANSITION_FIELDS = (
+    'source_workflow', 'source_stage', 'target_workflow', 'target_stage',
+    'condition_json', 'priority', 'is_active',
+)
+
+
 def policy_snapshot(policy):
+    calendars = policy.calendars.prefetch_related('exceptions').order_by('code')
+    timings = policy.stage_timings.select_related('calendar').prefetch_related('rules').order_by('workflow_key', 'stage_key')
+    transitions = policy.transitions.order_by('pk').values(*TRANSITION_FIELDS)
+    return policy_snapshot_from_rows(policy, calendars, timings, transitions)
+
+
+def policy_snapshot_from_rows(policy, calendar_rows, timings, transitions):
+    """Same canonical materialization for single writes and batched read-only checks."""
     calendars = []
     linked = {}
-    for calendar in policy.calendars.prefetch_related('exceptions').order_by('code'):
+    for calendar in calendar_rows:
         calendars.append(dict(code=calendar.code, timezone=calendar.timezone,
             weekdays=calendar.working_weekdays, active=calendar.is_active,
             exceptions=[dict(date=e.date, working=e.is_working_day, description=e.description)
@@ -28,7 +42,7 @@ def policy_snapshot(policy):
             validate_materialized_calendar(calendar)
             linked[calendar.code] = deepcopy(calendar.central_calendar_snapshot)
     stages = []
-    for timing in policy.stage_timings.select_related('calendar').prefetch_related('rules').order_by('workflow_key', 'stage_key'):
+    for timing in timings:
         stages.append(dict(workflow=timing.workflow_key, stage=timing.stage_key,
             duration=timing.default_duration, unit=timing.duration_unit,
             calendar=timing.calendar.code, strategy=timing.remaining_time_strategy,
@@ -36,12 +50,9 @@ def policy_snapshot(policy):
             rules=[dict(id=r.pk, name=r.name, condition=r.condition_json, effect=r.effect_json,
                         priority=r.priority, active=r.is_active)
                    for r in sorted(timing.rules.all(), key=lambda r: r.pk)]))
-    transitions = list(policy.transitions.order_by('pk').values(
-        'source_workflow', 'source_stage', 'target_workflow', 'target_stage',
-        'condition_json', 'priority', 'is_active'))
     snapshot = dict(id=policy.pk, workflow=policy.workflow_key, code=policy.code, version=policy.version,
                     unknown=policy.unknown_policies, route_mode=policy.route_mode,
-                    calendars=calendars, stages=stages, transitions=transitions)
+                    calendars=calendars, stages=stages, transitions=list(transitions))
     if linked:
         snapshot['central_calendars'] = {'schema': SCHEMA, 'versions': linked}
     return snapshot

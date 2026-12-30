@@ -599,3 +599,26 @@ The supervisor accepted READY-07 technical validation at 0bb4a8b153515fa6263c4f8
 The owner verified the published READY-08 release and requested automated initialization. Created prod-forecast-ready-09 at 34c24bf870f00bbbe16fbfdfbc1b7a22572de82c with matching backup/pre-prod-forecast-ready-09-34c24bf8. Added the [management command](../../order/management/commands/bootstrap_workflow_scheduling.py), [bootstrap service](../../order/scheduling_bootstrap.py), shared configuration inspection and [focused tests](../../order/test_scheduling_bootstrap.py). The command stages approved drafts and can publish the final pair directly. No new dependencies, migrations, UI, services, worker settings or backfill. Six local pure scheduling tests and offline input and route checks passed. The host lacks Django. The owner verified 13/13 PostgreSQL tests and clean teardown for the published 37853473 revision.
 
 The Windows bootstrap failed on china_2026.csv. Reproduced the checksum mismatch with CRLF and verified the fix offline for all six files. The bootstrap now checks and imports canonical LF bytes. The scoped .gitattributes rule requests LF for bundled scheduling CSVs. Two regression tests cover reuse and content rejection. Holiday data, policies, permissions, schema and worker settings stay intact. The 15-test run and [private acceptance](OPERATIONS.md#ready-09-manual-acceptance) remain open.
+
+## SUPPLY-API-02
+
+2026-12-28. [Portal supply tracking](../../factor/SUPPLY_SCHEDULING.md#supply-api-02) takes priority over paused A3/A4. The [owner technical gate](TEST_MATRIX.md#supply-api-02) passed with 68 tests in 15.545 seconds and verified PostgreSQL teardown. Manual and consumer gates are open. SUPPLY-API-04 covers typed filters and projection after that decision. Production monitoring and deferred performance work remain separate.
+
+## SUPPLY-API-03
+
+2026-12-28 · P0 · Local [unlimited quantity timeline](../../factor/SUPPLY_SCHEDULING.md#supply-api-03) on the same detached checkout. Preserves SUPPLY-API-02 reconciliation and adds conditional timing from batched saved revisions. [Owner technical verification](TEST_MATRIX.md#supply-api-03) passed with 122/122 tests in 76.243 seconds and dedicated PostgreSQL teardown. Manual acceptance and Shop compatibility remain open. No commit, publication or production action. SUPPLY-API-04 follows below. A3/A4, explicit GIO-to-Packing links, customer delivery estimation and deferred performance work remain separate.
+
+## SUPPLY-API-04
+
+2026-12-28 · P0 · [Portal Shop filtering, ordering and field selection](../../factor/SUPPLY_SCHEDULING.md#supply-api-04) implemented locally on the accepted 03 patch. [Owner technical verification](TEST_MATRIX.md#supply-api-04) passed with 138/138 tests in 99.203 seconds and dedicated PostgreSQL teardown. Cost, manual and Shop gates remain open. No release authorization. Child pruning, raw forecast filtering and larger calculated scans are deferred. A3/A4 remain paused. Production monitoring remains separate.
+
+## SUPPLY-API-05
+
+2026-12-30 — P0 local [Portal integration and Shop guide](../../factor/SUPPLY_SCHEDULING.md#supply-api-05). The detached checkout advanced from `770df61a` to verified published `4dcf22e4` without overlapping paths. The original 21-file patch fingerprint remained `12ce3faee44911dfd89d95754069952d9cc42bc060a1ddf15c2c4877d4183815` immediately after fast-forward, before integration edits. The separate unpublished READY-14 checkpoint remains outside this release.
+
+* HOTFIX-001 and accepted quotation navigation were already in the base. Keep existing commercial choices and authorized safe Factor import.
+* Intervening history spans 26 changed paths. Warehouse aggregation and transfer validation (`0384a789`, `a564eb9d`) require legacy competition in invoice, quotation and Shop stock checks. The batch reader requests the legacy component of Item.reserved_quantities_in_portal, keeping modern reservation validation and receipt caps. Existing default aggregation is unchanged.
+* HOTFIX-002-A (`65a095c1`, `9d5d7465`, `72e63bcc`, `240ec3a5`) coordinates market purchases, retries, audit, separate routing and migration 0152. HOTFIX-002-B (`f8f94946`, `aed2b529`, `50f17d6d`) shrinks eligible uncommitted Orders with their allocations. HOTFIX-003 (`495cb604`, `4dcf22e4`) removes eligible fully released market Orders logically. Keep protected rows, number history, write paths and purchase coordination unchanged. The tracking reader follows live allocations. No intervening forecast implementation change.
+* The 17 merge commits in this range are `1ab81513`, `29866c1f`, `feae9de0`, `f40cd3a6`, `96bc8551`, `39452241`, `4fc9dc7e`, `d52685ac`, `571cde5d`, `85035ce0`, `7444a365`, `08f03a95`, `451fbbe1`, `227d878b`, `a89647fd`, `866afe57` and `714b7646`. Integration retains the complete published tree and ancestry.
+
+Next require [combined owner regression](TEST_MATRIX.md#supply-api-05), isolated cost and access review, manual acceptance and independent Shop sign-off. Recheck the live tip before any separately approved publication. No new feature, production action or A3/A4 work.

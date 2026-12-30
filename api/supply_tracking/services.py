@@ -3,18 +3,20 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Iterable, Optional
+from typing import Optional
 
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Q, Sum
+from django.db.models import Q
+
 from django.urls import reverse
 
 from extra_data.models import CustomerExpert
-from factor.models import FactorItem, FactorItemSupplyLocation
-from micmod_base.models import CustomerRequestItem, QuotationItem
 from order.models import GIOItem, Order, PackingItem
 from workflow.models import WorkFlow
 
+from . import scope, selection
+from .projection import Projection, needs_availability, wants
+from .reconciliation import ZERO, source_type
 from .constants import (
     DOCUMENT_TITLES,
     FACTOR_PACKING_STATES,
@@ -69,7 +71,8 @@ class ShopCustomerScopeResolver:
         tail = mobile[-10:]
         qs = (
             CustomerExpert.objects
-            .filter(access_to_shop_info=True, phone__endswith=tail)
+            .filter(access_to_shop_info=True, customer__is_deleted=False,
+                    customer__active=True, phone__endswith=tail)
             .select_related("customer")
         )
         customers = []
@@ -189,60 +192,99 @@ class TrackingStatusResolver:
             return status("FOREIGN_PURCHASE_CONFIRMED", raw={"source": "order_workflow", "state": state_name})
         return status("FOREIGN_SUPPLY", raw={"source": "order_workflow", "state": state_name})
 
+    def breakdown(self, order, quantity, gios, packings):
+        """Inputs are disjoint portions, never overlapping raw document totals."""
+        total = float(quantity or 0)
+        if total <= 0:
+            return []
+
+        if order.cancel or order.sales_admin_cancel:
+            return [{**status("CANCELED"), "quantity": total}]
+        if order.receipt_in_wh:
+            return [{**status("AVAILABLE"), "quantity": total}]
+        if order.is_wh:
+            return [{**status("WAREHOUSE_STOCK"), "quantity": total}]
+        if order.is_bazar:
+            code = "DOMESTIC_SUPPLY"
+            return [{**status(code), "quantity": total}]
+
+        packed_by_status = defaultdict(float)
+        packed_total = 0.0
+        remaining_for_packings = total
+        for packing in packings:
+            if not packing.get("status"):
+                continue
+            qty = min(float(packing.get("quantity") or 0), remaining_for_packings)
+            if qty <= 0:
+                continue
+            code = packing["status"]["code"]
+            packed_by_status[code] += qty
+            packed_total += qty
+            remaining_for_packings -= qty
+
+        remaining_after_packing = max(total - packed_total, 0.0)
+
+        gio_total = min(
+            sum(float(gio.get("quantity") or 0) for gio in gios),
+            remaining_after_packing,
+        )
+        remaining = max(total - packed_total - gio_total, 0.0)
+
+        rows = []
+        for code, qty in packed_by_status.items():
+            if qty:
+                rows.append({**status(code), "quantity": qty})
+
+        if gio_total:
+            rows.append({**status("CHINA_WAREHOUSE"), "quantity": gio_total})
+
+        if remaining:
+            base = self.order(order, packing_nodes=[], has_gio=False)
+            rows.append({
+                "code": base["code"],
+                "title": base["title"],
+                "quantity": remaining,
+            })
+
+        return rows or [{**self.order(order, packings, bool(gios)), "quantity": total}]
+
 
 class TrackingDiscoveryService:
     def __init__(self, customers):
         self.customer_ids = [c.pk for c in customers]
 
-    def candidates(self) -> list[TrackingCandidate]:
+    def candidates(self, query=None) -> list[TrackingCandidate]:
         if not self.customer_ids:
             return []
 
         out = []
 
-        cri_rows = CustomerRequestItem.objects.filter(
-            cr__customer__pk__in=self.customer_ids
-        ).values_list("pk", "created_date")
-        for pk, created_at in cri_rows:
-            out.append(TrackingCandidate(f"cri:{pk}", "cri", pk, created_at))
-
-        qi_rows = QuotationItem.objects.filter(
-            quotation__customer_party_id__pk__in=self.customer_ids,
-            customer_request_item__isnull=True,
-        ).values_list("pk", "created_date")
-        for pk, created_at in qi_rows:
-            out.append(TrackingCandidate(f"qi:{pk}", "qi", pk, created_at))
-
-        fi_rows = FactorItem.objects.filter(
-            Q(factor__customer_party_id__pk__in=self.customer_ids)
-            | Q(factor__q__customer_party_id__pk__in=self.customer_ids),
-            qi__isnull=True,
-            customer_request_item__isnull=True,
-        ).values_list("pk", "created_date").distinct()
-        for pk, created_at in fi_rows:
-            out.append(TrackingCandidate(f"fi:{pk}", "fi", pk, created_at))
-
-        order_rows = (
-            Order.objects
-            .filter(
-                Q(customer_party_id__pk__in=self.customer_ids)
-                | Q(qi__quotation__customer_party_id__pk__in=self.customer_ids)
-                | Q(customer_request_item__cr__customer__pk__in=self.customer_ids)
-            )
-            .filter(qi__isnull=True, customer_request_item__isnull=True)
-            .exclude(
-                Q(order_fis__isnull=False)
-                | Q(factor_items__isnull=False)
-                | Q(order_rel_items__fi__isnull=False)
-                | Q(order_base_items__fi__isnull=False)
-            )
-            .values_list("pk", "created_date")
-            .distinct()
+        roots = (
+            ("cri", scope.requests(self.customer_ids)),
+            ("qi", scope.quotations(self.customer_ids).filter(customer_request_item=None)),
+            ("fi", scope.invoices(self.customer_ids).filter(qi=None, customer_request_item=None)),
+            ("order", scope.independent_orders(self.customer_ids).filter(qi=None, customer_request_item=None)),
         )
-        for pk, created_at in order_rows:
-            out.append(TrackingCandidate(f"order:{pk}", "order", pk, created_at))
-
-        return sorted(out, key=lambda x: iso(x.created_at) or "", reverse=True)
+        for kind, qs in roots:
+            if query and query.filters:
+                qs = selection.narrow(qs, kind, query)
+            # Fixed root kind order and integer PK are the final unique tie-breaker.
+            values = qs.order_by("pk").values_list("pk", "created_date")
+            if query and query.scan:
+                values = values.iterator(chunk_size=selection.MAX_SCAN + 1)
+            for pk, created_at in values:
+                candidate = TrackingCandidate(f"{kind}:{pk}", kind, pk, created_at)
+                if not query or not query.filters or selection.candidate_matches(candidate, query):
+                    out.append(candidate)
+                    if query and query.scan:
+                        selection.check_budget(query, len(out))
+        if query and query.scan:
+            return out
+        if not query or query.sort_field.name == "created_at":
+            pairs = [(c.created_at, c) for c in out]
+        else:
+            pairs = [(selection.discovery_values(c)[query.sort_field.name], c) for c in out]
+        return selection.ordered(pairs, not query or query.ordering.startswith("-"))
 
 
 class TrackingDirectResolver:
@@ -276,7 +318,7 @@ class TrackingDirectResolver:
         except (TypeError, ValueError):
             return None, None
 
-        if source_id <= 0:
+        if not 0 < source_id <= 2**63 - 1:
             return None, None
         return source_type, source_id
 
@@ -288,91 +330,23 @@ class TrackingDirectResolver:
         if not source_type:
             return None
 
-        if source_type == "cri":
-            obj = (
-                CustomerRequestItem.objects
-                .filter(
-                    pk=source_id,
-                    cr__customer__pk__in=self.customer_ids,
-                )
-                .only("pk", "created_date")
-                .first()
-            )
-
-        elif source_type == "qi":
-            obj = (
-                QuotationItem.objects
-                .filter(pk=source_id)
-                .filter(
-                    Q(quotation__customer_party_id__pk__in=self.customer_ids)
-                    | Q(customer_request_item__cr__customer__pk__in=self.customer_ids)
-                )
-                .only("pk", "created_date")
-                .distinct()
-                .first()
-            )
-
-        elif source_type == "fi":
-            obj = (
-                FactorItem.objects
-                .filter(pk=source_id)
-                .filter(
-                    Q(factor__customer_party_id__pk__in=self.customer_ids)
-                    | Q(factor__q__customer_party_id__pk__in=self.customer_ids)
-                    | Q(qi__quotation__customer_party_id__pk__in=self.customer_ids)
-                    | Q(customer_request_item__cr__customer__pk__in=self.customer_ids)
-                )
-                .only("pk", "created_date")
-                .distinct()
-                .first()
-            )
-
-        else:
-            # An Order can be linked directly to request/quotation, through the
-            # safe FactorItemSupplyLocation model, through legacy
-            # FactorItem.supply_locations, or through OrderOrder.order_rel.
-            # All paths are accepted for authorization; none of them determine
-            # whether the Order is a discovery root.
-            customer_scope = (
-                Q(customer_party_id__pk__in=self.customer_ids)
-                | Q(qi__quotation__customer_party_id__pk__in=self.customer_ids)
-                | Q(customer_request_item__cr__customer__pk__in=self.customer_ids)
-
-                # New/safe allocation.
-                | Q(order_fis__fi__factor__customer_party_id__pk__in=self.customer_ids)
-                | Q(order_fis__fi__factor__q__customer_party_id__pk__in=self.customer_ids)
-                | Q(order_fis__fi__qi__quotation__customer_party_id__pk__in=self.customer_ids)
-                | Q(order_fis__fi__customer_request_item__cr__customer__pk__in=self.customer_ids)
-
-                # Legacy FactorItem.supply_locations.
-                | Q(factor_items__factor__customer_party_id__pk__in=self.customer_ids)
-                | Q(factor_items__factor__q__customer_party_id__pk__in=self.customer_ids)
-                | Q(factor_items__qi__quotation__customer_party_id__pk__in=self.customer_ids)
-                | Q(factor_items__customer_request_item__cr__customer__pk__in=self.customer_ids)
-
-                # Legacy OrderOrder where the real supply Order is order_rel.
-                | Q(order_rel_items__fi__factor__customer_party_id__pk__in=self.customer_ids)
-                | Q(order_rel_items__fi__factor__q__customer_party_id__pk__in=self.customer_ids)
-                | Q(order_rel_items__order_base__factor_items__factor__customer_party_id__pk__in=self.customer_ids)
-                | Q(order_rel_items__order_base__factor_items__factor__q__customer_party_id__pk__in=self.customer_ids)
-            )
-            obj = (
-                Order.objects
-                .filter(pk=source_id)
-                .filter(customer_scope)
-                .only("pk", "created_date")
-                .distinct()
-                .first()
-            )
-
+        if source_type == "order":
+            # Hydration rechecks both direct ownership and scoped allocation
+            # identity. A linked order is never fetched as an independent root.
+            if (not scope.independent_orders(self.customer_ids).filter(pk=source_id).exists()
+                    and not scope.linked_invoices(self.customer_ids, [source_id]).exists()):
+                return None
+            return TrackingCandidate(f"order:{source_id}", source_type, source_id, None)
+        lookup = {"cri": scope.requests, "qi": scope.quotations, "fi": scope.invoices}
+        obj = lookup[source_type](self.customer_ids).filter(pk=source_id).values("created_date").first()
         if not obj:
             return None
 
         return TrackingCandidate(
-            tracking_id=f"{source_type}:{obj.pk}",
+            tracking_id=f"{source_type}:{source_id}",
             source_type=source_type,
-            source_id=obj.pk,
-            created_at=obj.created_date,
+            source_id=source_id,
+            created_at=obj["created_date"],
         )
 
 
@@ -386,58 +360,68 @@ class SupplyTrackingService:
         self.status = TrackingStatusResolver()
         self.delivery = DeliveryEstimator()
 
-    def list_summaries(self, offset=0, limit=50):
-        """
-        Return summary rows without constructing detail graphs.
-
-        Candidate discovery is still global so tracking roots are deduplicated,
-        but only the requested page is hydrated. Downstream relations for that
-        page are loaded in bulk by TrackingSummaryQueryService.
-        """
+    def list_summaries(self, offset=0, limit=50, *, query=None):
+        """Keep ordinary reads page-only. Exact derived queries use the bounded scan."""
         from .summary import TrackingSummaryQueryService
 
-        candidates = self.discovery.candidates()
-        total = len(candidates)
+        candidates = self.discovery.candidates(query)
+        fields = query.fields if query else {}
+        project = Projection(fields).summary if fields else lambda row: row
+        with_timing = needs_availability(fields)
+        self.batch = TrackingSummaryQueryService(self.customer_ids, self.status, self.delivery)
+        if query and query.scan:
+            return selection.scan(self, query, candidates, offset, limit, project, with_timing)
         selected = candidates[offset:] if limit is None else candidates[offset:offset + limit]
-        rows = TrackingSummaryQueryService(
-            status_resolver=self.status,
-            delivery_estimator=self.delivery,
-        ).build(selected)
-        return {
-            "count": total,
-            "results": [row for row in rows if row is not None],
-        }
+        if fields.get("summary") == {"tracking_id"}:
+            rows = [{"tracking_id": c.tracking_id} for c in selected]
+        else:
+            rows = self.batch.build(selected, with_timing=with_timing)
+        return {"count": len(candidates), "results": [project(r) for r in rows if r is not None]}
 
-    def get_detail(self, tracking_id: str):
+    def get_detail(self, tracking_id: str, *, fields=None):
+        fields = fields or {}
         candidate = self.direct.resolve(tracking_id)
         if not candidate:
             return None
-        tree = self._build_candidate(candidate, include_events=True)
-        return {
+        from .summary import TrackingSummaryQueryService
+
+        self.batch = TrackingSummaryQueryService(self.customer_ids, self.status, self.delivery)
+        summary = self.batch.build([candidate], detail=True,
+                                   with_timing=needs_availability(fields, detail=True))[0]
+        if summary is None:
+            return None
+        self.ctx = self.batch.context
+        timeline = wants(fields, "detail", "timeline")
+        include_tree = wants(fields, "detail", "tree")
+        events = timeline or (include_tree and any(wants(fields, layer, "events")
+                                                  for layer in ("quotation", "invoice", "order")))
+        if events:
+            self._load_events()
+        self._load_shipments(gios=timeline or (include_tree and wants(fields, "order", "gios")),
+                             packings=timeline or (include_tree and wants(fields, "order", "packings")))
+        tree = self._build_candidate(candidate, include_events=events)
+        # Detail retains its singular document and row-based origin contract.
+        display = self._summary(tree)
+        for key in ("statuses", "is_partial", "supply", "transportation"):
+            display[key] = summary[key]
+        result = {
             "tracking_id": tracking_id,
-            "summary": self._summary(tree),
+            "summary": display,
             "tree": tree,
-            "timeline": self._timeline(tree),
+            "timeline": self._timeline(tree) if timeline else [],
         }
+        return Projection(fields).detail(result) if fields else result
 
     def _build_candidate(self, candidate: TrackingCandidate, include_events: bool):
+        pk = candidate.source_id
         if candidate.source_type == "cri":
-            obj = CustomerRequestItem.objects.select_related("cr__customer").get(pk=candidate.source_id)
-            return self._request_node(obj, include_events)
+            return self._request_node(self.ctx["cris"][pk], include_events)
         if candidate.source_type == "qi":
-            obj = QuotationItem.objects.select_related(
-                "quotation__customer_party_id", "goods_code_fk", "customer_request_item"
-            ).get(pk=candidate.source_id)
-            return self._quotation_node(obj, include_events)
+            return self._quotation_node(self.ctx["qis"][pk], include_events)
         if candidate.source_type == "fi":
-            obj = FactorItem.objects.select_related(
-                "factor__customer_party_id", "factor__q__customer_party_id", "goods_code", "qi"
-            ).get(pk=candidate.source_id)
-            return self._factor_node(obj, include_events)
-        obj = Order.objects.select_related(
-            "customer_party_id", "item", "item_trade", "qi"
-        ).get(pk=candidate.source_id)
-        return self._order_node(obj, include_events=include_events)
+            return self._factor_node(self.ctx["fis"][pk], include_events)
+        parts = self.ctx["order_parts"][pk]
+        return self._order_node(self.ctx["orders"][pk], include_events=include_events, parts=parts)
 
     def _request_node(self, cri, include_events):
         customer = cri.cr.customer
@@ -459,33 +443,11 @@ class SupplyTrackingService:
             "children": [],
         }
 
-        quotation_items = (
-            cri.customer_quotation_items
-            .select_related("quotation__customer_party_id", "goods_code_fk")
-            .all()
-        )
-        for qi in quotation_items:
+        for qi in self.ctx["qis_by_cri"][cri.pk]:
             node["children"].append(self._quotation_node(qi, include_events))
-
-        direct_fis = (
-            cri.customer_factor_items
-            .filter(qi__isnull=True)
-            .select_related("factor__customer_party_id", "factor__q__customer_party_id", "goods_code")
-        )
-        for fi in direct_fis:
+        for fi in self.ctx["fis_by_cri"][cri.pk]:
             node["children"].append(self._factor_node(fi, include_events))
-
-        linked_order_ids = FactorItemSupplyLocation.objects.filter(
-            fi__customer_request_item=cri
-        ).exclude(order__isnull=True).values_list("order_id", flat=True)
-
-        direct_orders = (
-            cri.customer_order_items
-            .filter(qi__isnull=True)
-            .exclude(pk__in=linked_order_ids)
-            .select_related("customer_party_id", "item")
-        )
-        for order in direct_orders:
+        for order in self.ctx["direct_orders_by_cri"][cri.pk]:
             node["children"].append(self._order_node(order, include_events=include_events))
 
         return node
@@ -533,31 +495,9 @@ class SupplyTrackingService:
         if include_events:
             node["events"] = self._workflow_events(q, node["id"])
 
-        factor_items = (
-            qi.qi
-            .select_related("factor__customer_party_id", "factor__q__customer_party_id", "goods_code")
-            .all()
-        )
-        factor_item_ids = list(factor_items.values_list("pk", flat=True))
-        for fi in factor_items:
+        for fi in self.ctx["fis_by_qi"][qi.pk]:
             node["children"].append(self._factor_node(fi, include_events))
-
-        supplied_order_ids = set(
-            FactorItemSupplyLocation.objects.filter(fi_id__in=factor_item_ids)
-            .exclude(order__isnull=True).values_list("order_id", flat=True)
-        )
-        supplied_order_ids.update(
-            FactorItem.objects.filter(pk__in=factor_item_ids)
-            .exclude(supply_locations__isnull=True).values_list("supply_locations_id", flat=True)
-        )
-
-        direct_orders = (
-            Order.objects
-            .filter(qi=qi)
-            .exclude(pk__in=supplied_order_ids)
-            .select_related("item", "item_trade", "customer_party_id")
-        )
-        for order in direct_orders:
+        for order in self.ctx["direct_orders_by_qi"][qi.pk]:
             node["children"].append(self._order_node(order, include_events=include_events))
 
         return node
@@ -599,29 +539,16 @@ class SupplyTrackingService:
         if include_events:
             node["events"] = self._workflow_events(factor, node["id"])
 
-        locations = (
-            fi.factoritemsupplylocation_set
-            .select_related(
-                "order",
-                "order__item",
-                "order__item_trade",
-                "order_bazar",
-                "order_bazar__item",
-                "wh_reserve",
-                "wh_reserve__item",
-            )
-            .all()
-        )
-        if locations:
-            for location in locations:
-                node["children"].append(self._location_node(location, include_events))
-        elif fi.supply_locations_id:
-            node["children"].append(
-                self._order_node(fi.supply_locations, quantity=fi.quantity, include_events=include_events, legacy=True)
-            )
+        for part in self.ctx["portions"][fi.pk]:
+            if isinstance(part.record, Order):
+                child = self._order_node(part.record, include_events=include_events, parts=[part])
+            else:
+                child = self._location_node(part)
+            node["children"].append(child)
         return node
 
-    def _location_node(self, location, include_events):
+    def _location_node(self, part):
+        location = part.record
         if location.wh_reserve_id:
             wh = location.wh_reserve
             return {
@@ -638,7 +565,7 @@ class SupplyTrackingService:
 
         if location.order_bazar_id:
             order = location.order_bazar
-            code = "AVAILABLE" if order.receipt_in_wh else "DOMESTIC_SUPPLY"
+            code = "AVAILABLE" if part.received == part.amount else "DOMESTIC_SUPPLY"
             return {
                 "id": f"market_order:{order.pk}",
                 "type": "ORDER",
@@ -647,6 +574,7 @@ class SupplyTrackingService:
                 "number": order.order_number or order.pk,
                 "quantity": location.quantity,
                 "status": status(code),
+                "status_breakdown": self.batch.part_statuses(part, self.ctx),
                 "item": self._item(order.item),
                 "transportation": {"method": None},
                 "delivery": self.delivery.estimate(),
@@ -655,67 +583,45 @@ class SupplyTrackingService:
                 "children": [],
             }
 
-        return self._order_node(
-            location.order,
-            quantity=location.quantity,
-            include_events=include_events,
-        )
+        raise ValueError("Unresolved supply location")
 
-    def _order_node(self, order, quantity=None, include_events=False, legacy=False):
-        if order is None:
-            return {
-                "id": "order:none",
-                "type": "ORDER",
-                "quantity": quantity,
-                "status": status("FOREIGN_SUPPLY"),
-                "children": [],
-            }
-
-        gio_items = list(
-            GIOItem.objects.filter(order=order)
-            .select_related("gio")
-            .order_by("gio__gio_date", "pk")
-        )
-        gios = [
-            {
-                "id": x.gio_id,
-                "quantity": x.quantity,
-                "date": iso(x.gio.gio_date),
-            }
-            for x in gio_items
-        ]
-
-        packing_qs = (
-            PackingItem.objects
-            .filter(order=order)
-            .select_related("packing")
-            .order_by("packing_id", "pk")
-        )
-        packing_map = {}
-        for pi in packing_qs:
-            p = pi.packing
-            entry = packing_map.setdefault(p.pk, {
-                "id": p.pk,
-                "number": p.packing_number,
-                "quantity": 0,
-                "shipment_type": p.shipment_type,
-                "status": self.status.packing(p),
-                "raw_state": getattr(getattr(p, "last_work_flow", None), "current_state_name", None),
-                "departure_date": iso(p.departure_date),
-                "arrival_date": iso(p.arrival_date),
+    def _load_shipments(self, *, gios=True, packings=True):
+        self.gios = defaultdict(list)
+        self.packings = defaultdict(dict)
+        if not gios and not packings:
+            return
+        ids = [pk for pk in self.ctx["orders"]
+               if not any(p.restricted for p in self.ctx["order_parts"][pk])]
+        for row in GIOItem.objects.filter(order_id__in=ids if gios else [], gio__is_deleted=False).select_related(
+                "gio").order_by("gio__gio_date", "pk"):
+            self.gios[row.order_id].append({
+                "id": row.gio_id, "quantity": row.quantity, "date": iso(row.gio.gio_date)})
+        for row in PackingItem.objects.filter(order_id__in=ids if packings else [], packing__is_deleted=False).select_related(
+                "packing__last_work_flow").order_by("packing_id", "pk"):
+            p = row.packing
+            order = self.ctx["orders"][row.order_id]
+            entry = self.packings[row.order_id].setdefault(p.pk, {
+                "id": p.pk, "number": p.packing_number, "quantity": 0,
+                "shipment_type": p.shipment_type, "status": self.status.packing(p),
+                "raw_state": getattr(p.last_work_flow, "current_state_name", None),
+                "departure_date": iso(p.departure_date), "arrival_date": iso(p.arrival_date),
                 "delivery": self.delivery.estimate(order.commitment_date_to_customer),
             })
-            entry["quantity"] += pi.quantity or 0
-        packings = list(packing_map.values())
+            entry["quantity"] += row.quantity or 0
 
-        supply_type = "WAREHOUSE" if order.is_wh else ("DOMESTIC" if order.is_bazar else "FOREIGN")
-        effective_quantity = quantity if quantity is not None else order.final_quantity
-        status_breakdown = self._order_status_breakdown(
-            order,
-            effective_quantity,
-            gios,
-            packings,
-        )
+    def _order_node(self, order, include_events=False, parts=()):
+        restricted = any(p.restricted for p in parts)
+        legacy = any(p.legacy for p in parts)
+        effective_quantity = float(sum(p.amount for p in parts)) if parts else order.final_quantity
+        gios = self.gios[order.pk] if not restricted else []
+        packings = list(self.packings[order.pk].values()) if not restricted else []
+        supply_type = source_type(order)
+        status_breakdown = self.batch._order_breakdown(
+            order, effective_quantity, self.ctx, restricted=restricted,
+            received=sum((p.received for p in parts), ZERO))
+        headline = status("UNDER_REVIEW")
+        if status_breakdown:
+            headline = status(status_breakdown[0]["code"])
         node = {
             "id": f"order:{order.pk}",
             "type": "ORDER",
@@ -725,102 +631,28 @@ class SupplyTrackingService:
             "legacy_supply_link": bool(legacy),
             "quantity": effective_quantity,
             "item": self._item(order.final_item),
-            "status": self.status.order(order, packings, bool(gios)),
+            "status": headline,
             "status_breakdown": status_breakdown,
-            "created_at": iso(order.created_date),
-            "transportation": {"method": order.transportation_method},
-            "prepayment": {"has_pre_payment": bool(order.has_customer_prepaid)},
-            "delivery": self.delivery.estimate(order.commitment_date_to_customer),
+            "created_at": None if restricted else iso(order.created_date),
+            "transportation": {"method": None if restricted else order.transportation_method},
+            "prepayment": {"has_pre_payment": None if restricted else bool(order.has_customer_prepaid)},
+            "delivery": self.delivery.estimate(None if restricted else order.commitment_date_to_customer),
             "gios": gios,
             "packings": packings,
             "children": [],
         }
         if include_events:
-            node["events"] = self._workflow_events(order, node["id"])
+            node["events"] = [] if restricted else self._workflow_events(order, node["id"])
         return node
 
     def _order_status_breakdown(self, order, quantity, gios, packings):
-        total = float(quantity or 0)
-        if total <= 0:
-            return []
-
-        if order.cancel or order.sales_admin_cancel:
-            return [{**status("CANCELED"), "quantity": total}]
-        if order.receipt_in_wh:
-            return [{**status("AVAILABLE"), "quantity": total}]
-        if order.is_wh:
-            return [{**status("WAREHOUSE_STOCK"), "quantity": total}]
-        if order.is_bazar:
-            code = "AVAILABLE" if order.receipt_in_wh else "DOMESTIC_SUPPLY"
-            return [{**status(code), "quantity": total}]
-
-        packed_by_status = defaultdict(float)
-        packed_total = 0.0
-        remaining_for_packings = total
-        for packing in packings:
-            if not packing.get("status"):
-                continue
-            qty = min(float(packing.get("quantity") or 0), remaining_for_packings)
-            if qty <= 0:
-                continue
-            code = packing["status"]["code"]
-            packed_by_status[code] += qty
-            packed_total += qty
-            remaining_for_packings -= qty
-
-        remaining_after_packing = max(total - packed_total, 0.0)
-
-        gio_total = min(
-            sum(float(gio.get("quantity") or 0) for gio in gios),
-            remaining_after_packing,
-        )
-        remaining = max(total - packed_total - gio_total, 0.0)
-
-        rows = []
-        for code, qty in packed_by_status.items():
-            if qty:
-                rows.append({**status(code), "quantity": qty})
-
-        if gio_total:
-            rows.append({**status("CHINA_WAREHOUSE"), "quantity": gio_total})
-
-        if remaining:
-            base = self.status.order(order, packing_nodes=[], has_gio=False)
-            rows.append({
-                "code": base["code"],
-                "title": base["title"],
-                "quantity": remaining,
-            })
-
-        return rows or [{**self.status.order(order, packings, bool(gios)), "quantity": total}]
+        return self.status.breakdown(order, quantity, gios, packings)
 
     def _summary(self, tree):
-        statuses = self._leaf_statuses(tree)
-        grouped = {}
-        for row in statuses:
-            key = row["code"]
-            if key not in grouped:
-                grouped[key] = {**row, "quantity": 0}
-            grouped[key]["quantity"] += row.get("quantity") or 0
-
         nodes = list(self._walk(tree))
         factor_node = next((n for n in nodes if n.get("type") == "FACTOR"), None)
         quotation_node = next((n for n in nodes if n.get("type") == "QUOTATION"), None)
         pricing_node = factor_node or quotation_node or tree
-
-        order_nodes = [n for n in nodes if n.get("type") == "ORDER"]
-        transportation_methods = sorted({
-            n.get("transportation", {}).get("method")
-            for n in order_nodes
-            if n.get("transportation", {}).get("method")
-        })
-
-        supply_rows = defaultdict(float)
-        for n in nodes:
-            if n.get("type") == "WAREHOUSE":
-                supply_rows["WAREHOUSE"] += float(n.get("quantity") or 0)
-            elif n.get("type") == "ORDER" and n.get("supply_type"):
-                supply_rows[n["supply_type"]] += float(n.get("quantity") or 0)
 
         documents = {"request": None, "quotation": None, "factor": None}
         request_node = next((n for n in nodes if n.get("type") == "REQUEST"), None)
@@ -846,32 +678,8 @@ class SupplyTrackingService:
                 "delivery",
                 self.delivery.estimate(),
             ),
-            "supply": {
-                "types": [
-                    {"type": key, "quantity": value}
-                    for key, value in sorted(supply_rows.items())
-                ]
-            },
-            "transportation": {"methods": transportation_methods},
             "documents": documents,
-            "statuses": list(grouped.values()),
-            "is_partial": len(grouped) > 1,
         }
-
-    def _leaf_statuses(self, node):
-        children = node.get("children") or []
-        if not children:
-            if node.get("type") == "ORDER" and node.get("status_breakdown"):
-                return node["status_breakdown"]
-            return [{
-                "code": node["status"]["code"],
-                "title": node["status"]["title"],
-                "quantity": node.get("quantity") or 0,
-            }]
-        out = []
-        for child in children:
-            out.extend(self._leaf_statuses(child))
-        return out
 
     def _timeline(self, tree):
         events = []
@@ -898,10 +706,29 @@ class SupplyTrackingService:
         events = [x for x in events if x.get("at")]
         return sorted(events, key=lambda x: x["at"])
 
+    def _load_events(self):
+        self.events = defaultdict(list)
+        groups = defaultdict(set)
+        for qi in self.ctx["qis"].values():
+            groups[qi.quotation._meta.label_lower].add(qi.quotation_id)
+        for fi in self.ctx["fis"].values():
+            groups[fi.factor._meta.label_lower].add(fi.factor_id)
+        for pk in self.ctx["orders"]:
+            if not any(p.restricted for p in self.ctx["order_parts"][pk]):
+                groups[Order._meta.label_lower].add(pk)
+        # A missing ContentType must never cause a write on GET.
+        query = Q(pk__in=[])
+        labels = {}
+        for label, ids in groups.items():
+            app, model = label.split(".")
+            ct = ContentType.objects.filter(app_label=app, model=model).first()
+            if ct:
+                labels[ct.pk] = label
+                query |= Q(content_type_id=ct.pk, object_id__in=ids)
+        for wf in WorkFlow.objects.filter(query).order_by("created_date", "pk"):
+            self.events[labels[wf.content_type_id], str(wf.object_id)].append(wf)
+
     def _workflow_events(self, obj, node_id):
-        if not getattr(obj, "pk", None):
-            return []
-        ct = ContentType.objects.get_for_model(obj, for_concrete_model=False)
         return [
             {
                 "type": "WORKFLOW",
@@ -913,7 +740,7 @@ class SupplyTrackingService:
                     "current_state_name": wf.current_state_name,
                 },
             }
-            for wf in WorkFlow.objects.filter(content_type=ct, object_id=obj.pk).order_by("created_date", "pk")
+            for wf in self.events[obj._meta.label_lower, str(obj.pk)]
         ]
 
     def _tracking_id_from_tree(self, tree):

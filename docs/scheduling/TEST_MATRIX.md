@@ -804,3 +804,47 @@ Local execution passed six pure order.test_scheduling_business_rules tests. Offl
 | Denial | Deleted and missing single IDs return 404. Invalid profiles and malformed, duplicate or oversized batches return 400. A mixed denied batch returns 403 before context creation. Anonymous and inactive users receive no content. |
 | Other roles and quotations | Sales object scope, Trade, office, bazar, superuser and restricted roles retain existing behavior. Nonapproved bulk requests still require the list and model intersection. Quotation access, direct quotations and profile tests retain their existing rules. |
 | Operational regression | No new edit, approval, assignment, transition, deletion or submission permission. Existing invoice supply access remains scoped. |
+
+## SUPPLY-API-02
+
+[Owner handoff and synthetic cases](../../factor/SUPPLY_SCHEDULING.md#supply-api-02). **Owner technical PASS** on the pre-03 patch, 68/68 tests in 15.545 seconds, dedicated PostgreSQL teardown verified. Manual and Shop acceptance pending. No production publication. Preserve the existing tracking tests. Added api.supply_tracking.tests.test_reconciliation for explicit Shop membership, scoped descendants and direct IDs, customer shares, reservations, conversions, source and status parity, partial actuals, ten Packings, discrepancies, read-only GET and bounded list query growth. Recheck factor.test_supply_schedule, factor.test_supply_schedule_math, micmod_base.test_quotation_supply and micmod_base.test_quotation_supply_math for the default reader path. No new UI or production verification.
+
+## SUPPLY-API-03
+
+**Owner technical PASS.** 122 tests passed in 76.243 seconds with dedicated PostgreSQL teardown verified on the pre-04 patch. No Codex test run. Manual and Shop gates pending. No production publication. Use the [guarded clean PostgreSQL run and manual checklist](../../factor/SUPPLY_SCHEDULING.md#supply-api-03). Record base SHA plus local patch fingerprint, environment, counts, failures/skips, elapsed time, verified teardown and separate manual observations. Earlier evidence does not verify this patch.
+
+| Gate | Expected evidence |
+|---|---|
+| Unchanged regression set | Existing 68 access, isolation, commercial/status, invoice and quotation tests pass on this patch. |
+| api.supply_tracking.tests.test_availability | 13 new tests. Ten distinct 100-unit portions yield 200 ready, 600 conditional and 200 undated. Same-day IDs survive grouping. No fictitious historical start or complete date. Twelve Packings, mixed sources, all-ready, all-unknown, unallocated, cancellation and discrepancies reconcile. |
+| Persisted evidence | Packing precedence, Order shipment fallback, whole-Order bound, independent GIO with incomplete sibling, partial central receipt, overdue, incomplete weight, changed input, pending, approved provisional China default, conflicting origins and calendar warnings. Invalid pins withhold estimates. |
+| Four-layer contract | Scoped list/detail parity, duplicate relationship, competing quote branches, shared Order denial of shipment evidence, foreign IDs return 404. One versus six equivalent roots allows at most one extra query. No mutation, recalculation or external calls. |
+| Shared helpers | order.test_forecast_coverage, order.test_forecast_history, order.test_scheduling_calendar_history and workflow.test_scheduling_history_values preserve policy snapshots, route validation and append-only behavior. |
+| Manual | Verify actual synthetic JSON, existing scoped invoice and quotation pages, RTL/LTR layout, timeline and Shop compatibility. No new UI. |
+
+## SUPPLY-API-04
+
+**Owner technical PASS.** 138/138 tests passed in 99.203 seconds with teardown of the dedicated PostgreSQL test database verified. This is the 122 prior tests plus 16 query tests at base `770df61a`, before integration. No manual or Shop acceptance or publication. See [the integrated gate](#supply-api-05) for the next run.
+
+| Gate | Expected evidence |
+|---|---|
+| Previous 122 | All SUPPLY-API-03 regression labels pass against the combined checkout. |
+| api.supply_tracking.tests.test_query | Full parent on a matching portion among twelve, correct IDs, statuses, typed conditions, path binding across four layers, orders, claims, GIO, Packing and event identities. Unrelated or restricted values never qualify. |
+| Ordering and selection | Exact filtered count before slicing, stable ties, nulls last, working pagination links, default contract preserved. Unknown fields, bad types/operators, duplicate keys and excess work return HTTP 400. |
+| Projection and performance | Mandatory IDs and relationships survive, omitted timing and events skip reads when possible. Compare one and six equivalent roots in a batch with at most one extra query. No mutation, recalculation or external requests. |
+| Manual | Verify scoped staff pages, default and projected JSON, high-fanout and limit behavior, customer isolation and Shop parsing. No new UI. |
+
+## SUPPLY-API-05
+
+**Local integration only.** Owner results above remain historical. Static review found 206 regression test definitions across the selected labels. Changed Python sources compiled in memory without imports. The registry and projection tables, 14 JSON examples and four Bash blocks passed source and syntax checks. These checks do not verify runtime behavior. No project tests, benchmark, API calls or Portal checks run by Codex. Use the [guarded clean PostgreSQL commands](../../factor/SUPPLY_SCHEDULING.md#isolated-owner-verification) and [full manual checklist](../../factor/SUPPLY_SCHEDULING.md#integrated-performance-and-manual-gate). Record actual HEAD, settings, counts, failures, skips, duration, teardown and sanitized observations separately.
+
+| Gate | Expected result | Status |
+|---|---|---|
+| Previous 138 | Same Supply API, invoice, quotation, forecast, calendar, history and query regressions on integrated source | NOT RUN on this revision |
+| api.supply_tracking.tests.test_integration (2) | Legacy competition counted once, no other customer disclosure. Eligible market reduction and full release reflected in list, detail and filtering. | NOT RUN |
+| factor.test_unified_warehouse_reservations (14), factor.test_market_reduction (50) | Existing stock, transfer, protected quantities, market lifecycle and number safeguards | NOT RUN |
+| order.test_market_purchase.MarketTests.test_same_pk_warehouse_routing_and_receipts and order.test_inherited_migration_drift | Distinct receipt paths and migration round trip including restoration of 0152 on disposable PostgreSQL only | NOT RUN |
+| Opt-in benchmark | Compare time, queries and bytes at 50/100/200/500 and exact rejection/narrowing at 501. No established production capacity result. | NOT RUN |
+| Owner gates | Scoped synthetic API, staff pages, exact backend roster, performance review and separate Shop consumer verification | PENDING |
+
+No new schema, seed, package, worker, Docker or scheduling change in the integration step. Publication is blocked pending owner evidence and review.

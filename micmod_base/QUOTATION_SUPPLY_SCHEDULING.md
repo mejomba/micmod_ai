@@ -52,3 +52,15 @@ Run on the actual PostgreSQL test environment; verify the UI in both languages
 and inspect actual inquiry data formats. Direct associations without explicit
 allocation intentionally remain unverified. No new-order scenario is generated
 when any related order already exists.
+
+## SUPPLY-API-02
+
+The [Shop tracking boundary and acceptance record](../factor/SUPPLY_SCHEDULING.md#supply-api-02) keeps direct associated Orders informational and limits customer readiness to verified central reservations. Tracking skips hypothetical quotation scenarios. Existing quotation projection and portal permissions remain unchanged. The owner reported 68/68 passing in 15.545 seconds with dedicated PostgreSQL teardown. Manual and Shop acceptance remain pending.
+
+## SUPPLY-API-03
+
+[Tracking availability and manual acceptance](../factor/SUPPLY_SCHEDULING.md#supply-api-03) reuse compose_quote for invoice coverage checks. Authorized invoices retain individual portions and unknown remainders. Cancelled quotations give no parent credit. Multiple invoiced quotation documents under a request remain separate alternatives. A posted or unverified invoice withholds the quotation aggregate. No hypothetical scenario, lead-time substitution, customer delivery estimate or change to the staff preview. [Owner technical PASS](../docs/scheduling/TEST_MATRIX.md#supply-api-03) for the pre-integration patch.
+
+## SUPPLY-API-05
+
+The [Shop integration](../factor/SUPPLY_SCHEDULING.md#supply-api-05) preserves alternative quotation handling, the staff preview and quotation-to-safe-invoice navigation. Invoice evidence now accounts for competing legacy warehouse claims alongside modern reservations. Verify that insufficient backing withholds readiness consistently on the invoice and its linked quotation. The earlier 138-test owner pass predates this integration. [Combined and manual checks remain open](../docs/scheduling/TEST_MATRIX.md#supply-api-05).

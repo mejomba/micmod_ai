@@ -503,7 +503,7 @@ class Item(BaseModel):
         )
 
     @staticmethod
-    def reserved_quantities_in_portal(item_ids, wh_codes=None):
+    def reserved_quantities_in_portal(item_ids, wh_codes=None, *, include_modern=True):
         """Return {(portal item PK, warehouse code): reserved quantity}.
 
         The old Order/OrderOrder paths and new warehouse SupplyLocations are
@@ -511,6 +511,8 @@ class Item(BaseModel):
         joined to several FactorItems. Exclude its already-counted OrderOrders.
         A mismatched new allocation still reserves its physical WhReserve item;
         it is never offered for transfer (see supply service).
+        Supply timing already validates modern claims with receipt caps.
+        It requests only the legacy component to avoid counting them twice.
         """
         from factor.models import FactorItem
         from order.models import Order, OrderOrder
@@ -569,12 +571,13 @@ class Item(BaseModel):
         )
 
         totals = {}
-        for qs, item_field, warehouse_field in (
+        sources = [
             (received_orders, 'item_id', 'sepidar_wh_code'),
             (legacy_links, 'item_id', 'sepidar_wh_code'),
-            (warehouse_allocations, 'wh_reserve__item_id',
-             'wh_reserve__sepidar_wh_code'),
-        ):
+        ]
+        if include_modern:
+            sources.append((warehouse_allocations, 'wh_reserve__item_id', 'wh_reserve__sepidar_wh_code'))
+        for qs, item_field, warehouse_field in sources:
             rows = qs.order_by().values(
                 item_field, warehouse_field
             ).annotate(reserved_quantity=Sum('quantity'))

@@ -1,13 +1,20 @@
 from rest_framework import permissions, status
-from urllib.parse import urlencode
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .query import TrackingQuery
 from .services import SupplyTrackingService, normalize_phone
 
 
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
+
+
+class ShopBackendOnly(permissions.BasePermission):
+    """The general HasShopPermission also admits ungrouped superusers."""
+
+    def has_permission(self, request, view):
+        return request.user.is_active and request.user.groups.filter(name="shop").exists()
 
 
 class MobileInputMixin:
@@ -19,7 +26,7 @@ class MobileInputMixin:
 
 
 class SupplyTrackingListView(MobileInputMixin, APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, ShopBackendOnly]
 
     def get(self, request):
         mobile = self.get_mobile(request)
@@ -39,10 +46,11 @@ class SupplyTrackingListView(MobileInputMixin, APIView):
             page_size = DEFAULT_PAGE_SIZE
         page_size = min(max(page_size, 1), MAX_PAGE_SIZE)
 
+        query = TrackingQuery(request.query_params)
         offset = (page - 1) * page_size
         payload = SupplyTrackingService(mobile).list_summaries(
             offset=offset,
-            limit=page_size,
+            limit=page_size, query=query,
         )
 
         def page_url(target_page):
@@ -67,7 +75,7 @@ class SupplyTrackingListView(MobileInputMixin, APIView):
 
 
 class SupplyTrackingDetailView(MobileInputMixin, APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, ShopBackendOnly]
 
     def get(self, request, tracking_id):
         mobile = self.get_mobile(request)
@@ -77,7 +85,8 @@ class SupplyTrackingDetailView(MobileInputMixin, APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        data = SupplyTrackingService(mobile).get_detail(tracking_id)
+        query = TrackingQuery(request.query_params, detail=True)
+        data = SupplyTrackingService(mobile).get_detail(tracking_id, fields=query.fields)
         if data is None:
             return Response(
                 {"detail": "tracking item not found."},

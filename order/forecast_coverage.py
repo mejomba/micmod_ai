@@ -281,6 +281,42 @@ def _validate_pin(row, policies, flags):
         flags.add('legacy_calendar')
 
 
+def check_shipment_route(row, part, shipment, contexts, flags):
+    """Compare one saved route to batched live inputs without recalculating it."""
+    route = shipment_forecast(part)
+    if route and shipment.key in contexts:
+        method, weight, packing_state, origin = contexts[shipment.key]
+        if packing_state:
+            if not packing_state.stage:
+                flags.add('unverifiable_freshness')
+            elif route['source_stage'] != packing_state.stage:
+                flags.add('confirmed_stale')
+            elif packing_state.entered_at and packing_state.entered_at > row.as_of:
+                flags.add('unverifiable_freshness')
+        if shipment.calculated != _date(route['estimated_at']) or route['target_stage'] != TARGET:
+            flags.add('contradictory')
+        for scenario in route['scenarios']:
+            context = scenario['context']
+            if packing_state and 'packing_origin' in row.policy.unknown_policies:
+                country, supported = origin
+                policy = row.policy.unknown_policies
+                if 'packing_origin_supported' in policy and context.get('packing_origin_supported') != supported:
+                    flags.add('confirmed_stale')
+                default = policy['packing_origin']
+                if (country is None and supported and default.get('mode') == 'USE_DEFAULT'
+                        and any(note.get('field') == 'packing_origin' and note.get('mode') == 'USE_DEFAULT'
+                                and note.get('value') == default['value'] for note in scenario['assumptions'])):
+                    country = default['value']
+                if context.get('packing_origin') != country:
+                    flags.add('confirmed_stale')
+            if method and context.get('shipment_type') != method:
+                flags.add('confirmed_stale')
+            if weight is not None and context.get('gio_weight_kg') != json_value(weight):
+                flags.add('confirmed_stale')
+    elif shipment.source == 'calculated':
+        flags.add('unverifiable_freshness')
+
+
 def _check_arrival(row, order, state, portions, contexts, policies, now, flags):
     snapshot = row.context_snapshot
     result = snapshot['result']
@@ -308,38 +344,7 @@ def _check_arrival(row, order, state, portions, contexts, policies, now, flags):
             flags.add('contradictory')
         shipments.append(shipment)
         saved[shipment.key] = (shipment.quantity, shipment.actual, shipment.declared)
-        route = shipment_forecast(part)
-        if route and shipment.key in contexts:
-            method, weight, packing_state, origin = contexts[shipment.key]
-            if packing_state:
-                if not packing_state.stage:
-                    flags.add('unverifiable_freshness')
-                elif route['source_stage'] != packing_state.stage:
-                    flags.add('confirmed_stale')
-                elif packing_state.entered_at and packing_state.entered_at > row.as_of:
-                    flags.add('unverifiable_freshness')
-            if shipment.calculated != _date(route['estimated_at']) or route['target_stage'] != TARGET:
-                flags.add('contradictory')
-            for scenario in route['scenarios']:
-                context = scenario['context']
-                if packing_state and 'packing_origin' in row.policy.unknown_policies:
-                    country, supported = origin
-                    policy = row.policy.unknown_policies
-                    if 'packing_origin_supported' in policy and context.get('packing_origin_supported') != supported:
-                        flags.add('confirmed_stale')
-                    default = policy['packing_origin']
-                    if (country is None and supported and default.get('mode') == 'USE_DEFAULT'
-                            and any(note.get('field') == 'packing_origin' and note.get('mode') == 'USE_DEFAULT'
-                                    and note.get('value') == default['value'] for note in scenario['assumptions'])):
-                        country = default['value']
-                    if context.get('packing_origin') != country:
-                        flags.add('confirmed_stale')
-                if method and context.get('shipment_type') != method:
-                    flags.add('confirmed_stale')
-                if weight is not None and context.get('gio_weight_kg') != json_value(weight):
-                    flags.add('confirmed_stale')
-        elif shipment.source == 'calculated':
-            flags.add('unverifiable_freshness')
+        check_shipment_route(row, part, shipment, contexts, flags)
 
     if saved != portions:
         flags.add('confirmed_stale')

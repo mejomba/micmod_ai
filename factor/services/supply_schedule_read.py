@@ -74,7 +74,7 @@ def _valid_reserve(row):
                 and _links(row) == 1)
 
 
-def warehouse_evidence(row, claims, stock):
+def warehouse_evidence(row, claims, stock, *, legacy_reserved=ZERO):
     """Return readiness, diagnostic, conflict. No stock refresh or FIFO guess."""
     qty = quantity(row.quantity)
     if not _valid_reserve(row):
@@ -89,7 +89,8 @@ def warehouse_evidence(row, claims, stock):
         # links, invalid quantities and overbooked local stock are not resolved
         # by allocating the available stock to whichever customer is queried.
         seen = set()
-        total = ZERO
+        # Legacy claims consume physical stock without proving this customer's readiness.
+        total = quantity(legacy_reserved)
         for claim in claims:
             if not _valid_reserve(claim) or claim.wh_reserve_id in seen:
                 return ZERO, 'reservation_pool_conflict', True
@@ -216,9 +217,10 @@ def load_invoice_supply(factor, user, line_ids, *, today=None):
     return load_supply_lines(lines, user, today=today)
 
 
-def load_supply_lines(lines, user, *, today=None):
+def load_supply_lines(lines, user, *, today=None, evidence_only=False):
     """Internal batch projection for already-authorized saved invoice rows.
 
+    evidence_only skips forecasts and staff links for the Shop read path.
     The caller must enforce object scope. Cross-invoice evidence is used only
     for reconciliation. Never expose related invoice identities to quotations.
     """
@@ -235,11 +237,19 @@ def load_supply_lines(lines, user, *, today=None):
     lines = active
     if not lines:
         return rows
-    own = list(_active_claims().filter(fi_id__in=[line.pk for line in lines]))
+    own = _active_claims().filter(fi_id__in=[line.pk for line in lines])
+    if evidence_only:
+        own = own.select_related("order__last_work_flow", "order__item", "order__item_trade",
+                                 "order_bazar__item", "wh_reserve__item")
+    own = list(own)
     by_line = defaultdict(list)
     foreign_ids, market_ids, pools = set(), set(), set()
     for claim in own:
         by_line[claim.fi_id].append(claim)
+        if evidence_only:
+            # Use these same records for Shop attribution, without a later
+            # second read that might pair a receipt with a changed allocation.
+            rows[claim.fi_id].setdefault("claims", []).append(claim)
         if claim.order_id:
             foreign_ids.add(claim.order_id)
         if claim.order_bazar_id:
@@ -290,7 +300,10 @@ def load_supply_lines(lines, user, *, today=None):
 
     config = getattr(settings, 'SEPIDAR_CONST_DATA', {}) or {}
     stocks = {}
+    legacy_reserved = {}
     if pools and config.get('fiscalyearref') is not None:
+        legacy_reserved = Item.reserved_quantities_in_portal(
+            {p[0] for p in pools}, {p[1] for p in pools if p[1]}, include_modern=False)
         stocks = {(s.item_id, s.stockref): s for s in ItemStockSummary.objects.filter(
             fiscalyearref=config['fiscalyearref'], item_id__in={p[0] for p in pools},
             stockref__in={p[1] for p in pools}) if (s.item_id, s.stockref) in pools}
@@ -332,14 +345,14 @@ def load_supply_lines(lines, user, *, today=None):
             legacy.update((a,b))
         legacy.update(FactorItem.objects.filter(supply_locations_id__in=foreign_ids,
             factor__is_deleted=False, factor__cancel=False).order_by().values_list('supply_locations_id',flat=True))
-    forecasts = {f.object_id: f for f in current_queryset(Order).filter(object_id__in=foreign_ids)}
-    queued = set(WorkflowForecastRefresh.objects.filter(workflow_key='order',
+    forecasts = {} if evidence_only else {f.object_id: f for f in current_queryset(Order).filter(object_id__in=foreign_ids)}
+    queued = set() if evidence_only else set(WorkflowForecastRefresh.objects.filter(workflow_key='order',
                  object_id__in=foreign_ids).values_list('object_id',flat=True))
     allowed_orders = set(scoped_orders(user).filter(pk__in=foreign_ids).order_by().values_list('pk',flat=True)) if (
-        foreign_ids and (user.has_perm('order.view_order') or user.has_perm('order.change_order'))) else set()
+        not evidence_only and foreign_ids and (user.has_perm('order.view_order') or user.has_perm('order.change_order'))) else set()
     allowed_markets = set(OrderBazar.objects.get_access_object(user,lst=False).filter(pk__in=market_ids,
         cancel=False).order_by().values_list('pk',flat=True)) if (
-        market_ids and (user.has_perm('order.view_orderbazar') or user.has_perm('order.change_orderbazar'))) else set()
+        not evidence_only and market_ids and (user.has_perm('order.view_orderbazar') or user.has_perm('order.change_orderbazar'))) else set()
     valid_items = set(Item.objects.filter(pk__in={line.goods_code_id for line in lines if line.goods_code_id},
                                         is_deleted=False).order_by().values_list('pk',flat=True))
     coverage = {}
@@ -373,8 +386,16 @@ def load_supply_lines(lines, user, *, today=None):
                 ref, url, snapshot = None, None, None
                 if source == 'warehouse':
                     stock = stocks.get(_pool(claim))
-                    actual, issue, conflict = warehouse_evidence(claim,pool_claims[_pool(claim)],stock)
+                    actual, issue, conflict = warehouse_evidence(
+                        claim, pool_claims[_pool(claim)], stock,
+                        legacy_reserved=legacy_reserved.get(_pool(claim), ZERO))
                     snapshot = stock.last_update_date if stock else None
+                    if evidence_only and _origin(claim):
+                        kind, oid = _origin(claim)
+                        origin_order = (orders if kind == 'foreign' else markets).get(oid)
+                        if (not _order_valid(origin_order, kind) or
+                                _order_item_id(origin_order, kind) != line.goods_code_id):
+                            actual, issue, conflict = ZERO, 'invalid_conversion', True
                 elif source in ('foreign','market'):
                     oid = claim.order_id if source=='foreign' else claim.order_bazar_id
                     order = (orders if source=='foreign' else markets).get(oid)
@@ -389,7 +410,7 @@ def load_supply_lines(lines, user, *, today=None):
                                 issue, conflict = 'receipt_quantity_mismatch', True
                             else:
                                 actual = attributed
-                        if not conflict and qty > actual and coverage_issue is None:
+                        if not evidence_only and not conflict and qty > actual and coverage_issue is None:
                             if source=='foreign' and central and not order.receipt_in_wh and not order.is_over:
                                 day, issue = stored_completion(forecasts.get(oid),required_order,receipts[oid],
                                                                today,queued=oid in queued)
