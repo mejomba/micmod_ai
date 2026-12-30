@@ -960,7 +960,7 @@ class OrderBazar(BaseModeWF):
             self.version = 1
             year = str(jdatetime.date.today().year - 1400).zfill(2)
             try:
-                last_number = self.__class__.objects.exclude(number__isnull=True).latest('number').number or 0
+                last_number = self.__class__.objects.full_queryset().exclude(number__isnull=True).latest('number').number or 0
                 self.order_number = f'B{year}-{last_number + 1}'
                 self.number = last_number + 1
             except Exception as e:
