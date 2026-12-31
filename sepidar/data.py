@@ -283,7 +283,10 @@ class SepidarDataFactory(metaclass=SingletonMeta):
             invoice_item_data = cls._get_invoice_item_data(obj, rate=rate)
 
         price = obj.get_price
-        addition = obj.addition or obj.q.addition or 0
+        try:
+            addition = obj.addition or obj.q.addition or 0
+        except Exception as e:
+            addition = 0
         duty = obj.duty or 0
         sum_tax = obj.sum_tax or 0
         sum_discount = obj.sum_discount

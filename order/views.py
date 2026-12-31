@@ -3860,7 +3860,7 @@ def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
 
             data = res.json()
 
-            # Sepidar item ID -> Portal order IDs
+            # Sepidar item ID -> (order type, order ID)
             item_orders = defaultdict(set)
 
             orders = Order.objects.filter(
@@ -3872,40 +3872,67 @@ def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
                 buy_factors=[]
             ).values_list('pk', 'buy_factors')
 
+            bazar_orders = OrderBazar.objects.filter(
+                buy_factors__isnull=False,
+                is_deleted=False,
+                receipt_in_wh=False
+            ).exclude(
+                buy_factors=[]
+            ).values_list('pk', 'buy_factors')
+
             # Find orders related to the current purchase invoice
-            for order_id, buy_factors in orders:
-                for buy_factor in buy_factors or []:
-                    if not isinstance(buy_factor, dict):
-                        continue
-
-                    for key, value in buy_factor.items():
-                        try:
-                            factor_id, _ = ast.literal_eval(key)
-
-                            if int(factor_id) != int(sepidar_buy_factor_id):
-                                continue
-
-                            item_id = int(value[0])
-
-                        except (ValueError, SyntaxError,
-                                TypeError, IndexError, KeyError):
+            for order_type, queryset in (
+                    ('order', orders),
+                    ('bazar', bazar_orders)
+            ):
+                for order_id, buy_factors in queryset:
+                    for buy_factor in buy_factors or []:
+                        if not isinstance(buy_factor, dict):
                             continue
 
-                        item_orders[item_id].add(order_id)
+                        for key, value in buy_factor.items():
+                            try:
+                                factor_id, _ = ast.literal_eval(key)
 
-            matched_order_ids = {
-                order_id
-                for order_ids in item_orders.values()
-                for order_id in order_ids
-            }
+                                if int(factor_id) != int(sepidar_buy_factor_id):
+                                    continue
 
-            # Direct and indirect order relations
+                                item_id = int(value[0])
+
+                            except (
+                                    ValueError, SyntaxError,
+                                    TypeError, IndexError, KeyError
+                            ):
+                                continue
+
+                            item_orders[item_id].add(
+                                (order_type, order_id)
+                            )
+
+            # Separate legacy Order and new OrderBazar IDs
+            matched_order_ids = set()
+            matched_bazar_ids = set()
+
+            for order_refs in item_orders.values():
+                for order_type, order_id in order_refs:
+                    if order_type == 'order':
+                        matched_order_ids.add(order_id)
+                    elif order_type == 'bazar':
+                        matched_bazar_ids.add(order_id)
+
+            order_factors = defaultdict(set)
+            order_customers = defaultdict(set)
+            factor_versions = {}
+
+            # ==========================================
+            # Legacy Order relations
+            # ==========================================
+
             order_relations = defaultdict(set)
 
             for order_id in matched_order_ids:
                 order_relations[order_id].add(order_id)
 
-            # Legacy intermediate orders (OrderOrder)
             related_orders = OrderOrder.objects.filter(
                 order_rel_id__in=matched_order_ids,
                 order_base__is_deleted=False,
@@ -3919,11 +3946,7 @@ def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
             for source_id, base_id in related_orders:
                 order_relations[base_id].add(source_id)
 
-            # Get related legacy factors and customers
-            order_factors = defaultdict(set)
-            order_customers = defaultdict(set)
-
-            factor_items = FactorItem.objects.filter(
+            legacy_factor_items = FactorItem.objects.filter(
                 supply_locations_id__in=list(order_relations),
                 is_deleted=False,
                 factor__is_deleted=False,
@@ -3931,19 +3954,53 @@ def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
             ).values_list(
                 'supply_locations_id',
                 'factor_id',
-                'factor__customer_party_id__title'
+                'factor__customer_party_id__title',
+                'factor__is_safe'
             )
 
-            for order_id, factor_id, customer_title in factor_items:
+            for order_id, factor_id, customer_title, is_safe in legacy_factor_items:
+                factor_versions[factor_id] = bool(is_safe)
+
                 for source_id in order_relations[order_id]:
-                    order_factors[source_id].add(factor_id)
+                    order_key = ('order', source_id)
+
+                    order_factors[order_key].add(factor_id)
 
                     if customer_title:
-                        order_customers[source_id].add(
-                            customer_title
-                        )
+                        order_customers[order_key].add(customer_title)
 
-            # Build response
+            # ==========================================
+            # New OrderBazar relations
+            # ==========================================
+
+            bazar_factor_items = FactorItemSupplyLocation.objects.filter(
+                order_bazar_id__in=matched_bazar_ids,
+                is_deleted=False,
+                quantity__gt=0,
+                fi__is_deleted=False,
+                fi__factor__is_deleted=False,
+                fi__factor__cancel=False
+            ).values_list(
+                'order_bazar_id',
+                'fi__factor_id',
+                'fi__factor__customer_party_id__title',
+                'fi__factor__is_safe'
+            )
+
+            for order_id, factor_id, customer_title, is_safe in bazar_factor_items:
+                order_key = ('bazar', order_id)
+
+                factor_versions[factor_id] = bool(is_safe)
+
+                order_factors[order_key].add(factor_id)
+
+                if customer_title:
+                    order_customers[order_key].add(customer_title)
+
+            # ==========================================
+            # Build response for both order types
+            # ==========================================
+
             items = []
 
             for row in data['inventorypurchaseinvoice_item']:
@@ -3952,9 +4009,9 @@ def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
                 factors = set()
                 customers = set()
 
-                for order_id in item_orders.get(int(item_id), []):
-                    factors.update(order_factors[order_id])
-                    customers.update(order_customers[order_id])
+                for order_key in item_orders.get(int(item_id), []):
+                    factors.update(order_factors[order_key])
+                    customers.update(order_customers[order_key])
 
                 items.append({
                     'sku': row['sku'],
@@ -3963,7 +4020,20 @@ def wh_packing_view(request, sepidar_buy_factor_id=-1, *args, **kwargs):
                     'remaining_quantity': row['remainingquantity'],
                     'id': item_id,
                     'factors': sorted(factors),
-                    'customers': sorted(customers)
+                    'customers': sorted(customers),
+                    'factor_links': [
+                        {
+                            'id': factor_id,
+                            'is_safe': factor_versions[factor_id],
+                            'url': reverse(
+                                'factor:safe.factor.view'
+                                if factor_versions[factor_id]
+                                else 'factor:factor.view',
+                                args=(factor_id,)
+                            )
+                        }
+                        for factor_id in sorted(factors)
+                    ]
                 })
 
             data_ = {

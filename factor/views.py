@@ -113,6 +113,11 @@ class FactorView(LoginRequiredMixin, BaseView):
             self.object.save()
 
     def send_factor_to_sepidar(self):
+        if self.object.sepidar_number or self.object.sepidar_id or self.object.sepidar_inventory_delivery_id or \
+                self.object.sepidar_inventory_delivery_number or self.object.sepidar_voucher_number or \
+                self.object.sepidar_voucher_id:
+            messages.error(self.request, f'فاکتور قبلا به سپیدار ارسال شده: {self.object.sepidar_number}')
+            return
         customer = self.object.q.customer_party_id
         if not customer.active:
             messages.error(self.request, f'مشتری در پرتال غیر فعال است.')
@@ -152,7 +157,7 @@ class FactorView(LoginRequiredMixin, BaseView):
                 FactorItem.objects.bulk_update(fis, ["sepidar_id"])
                 messages.success(self.request, f'فاکتور به سپیدار ارسال شد، کد: {self.object.sepidar_number}')
 
-                shop_buy_factor_pk = False # ShopApiCall.create_shop_buy_factor(self.object, request=self.request)
+                shop_buy_factor_pk = False #ShopApiCall.create_shop_buy_factor(self.object, request=self.request)
                 if shop_buy_factor_pk:
                     self.object.shop_buy_factor_id = shop_buy_factor_pk
                     self.object.extra_data.request = self.request
@@ -331,7 +336,7 @@ class FactorView(LoginRequiredMixin, BaseView):
         if 'send_factor_to_sepidar' in self.request.POST:
             self.send_factor_to_sepidar()
 
-        if 'create_shop_buy_factor' in self.request.POST and False:
+        if False and 'create_shop_buy_factor' in self.request.POST and not self.object.shop_buy_factor_id and not obj_before_save.shop_buy_factor_id:
             shop_buy_factor_pk = ShopApiCall.create_shop_buy_factor(self.object, request=self.request)
             if shop_buy_factor_pk:
                 self.object.shop_buy_factor_id = shop_buy_factor_pk
@@ -718,10 +723,10 @@ class FactorListDatatable(AjaxDatatableView):
                 obj.pk if obj.pk else '-'
             )
 
-        row['q__customer_party_id'] = obj.q.customer_party_id.title if obj.q else ''
-        row['q__currency_ref'] = obj.q.currency_ref.title if obj.q else ''
+        row['customer_party_id'] = obj.q.customer_party_id.title if obj.q else obj.customer_party_id.title
+        row['q__currency_ref'] = obj.q.currency_ref.title if obj.q else obj.currency_ref.title
         row['creator_user'] = obj.creator_user.username if obj.creator_user else ''
-        row['q__payment_method'] = obj.q.get_payment_method_display() if obj.q else ''
+        row['q__payment_method'] = obj.q.get_payment_method_display() if obj.q else obj.get_payment_method_display()
         row['last_work_flow__to_user'] = obj.last_work_flow.to_user.username if obj.last_work_flow else ''
         row['wh_user'] = " ".join([x.username for x in obj.wh_user.all()])
         row['checker'] = " ".join([x.username for x in obj.checker.all()])
@@ -880,7 +885,7 @@ class FactorListDatatable(AjaxDatatableView):
             {'name': 'pk', 'visible': False, 'className': 'currency-search'},
             {'name': 'id', 'visible': True, 'orderable': True, 'title': _('code'), 'className': 'border'},
             {'name': 'created_date', 'visible': True, 'orderable': True, 'title': "<div style='min-width:60px'>تاریخ</div>", 'className': 'border'},
-            {'name': 'q__customer_party_id', 'visible': True, 'title': _('customer'),
+            {'name': 'customer_party_id', 'visible': True, 'title': _('customer'),
              'lookup_field': '__title__icontains', 'searchable': True, 'className': 'border'},
             {'name': 'last_work_flow__to_user', 'visible': True, 'searchable': True, 'title': "متعلق به",
              'orderable': True,
@@ -1240,7 +1245,7 @@ def show_all_supplied_factor(request, *args, **kwargs):
     user = request.user
     if user.is_authenticated and user.base_group == 'wh' or user.is_superuser:
         factors = Factor.objects.filter(last_work_flow__current_state_name__in=['تخصیص کارشناس انبار'])
-        supplied_factors = [factor.id for factor in factors if factor.is_all_supplied]
+        supplied_factors = [(factor.id, factor.is_safe) for factor in factors if factor.is_all_supplied2]
         for f in factors:
             x = f.is_all_supplied
 

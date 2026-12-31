@@ -60,8 +60,8 @@
             <span data-key="wh_title">عنوان انبار : </span><span class="ms-5">انبار مرکزی</span>
         </div>
         <div class="col">
-            <span data-key="customer_code">کد تحویل گیرنده:</span><span class="ms-5">{{ data.q.customer_party_id.sepidar_dl_code|default_if_none:"-" }}</span><br>
-            <span data-key="postal_code">عنوان تحویل گیرنده:</span><span class="ms-5">{{ data.q.customer_party_id.title|default_if_none:"-" }}</span>
+            <span data-key="customer_code">کد تحویل گیرنده:</span><span class="ms-5">{{ data.q.customer_party_id.sepidar_dl_code|default_if_falsy:data.customer_party_id.sepidar_dl_code }}</span><br>
+            <span data-key="postal_code">عنوان تحویل گیرنده:</span><span class="ms-5">{{ data.q.customer_party_id.title|default_if_falsy:data.customer_party_id.title }}</span>
         </div>
         <div class="col">
             <span data-key="serial_number">شماره سریال : </span>
@@ -188,7 +188,7 @@
             <span class="">
               تحویل گیرنده:
             </span>
-            <span class="ms-3">{{ data.q.customer_party_id.title }}</span>
+            <span class="ms-3">{{ data.q.customer_party_id.title|default_if_falsy:data.customer_party_id.title }}</span>
         </div>
     </div>
 </div>

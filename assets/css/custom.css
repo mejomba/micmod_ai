@@ -17,6 +17,9 @@
 .bg-hover-light-warning:hover {
     background-color: #fff8d8;
 }
+.sp-c-market {
+    background-color: #ffe7e7 !important;
+}
 .factor-alert {
   /*--bs-alert-bg: transparent;*/
   --bs-alert-padding-x: 1rem;

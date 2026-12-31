@@ -407,8 +407,8 @@
                     diff_value_percent = Math.abs(diff_value) * 100
                 }
 
-                if (diff_value_percent > 50){
-                    let msg = "اختلاف قیمت ریالی بیش از ۵۰ درصد. آیا این استعلام را ثبت میکنید؟"
+                if (diff_value_percent > 25){
+                    let msg = "اختلاف قیمت ریالی بیش از 25 درصد. آیا این استعلام را ثبت میکنید؟"
                     msg += "\n\n              برای تایید OK و برای بازبینی و اصلاح cancel انتخاب کنید \n"
                     is_valid = confirm(msg)
                 }

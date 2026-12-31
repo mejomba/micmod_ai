@@ -1222,11 +1222,16 @@ def attach_supply(factor_items):
     warehouse_codes = set(selectable_warehouse_codes)
     for locs in own_locs_by_row.values():
         warehouse_codes.update(
-            loc.wh_reserve.sepidar_wh_code for loc in locs
-            if loc.wh_reserve_id and not loc.is_deleted and loc.quantity > 0
+            loc.wh_reserve.sepidar_wh_code
+            for loc in locs
+            if loc.wh_reserve_id
+            and not loc.is_deleted
+            and loc.quantity > 0
         )
+
     reserved_by_wh = Item.reserved_quantities_in_portal(
-        portal_item_ids, warehouse_codes
+        portal_item_ids,
+        warehouse_codes
     )
 
     bo_qs = OrderBazar.objects.filter(

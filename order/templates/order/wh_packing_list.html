@@ -196,7 +196,20 @@
                             <td class="" style="text-align:right">${row['quantity']}</td>
                             <td class="" style="text-align:right">${row['remaining_quantity']}</td>
                             <td class="" style="text-align:right"><input type="number" name="receipt_quantity__${row['id']}" value="${row['remaining_quantity']}"></td>
-                            <td class="" style="text-align:right"><a target="_blank" href="/factor/view/${row['factors']}">${row['factors']}</a></td>
+                            <td class="" style="text-align:right">
+                                ${
+                                    (row['factor_links'] || [])
+                                    .map(factor => `
+                                        <a href="${factor.url}"
+                                           target="_blank"
+                                           rel="noopener noreferrer"
+                                           class="fw-bold">
+                                            ${factor.id}
+                                        </a>
+                                    `)
+                                    .join(' ، ') || '-'
+                                }
+                            </td>
                             <td class="" style="text-align:right">${row['customers']}</td>
                         </tr>`
 

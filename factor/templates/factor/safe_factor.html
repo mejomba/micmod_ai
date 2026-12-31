@@ -247,7 +247,7 @@
                 <div>
                     <input type="submit" value="ارسال فاکتور به سپیدار" onclick="hideBtn(event)" id="send_factor_to_sepidar" name="send_factor_to_sepidar" class="btn btn-sm btn-warning " data-bs-toggle="tooltip" data-bs-title="پس از ارسال فاکتور به سپیدار حواله خروج از انبار در سپیدار صادر میشود که به معنای ارسال کالا برای مشتری است و امکان تغییر در اطلاعات فاکتور وجود نخواهد داشت. از این رو هرگونه تغییر در اطلاعات فاکتور شامل فرایند بازگشت کالا از فروش خواهد شد." >
                 </div>
-            {% elif flow_state_index == 5 and request.user.is_superuser and is_all_supplied %}
+            {% elif flow_state_index == 5 and not form.instance.sepidar_id and request.user.is_superuser and is_all_supplied %}
                 <div>
                     <input type="submit" value="ارسال فاکتور به سپیدار" onclick="hideBtn(event)" id="send_factor_to_sepidar" name="send_factor_to_sepidar" class="btn btn-sm btn-warning " data-bs-toggle="tooltip" data-bs-title="پس از ارسال فاکتور به سپیدار حواله خروج از انبار در سپیدار صادر میشود که به معنای ارسال کالا برای مشتری است و امکان تغییر در اطلاعات فاکتور وجود نخواهد داشت. از این رو هرگونه تغییر در اطلاعات فاکتور شامل فرایند بازگشت کالا از فروش خواهد شد." >
                 </div>
@@ -355,7 +355,7 @@
                                               {% if bf.errors %}<div class="err">{{ bf.errors }}</div>{% endif %}
                                             </div>
                                         {% endfor %}
-                                            {% for h in form.hidden_fields %}{{ h }}{% endfor %}
+{#                                            {% for h in form.hidden_fields %}{{ h }}{% endfor %}#}
                                         </div>
 
                                             <div class="factor-file row row-cols-5">
@@ -938,7 +938,7 @@ function updateCell(cell){
   refreshDebug();
 
   const factor_row = findAncestor(cell, 'factor_item_self')
-  factor_calculate_price(factor_row)
+  factor_calculate_price(null, factor_row);
 }
 
 /* ────── محدودیت «یک انبار در هر ردیف» ────── */
@@ -1188,12 +1188,18 @@ document.addEventListener("click", e => {
     get_sku_info(row)
   });
 
-  const deleted_row_at_start = document.querySelectorAll('.row-deleted')
-    deleted_row_at_start && deleted_row_at_start.forEach(function (row) {
-        const newVal_input = row.querySelector('input[name$="-goods_code"]')
-        const newVal = (newVal_input.value || '').trim();
-        fetchAndReplaceSupply(row, newVal);
-    })
+  document.querySelectorAll('.row-deleted').forEach(function (row) {
+
+    const newVal_input = row.querySelector('input[name$="-goods_code"]');
+
+    if (!newVal_input || !row.querySelector('.sp-cell')) return;
+
+    const newVal = (newVal_input.value || '').trim();
+
+    if (!newVal) return;
+
+    fetchAndReplaceSupply(row, newVal);
+});
 
   async function fetchAndReplaceSupply(row, sku) {
     const cell = row.querySelector('.sp-cell');
@@ -1516,6 +1522,7 @@ function renumberRows() {
         }
 
         renumberRows();
+        factor_calculate_price(null, row);
     });
 
     document.querySelectorAll('#invoice-rows input[name$="-DELETE"]').forEach((del) => {

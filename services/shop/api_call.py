@@ -93,12 +93,16 @@ class ShopApiCall:
 
     @classmethod
     def create_shop_buy_factor(cls, factor, response_function=None, request=None, *args, **kwargs):
+        return
         from ..product.api_call import ProductApiCall
         """
         if factor customer is MICMOD SHOP and factor has sepidar_id call shop create buy_factor api
         """
 
         try:
+            if factor.shop_buy_factor_id:
+                messages.error(request, f'فاکتور خرید شاپ قبلا برای این فاکتور ایجاد شده است.: {factor.shop_buy_factor_id}')
+                return
             customer = getattr(factor, 'customer_party_id', None) or getattr(factor.q, 'customer_party_id', None)
             if not customer:
                 return
@@ -110,18 +114,22 @@ class ShopApiCall:
             endpoint = cls.endpoints.get(settings.PRODUCT_API_VERSION).get('create_shop_buy_factor')
 
             l = list()
-            skus = ','.join(map(str, factor.factoritem_set.values_list('goods_code__id', flat=True)))
-            product_access_token = cache.get("product_access_token")
-            if not product_access_token:
-                product_access_token = ProductApiCall.get_token()
-                cache.set('product_access_token', product_access_token, 20)
-            products = ProductApiCall.get_product_by_skus(skus, response_function='products_map')
-
-            product_id = products.get('id') if products else None
+            # skus = ','.join(map(str, factor.factoritem_set.values_list('goods_code__id', flat=True)))
+            # product_access_token = cache.get("product_access_token")
+            # if not product_access_token:
+            #     product_access_token = ProductApiCall.get_token()
+            #     cache.set('product_access_token', product_access_token, 20)
+            # products = ProductApiCall.get_product_by_skus(skus, response_function='products_map')
+            #
+            # product_id = products.get('id') if products else None
 
             for fi in factor.factoritem_set.all():
 
-                product_id = products.get(str(fi.goods_code.pk)) if products else None
+                product_id = fi.product_id # products.get(str(fi.goods_code.pk)) if products else None
+
+                if not product_id:
+                    messages.error(request, f'خطا در ایجاد فاکتور خرید شاپ: کد کالای شاپ یافت نشد')
+                    return
 
                 l.append({
                     "user": 6832,  # ادمین سیستم شاپ

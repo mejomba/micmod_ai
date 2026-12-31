@@ -380,7 +380,7 @@
             return numberWithCommas(price * qty)
         }
     }
-function factor_calculate_price(target, direct_target=null) {
+function factor_calculate_price_old(target, direct_target=null) {
 debugger
     let elem;
     if (!direct_target) {
@@ -501,6 +501,195 @@ debugger
     }
 
 }
+
+
+function factor_calculate_price(target, direct_target = null) {
+
+    const elem = direct_target || target?.closest('.factor_item_self');
+    if (!elem) return;
+
+    // تبدیل امن مقدار به عدد
+    function toNumber(value) {
+        const normalized = String(value ?? '')
+            .replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c))
+            .replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c))
+            .replace(/[\s,٬]/g, '')
+            .replace(/٫/g, '.')
+            .trim();
+
+        if (!normalized) return null;
+
+        const number = Number(normalized);
+        return Number.isFinite(number) ? number : null;
+    }
+
+    // خواندن مقدار از input، select یا span
+    function readField(root, field) {
+        return (
+            toNumber(root.querySelector(
+                `input[name$="${field}"]`
+            )?.value) ??
+            toNumber(root.querySelector(
+                `select[name$="${field}"]`
+            )?.value) ??
+            toNumber(root.querySelector(
+                `span[name$="${field}"]`
+            )?.textContent)
+        );
+    }
+
+    function isExcluded(row) {
+        return (
+            row.classList.contains('row-deleted') ||
+            row.querySelector('input[name$="-DELETE"]')?.checked ||
+            row.querySelector('[name*="__prefix__"]')
+        );
+    }
+
+    const total_price = elem.querySelector('.row-total-price');
+
+    if (!total_price) return;
+
+    if (isExcluded(elem)) {
+
+        total_price.textContent = '';
+        total_price.classList.remove('text-danger');
+
+    } else {
+
+        const qty = readField(elem, '-quantity');
+        const price = readField(elem, '-price');
+
+        // ردیف ناقص نباید باعث توقف کل محاسبات شود
+        if (qty === null || (qty !== 0 && price === null)) {
+
+            total_price.textContent = '—';
+
+        } else {
+
+            const row_discount_amount =
+                readField(elem, '-discount_per_item') ?? 0;
+
+            const selfDiscountValue =
+                readField(document, 'self_discount') ?? 0;
+
+            const isOfficial =
+                document.querySelector('#id_is_official') ||
+                document.querySelector('span[name$="-is_official"]');
+
+            const isOfficialValue = document.querySelector(
+                'span[name$="-official_value"]'
+            );
+
+            const isOfficialValue_number =
+                readField(document, 'official_value') ??
+                toNumber(isOfficialValue?.dataset.official_value) ??
+                0;
+
+            const official = isOfficial?.checked ??
+                (isOfficial?.dataset.is_official === 'True');
+
+            const tax = official ? 10 : 0;
+
+            const net_price = (price ?? 0) * qty;
+
+            const row_discount = row_discount_amount * qty;
+
+            const row_discount_base_percentage =
+                net_price * (selfDiscountValue / 100);
+
+            let tax_discount = 0;
+
+            if (official) {
+                tax_discount =
+                    (net_price - row_discount - row_discount_base_percentage) *
+                    (1 - ((100 + tax - isOfficialValue_number) / (100 + tax)));
+            }
+
+            let totalDiscount =
+                row_discount +
+                tax_discount +
+                row_discount_base_percentage;
+
+            let taxValue = tax
+                ? (net_price - totalDiscount) * (tax / 100)
+                : 0;
+
+            const currency_ref =
+                toNumber(document.getElementById('id_currency_ref')?.value) ??
+                readField(document, '-currency_ref');
+
+            // حفظ منطق فعلی محاسبه ارز ریال
+            if (currency_ref === 1) {
+                taxValue = Math.trunc(taxValue);
+                totalDiscount = Math.trunc(totalDiscount);
+            }
+
+            total_price.textContent = price_util(
+                net_price,
+                totalDiscount,
+                taxValue,
+                price ?? 0,
+                qty
+            );
+
+            total_price.classList.toggle(
+                'text-danger',
+                net_price - totalDiscount + taxValue < 0
+            );
+        }
+    }
+
+    // محاسبه جمع کل بدون احتساب ردیف‌های حذف‌شده
+    let m_sum = 0;
+    let incomplete = false;
+
+    document.querySelectorAll('.factor_item_self').forEach(row => {
+
+        if (isExcluded(row)) return;
+
+        const rowTotal = toNumber(
+            row.querySelector('.row-total-price')?.textContent
+        );
+
+        if (rowTotal === null) {
+            incomplete = true;
+            return;
+        }
+
+        m_sum += rowTotal;
+    });
+
+    const total_price_field = document.querySelector('#id_total_price');
+    const t_prices = document.querySelector('.factor_total_price');
+
+    // از ثبت جمع ناقص به عنوان ارزش نهایی فاکتور جلوگیری شود
+    if (incomplete) {
+        if (t_prices) t_prices.textContent = '—';
+        return;
+    }
+
+    const additionValue =
+        toNumber(document.querySelector('#id_addition')?.value) ??
+        readField(document, '-addition') ??
+        0;
+
+    const topTaxValue =
+        toNumber(document.querySelector('#id_tax')?.value) ??
+        readField(document, '-tax') ??
+        0;
+
+    const finalTotal = m_sum + additionValue + topTaxValue;
+
+    if (t_prices) {
+        t_prices.textContent = numberWithCommas(finalTotal, 0).toString();
+    }
+
+    if (total_price_field) {
+        total_price_field.value = finalTotal;
+    }
+}
+
 window.setTimeout(factor_calculate_price_all_rows, 600)
 
 setTimeout(factor_calculate_price_all_rows, 1000)
