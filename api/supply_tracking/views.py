@@ -11,10 +11,17 @@ MAX_PAGE_SIZE = 200
 
 
 class ShopBackendOnly(permissions.BasePermission):
-    """The general HasShopPermission also admits ungrouped superusers."""
+    """Authorize tracking access only. Customer scope still comes from the mobile."""
 
     def has_permission(self, request, view):
-        return request.user.is_active and request.user.groups.filter(name="shop").exists()
+        return (
+            request.user.is_authenticated
+            and request.user.is_active
+            and (
+                request.user.is_superuser
+                or request.user.groups.filter(name="shop").exists()
+            )
+        )
 
 
 class MobileInputMixin:

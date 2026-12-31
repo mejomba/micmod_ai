@@ -21,7 +21,7 @@ Saved invoice rows display required quantity, allocations by source, confirmed r
 
 Run with configured Django/PostgreSQL test database; also exercise both invoice screens manually in FA/EN and rerun phase 11 scheduling tests. Review real legacy rows and converted/posted invoice cases before accepting phase 12A.
 
-**Shop integration** — Start with the [current release guide](#supply-api-05). The following sections form one contract.
+**Shop integration** — Start with [branch scope and gates](#supply-api-06) and the [integration guide](#supply-api-05). The following sections form one contract.
 
 ## SUPPLY-API-02
 
@@ -31,7 +31,7 @@ The owner approved the existing detached checkout at published `770df61a` as the
 
 ### Access and contract
 
-GET `/api/v1/shop/supply-tracking/` and GET `/api/v1/shop/supply-tracking/<tracking_id>/` retain JWT, mobile normalization, eligible CustomerExpert mappings, cri/qi/fi/order IDs, default 50 and maximum 200. Only active principals explicitly in the existing **shop** group are allowed, including superusers. Before activation the owner must verify the backend belongs to that group and membership is limited to trusted backend accounts. Portal uses the mobile asserted by that backend. Shop must authenticate the customer and authorize that mobile. No customer Portal login, credential change or group modification is part of this patch.
+GET `/api/v1/shop/supply-tracking/` and GET `/api/v1/shop/supply-tracking/<tracking_id>/` retain JWT, mobile normalization, eligible CustomerExpert mappings, cri/qi/fi/order IDs, default 50 and maximum 200. Both endpoints require an authenticated active user who is a superuser or an explicit member of the existing **shop** group. Staff status alone grants no access. See the [authorization amendment](#tracking-authorization-amendment). Before activation the owner must verify the backend belongs to that group and membership is limited to trusted backend accounts. Portal uses the mobile asserted by that backend. Shop must authenticate the customer and authorize that mobile. No customer Portal login, credential change or group modification is part of this patch.
 
 `api/supply_tracking/views.py` enforces access. `scope.py` constrains customer, document, item and ancestor references. Direct IDs are rechecked during hydration. Inconsistent links are withheld. `reconciliation.py` resolves source rows once per batch. `summary.py` keeps paginated bulk hydration and supplies scoped evidence to `services.py` for detail. Commercial display, singular detail documents, plural list documents, endpoint-specific origin IDs and status diversity in is_partial remain distinct. Attached direct Orders remain informational. They do not prove demand allocation. Detail summary adopts the list's lifecycle precedence, including cancellation. Workflow events and the commercial delivery placeholder keep their existing purposes.
 
@@ -56,7 +56,7 @@ For shared or partial Orders, show only the scoped quantity. A 40/60 split with 
 
 No new screen. Project tests, HTTP, browser and PostgreSQL checks **NOT RUN by Codex**. Use only the isolated hf001fix lab, the reviewed source mounted at /app, synthetic records, disabled automation and external access, and a dedicated absent test_portal_test before a clean run. Run the owner commands supplied with the review. Record SHA, source fingerprint, role, environment, counts, timing, teardown, PASS/FAIL/BLOCKED/NOT RUN and sanitized observations separately.
 
-1. With the reviewed source served at the isolated base http://127.0.0.1:11001, use a private HTTP client. Check the actual mount first. Skip live manual checks if the lab still serves another revision. Use a synthetic JWT per role and mobile per mapped customer. No JWT expects 401, ungrouped user and ungrouped superuser 403, trusted Shop account with missing mobile 400 and valid mobile 200.
+1. With the reviewed source served at the isolated base http://127.0.0.1:11001, use a private HTTP client. Check the actual mount first. Skip live manual checks if the lab still serves another revision. Use a synthetic JWT per role and mobile per mapped customer. Expect 401 without a JWT or with an inactive superuser token, 403 for ungrouped ordinary and staff-only users, 400 for an allowed caller missing mobile and 200 for an active shop member or active ungrouped superuser with valid scoped data.
 2. On the list verify count, pagination, item identity, price, statuses, branch totals and reconciliation. Follow each available cri, qi, fi and order ID through detail. Compare supply and statuses with the same list root. Check origin, document shapes, null delivery fields, timeline and authorized children. Test a valid nested ID separately.
 3. Switch between two synthetic mappings, conflicting parents and a revoked mapping. Unrelated IDs return 404. Verify no unrelated price, order history, quantities or secondary customer references. Test a mixed source line, cancelled market source, cancelled reservation, competing claims, missing stock, other warehouse, conversion, missing source and legacy wrapper. Check 60/40 remainder and the 40/60 shared example above.
 4. Verify attributable partial receipts separately from ready. Compare ten 100-unit Packings on a 1,000-unit exclusive Order with overlapping GIO. Expect ten IDs, no duplicated stage quantities. Over-allocation must raise discrepancy. Confirm no writes, forecast runs or external calls, and compare query counts on one and nine equivalent list roots.
@@ -139,7 +139,7 @@ The original proposal reserved `filter.<layer>.<field>.<operator>` for allowlist
 
 ### Isolated owner verification
 
-Use the existing hf001fix lab with local images, internal-only running db and redis, the checked portal wrapper, no other test process or shared lab activity, and the reviewed clean detached checkpoint. Verify the SHA against the supervisor report first. Run this Bash block with argument `regression` for the integrated gate, then `benchmark` separately. It mounts this checkout read-only in a temporary web invocation, leaves existing web services untouched and checks test_portal_test is absent before and after each clean run. Keep migrations enabled. Stop on any guard failure or existing database. Do not delete it. No operational fixture load or live service calls.
+Historical SUPPLY-API-05 reproduction only at `d5b031d5`. The owner already completed these runs. For the later amendment see the [focused command](#tracking-authorization-amendment). Use the existing hf001fix lab with local images, internal-only running db and redis, the checked portal wrapper, no other test process or shared lab activity, and the reviewed clean detached checkpoint. Verify the SHA against the supervisor report first. Run this Bash block with argument `regression` for the integrated gate, then `benchmark` separately. It mounts this checkout read-only in a temporary web invocation, leaves existing web services untouched and checks test_portal_test is absent before and after each clean run. Keep migrations enabled. Stop on any guard failure or existing database. Do not delete it. No operational fixture load or live service calls.
 
 ```bash
 set -euo pipefail
@@ -174,7 +174,7 @@ supply_qa() {
   "$dc" run --rm -T --no-deps --pull never -v "$PWD:/app:ro" \
     -e HF002_LAB=hf001fix -e SEPIDAR_CUSTOM_API_HOST=127.0.0.1 -e SEPIDAR_CUSTOM_API_PORT=9 \
     -e SUPPLY_API_SHOW_SYNTHETIC=1 -e PYTHONDONTWRITEBYTECODE=1 -e WORKFLOW_SCHEDULING_AUTO_ENABLED=0 \
-    -e PG_HOST=db -e PG_NAME=portal_test -e SHOP_DB=portal_test web "$@"
+    -e PG_HOST=db -e PG_NAME=portal_test -e SHOP_DB=portal_test web "$@" </dev/null
 }
 guard='
 from pathlib import Path
@@ -242,7 +242,7 @@ supply_qa python manage.py shell -c "$guard"
 
 ### Calling the API
 
-Use the trusted backend JWT in the Authorization Bearer header and the authenticated customer's authorized mobile. The same active shop membership and CustomerExpert mapping checks apply to every query and projection. Never send tokens in URLs. Use standard URL encoding. Examples below show decoded query strings for synthetic fixtures.
+Use the trusted backend JWT in the Authorization Bearer header and the authenticated customer's authorized mobile. The same active superuser or shop member rule and CustomerExpert mapping checks apply to every query and projection. Never send tokens in URLs. Use standard URL encoding. Examples below show decoded query strings for synthetic fixtures.
 
 * GET `/api/v1/shop/supply-tracking/` accepts mobile, page, page_size, optional filters, one ordering key and optional field masks.
 * GET `/api/v1/shop/supply-tracking/<tracking_id>/` accepts mobile and field masks. Direct authorized child IDs still work. Filtering and ordering are list-only.
@@ -350,7 +350,7 @@ Root type, tracking ID, integer row ID and creation day can be evaluated at disc
 {"code":"filter_limit","detail":"Narrow the authorized roots by identity, type or creation date."}
 ```
 
-Missing mobile returns 400. Missing authentication returns 401. Unauthorized service accounts receive 403. Unknown or inaccessible direct IDs receive 404. A valid list with no authorized matches returns 200 with count zero. Never use a real customer mobile in test logs.
+Missing mobile returns 400. Missing authentication returns 401. Authenticated active users outside both allowed roles receive 403. Unknown or inaccessible direct IDs receive 404. A valid list with no authorized matches returns 200 with count zero. Never use a real customer mobile in test logs.
 
 Ordinary requests hydrate the page only. Derived predicates run on batches of 100 authorized roots. Document-only scans can defer the forecast reader until page selection. Timing selection and ordering evaluate exact reconciled values across every candidate before pagination. A tracking_id-only discovery projection skips summary hydration. Omitted timing, events and shipment evidence can skip reads unless required for selection or requested output. Cost still grows with fan-out and full timeline length. There is no portion limit, timeline truncation, approximate count, synchronous calculation or new cache.
 
@@ -386,7 +386,7 @@ GET /api/v1/shop/supply-tracking/fi:50/?mobile=09000000001&fields.detail=summary
 
 `api/supply_tracking/query.py` validates the registry. `selection.py` matches authorized paths. `projection.py` restricts existing output. `views.py` and `services.py` integrate query parsing, candidate discovery, page hydration and detail reads. `summary.py` and `availability.py` retain private allocation-to-portion links during selection only. No link metadata is added to the response.
 
-1. Run the combined clean PostgreSQL command above. It includes the accepted 138 tests, both query-growth checks and the integrated regression labels. Inspect the printed synthetic twelve-portion projection. Record integrated results in the [matrix](../docs/scheduling/TEST_MATRIX.md#supply-api-05).
+1. The owner completed the combined clean PostgreSQL run at d5b031d5. It includes the accepted 138 tests, both query-growth checks and the integrated regression labels. Inspect the printed synthetic twelve-portion projection. See [recorded results](../docs/scheduling/TEST_MATRIX.md#supply-api-05).
 2. Separately confirm the isolated lab HTTP server actually serves these edits. Use a private synthetic Shop JWT and an authorized invoice root with twelve dated 100-unit Packing portions. The clean test database is disposable. Skip live checks and record BLOCKED if the separate lab lacks those fixtures.
 
 ```bash
@@ -417,9 +417,43 @@ GET /api/v1/shop/supply-tracking/fi:50/?mobile=09000000001&fields.detail=summary
 3. Expect HTTP 200 on the first three requests. Compare the first two full supply objects, all twelve identities and complete quantities. The third retains node relationships and Packing IDs. The last must return 400 invalid_query. Repeat with a different customer's IDs and a restricted Order. Confirm no inference, count inflation or unauthorized children.
 4. Repeat the SUPPLY-API-02 and SUPPLY-API-03 checklists above. Use two equal creation timestamps and page_size=1 to check stable links and nulls last in both directions. Check the same-child negative example, a pending estimate and an unknown-time filter. Confirm a broad derived request above 500 candidates fails explicitly. No new UI. Recheck existing invoice and quotation pages and unchanged staff permissions in English LTR and Persian RTL. Record sanitized observations, query cost and Shop sign-off separately.
 
+## Tracking authorization amendment
+
+The owner superseded the former requirement for superusers to join shop. Both GETs use the same permission in `api/supply_tracking/views.py`. The registry description in `query.py` follows that rule. JWT authentication, other API permissions, group membership, business data, schemas, workers and images are unchanged. The service still selects customers from the supplied mobile and eligible CustomerExpert mappings. A superuser may supply a mobile under this same trusted-caller contract. No caller receives a global list or a direct-ID bypass.
+
+**Owner technical PASS.** Six focused PostgreSQL tests passed in 11.627 seconds. The owner verified the isolation guards and teardown of `test_portal_test`. The earlier 206-test regression and benchmark predate this change. Manual and Shop acceptance remain open.
+
+For reproduction only on the clean independent publication commit, first compare HEAD to the published SHA. Use the [isolated lab prerequisites](#isolated-owner-verification) without parallel runs. The pinned setup loads the original image, network and PostgreSQL guards and mounts this working tree. Copy the entire block into Bash. The script is passed as a command argument with standard input closed to child commands via /dev/null. Do not pipe a command stream into Bash. Require six passes and the final absent-database confirmation. Stop on any guard failure.
+
+```bash
+bash -euo pipefail -c '
+cd /tmp/hf-quotation-publication-72c94ac7
+base=d5b031d565de707ebd379e79453fe2605f65f1ac
+test "$(git rev-parse HEAD^)" = "$base"
+test -z "$(git --no-optional-locks status --porcelain --untracked-files=all)"
+git rev-parse HEAD
+setup=$(git show "$base:factor/SUPPLY_SCHEDULING.md" | sed -n "151,197p")
+source <(printf "%s\n" "$setup")
+cases=api.supply_tracking.tests.test_reconciliation.TrackingTests
+supply_qa python manage.py test -v 2 \
+  "$cases.test_jwt_roles_on_list_and_detail" \
+  "$cases.test_inactive_superuser_denied_with_previously_issued_jwt" \
+  "$cases.test_superuser_keeps_mobile_and_shared_order_scope" \
+  "$cases.test_nested_customer_mismatch_and_direct_ids" \
+  "$cases.test_shared_shipments_and_explicit_partial_receipt" \
+  api.supply_tracking.tests.test_query.TrackingQueryTests.test_restricted_order_and_cross_customer_filters
+supply_qa python manage.py shell -c "$guard"
+' </dev/null
+```
+
+**Manual acceptance pending.** No new UI. Only use the reviewed lab server at http://127.0.0.1:11001 with synthetic JWTs, a mapped mobile A, an unmapped mobile and separate A/B invoices. Confirm the running lab actually serves the edits first.
+
+1. For each role send GET `/api/v1/shop/supply-tracking/?mobile=<A>` and GET `/api/v1/shop/supply-tracking/fi:<A-row>/?mobile=<A>`. Require 200 on both for an active shop member and an active ungrouped superuser. Require 403 for ungrouped ordinary and staff-only users. Require 401 for a missing token and an existing token after superuser deactivation.
+2. Compare the successful list and detail JSON for both allowed roles. Omit mobile for 400. An unmapped mobile gives zero list matches and 404 on detail. With mobile A, B-only filters return zero and direct B IDs return 404. On a shared 40/60 Order verify only 40 units, null prepayment flag and no shipment history. Check the original [staff screen checks](#owner-acceptance-and-regression) still apply. Keep private role results separate from the automated gate. No production calls.
+
 ## SUPPLY-API-05
 
-**Shop backend integration guide.** The current local checkpoint combines the accepted 02–04 work with published Portal changes through `4dcf22e4`. Its [combined gate](../docs/scheduling/TEST_MATRIX.md#supply-api-05) supersedes earlier pending instructions. No release, live account check, Shop verification or production action is implied.
+**Shop backend integration guide.** The reviewed application checkpoint combines the accepted 02–04 work with published Portal changes through `4dcf22e4`. Its [combined gate](../docs/scheduling/TEST_MATRIX.md#supply-api-05) supersedes earlier pending instructions. No release, live account check, Shop verification or production action is implied.
 
 * Start with the [access and reconciliation rules](#supply-api-02), [availability dictionary](#supply-api-03) and [126 filters, 18 sort keys and 18 projection masks](#supply-api-04). The mask table also inventories the complete unprojected keys for each object. This section defines the nested values, endpoint differences and end-to-end examples.
 * Use the configured HTTPS Portal origin, including trailing slashes. The existing JWT pair endpoint is POST `/api/token/` with JSON string fields `username` and `password` held by the backend. Use the returned `access` token in `Authorization: Bearer <access>` on every GET. POST `/api/token/refresh/` with the `refresh` string for a new access token. POST `/api/token/verify/` with `token` checks validity only. Keep both tokens server-side. Never forward a client-selected mobile without verifying ownership. Redact mobile, page links and authorization from logs.
@@ -537,7 +571,7 @@ GET /api/v1/shop/supply-tracking/?mobile=09000000001&ordering=-root.quantity&pag
 
 ### Owner-only access and release checks
 
-In a private interactive terminal in the approved Portal environment, use the existing configured Django Python and PostgreSQL connection. First independently identify the actual account used by the Shop backend and verify each trusted backend ID against the owner inventory. Do not copy credentials, customer records or the membership list into evidence. This read-only check compares all group members including inactive accounts, without printing identities. A missing group, inactive backend, mismatch or unverifiable roster blocks release. Membership alone cannot establish trust. No account change is authorized.
+In a private interactive terminal in the approved Portal environment, use the existing configured Django Python and PostgreSQL connection. First independently identify the actual account used by the Shop backend and verify each trusted backend ID against the owner inventory. Do not copy credentials, customer records or the membership list into evidence. This read-only check compares all group members including inactive accounts, without printing identities. A missing group, inactive backend, mismatch or unverifiable roster blocks release. This audit checks the backend roster only. Active superusers can independently use the API without group membership. Membership alone cannot establish trust. No account change is authorized.
 
 ```bash
 python manage.py shell -c '
@@ -562,16 +596,29 @@ with transaction.atomic():
 
 ### Integrated performance and manual gate
 
-Use the [guarded owner commands](#isolated-owner-verification) with regression first and benchmark separately. No production data. The opt-in `api.supply_tracking.tests.benchmark` creates synthetic canonical invoice rows in the disposable database. Each ten comprise five warehouse, three market, one unassigned and one foreign Order with twelve 100-unit Packing rows and saved Order shipment evidence. Forecast recalculation is **fixture setup only**. Actual requests use an in-process authenticated client. The harness rejects requests-library HTTP calls and watches default-connection SQL during each GET.
+The owner completed the [guarded regression and benchmark](#isolated-owner-verification) before the authorization amendment. No production data. The opt-in `api.supply_tracking.tests.benchmark` creates synthetic canonical invoice rows in the disposable database. Each ten comprise five warehouse, three market, one unassigned and one foreign Order with twelve 100-unit Packing rows and saved Order shipment evidence. Forecast recalculation is **fixture setup only**. Actual requests use an in-process authenticated client. The harness rejects requests-library HTTP calls and watches default-connection SQL during each GET.
 
 | Candidates | Default and invoice product filter | availability.forecasted gt 0 ordered by next_date | Projection comparisons |
 |---|---|---|---|
 | 50 / 100 / 200 / 500 | 50 / 100 / 200 / 500 matches, 50 returned | 5 / 10 / 20 / 50 matches, all returned | Compare item and quantity only against default, then quantity only against calculated. |
 | 501 | No blanket limit on ordinary page hydration | Expect HTTP 400 filter_limit, then one match narrowed by root.row_id | Lower page_size alone cannot fix excess work. |
 
-Log one warm-up followed by three measurements per case. CSV shows root count, case, status, matched total, median and maximum milliseconds, maximum SQL count and maximum uncompressed response bytes. Timings include dispatch, JWT verification and rendering, excluding fixture creation, token issuance, network and client decoding. Record revision, hardware, concurrent load, settings and teardown. Compare equivalent projections, step changes at 100-root batches and maximum fan-out against the owner's latency, memory and payload budgets. These are warm single-client checks, insufficient to establish concurrent production capacity. At 500 a timing scan may hydrate five full batches before slicing. Broad document scans can add a separate page read. The cap bounds candidate roots only. There is no demonstrated latency bottleneck or approved production threshold from this phase. Keep the guard provisional until measured. If unacceptable, record the failing case and narrow by root before retrying. Do not approximate counts or shorten timelines.
+Log one warm-up followed by three measurements per case. CSV shows root count, case, status, matched total, median and maximum milliseconds, maximum SQL count and maximum uncompressed response bytes. Timings include dispatch, JWT verification and rendering, excluding fixture creation, token issuance, network and client decoding. Record revision, hardware, concurrent load, settings and teardown. Compare equivalent projections, step changes at 100-root batches and maximum fan-out against the owner's latency, memory and payload budgets. These are warm single-client checks, insufficient to establish concurrent production capacity. At 500 a timing scan may hydrate five full batches before slicing. Broad document scans can add a separate page read. The cap bounds candidate roots only. The [recorded measurements](../docs/scheduling/TEST_MATRIX.md#supply-api-06) show the cost of broad calculated scans. Retain the approved 500-candidate guard. Production concurrency and capacity remain unverified. If unacceptable, record the failing case and narrow by root before retrying. Do not approximate counts or shorten timelines.
 
 1. Complete the [access, isolation and staff checks](#owner-acceptance-and-regression) on the exact revision in the isolated lab. Use the [synthetic GETs](#manual-acceptance-for-supply-api-03) and [query checks](#implementation-and-owner-acceptance). No new UI. A stale lab mount or absent fixtures means BLOCKED for manual HTTP acceptance.
 2. On existing synthetic invoices verify 60 modern plus 35 received legacy plus 5 independent legacy claims consume 100. A duplicate linked 35 does not consume another 35. With backing of 99 the modern claim cannot be confirmed. Compare prearranged market snapshots for 1,200 demand before and after reduction to 500 (700 unallocated) and full release (1,200 unallocated, no market child or filter match). Preserve protected market rows and official/price/description behavior through the authorized quotation-to-safe-invoice navigation.
 3. Check all four layers, the mixed and ten-portion examples, provisional and pending dates, independent events, restricted nulls and default unprojected keys. Compare before/after allocation, reservation, workflow, revision and refresh rows and inspect isolated SQL and outbound logs. Any tracking mutation, new forecast, outbound integration, unrelated child, missing portion or incorrect total fails the gate.
 4. Separately require the Shop owner to verify existing requests and models with additive keys, absent optional keys, nulls and empty arrays, pagination links, roles, authorized mobile selection and customer presentation. Synthetic Portal results cannot establish consumer compatibility. Record technical, manual, access, capacity and Shop results separately before any publication decision. A3/A4 attribution work remains paused.
+
+## SUPPLY-API-06
+
+**Independent Shop integration only, 2026-12-31.** The owner authorized publication to [feature/shop-supply-tracking-api](https://github.com/mejomba/micmod_ai/tree/feature/shop-supply-tracking-api) in micmod_ai. Use the full Portal checkout. The reviewed application at `d5b031d565de707ebd379e79453fe2605f65f1ac` includes shared reservation, invoice, quotation, shipment and policy evidence. The branch adds the [authorization amendment](#tracking-authorization-amendment) and documentation. No Shop code, new dependency, migration, worker, configuration or Docker change.
+
+[Owner evidence](../docs/scheduling/TEST_MATRIX.md#supply-api-06) separates the 206-test and benchmark passes from the later six authorization cases. Retain the 500-candidate expensive-filter guard and complete timelines. Performance work and A3/A4 remain deferred.
+
+| Remaining gate | Status and next action |
+|---|---|
+| Manual HTTP and Portal | Pending. Use the [role and isolation checks](#tracking-authorization-amendment) and [existing staff and shipment checklist](#integrated-performance-and-manual-gate) on a verified isolated lab. No detailed observations recorded. |
+| Shop consumer | Pending separate approval and acceptance. Verify unfiltered requests, nullable restricted fields, additive objects, complete shipment dates, pagination and optional query masks with the actual consumer. |
+| Development integration | Not authorized. Common base `4dcf22e4`. Published mejomba_dev `330586db` includes HOTFIX-004, absent here. Recheck live tips and reconcile warehouse selection and reservation behavior under a separate decision. |
+| Production | Not authorized. Require private [backend roster review](#owner-only-access-and-release-checks), separate release approval, recovery point, image and source-mount checks, migration-plan review and rollout authorization. No deployment, policy change or automation action in this phase. |

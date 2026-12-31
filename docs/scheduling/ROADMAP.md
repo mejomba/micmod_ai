@@ -608,6 +608,10 @@ The Windows bootstrap failed on china_2026.csv. Reproduced the checksum mismatch
 
 2026-12-28 · P0 · Local [unlimited quantity timeline](../../factor/SUPPLY_SCHEDULING.md#supply-api-03) on the same detached checkout. Preserves SUPPLY-API-02 reconciliation and adds conditional timing from batched saved revisions. [Owner technical verification](TEST_MATRIX.md#supply-api-03) passed with 122/122 tests in 76.243 seconds and dedicated PostgreSQL teardown. Manual acceptance and Shop compatibility remain open. No commit, publication or production action. SUPPLY-API-04 follows below. A3/A4, explicit GIO-to-Packing links, customer delivery estimation and deferred performance work remain separate.
 
+## Supply Tracking authorization follow-up
+
+Owner-approved local amendment on the reviewed d5b031d5 checkout. Both Supply Tracking GETs allow active authenticated superusers or explicit shop members, with unchanged mobile scope. Staff status alone is insufficient. See the [owner gate](../../factor/SUPPLY_SCHEDULING.md#tracking-authorization-amendment). No other permission, migration, group, worker or deployment change. HOTFIX-004 on mejomba_dev at 330586db remains separate. Only independent Shop branch publication was subsequently approved.
+
 ## SUPPLY-API-04
 
 2026-12-28 · P0 · [Portal Shop filtering, ordering and field selection](../../factor/SUPPLY_SCHEDULING.md#supply-api-04) implemented locally on the accepted 03 patch. [Owner technical verification](TEST_MATRIX.md#supply-api-04) passed with 138/138 tests in 99.203 seconds and dedicated PostgreSQL teardown. Cost, manual and Shop gates remain open. No release authorization. Child pruning, raw forecast filtering and larger calculated scans are deferred. A3/A4 remain paused. Production monitoring remains separate.
@@ -621,4 +625,10 @@ The Windows bootstrap failed on china_2026.csv. Reproduced the checksum mismatch
 * HOTFIX-002-A (`65a095c1`, `9d5d7465`, `72e63bcc`, `240ec3a5`) coordinates market purchases, retries, audit, separate routing and migration 0152. HOTFIX-002-B (`f8f94946`, `aed2b529`, `50f17d6d`) shrinks eligible uncommitted Orders with their allocations. HOTFIX-003 (`495cb604`, `4dcf22e4`) removes eligible fully released market Orders logically. Keep protected rows, number history, write paths and purchase coordination unchanged. The tracking reader follows live allocations. No intervening forecast implementation change.
 * The 17 merge commits in this range are `1ab81513`, `29866c1f`, `feae9de0`, `f40cd3a6`, `96bc8551`, `39452241`, `4fc9dc7e`, `d52685ac`, `571cde5d`, `85035ce0`, `7444a365`, `08f03a95`, `451fbbe1`, `227d878b`, `a89647fd`, `866afe57` and `714b7646`. Integration retains the complete published tree and ancestry.
 
-Next require [combined owner regression](TEST_MATRIX.md#supply-api-05), isolated cost and access review, manual acceptance and independent Shop sign-off. Recheck the live tip before any separately approved publication. No new feature, production action or A3/A4 work.
+The owner subsequently verified the [combined regression and benchmark](TEST_MATRIX.md#supply-api-06). Access review, manual acceptance and Shop sign-off remain separate.
+
+## SUPPLY-API-06
+
+2026-12-31 — Owner authorization covers publishing only `feature/shop-supply-tracking-api` for Shop integration. The existing GitHub tip `cf175582` is an ancestor of the reviewed API. Preserve `d5b031d5` as the amendment parent. The [owner gate](TEST_MATRIX.md#supply-api-06) records six focused passes in 11.627 seconds after the earlier 206 tests and benchmark. Documentation now isolates Bash command input from child processes. No new business functionality, dependency, migration, worker or Docker change.
+
+The common base is `4dcf22e4b57637903b3b30317440a2972e66454a`. Published `mejomba_dev` advanced separately through `223643d5` and `330586db66b51765bce11719889c08928f2b08c1` (HOTFIX-004). Its Safe Factor warehouse choices 2, 61 and 73 do not change the central readiness rule for ID 2. No merge or rebase in this publication. Later integration must preserve both the warehouse editor changes and the shared Portal reservation and forecast readers. See [remaining gates](../../factor/SUPPLY_SCHEDULING.md#supply-api-06). A3/A4 and optimization remain paused.

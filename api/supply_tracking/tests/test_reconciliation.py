@@ -96,17 +96,64 @@ class TrackingTests(TestCase):
         self.assertIsNone(row["delivery"]["estimated_delivery_date"])
         return row["supply"]["reconciliation"]
 
-    def test_jwt_requires_group_even_for_superuser(self):
-        self.api.credentials()
-        self.get(expected=401)
-        for elevated in (False, True):
-            user = get_user_model().objects.create_user(username=f"other-{elevated}", is_superuser=elevated)
-            self.api.credentials(HTTP_AUTHORIZATION="Bearer " + str(AccessToken.for_user(user)))
-            self.get(expected=403)
-            self.get("fi:1", expected=403)
+    def test_jwt_roles_on_list_and_detail(self):
+        key = f"fi:{self.line().pk}"
+        users = get_user_model().objects
+        ordinary = users.create_user(username="ordinary")
+        staff = users.create_user(username="staff-only", is_staff=True)
+        admin = users.create_superuser(username="outside-shop", password=None)
+        self.assertFalse(admin.groups.filter(name="shop").exists())
+
+        for user, expected in ((None, 401), (ordinary, 403), (staff, 403),
+                               (self.bot, 200), (admin, 200)):
+            if user is None:
+                self.api.credentials()
+            else:
+                self.api.credentials(HTTP_AUTHORIZATION="Bearer " + str(AccessToken.for_user(user)))
+            for identity in ("", key):
+                with self.subTest(user=user, identity=identity):
+                    self.get(identity, expected)
+
         self.authorize()
         self.get(expected=400, mobile="")
         self.assertEqual(self.get(mobile="09000000002")["count"], 0)
+
+    def test_inactive_superuser_denied_with_previously_issued_jwt(self):
+        key = f"fi:{self.line().pk}"
+        users = get_user_model().objects
+        admin = users.create_superuser(username="disabled-admin", password=None)
+        self.api.credentials(HTTP_AUTHORIZATION="Bearer " + str(AccessToken.for_user(admin)))
+        self.get(key)
+        users.filter(pk=admin.pk).update(is_active=False)
+        self.get(expected=401)
+        self.get(key, 401)
+
+    def test_superuser_keeps_mobile_and_shared_order_scope(self):
+        own, other = self.line(40), self.line(60, self.b)
+        order = self.order(has_customer_prepaid=True)
+        self.claim(own, 40, order=order)
+        self.claim(other, 60, order=order)
+        packing = Packing.objects.create(shipment_type="air", departure_date=timezone.localdate())
+        PackingItem.objects.create(packing=packing, order=order, quantity=30)
+        key = f"fi:{own.pk}"
+        shop_list = self.get()
+        shop_detail = self.get(key)
+
+        admin = get_user_model().objects.create_superuser(username="scoped-admin", password=None)
+        self.api.credentials(HTTP_AUTHORIZATION="Bearer " + str(AccessToken.for_user(admin)))
+        self.assertEqual(self.get(), shop_list)
+        self.assertEqual(self.get(key), shop_detail)
+        self.assertEqual([row["tracking_id"] for row in shop_list["results"]], [key])
+        self.assertEqual(self.get(**{"filter.invoice.row_id.eq": other.pk})["count"], 0)
+        self.get(f"fi:{other.pk}", 404)
+        direct = self.get(f"order:{order.pk}")["tree"]
+        self.assertEqual(direct["quantity"], 40)
+        self.assertIsNone(direct["prepayment"]["has_pre_payment"])
+        self.assertEqual(direct["packings"], [])
+        self.get(expected=400, mobile="")
+        self.get(key, 400, mobile="")
+        self.assertEqual(self.get(mobile="09000000002")["count"], 0)
+        self.get(key, 404, mobile="09000000002")
 
     def test_nested_customer_mismatch_and_direct_ids(self):
         request = CustomerRequest.objects.create(customer=self.a, cart_id=91, customer_phone=self.mobile)

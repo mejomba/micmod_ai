@@ -258,10 +258,14 @@ U01–U22 طبق گزارش مالک برای checkpointهای مربوط PASS �
 
 ## Shop supply tracking
 
+[Supply Tracking authorization amendment and owner checks](../../factor/SUPPLY_SCHEDULING.md#tracking-authorization-amendment) · [Test matrix](TEST_MATRIX.md#supply-tracking-role-amendment). Owner technical PASS, six PostgreSQL tests in 11.627 seconds with isolation and teardown verified.
+
 [SUPPLY-API-02 access, allocation rules and owner handoff](../../factor/SUPPLY_SCHEDULING.md#supply-api-02) · [Verification status](TEST_MATRIX.md#supply-api-02). This Portal read path does not change forecasting operations.
 
 [SUPPLY-API-03 timeline, field dictionary, examples and isolated commands](../../factor/SUPPLY_SCHEDULING.md#supply-api-03) · [Acceptance matrix](TEST_MATRIX.md#supply-api-03). SUPPLY-API-02 and SUPPLY-API-03 passed their owner technical gates. Manual acceptance and Shop approval remain pending. No change to production automation.
 
 [SUPPLY-API-04 Shop query contract, registry, examples and checklist](../../factor/SUPPLY_SCHEDULING.md#supply-api-04) · [Test matrix](TEST_MATRIX.md#supply-api-04). Owner technical PASS, 138/138 in 99.203 seconds with verified dedicated PostgreSQL teardown.
 
-[SUPPLY-API-05 Shop integration guide and release checks](../../factor/SUPPLY_SCHEDULING.md#supply-api-05) · [Integrated regression and acceptance](TEST_MATRIX.md#supply-api-05). Local checkpoint on published HOTFIX-003. The combined gate, performance, access, manual and Shop reviews remain open. No publication.
+[SUPPLY-API-05 Shop integration guide and release checks](../../factor/SUPPLY_SCHEDULING.md#supply-api-05) · [Integrated regression and acceptance](TEST_MATRIX.md#supply-api-05). The owner passed the combined regression and benchmark before the role amendment.
+
+[SUPPLY-API-06 independent Shop integration branch](../../factor/SUPPLY_SCHEDULING.md#supply-api-06) · [Owner results](TEST_MATRIX.md#supply-api-06). Publication approval covers only `feature/shop-supply-tracking-api`. Manual, consumer, development integration and production gates remain separate.

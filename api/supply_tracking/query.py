@@ -44,11 +44,11 @@ class Field:
     operators: frozenset
     choices: tuple
     origin: str
-    # All fields require Shop membership and the mobile's authorized graph.
+    # All fields require tracking access and the mobile's authorized graph.
     # Nullable means missing on an existing row, never an absent relationship.
     nullable: bool
     strategy: str
-    authorization: str = "shop group and authorized mobile graph, visible values only"
+    authorization: str = "authenticated and active, superuser or shop member, authorized mobile graph only"
 
 
 REGISTRY = {}

@@ -822,6 +822,10 @@ Local execution passed six pure order.test_scheduling_business_rules tests. Offl
 | Shared helpers | order.test_forecast_coverage, order.test_forecast_history, order.test_scheduling_calendar_history and workflow.test_scheduling_history_values preserve policy snapshots, route validation and append-only behavior. |
 | Manual | Verify actual synthetic JSON, existing scoped invoice and quotation pages, RTL/LTR layout, timeline and Shop compatibility. No new UI. |
 
+## Supply Tracking role amendment
+
+[Updated contract, six owner-run cases and manual checks](../../factor/SUPPLY_SCHEDULING.md#tracking-authorization-amendment). This supersedes the earlier ungrouped superuser denial. Verify both list and detail with a mapped mobile and authorized item. Active group members and active superusers outside shop receive 200. Ungrouped ordinary and staff-only accounts receive 403. Missing authentication and a previously issued JWT for a deactivated superuser receive 401. Require identical customer scope, missing mobile 400, denied direct IDs 404 and restricted shared Order evidence for both allowed roles. The owner-reported 206 tests and benchmark passed before this amendment. The [six focused owner cases passed](#supply-api-06). Detailed manual observations and Shop acceptance remain pending.
+
 ## SUPPLY-API-04
 
 **Owner technical PASS.** 138/138 tests passed in 99.203 seconds with teardown of the dedicated PostgreSQL test database verified. This is the 122 prior tests plus 16 query tests at base `770df61a`, before integration. No manual or Shop acceptance or publication. See [the integrated gate](#supply-api-05) for the next run.
@@ -836,15 +840,49 @@ Local execution passed six pure order.test_scheduling_business_rules tests. Offl
 
 ## SUPPLY-API-05
 
-**Local integration only.** Owner results above remain historical. Static review found 206 regression test definitions across the selected labels. Changed Python sources compiled in memory without imports. The registry and projection tables, 14 JSON examples and four Bash blocks passed source and syntax checks. These checks do not verify runtime behavior. No project tests, benchmark, API calls or Portal checks run by Codex. Use the [guarded clean PostgreSQL commands](../../factor/SUPPLY_SCHEDULING.md#isolated-owner-verification) and [full manual checklist](../../factor/SUPPLY_SCHEDULING.md#integrated-performance-and-manual-gate). Record actual HEAD, settings, counts, failures, skips, duration, teardown and sanitized observations separately.
+**Owner technical PASS at d5b031d5 before the role amendment.** See [separate evidence](#supply-api-06). Static review found 206 regression test definitions across the selected labels. Changed Python sources compiled in memory without imports. The registry and projection tables, 14 JSON examples and four Bash blocks passed source and syntax checks. These checks do not verify runtime behavior. No project tests, benchmark, API calls or Portal checks run by Codex. Use the [guarded clean PostgreSQL commands](../../factor/SUPPLY_SCHEDULING.md#isolated-owner-verification) and [full manual checklist](../../factor/SUPPLY_SCHEDULING.md#integrated-performance-and-manual-gate). Record actual HEAD, settings, counts, failures, skips, duration, teardown and sanitized observations separately.
 
 | Gate | Expected result | Status |
 |---|---|---|
-| Previous 138 | Same Supply API, invoice, quotation, forecast, calendar, history and query regressions on integrated source | NOT RUN on this revision |
-| api.supply_tracking.tests.test_integration (2) | Legacy competition counted once, no other customer disclosure. Eligible market reduction and full release reflected in list, detail and filtering. | NOT RUN |
-| factor.test_unified_warehouse_reservations (14), factor.test_market_reduction (50) | Existing stock, transfer, protected quantities, market lifecycle and number safeguards | NOT RUN |
-| order.test_market_purchase.MarketTests.test_same_pk_warehouse_routing_and_receipts and order.test_inherited_migration_drift | Distinct receipt paths and migration round trip including restoration of 0152 on disposable PostgreSQL only | NOT RUN |
-| Opt-in benchmark | Compare time, queries and bytes at 50/100/200/500 and exact rejection/narrowing at 501. No established production capacity result. | NOT RUN |
-| Owner gates | Scoped synthetic API, staff pages, exact backend roster, performance review and separate Shop consumer verification | PENDING |
+| Previous 138 | Same Supply API, invoice, quotation, forecast, calendar, history and query regressions on integrated source | Owner PASS |
+| api.supply_tracking.tests.test_integration (2) | Legacy competition counted once, no other customer disclosure. Eligible market reduction and full release reflected in list, detail and filtering. | Owner PASS |
+| factor.test_unified_warehouse_reservations (14), factor.test_market_reduction (50) | Existing stock, transfer, protected quantities, market lifecycle and number safeguards | Owner PASS |
+| order.test_market_purchase.MarketTests.test_same_pk_warehouse_routing_and_receipts and order.test_inherited_migration_drift | Distinct receipt paths and migration round trip including restoration of 0152 on disposable PostgreSQL only | Owner PASS |
+| Opt-in benchmark | Compare time, queries and bytes at 50/100/200/500 and exact rejection/narrowing at 501. No established production capacity result. | Owner PASS |
+| Owner gates | Scoped synthetic API, staff pages, exact backend roster and separate Shop consumer verification | PENDING |
 
-No new schema, seed, package, worker, Docker or scheduling change in the integration step. Publication is blocked pending owner evidence and review.
+No new schema, seed, package, worker, Docker or scheduling change in the integration step. Only the subsequent independent Shop branch publication has owner approval.
+
+## SUPPLY-API-06
+
+**Owner-reported results for the independent Shop integration branch**
+
+| Scope | Technical result |
+|---|---|
+| Before authorization amendment | 206/206 integrated tests and the separate benchmark passed at `d5b031d565de707ebd379e79453fe2605f65f1ac` (tree `4a9e2025fe150faa4e76006446d2974116e9ec0c`). Dedicated PostgreSQL teardown verified. |
+| After authorization amendment | Six focused PostgreSQL regressions passed in **11.627 seconds** on that checkout with the seven-file amendment. Database isolation guards passed and teardown of `test_portal_test` was verified. The [six labels and corrected command](../../factor/SUPPLY_SCHEDULING.md#tracking-authorization-amendment) cover list/detail roles, deactivation, mobile and shared-Order isolation, nested mismatches, partial receipts and restricted filters. |
+
+The earlier benchmark and full regression were not repeated against the amendment. No Codex test run. These results do not establish manual HTTP observations or Shop acceptance. The owner approved only [independent branch publication](../../factor/SUPPLY_SCHEDULING.md#supply-api-06).
+
+### Historical benchmark at d5b031d5
+
+The owner reported one benchmark test passed in 114.947 seconds including synthetic setup. The sanitized excerpt confirms database teardown. Only measured 500 and 501 rows supplied by the owner are reproduced here.
+
+| Candidates | Case | HTTP | Matches | Median ms | Max ms | Max SQL | Max bytes |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 500 | default | 200 | 500 | 293.95 | 478.22 | 45 | 255680 |
+| 500 | document | 200 | 500 | 1858.28 | 1925.51 | 130 | 255711 |
+| 500 | calculated | 200 | 50 | 1856.95 | 1977.48 | 197 | 971099 |
+| 500 | projected | 200 | 500 | 339.12 | 443.68 | 24 | 5321 |
+| 500 | calculated_projected | 200 | 50 | 1795.7 | 1976.17 | 197 | 2191 |
+| 501 | limit | 400 | none | 30.83 | 37.53 | 6 | 98 |
+| 501 | narrowed | 200 | 1 | 178.78 | 185.2 | 41 | 19395 |
+
+The excerpt's abbreviated columns correspond to the maxima printed by `api/supply_tracking/tests/benchmark.py:105-109` after one warm-up and three samples. Matches are total roots before the default 50-row page. Calculated selection matches the Packing-heavy rows. A much smaller projected response still costs 197 SQL statements at 500. Default projection reduced SQL and bytes but had a higher sample median. No production concurrency, network latency or throughput inference. Keep the approved 500-candidate expensive-query guard, exact counts and complete timelines. Narrow root scope first. Performance optimization remains deferred.
+
+### Diagnostic attribution
+
+* `benchmark.py:37-54,90-93` creates fixtures before sampling. The helpers in `test_reconciliation.py:72-78` create WhReserve with a creator and FactorItemSupplyLocation without one. Both inherit BaseModel2 (`order/models.py:984`, `factor/models.py:862`). `core/models.py:829-833,858-866` invokes save_user without a request, catches the editor assignment failure at 861 or creator assignment failure at 863 and prints its line. This is a model save hook. Missing audit attribution is a pre-existing limitation for such saves. The diagnostic does not establish a lost quantity, failed JWT or tracking write.
+* `order/models.py:955-970` queries the last OrderBazar number, catches the empty-table lookup and initializes the first number. One such message fits a clean seed. The broad exception handler and an excerpt cannot prove that repeated misses after numbered rows exist are benign. Investigate separately if observed within one populated table.
+* `core/middleware.py:36-47` prints the session user before the API view. Django authentication middleware precedes that print, and DRF authenticates JWT inside the view before permission checks. See `_keenthemes/settings.py:144,156,499`, [DRF 3.14 dispatch and initial](https://github.com/encode/django-rest-framework/blob/3.14.0/rest_framework/views.py), `api/supply_tracking/views.py:13-17,29,78` and the role regression at `test_reconciliation.py:99` at the historical checkpoint. AnonymousUser at that stage is compatible with a successful JWT. Middleware IP diagnostics and its anonymous network branch cannot substitute for API authorization. Keep logs private.
+* No release-blocking API defect was demonstrated by the supplied messages. A GET mutation, access outside the current role policy, cross-customer evidence, allocation mismatch or failed numbering on populated data requires separate investigation. No diagnostic suppression or application fix in this phase.
