@@ -3,10 +3,14 @@
 The product list and the new-factor editor use the same 120-second Sepidar stock snapshot.
 Both subtract the same batch aggregation of live legacy Order/OrderOrder reservations and
 new FactorItemSupplyLocation warehouse reservations, grouped by portal Item PK and Sepidar
-warehouse code. Warehouse selection still defaults to warehouse 2; existing reservations
-from other warehouses remain editable. Positive reserve increases use a fresh Sepidar
-read before writing. A new reservation's quantity is authoritative on the allocation row;
-the warehouse reserve's Item and warehouse code identify the physical stock being held.
+warehouse code. [HOTFIX-004](HOTFIX-004.md) supersedes the Central-only selector.
+New Safe Factor rows offer Central (2), Sample (61) and Resalat (73) with positive
+stock. Each row keeps its own valid allocations visible even at zero or missing
+stock, including existing allocations outside that set. One warehouse per row
+still applies. Different rows can use different warehouses. Creating or increasing
+a free-stock reservation requires a fresh Sepidar read before writing. The allocation
+row holds the authoritative quantity. The warehouse reserve's Item and warehouse
+code identify the physical stock being held.
 
 Existing corrupt reservations are **not automatically modified**. They continue to hold
 the physical warehouse item's stock but cannot be borrowed. An editor cannot silently

@@ -1213,16 +1213,13 @@ def attach_supply(factor_items):
     own_item_ids = [fi.pk for fi in items if fi.pk]
     stock_snapshot = Item.stock_quantity_snapshot() if portal_item_ids else {}
 
-    # Default selectable warehouses
-    selectable_warehouse_codes = {2, 73}
-
+    # Aggregate existing warehouses too, but offer them only on their own rows.
+    selectable_warehouse_codes = {2, 61, 73}
     own_locs_by_row = {
         fi.pk: list(fi.factoritemsupplylocation_set.all())
         for fi in items if fi.pk
     }
-
     warehouse_codes = set(selectable_warehouse_codes)
-
     for locs in own_locs_by_row.values():
         warehouse_codes.update(
             loc.wh_reserve.sepidar_wh_code

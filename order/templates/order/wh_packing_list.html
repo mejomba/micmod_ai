@@ -88,6 +88,73 @@
     <script src="{% static 'js/extra/formset.js' %}"></script>
 
     <script>
+    function printInternalPacking(button) {
+        const panel = button.closest('.accordion-item')
+        const source = panel.querySelector('.accordion-body table')
+        const scrollY = window.scrollY
+        const preview = document.createElement('section')
+        preview.id = 'packing-a5'
+        preview.dir = 'rtl'
+        preview.lang = 'fa'
+        preview.innerHTML = `<style>
+            body > :not(#packing-a5) { display: none !important; }
+            #packing-a5 { background: white; color: black; font: 10pt/1.5 Tahoma, sans-serif; }
+            @media screen {
+                #packing-a5 { max-width: 148mm; margin: 1rem auto; padding: 8mm; }
+                #packing-a5 header { margin-bottom: 1rem; }
+            }
+            @media print {
+                html, body { height: auto !important; overflow: visible !important; margin: 0 !important; }
+                #packing-a5 header { display: none !important; }
+            }
+            @page { size: A5 portrait; margin: 8mm; }
+            #packing-a5 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+            #packing-a5 thead { display: table-header-group; }
+            #packing-a5 tr { break-inside: avoid; }
+            #packing-a5 :is(th, td) { padding: 1mm; border: .25mm solid #444;
+                text-align: center; overflow-wrap: anywhere; unicode-bidi: plaintext; }
+        </style>
+        <header>
+            <h2></h2>
+            <button type="button" class="btn btn-primary" data-print>چاپ / ذخیره PDF</button>
+            <button type="button" class="btn btn-secondary" data-close>بستن</button>
+        </header>
+        <table>
+            <colgroup><col style="width:10%"><col style="width:16%"><col style="width:24%">
+                <col style="width:14%"><col style="width:15%"><col style="width:21%"></colgroup>
+            <thead><tr><th>ردیف</th><th>کد کالا</th><th>پارت نامبر</th>
+                <th>تعداد</th><th>فاکتور</th><th>مشتری</th></tr></thead>
+            <tbody></tbody></table>`
+        preview.querySelector('h2').textContent = panel.querySelector('.accordion-button').textContent.trim()
+        const body = preview.querySelector('tbody')
+        function refreshRows() {
+            body.replaceChildren()
+            for (const row of source.tBodies[0].rows) {
+                const input = row.querySelector('input[name^="receipt_quantity__"]')
+                const quantity = input.value === '' || input.valueAsNumber === 0 ? '۰' : input.value
+                const cells = row.cells
+                const output = body.insertRow()
+                for (const value of [cells[0].textContent, cells[1].textContent, cells[2].textContent,
+                                     quantity, cells[6].textContent, cells[7].textContent]) {
+                    output.insertCell().textContent = value
+                }
+            }
+        }
+        refreshRows()
+        const print = preview.querySelector('[data-print]')
+        print.onclick = () => {
+            refreshRows()
+            window.print()
+        }
+        preview.querySelector('[data-close]').onclick = () => {
+            preview.remove()
+            button.focus({preventScroll: true})
+            window.scrollTo(0, scrollY)
+        }
+        document.body.append(preview)
+        print.focus()
+    }
+
     function get_sepidar_buy_factor(event, sepidar_buy_factor_id, order_ids=null){
         debugger
         const target = event.currentTarget
@@ -159,6 +226,7 @@
                 let html = h + row_list.join('') + h2
                 console.log('order_ids: ', order_ids)
                  html += `<button class="btn btn-sm btn-success" onclick="wh_receipt_from_bazar(event, ${sepidar_buy_factor_id}, ${JSON.stringify(order_ids)})">تبدیل به رسید انبار سپیدار</button>`
+                html += '<button type="button" class="btn btn-sm btn-outline-primary mx-2" onclick="printInternalPacking(this)">چاپ A5</button>'
                 accordion_body.innerHTML = html
             },
             error: function () {
