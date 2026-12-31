@@ -2,6 +2,8 @@
 
 این پوشه نقطه ورود رسمی مستندات موتور زمان‌بندی و مرکز جامع زمان‌بندی پرتال است. برای ادامه توسعه در هر گفتگو، محیط محلی یا دستیار کدنویسی، ابتدا این مرجع و فایل [AGENTS.md](../../AGENTS.md) را بخوانید؛ سپس کد و تست‌های نسخه واقعی مخزن را بررسی کنید.
 
+**مرجع الزامی کل مخزن** — [سیاست Git نسخهٔ ۱٫۰ و مسئولیت‌های مالک و هوش مصنوعی](../GIT_WORKFLOW.md) · [قواعد توسعه](DEVELOPMENT.md) · [رویهٔ انتشار](OPERATIONS.md). این سیاست جایگزین مسیر قدیمی ادغام تا `main` است. گزارش‌های تاریخ‌دار و مجوزهای قبلی سابقهٔ همان مرحله هستند.
+
 ## PROD-FORECAST-READY-09 | Scheduling installation
 
 On the private system with the approved source already mounted, use the existing Django environment and migrated PostgreSQL database. Replace USERNAME with an active scheduling operator. The first command only previews. The second completes installation in one run.
@@ -84,14 +86,14 @@ The isolated rehearsal on `rehearsal/ph1c` is staged for supervisor review. The 
 | مورد | وضعیت |
 |---|---|
 | مخزن | `mejomba/micmod_ai` |
-| برنچ توسعه | `feature/workflow-scheduling-engine` |
+| شاخهٔ تاریخی توسعهٔ زمان‌بندی | `feature/workflow-scheduling-engine` (مربوط به مرحلهٔ ثبت‌شده در این جدول) |
 | نسخهٔ محلی پذیرفته‌شدهٔ Phase 1A | checkpoint مالک `aeb74313b7a00c759c6aeeef9a54f8af4ac3a6c7` |
 | مبنای بررسی کارایی 14A | `4b04adbc2601b011b1aa83b43d0717cd180a4a4d` |
 | آخرین پذیرش طبق گزارش مالک | U01–U10 در PH1B-UX-02-FIX-01، U11–U16 در PH1B-UX-03، U17–U20 در PH1B-UX-04-FIX-01 و U21–U22 در PH1B-UX-05، همگی PASS |
 | تاریخ ثبت این مرجع | 2026-12-05 |
 | مرحله جاری | [PH1C-GIT-CHECKPOINT-01](ACTIVE_TASK.md#ph1c-git-checkpoint-01) — PH1C-RELEASE-01 با وضعیت CLOSED / OWNER ACCEPTED و دامنهٔ ثابت. [نتایج مالک](ACCEPTANCE_PORTAL_PHASE1C.md#ph1c-release-closeout-01) |
 | مرحله بعد | پس از checkpoint محلی، بازبینی سرپرست و مجوز جداگانهٔ مالک برای دامنه و [تمرین ایزوله](INTEGRATION_PORTAL_PHASE1C.md). مبنای قبل از commit و remote برابر `ff7181cae3d8cefacaf2e11a667b6ce753bf996e` است. |
-| مقصد Merge نهایی | `mejomba_dev`، فقط پس از تأیید صریح نهایی |
+| مقصد ادغام توسعه | `micmod_ai/mejomba_dev` پس از پذیرش و تأیید صریح مالک طبق [سیاست Git](../GIT_WORKFLOW.md) |
 | وضعیت آزمون‌ها | ۱A و ۱B پذیرفته شده‌اند. مالک برای PH1C-RELEASE-01 تک‌متد ۱/۱، KeepDB و Clean هرکدام ۴۰/۴۰، Chrome دو زبان، LiveServer و C01–C05 را PASS گزارش کرد. [ماتریس](TEST_MATRIX.md#ph1c-release-closeout-01) |
 | وضعیت انتشار | انتشار production انجام نشده است. سازگاری بدون build فقط در سطح مخزن تأیید شده است. زیرساخت production بررسی نشده است. [طرح انتشار](OPERATIONS.md#ph1b-closeout-01) |
 

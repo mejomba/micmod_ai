@@ -4,6 +4,26 @@ These instructions apply to all development in this repository, including
 features, bug fixes, refactoring, tests, UI, data changes, integrations and
 maintenance. Read any more specific instructions in the affected module too.
 
+## Mandatory Git governance
+
+Read and comply with [Git workflow v1.0](docs/GIT_WORKFLOW.md) before
+repository work. It governs all modules and supersedes older Git routing
+instructions. Verify the account, repository, live refs, task baseline,
+working tree and matching recovery checkpoint before editing.
+
+- Develop only in `mejomba/micmod_ai`. AI may create branches, commit, push
+  and merge within the approved scope and existing gates. AI integrates
+  accepted work into `micmod_ai/mejomba_dev` with explicit owner approval.
+- Treat `mejomba/micmod_metronic` as read-only. The only write exception is
+  [owner-directed conflict resolution](docs/GIT_WORKFLOW.md#sole-production-repository-exception)
+  under all seven conditions. Never merge a production PR or independently
+  transfer revisions between repositories.
+- The owner performs both transfers, creates and merges the production PR
+  and controls deployment separately. Verify the returned `micmod_ai/main`
+  as the production baseline for subsequent development.
+- Apply acceptance gates per workstream. Keep Supply Tracking separate until
+  accepted for integration. Pending Shop work cannot block unrelated Portal work.
+
 ## Documentation is part of every change
 
 - Before editing, read the relevant current documentation, inspect the real
@@ -45,15 +65,10 @@ Read its [development rules](docs/scheduling/DEVELOPMENT.md),
 [release runbook](docs/scheduling/OPERATIONS.md) and
 [roadmap and development log](docs/scheduling/ROADMAP.md).
 
-- Current working branch: `feature/workflow-scheduling-engine`. Verify
-  the intended GitHub account (`mejomba` for this repository workflow),
-  current HEAD and a matching pre-phase backup before writing.
-- Standing integration route: `feature/workflow-scheduling-engine` → `mejomba_dev` → `main`.
-  Assess the latest `mejomba_dev` as the sole direct target. Keep the technical
-  and owner acceptance gates. Integration into `mejomba_dev` requires explicit
-  owner authorization. The owner controls the subsequent merge into `main`
-  and production deployment separately. Any direct change to `main` requires
-  separate explicit owner authorization. Preserve no-build deployment.
+- The former fixed scheduling branch and abbreviated route to main are
+  historical. Follow the [official flow](docs/GIT_WORKFLOW.md#official-development-and-release-flow).
+  Verify the intended GitHub account `mejomba`. Keep the technical and owner
+  acceptance gates and preserve no-build deployment.
 - Update the scheduling index/status, relevant detailed module docs, matrix
   and roadmap/log for each scheduling change. Keep the operational runbook
   and architecture consistent with changed contracts.
